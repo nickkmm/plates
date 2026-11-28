@@ -274,8 +274,11 @@ route runs, so nothing changes.
 
 The JSON API lives under `/api`. Its shared plumbing is `app/shared/api.py`
 (`init_api(app)`, called from `app.py`); the auth endpoints are the
-`auth_api` blueprint in `app/auth/api.py`, with their Pydantic models in
-`app/auth/schemas.py`. It uses the JWT access tokens of
+`auth_api` blueprint in `app/auth/api.py`, a flask-openapi3 `APIBlueprint`
+registered with `app.register_api`, with their Pydantic models in
+`app/auth/schemas.py`. The four JSON endpoints are in the OpenAPI contract
+(see "API"); the two Jinja-only `/continue` endpoints are registered with
+`doc_ui=False` and stay out of it. It uses the JWT access tokens of
 `app/shared/tokens.py` and the refresh tokens of `app/auth/refresh_tokens.py`
 (see [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Decisions"). It never touches
 the Flask session. The Jinja pages share the same cookies: `/login` sets
@@ -339,6 +342,64 @@ permissions at their next refresh.
 
 Tests: `tests/api/` (its `client` fixture keeps CSRF on, to prove the
 exemption).
+
+## API
+
+`app` (`app/web/app.py`) is a flask-openapi3 `OpenAPI` app titled "plates
+API". Every JSON endpoint lives on an `APIBlueprint`, so its path, Pydantic
+models and responses end up in the contract `openapi.json` at the repo root.
+The Jinja blueprints stay plain Flask blueprints and `/` and `/healthz` are
+registered with `doc_ui=False`, so neither they nor `/static` are in the
+contract. flask-openapi3's default `422` validation response is removed
+from the contract, since no view uses its request validation and the app
+never answers 422.
+
+**Conventions** (from [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "API design
+(resources)"):
+
+- Domain layout `app/<domain>/{routes.py, schemas.py, service.py,
+  repository.py}`. Routes stay thin: read the input, call the service, return
+  a schema. A domain never queries another domain's tables; it calls that
+  domain's `service`. Dependencies point one way.
+- Request and response models are Pydantic models in the domain's
+  `schemas.py`, declared on the `APIBlueprint` route (`responses={...}`,
+  the request body), so they appear in the contract.
+- Lists return `{"items": [...]}` and take filters as query parameters.
+- Status codes: `200` read/update, `201` create (with the resource), `204`
+  delete, `400` invalid body, `401` missing or expired token, `403`
+  missing permission (or missing `X-Requested-With`), `404`, `409`
+  conflict, `429` rate limited.
+- Errors: `{"error": {"code": "<english_identifier>", "message": "<Spanish
+  text for staff>"}}` (`ErrorResponse` in `app/shared/api.py`, the schema
+  every documented error response references). Messages follow the UX copy
+  rules: tú, never voseo; say what happened and what to do.
+- Every POST, PUT, PATCH or DELETE under `/api` must send
+  `X-Requested-With: XMLHttpRequest`; the shared check answers `403`
+  `missing_requested_with` without it (see "JSON API").
+- Permissions are checked from the access token with
+  `@permission_required(code)` from `app/shared/auth.py`, with no database
+  read.
+- API tests use the Flask test client in `tests/api/` and cover every
+  endpoint: success, validation errors, `401` without a token, `403` without
+  the permission, `404`.
+
+**Regenerating the contract.** After changing an endpoint or one of its
+models, run `python -m app.openapi_export` (it writes `openapi.json`: sorted
+keys, 2-space indent, LF endings, one trailing newline) and commit the file.
+It needs no database and no real secrets. `python -m app.openapi_export
+--check` writes nothing and exits 1 when the committed file is stale or
+missing; `tests/api/test_openapi.py` runs that check, so the factory gate and
+CI fail on a stale contract. `.gitattributes` keeps `openapi.json` LF on
+every checkout so the byte comparison holds on Windows. Generating the
+front-end client from it (`cd frontend && npm run gen:api`) joins this step
+with the front-end task.
+
+**Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
+no doc route is registered, so `/api/docs` (and everything under it) is the
+`/api` JSON 404. To browse the API locally, start the app with
+`OPENAPI_DOCS=1` and open `/api/docs`: it redirects to Swagger UI
+(`/api/docs/swagger`), which reads the live spec at
+`/api/docs/openapi.json` (the same contract as the committed file).
 
 ## Public routes
 
