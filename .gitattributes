@@ -3,3 +3,6 @@
 # "#!/usr/bin/env python3" shebang fail.
 *.sh text eol=lf
 factory/bin/* text eol=lf
+# The committed OpenAPI contract: `python -m app.openapi_export --check`
+# compares it byte for byte with LF output, so CRLF would always read as stale.
+openapi.json text eol=lf

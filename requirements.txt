@@ -17,3 +17,7 @@ reportlab==5.1.0
 Flask-WTF==1.3.0
 # Runtime: signs and verifies the JWT access tokens (app/shared/tokens.py).
 PyJWT==2.15.1
+# Runtime: the OpenAPI app and APIBlueprints behind the committed openapi.json contract (app/openapi_export.py).
+flask-openapi3==4.3.2
+# Runtime: the Swagger UI plugin flask-openapi3 serves at /api/docs when OPENAPI_DOCS=1.
+flask-openapi3-swagger==5.31.0

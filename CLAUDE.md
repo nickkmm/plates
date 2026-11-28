@@ -97,6 +97,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the
   token and must send `X-Requested-With: XMLHttpRequest` instead; see
   `docs/WEB.md`, "JSON API (`/api`)".
+- OpenAPI contract: `openapi.json` at the repo root, written by
+  `python -m app.openapi_export` (`app/openapi_export.py`) from the
+  `APIBlueprint`s; any `/api` endpoint or model change must regenerate and
+  commit it (`tests/api/test_openapi.py` fails otherwise). See `docs/WEB.md`, "API".
 - `app/shared/`: code every domain needs (connection pool, normalize,
   timezones, models, uploads, and `auth.py`: `permission_required` from the
   access-token cookie); depends on no domain package.
