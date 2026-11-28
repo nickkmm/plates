@@ -13,26 +13,40 @@ without a valid access token.
 Two GET endpoints, refresh/continue and logout/continue, exist only for the
 Jinja pages, which can't see the refresh cookie (see their docstrings).
 
+The blueprint is a flask-openapi3 APIBlueprint, so the four JSON endpoints
+are described in the committed contract openapi.json (python -m
+app.openapi_export); the two /continue redirects are left out of it.
+
 The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): every POST must
 send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). This API
-never touches the Flask session. See docs/WEB.md, "JSON API (`/api`)".
+never touches the Flask session. See docs/WEB.md, "JSON API (`/api`)" and "API".
 """
 
 from __future__ import annotations
 
 from urllib.parse import urlparse
 
-from flask import Blueprint, Response, jsonify, redirect, request, url_for
+from flask import Response, jsonify, redirect, request, url_for
+from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import ValidationError
 from werkzeug.wrappers import Response as BaseResponse
 
 from app.auth import login as auth_login
 from app.auth.schemas import LoginRequest, LoginResponse, MeResponse, MeUser, UserOut
-from app.shared.api import error_response, http_error_response
+from app.shared.api import ErrorResponse, error_response, http_error_response
 from app.shared.auth import current_user
 from app.shared.tokens import REFRESH_COOKIE
 
-bp = Blueprint("auth_api", __name__, url_prefix="/api/auth")
+bp = APIBlueprint("auth_api", __name__, url_prefix="/api/auth", abp_tags=[Tag(name="auth")])
+
+# The login body is declared for the contract only: the view keeps validating
+# it by hand, so every bad body answers invalid_body (flask-openapi3's own
+# validation would answer its 422 body, and parse a JSON string as JSON).
+bp.components_schemas["LoginRequest"] = Schema(**LoginRequest.model_json_schema())
+_LOGIN_BODY = {
+    "required": True,
+    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LoginRequest"}}},
+}
 
 MSG_INVALID_CREDENTIALS = "Usuario o contraseña incorrectos."
 MSG_INVALID_BODY = "Escribe tu usuario y tu contraseña."
@@ -55,7 +69,12 @@ def _signed_in(signed_in: auth_login.SignedIn) -> Response:
     return response
 
 
-@bp.post("/login")
+@bp.post(
+    "/login",
+    summary="Sign in with a username and password",
+    responses={200: LoginResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse},
+    openapi_extensions={"requestBody": _LOGIN_BODY},
+)
 def login() -> Response:
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -71,7 +90,11 @@ def login() -> Response:
     return _signed_in(signed_in)
 
 
-@bp.post("/refresh")
+@bp.post(
+    "/refresh",
+    summary="Rotate the refresh token and issue a new access token",
+    responses={200: LoginResponse, 401: ErrorResponse, 403: ErrorResponse},
+)
 def refresh() -> Response:
     raw = request.cookies.get(REFRESH_COOKIE)
     signed_in = auth_login.refresh(raw) if raw else None
@@ -80,7 +103,7 @@ def refresh() -> Response:
     return _signed_in(signed_in)
 
 
-@bp.post("/logout")
+@bp.post("/logout", summary="Revoke the refresh token and clear both cookies", responses={204: None, 403: ErrorResponse})
 def logout() -> Response:
     raw = request.cookies.get(REFRESH_COOKIE)
     if raw:
@@ -88,7 +111,7 @@ def logout() -> Response:
     return auth_login.clear_token_cookies(Response(status=204))
 
 
-@bp.get("/me")
+@bp.get("/me", summary="The signed-in user and their permissions", responses={200: MeResponse, 401: ErrorResponse})
 def me() -> Response:
     claims = current_user()
     if claims is None:
@@ -97,7 +120,7 @@ def me() -> Response:
     return jsonify(body.model_dump())
 
 
-@bp.get("/refresh/continue")
+@bp.get("/refresh/continue", doc_ui=False)
 def refresh_continue() -> BaseResponse:
     """A Jinja page whose access token expired lands here (app/shared/auth.py):
     the refresh cookie only reaches /api/auth. Rotates the tokens and sends the
@@ -123,7 +146,7 @@ def refresh_continue() -> BaseResponse:
     return auth_login.set_token_cookies(redirect(url_for("index")), signed_in)
 
 
-@bp.get("/logout/continue")
+@bp.get("/logout/continue", doc_ui=False)
 def logout_continue() -> BaseResponse:
     """Where Jinja POST /logout ends: that request never carries the refresh
     cookie (it only reaches /api/auth), so the token is revoked here. Clears

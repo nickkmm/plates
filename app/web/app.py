@@ -55,6 +55,14 @@ XMLHttpRequest instead (app/shared/api.py, docs/WEB.md, "JSON API (`/api`)").
 Every 404 (an unknown URL or an abort(404)) answers the standalone Spanish
 page not_found.html, with no nav and no database lookup. Under /api/, every
 error answers JSON instead (app/shared/api.py).
+
+`app` is a flask-openapi3 `OpenAPI` app ("plates API"): the APIBlueprints
+(app/auth/api.py) describe their endpoints, and `python -m app.openapi_export`
+writes that contract to openapi.json at the repo root (committed; a test fails
+when it is stale). The Jinja blueprints stay plain Flask blueprints, outside
+the contract. Swagger UI is served at /api/docs only with OPENAPI_DOCS=1 (never
+in production); otherwise no doc route exists and /api/docs is the JSON 404.
+See docs/WEB.md, "API".
 """
 
 from __future__ import annotations
@@ -63,7 +71,8 @@ import logging
 import os
 
 import sentry_sdk
-from flask import Flask, Response, make_response, redirect, render_template, request, url_for
+from flask import Response, make_response, redirect, render_template, request, url_for
+from flask_openapi3 import Info, OpenAPI
 from flask_wtf.csrf import CSRFError
 from sentry_sdk.integrations.flask import FlaskIntegration
 
@@ -93,7 +102,29 @@ _SENTRY_DSN = os.environ.get("SENTRY_DSN")
 if _SENTRY_DSN:
     sentry_sdk.init(dsn=_SENTRY_DSN, integrations=[FlaskIntegration()])
 
-app = Flask(__name__)
+
+class _PlatesOpenAPI(OpenAPI):
+    """OpenAPI without flask-openapi3's validation-error response: the library
+    adds a 422 to every operation, but no view uses its request validation, so
+    the app never answers 422."""
+
+    def generate_spec_json(self) -> None:
+        super().generate_spec_json()
+        for path_item in self.spec_json["paths"].values():
+            for operation in path_item.values():
+                operation["responses"].pop(self.validation_error_status, None)
+        self.spec_json["components"]["schemas"].pop(self.validation_error_model.__name__, None)
+
+
+# Swagger UI and the served spec only with OPENAPI_DOCS=1 (local development);
+# unset in production, so no doc route is registered at all.
+_OPENAPI_DOCS = os.environ.get("OPENAPI_DOCS", "") == "1"
+app = _PlatesOpenAPI(
+    __name__, info=Info(title="plates API", version="1.0.0"), doc_ui=_OPENAPI_DOCS, doc_prefix="/api/docs"
+)
+if _OPENAPI_DOCS:
+    # /api/docs/ is the library's UI picker; /api/docs opens Swagger UI itself.
+    app.add_url_rule("/api/docs", "openapi_swagger_ui", lambda: redirect("/api/docs/swagger"))
 
 # Flask's own default log handler (added lazily the first time app.logger is
 # used) only emits WARNING and above -- INFO-level activity logging (login,
@@ -128,7 +159,7 @@ csrf.init_app(app)
 csrf.exempt(auth_api_bp)
 init_api(app)
 
-app.register_blueprint(auth_api_bp)
+app.register_api(auth_api_bp)
 app.register_blueprint(auth_routes_bp)
 app.register_blueprint(cash_summary_bp)
 app.register_blueprint(customers_bp)
@@ -213,7 +244,7 @@ app.jinja_env.filters["bogota"] = format_bogota
 app.jinja_env.globals["production_status_labels"] = PRODUCTION_STATUS_LABELS
 
 
-@app.get("/")
+@app.get("/", doc_ui=False)
 @authenticated
 def index():
     landing = landing_url()
@@ -222,6 +253,6 @@ def index():
     return redirect(landing)
 
 
-@app.get("/healthz")
+@app.get("/healthz", doc_ui=False)
 def healthz():
     return {"status": "ok"}
