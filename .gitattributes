@@ -6,3 +6,6 @@ factory/bin/* text eol=lf
 # The committed OpenAPI contract: `python -m app.openapi_export --check`
 # compares it byte for byte with LF output, so CRLF would always read as stale.
 openapi.json text eol=lf
+# The client generated from it: `npm run gen:api:check` compares it byte for
+# byte with LF output, so CRLF would always read as stale.
+frontend/src/lib/api/schema.d.ts text eol=lf
