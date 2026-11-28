@@ -100,7 +100,16 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - OpenAPI contract: `openapi.json` at the repo root, written by
   `python -m app.openapi_export` (`app/openapi_export.py`) from the
   `APIBlueprint`s; any `/api` endpoint or model change must regenerate and
-  commit it (`tests/api/test_openapi.py` fails otherwise). See `docs/WEB.md`, "API".
+  commit it (`tests/api/test_openapi.py` fails otherwise), then run
+  `npm run gen:api` in `frontend/` to regenerate the typed client. See
+  `docs/WEB.md`, "API".
+- `frontend/`: the Next.js front end (App Router, TypeScript strict), its own
+  npm project with the Node version in `frontend/.nvmrc`. `npm ci`, then
+  `npm run dev`, `lint`, `typecheck`, `test -- --run`, `gen:api:check`
+  and `build`; see `frontend/README.md`. `src/lib/api/schema.d.ts` is
+  generated: regenerate it with `npm run gen:api` whenever `openapi.json`
+  changes (`npm run gen:api:check` fails otherwise). Layers and their import
+  direction are in `docs/FRONTEND.md`, enforced by `eslint-plugin-boundaries`.
 - `app/shared/`: code every domain needs (connection pool, normalize,
   timezones, models, uploads, and `auth.py`: `permission_required` from the
   access-token cookie); depends on no domain package.

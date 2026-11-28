@@ -1,7 +1,8 @@
 # Front end: architecture, UX and visual identity
 
 Status: **proposal**, part of [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md).
-Nothing here is implemented yet.
+The skeleton and tooling exist in `frontend/` (see
+[`frontend/README.md`](../frontend/README.md)); the screens are still pending.
 
 Today every screen is a Jinja template with its own inline `<style>` block,
 so there is no shared component, the same table or notice looks slightly

@@ -65,7 +65,7 @@ app/                         Flask API (back end)
   portal/                    customer portal: customer pedidos (docs/CUSTOMER_PORTAL.md)
   migrations/                *.sql, unchanged mechanism
 frontend/                    Next.js (App Router, TypeScript)
-  src/api/                   generated client (do not edit by hand)
+  src/lib/api/               generated client (do not edit by hand)
   src/app/<domain>/          one route folder per domain
 ```
 
@@ -228,7 +228,7 @@ safety net: it must pass unchanged apart from import paths.
 - `frontend/` project, Dockerfile, `plates-front` container in
   `docker-compose.yml`, nginx routing, CI build + type check.
 - Contract generation: `flask-openapi3` set up, `openapi.json` committed,
-  `npm run gen:api` producing `src/api/`. CI fails if the committed contract
+  `npm run gen:api` producing `src/lib/api/`. CI fails if the committed contract
   or the generated client is out of date.
 - Login page, layout with the navigation menu (built from
   `/api/auth/me` permissions), refresh middleware.

@@ -44,6 +44,19 @@ mutants/
 # VPS, never committed. See docker-compose.yml's dozzle service.
 dozzle_users.yml
 
+# Front end (frontend/): dependencies, build and test output
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/storybook-static/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/playwright/.cache/
+frontend/coverage/
+*.tsbuildinfo
+
 # Software factory: local job state and per-job git worktrees
 /factory/jobs/
 /.worktrees/
