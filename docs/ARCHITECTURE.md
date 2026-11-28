@@ -143,8 +143,8 @@ running agents/tests in parallel) are in
 All workflows declare minimal `permissions` (`contents: read`, plus
 `security-events: write` and `actions: read` in CodeQL) and pin every
 third-party action to a full commit SHA (with a `# vX.Y.Z` comment).
-Dependabot (`.github/dependabot.yml`) checks `pip`, `github-actions` and
-`docker` (`web.Dockerfile`) every week, and groups minor and patch updates
+Dependabot (`.github/dependabot.yml`) checks `pip`, `github-actions`,
+`npm` (`frontend/`) and `docker` (`web.Dockerfile`) every week, and groups minor and patch updates
 into a single PR per ecosystem.
 
 The deploy no longer depends on someone having looked at the tests:

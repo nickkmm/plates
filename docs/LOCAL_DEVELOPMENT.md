@@ -25,6 +25,12 @@ README does not cover.
   has to be created once by hand in a new environment (`docker network create
   informes_informes_net`) if the neighboring stack has not already created it.
 
+## Front end (`frontend/`)
+
+The Next.js front end is a separate npm project with its own Node version
+(`frontend/.nvmrc`). Setup, dev server, the API client generation and every
+check are in [`frontend/README.md`](../frontend/README.md).
+
 ## Dozzle (web log viewer)
 
 `dozzle` service in `docker-compose.yml` — shows live, from the
