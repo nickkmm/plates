@@ -55,8 +55,25 @@ npm run build           # next build, standalone output in .next/standalone
 ## Storybook
 
 `npm run storybook` starts the component catalog on http://localhost:6006,
-with the accessibility addon. Stories (`src/**/*.stories.tsx`) come with the
-shared components.
+with the accessibility addon (`parameters.a11y.test = "error"`). Stories
+(`src/**/*.stories.tsx`) sit next to each component. The toolbar's theme
+switcher (`@storybook/addon-themes`) toggles the `dark` class, so every
+story can be checked in light and dark.
+
+`npm run build-storybook` writes the static catalog to `storybook-static/`
+(ignored by git). The accessibility scan runs on that build:
+
+```sh
+npx playwright install chromium   # once
+npm run build-storybook
+npm run storybook:a11y
+```
+
+`storybook:a11y` uses `playwright.storybook.config.ts`: it serves
+`storybook-static` with `vite preview` (port 6007, or `STORYBOOK_PORT`) and
+runs `e2e-storybook/stories.spec.ts`, which reads `storybook-static/index.json`
+and runs `axe` on every story in light and in dark. Any violation fails it.
+It is not part of `npm run e2e`.
 
 ## End-to-end tests (Playwright)
 
