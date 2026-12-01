@@ -9,6 +9,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { fieldTriggerClass } from "@/components/field-trigger";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -76,7 +77,7 @@ export function Combobox<Option>({
           aria-expanded={open}
           aria-haspopup="listbox"
           disabled={disabled}
-          className="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm text-foreground outline-none focus-visible:border-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50"
+          className={fieldTriggerClass}
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
             {value ? getOptionLabel(value) : placeholder}

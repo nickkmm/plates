@@ -4,6 +4,7 @@ import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 import type { DateRange as DayPickerRange } from "react-day-picker";
 import { es } from "react-day-picker/locale";
+import { fieldTriggerClass } from "@/components/field-trigger";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -65,18 +66,15 @@ export function DateRangePicker({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          disabled={disabled}
-          aria-label={`${label}: ${value ? rangeText(value) : placeholder}`}
-          className="justify-start font-normal"
-        >
-          <CalendarIcon aria-hidden="true" />
-          <span className={cn(!value && "text-muted-foreground")}>
-            {value ? rangeText(value) : placeholder}
-          </span>
-        </Button>
+      <PopoverTrigger
+        disabled={disabled}
+        aria-label={`${label}: ${value ? rangeText(value) : placeholder}`}
+        className={cn(fieldTriggerClass, "justify-start")}
+      >
+        <CalendarIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className={cn("truncate", !value && "text-muted-foreground")}>
+          {value ? rangeText(value) : placeholder}
+        </span>
       </PopoverTrigger>
       <PopoverContent align="start" aria-label={label} className="w-auto flex-col p-0 sm:flex-row">
         {presets.length > 0 && (

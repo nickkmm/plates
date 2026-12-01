@@ -20,13 +20,15 @@ const PRESETS = [
 function Example({ initial = null, open = false }: { initial?: DateRange | null; open?: boolean }) {
   const [value, setValue] = useState(initial);
   return (
-    <DateRangePicker
-      label="Fechas del cuadre"
-      value={value}
-      onChange={setValue}
-      presets={PRESETS}
-      defaultOpen={open}
-    />
+    <div className="w-72">
+      <DateRangePicker
+        label="Fechas del cuadre"
+        value={value}
+        onChange={setValue}
+        presets={PRESETS}
+        defaultOpen={open}
+      />
+    </div>
   );
 }
 
