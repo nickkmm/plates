@@ -159,7 +159,10 @@ string is a prop, with a generic Spanish default where one makes sense
   `onOpenChange`. The screen binds them to `nuqs`, so filters and the open
   item live in the URL. The side panel opens from the right (full width on
   narrow screens), traps focus, closes on `Esc` and returns focus to what
-  opened it, without moving the list behind.
+  opened it, without moving the list behind. The search input and the
+  clear button are 44px tall, so the filter controls a screen passes as
+  `children` are 44px tall too (`h-11`; a `SelectTrigger` needs
+  `data-[size=default]:h-11`, which overrides its 32px default).
 - **StatusBadge** takes a `tone` (`neutral`, `success`, `warning`,
   `danger`, `info`) and the visible `label`; each screen maps its own
   statuses to a tone.

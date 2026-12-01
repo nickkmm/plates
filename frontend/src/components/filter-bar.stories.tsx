@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 function StatusFilter({ label = "Estado" }: { label?: string }) {
   return (
     <Select>
-      <SelectTrigger aria-label={label} className="h-11">
+      <SelectTrigger aria-label={label} className="data-[size=default]:h-11">
         <SelectValue placeholder={label} />
       </SelectTrigger>
       <SelectContent>
