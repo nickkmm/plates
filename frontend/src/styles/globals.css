@@ -10,6 +10,32 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-heading: var(--font-sans);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-brand-yellow-foreground: var(--brand-yellow-foreground);
+  --color-brand-red: var(--brand-red);
+  --color-ink-900: var(--ink-900);
+  --color-ink-800: var(--ink-800);
+  --color-ink-700: var(--ink-700);
+  --color-ink-600: var(--ink-600);
+  --color-gray-600: var(--gray-600);
+  --color-gray-500: var(--gray-500);
+  --color-gray-200: var(--gray-200);
+  --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-info: var(--info);
+  --color-info-tint: var(--info-tint);
+  --color-plate-particular: var(--plate-particular);
+  --color-plate-public: var(--plate-public);
+  --color-plate-trailer: var(--plate-trailer);
+  --color-plate-trailer-foreground: var(--plate-trailer-foreground);
+  --color-plate-trailer-border: var(--plate-trailer-border);
+  --color-plate-ink: var(--plate-ink);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,73 +74,102 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* INGSE design tokens (docs/FRONTEND.md, "Visual identity"). The only place
+   in src/ that holds color values; everything else uses these by name. */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Brand. Never redefined by the dark theme. */
+  --brand-yellow: #FFCC00;
+  --brand-yellow-foreground: #141414;
+  --brand-red: #E53935;
+
+  /* Inks and grays. */
+  --ink-900: #141414;
+  --ink-800: #1E1E1E;
+  --ink-700: #222222;
+  --ink-600: #353535;
+  --gray-600: #54595F;
+  --gray-500: #7A7A7A;
+  --gray-200: #E5E5E5;
+  --surface: #FFFFFF;
+  --canvas: #F9F9F9;
+
+  /* Status: a strong color and a tint background each. */
+  --success: #1A8F55;
+  --success-tint: #E7F6EE;
+  --warning: #B45309;
+  --warning-tint: #FFF4E0;
+  --danger: #C62828;
+  --danger-tint: #FDECEC;
+  --info: #3957FF;
+  --info-tint: #EEF1FF;
+
+  /* Plates: physical objects, identical in both themes. */
+  --plate-particular: var(--brand-yellow);
+  --plate-public: #E4E4E0;
+  --plate-trailer: #1E7A3C;
+  --plate-trailer-foreground: #FFFFFF;
+  --plate-trailer-border: #0F4D24;
+  --plate-ink: #141414;
+
+  /* shadcn variables, pointed at the tokens above. */
+  --background: var(--canvas);
+  --foreground: var(--ink-900);
+  --card: var(--surface);
+  --card-foreground: var(--ink-900);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink-900);
+  --primary: var(--brand-yellow);
+  --primary-foreground: var(--brand-yellow-foreground);
+  --secondary: var(--gray-200);
+  --secondary-foreground: var(--ink-900);
+  --muted: var(--gray-200);
+  --muted-foreground: var(--gray-600);
+  --accent: var(--gray-200);
+  --accent-foreground: var(--ink-900);
+  --destructive: var(--danger);
+  --border: var(--gray-200);
+  --input: var(--gray-500);
+  --ring: var(--brand-yellow);
+  --chart-1: var(--brand-yellow);
+  --chart-2: var(--info);
+  --chart-3: var(--success);
+  --chart-4: var(--warning);
+  --chart-5: var(--danger);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--ink-900);
+  --sidebar-primary: var(--brand-yellow);
+  --sidebar-primary-foreground: var(--brand-yellow-foreground);
+  --sidebar-accent: var(--gray-200);
+  --sidebar-accent-foreground: var(--ink-900);
+  --sidebar-border: var(--gray-200);
+  --sidebar-ring: var(--brand-yellow);
 }
 
+/* Dark theme: only the themeable tokens change; the shadcn variables follow
+   through var(). ink-900 is the text ink, so it turns light; ink-700 stays a
+   dark fill but lifts off the canvas so the default button remains visible. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --ink-900: #F2F2F2;
+  --ink-700: #3D3D3D;
+  --gray-600: #B4B8BD;
+  --gray-500: #8C8C8C;
+  --gray-200: #333333;
+  --surface: #1C1C1C;
+  --canvas: #121212;
+
+  --success: #5BD69A;
+  --success-tint: #10291C;
+  --warning: #F5B14C;
+  --warning-tint: #2E1F08;
+  --danger: #FF8A80;
+  --danger-tint: #3A1414;
+  --info: #9AABFF;
+  --info-tint: #161C3D;
+
+  /* --danger turns light for text and borders; the destructive fill keeps a
+     deep red so its white text stays above 4.5:1. */
+  --destructive: #C62828;
 }
 
 @layer base {
@@ -126,5 +181,13 @@
   }
   html {
     @apply font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply font-semibold;
   }
 }
