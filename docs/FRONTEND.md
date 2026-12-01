@@ -92,7 +92,13 @@ everything the user reads on screen is Spanish.
    yellow for `PARTICULAR` types, a slightly gray white (`#E4E4E0`, so it
    stands apart from the white of the interface) for `PÚBLICO` types, green with white
    text for `REMOLQUE`. The color is derived from the type in one function,
-   never chosen per screen, and the type is also given as text (tooltip and
+   `plateStyle(type)` in `src/components/plate-style.ts`, never chosen per
+   screen. It ignores case and accents and checks, in order: `REMOLQUE`
+   (green), `PUBLICO` (gray white), `PARTICULAR` or `ORNAMENTAL` (yellow;
+   `ORNAMENTAL` is yellow until the owner says otherwise). Any other type,
+   empty included, gets the `unknown` kind: a neutral style from the
+   themeable tokens (`muted` background, `foreground` text), so it never
+   passes for a real plate class. The type is also given as text (tooltip and
    accessible name), so the color is never the only cue.
 10. **No prop drilling: React Context for shared client state.** A value
     that many components at different depths need is provided once and read
@@ -345,18 +351,54 @@ read from that site's CSS and checked against screenshots (November 2026).
   white text on `brand-yellow` (the site's cookie button) is about 1.6:1
   contrast, so primary buttons use `ink-900` text instead; yellow text is
   only used on dark backgrounds, never on white.
-- The tokens live in one place (the Tailwind theme or CSS variables in
-  `frontend/src/app/globals.css`) so every screen uses them by name.
+- The tokens live in one place, the CSS variables in
+  `frontend/src/styles/globals.css`, each mapped into the Tailwind theme
+  (`@theme inline`, `--color-<name>`), so every screen uses them by name
+  (`bg-brand-yellow`, `text-ink-900`, `bg-plate-trailer`). No other file
+  under `frontend/src` holds a hex color. Besides the table above
+  (`canvas` is `#F9F9F9`, the content background; `surface` is white,
+  for cards):
+
+  | Token | Value | Use |
+  |---|---|---|
+  | `brand-yellow-foreground` | `#141414` | Text on `brand-yellow` (primary buttons); never changes with the theme |
+  | `brand-red` | `#E53935` | The login slogan only |
+  | `success` / `success-tint` | `#1A8F55` / `#E7F6EE` | Status color and its tint background |
+  | `warning` / `warning-tint` | `#B45309` / `#FFF4E0` | Same |
+  | `danger` / `danger-tint` | `#C62828` / `#FDECEC` | Same; invalid fields and the destructive button |
+  | `info` / `info-tint` | `#3957FF` / `#EEF1FF` | Same |
+  | `plate-particular` | `brand-yellow` | `PARTICULAR` and `ORNAMENTAL` plates |
+  | `plate-public` | `#E4E4E0` | `PÚBLICO` plates |
+  | `plate-trailer`, `-foreground`, `-border` | `#1E7A3C`, white, `#0F4D24` | `REMOLQUE` plates |
+  | `plate-ink` | `#141414` | Text and border of yellow and public plates |
+
+  The shadcn variables point at these tokens: `--background` is `canvas`,
+  cards and popovers `surface`, `--primary` `brand-yellow` with
+  `brand-yellow-foreground` text, the focus `--ring` `brand-yellow` (as in
+  the prototypes). Decisions: `--destructive` uses `danger`, not
+  `brand-red` (white on `#E53935` is about 4:1, below AA); muted text
+  (`--muted-foreground`) is `gray-600`, not `gray-500` (`#7A7A7A` on
+  white is about 4.3:1), and `gray-500` is kept for borders of inputs and
+  other non-text uses.
 
 ### Dark mode
 
 Light is the default; dark mode follows the operating system until the user
-picks one with the toggle in the top bar (remembered per browser). It is
+picks one with the toggle in the top bar (remembered per browser). The theme
+is handled by `next-themes` (`ThemeProvider` in `src/app/providers.tsx`,
+`dark` class on `<html>`, choice stored in `localStorage` under `theme`,
+set before the first paint), and the toggle is `ThemeToggle` in
+`src/components/theme-toggle.tsx` (a shared composite, not `components/ui`,
+because it carries Spanish copy). It is
 built from the same tokens: the theme only redefines the CSS variables
 (`--surface`, `--canvas`, grays, text inks and the status tints) under a
 `dark` class, so components never hard-code a color for one theme. Things
 that represent physical objects keep their real colors in both themes:
-plates, and the dark text on the yellow brand color. Every screen is
+plates, and the dark text on the yellow brand color. In dark, `ink-900`
+(the text ink) turns light and `ink-700` lifts to a lighter dark gray, so
+the default button stays visible on the canvas; `danger` turns light for
+text and borders, while `--destructive` keeps a deep red so the white text
+of the destructive button stays above 4.5:1. Every screen is
 checked in both themes during the review (contrast included).
 
 ### Login screen
