@@ -51,10 +51,15 @@ frontend/src/
     customers/
     ...
   components/
-    ui/                         shadcn primitives: Button, Input, Dialog, Sheet, ...
-    (shared composites)         DataTable, PageHeader, EmptyState, StatusBadge,
-                                MoneyInput, PlateInput, DateRangePicker,
-                                ConfirmDialog, FileDropzone, KeyboardHint
+    ui/                         shadcn primitives: Button, Input, Select, Sheet,
+                                AlertDialog, Checkbox, DropdownMenu, Skeleton,
+                                Table, Tooltip, ...
+    (shared composites)         DataTable, FilterBar, SidePanel, PageHeader,
+                                EmptyState, StatusBadge, ConfirmDialog,
+                                Skeleton variants, KeyboardHint, Toaster and
+                                toast helpers, Plate, ThemeToggle
+                                (upcoming: MoneyInput, PlateInput,
+                                DateRangePicker, FileDropzone)
   lib/
     api/                        generated client (never edited by hand) + fetch middleware
     auth/                       session from /api/auth/me, permission helpers
@@ -125,6 +130,53 @@ everything the user reads on screen is Spanish.
     - If shared client state outgrows Context (many independent slices,
       frequent updates), the next step is a small store (`zustand`), decided
       per case.
+
+### Shared list components
+
+Every list screen is built from the same composites in `src/components/`
+(each with its stories in Storybook). They are presentational: they fetch
+nothing, hold no server data and carry no domain words or types; every
+string is a prop, with a generic Spanish default where one makes sense
+("Buscar", "Limpiar filtros", "Columnas", "Cancelar", "Deshacer").
+
+- **DataTable** (`components/data-table`): generic over the row type, takes
+  TanStack Table column definitions (`createDataTableColumnHelper<Row>()`)
+  and `data`. Sorting by header (with `aria-sort`), a column menu
+  (`enableColumnVisibility`), row selection with select-all
+  (`enableRowSelection`, `onSelectedRowsChange`), `onRowClick` on click and
+  `Enter`, and the `loading` (skeleton rows), `empty` and `error` slots.
+  Sorting, selection and column visibility work on their own or controlled
+  through props (`sorting` + `onSortingChange`, ...), so a screen can bind
+  them to the URL. Sorting is client-side, with no virtualization: 1 000 rows
+  sort in about 0.1 s.
+- **Narrow screens: horizontal scroll.** The table scrolls horizontally
+  inside its own container (the page never scrolls sideways) and keeps its
+  columns, alignment and sorting; there is no stacked "card" layout per
+  screen. The container is also the vertical scroller (at most 70% of the
+  viewport height by default), which is what keeps the header sticky.
+- **FilterBar** and **SidePanel** take all their state from props: the
+  search text, the active-filters flag and `onClear`; `open` and
+  `onOpenChange`. The screen binds them to `nuqs`, so filters and the open
+  item live in the URL. The side panel opens from the right (full width on
+  narrow screens), traps focus, closes on `Esc` and returns focus to what
+  opened it, without moving the list behind. The search input and the
+  clear button are 44px tall, so the filter controls a screen passes as
+  `children` are 44px tall too (`h-11`; a `SelectTrigger` needs
+  `data-[size=default]:h-11`, which overrides its 32px default).
+- **StatusBadge** takes a `tone` (`neutral`, `success`, `warning`,
+  `danger`, `info`) and the visible `label`; each screen maps its own
+  statuses to a tone.
+- **ConfirmDialog** is only for destructive actions: its description says
+  exactly what is lost, focus starts on Cancel, and it stays open (with
+  `loading`) until the screen closes it.
+- **Toasts:** one `Toaster` (`components/toaster.tsx`, themed with the
+  tokens) is mounted in `src/app/providers.tsx`. Success messages go
+  through `toastSuccess(message, { undo: { onUndo } })`, which adds the
+  "Deshacer" button for reversible actions; errors through `toastError`.
+- **PageHeader**, **EmptyState** (one line and one optional action),
+  **Skeleton variants** (`SkeletonText`, `SkeletonTableRows`,
+  `SkeletonBlock`, announced once as loading) and **KeyboardHint** (one
+  `<kbd>` per key, also inside a Tooltip) complete the set.
 
 ## UX principles
 
