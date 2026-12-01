@@ -61,8 +61,14 @@ frontend/src/
                                 MoneyInput, PlateInput, Combobox,
                                 DateRangePicker, FileDropzone
   lib/
-    api/                        generated client (never edited by hand) + fetch middleware
-    auth/                       session from /api/auth/me, permission helpers
+    api/
+      schema.d.ts               generated types (never edited by hand)
+      client.ts                 browser client: X-Requested-With, token refresh
+      server.ts                 server-only client (API_INTERNAL_URL + cookies)
+      errors.ts                 ApiError and unwrap
+      login-redirect.ts         redirect to /login with a safe next
+    auth/                       session from /api/auth/me: SessionProvider,
+                                useSession, usePermission, <Can>
     format.ts                   COP currency, money fields, dates (dd/mm/yyyy,
                                 America/Bogota), plate numbers
     dates.ts                    today in Bogota and the date range presets

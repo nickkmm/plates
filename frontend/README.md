@@ -28,7 +28,49 @@ only to add or update a dependency, and commit the lockfile with it.
 Flask API exports. Never edit it by hand. `src/lib/api/client.ts` creates the
 `openapi-fetch` client typed with it: same-origin `/api` paths, cookies
 included, and the `X-Requested-With: XMLHttpRequest` header that
-[`docs/WEB.md`](../docs/WEB.md) requires for `/api`.
+[`docs/WEB.md`](../docs/WEB.md) requires for `/api`, on every request (GET
+included).
+
+**Token refresh.** The access token lives 5 minutes. When a request answers
+`401`, the client's middleware calls `POST /api/auth/refresh` and retries the
+request once with its original method, URL, headers and body. The refresh is
+single-flight: every request that gets a `401` while one is running waits for
+that same refresh, because the refresh token is rotated and two parallel
+refreshes would revoke the session. A retry that answers `401` again is
+returned as is (no second refresh). A `401` from `/api/auth/refresh`,
+`/api/auth/login` or `/api/auth/logout` never triggers a refresh. When the
+refresh is refused, the browser goes to `/login?next=<current path and query>`
+(once, and not when already on `/login`); `next` is kept only when it is a
+same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`,
+the same rule as `is_safe_next` on the Flask side), otherwise it is `/`. A
+refresh that fails at the network level does not log the user out: the request
+fails with the network error below.
+
+**Errors.** `src/lib/api/errors.ts` exports `ApiError { status, code, message }`.
+An API error body `{"error": {"code", "message"}}` keeps the API's code and
+Spanish message; any other body (HTML, empty, unexpected JSON) becomes
+`unexpected_response` with "Algo salió mal. Intenta de nuevo en unos
+minutos."; a failed fetch becomes `status: 0`, `network_error` with "No pudimos
+conectar con el servidor. Revisa tu conexión e inténtalo de nuevo." In a
+TanStack Query `queryFn`, `return unwrap(await api.GET(...))` returns the data
+or throws the `ApiError`. The client never shows a toast itself: each screen
+decides how to show the error.
+
+**Server client.** Server components and route handlers call
+`await getServerApi()` from `src/lib/api/server.ts` (`import "server-only"`,
+so a client component can't import it). It creates a new client per call that
+sends the incoming request's cookies to `API_INTERNAL_URL`, a server-only
+environment variable with the Flask API's address on the internal network
+(for example `http://web:8000`); it is never sent to the browser and the call
+throws when it is unset. There is no refresh on the server: a `401` maps to an
+`ApiError`.
+
+**Session.** `src/lib/auth/` loads `GET /api/auth/me` through TanStack Query in
+`SessionProvider` (mounted in `src/app/providers.tsx`) and exposes
+`useSession()` (`{ user, permissions, status }`, `status` one of `loading`,
+`authenticated`, `unauthenticated`, `error`), `usePermission(code)` and
+`<Can permission="...">`, which renders its children only when the permission
+is held (nothing while the session loads). Import them from `@/lib/auth`.
 
 When an `/api` endpoint or model changes, regenerate both files from the repo
 root and commit them together:
