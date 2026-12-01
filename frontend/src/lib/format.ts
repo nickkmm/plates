@@ -15,13 +15,27 @@ const dateTimeParts = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 
+// "1234567" -> "1.234.567": dots as the COP thousands separator.
+function groupThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 /** COP with no decimals: 130000 -> "$\u00a0130.000", -5000 -> "-$\u00a05.000". */
 export function formatCurrency(value: number): string {
   const pesos = Math.round(value);
-  const digits = Math.abs(pesos)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const digits = groupThousands(Math.abs(pesos).toString());
   return `${pesos < 0 ? "-" : ""}$\u00a0${digits}`;
+}
+
+/** Whole pesos from typed text, digits only: "$ 1.500" -> 1500, "" -> null. */
+export function parseMoney(text: string): number | null {
+  const digits = text.replace(/\D/g, "");
+  return digits === "" ? null : Number(digits);
+}
+
+/** The text of a money field, with no currency sign: 130000 -> "130.000", null -> "". */
+export function formatMoneyInput(value: number | null): string {
+  return value === null ? "" : groupThousands(value.toString());
 }
 
 // A date-only string is that calendar day at Bogota midnight (UTC-5, no DST),
@@ -51,4 +65,9 @@ export function formatDateTime(value: Date | string): string {
 /** Trimmed, uppercased, inner whitespace collapsed; no separator added. */
 export function formatPlate(number: string): string {
   return number.trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+/** A typed plate number as stored: uppercased, no whitespace and no dashes. */
+export function normalizePlate(text: string): string {
+  return text.replace(/[\s-]+/g, "").toUpperCase();
 }

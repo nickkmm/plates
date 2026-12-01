@@ -57,13 +57,15 @@ frontend/src/
     (shared composites)         DataTable, FilterBar, SidePanel, PageHeader,
                                 EmptyState, StatusBadge, ConfirmDialog,
                                 Skeleton variants, KeyboardHint, Toaster and
-                                toast helpers, Plate, ThemeToggle
-                                (upcoming: MoneyInput, PlateInput,
-                                DateRangePicker, FileDropzone)
+                                toast helpers, Plate, ThemeToggle,
+                                MoneyInput, PlateInput, Combobox,
+                                DateRangePicker, FileDropzone
   lib/
     api/                        generated client (never edited by hand) + fetch middleware
     auth/                       session from /api/auth/me, permission helpers
-    format.ts                   COP currency, dates (dd/mm/yyyy, America/Bogota)
+    format.ts                   COP currency, money fields, dates (dd/mm/yyyy,
+                                America/Bogota), plate numbers
+    dates.ts                    today in Bogota and the date range presets
   styles/globals.css            design tokens
 ```
 
@@ -177,6 +179,49 @@ string is a prop, with a generic Spanish default where one makes sense
   **Skeleton variants** (`SkeletonText`, `SkeletonTableRows`,
   `SkeletonBlock`, announced once as loading) and **KeyboardHint** (one
   `<kbd>` per key, also inside a Tooltip) complete the set.
+
+### Shared form components
+
+The fields screens build their forms from, in `src/components/`, each with
+its stories in Storybook. Like the list components they are presentational
+(no API call, no domain words or types, every string a prop with a neutral
+Spanish default) and work with React Hook Form: the value and `onChange`
+are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
+`aria-*` props reach the `<input>`. Their main controls are 44px tall.
+
+- **MoneyInput**: the value is `number | null`, whole pesos, `null` while
+  empty (so a required field can tell "not typed" from 0). It shows the
+  thousands dots while typing (`formatMoneyInput` in `lib/format.ts`, the
+  same grouping as `formatCurrency`; `parseMoney` reads it back), accepts
+  only digits (no cents, no sign) and keeps the caret on the same digit.
+- **PlateInput**: the value is a string, always normalized by
+  `normalizePlate` (`lib/format.ts`): uppercase, no whitespace and **no
+  dashes**, one step further than the back end's `clean_plate`, which
+  removes only whitespace. `validate(value)` returns the error message or
+  `null`; the message shows under the field (`aria-describedby`,
+  `aria-invalid`). A valid value is also drawn as `<Plate>` with
+  `plateType`. Plate formats, plate types and their messages belong to the
+  feature that passes `validate`, never to `components/`.
+- **Combobox** (`components/combobox`): generic over the option type;
+  the screen passes `search(query) => Promise<Option[]>`,
+  `getOptionLabel` / `getOptionValue`, `value` / `onChange` and `label`.
+  The search is debounced (`debounceMs`, 300 by default) and a response to
+  an older query is dropped. `createLabel` with `onCreate` adds an item that
+  creates what was typed. Arrows move, `Enter` picks, `Esc` closes.
+- **DateRangePicker**: the value is `{ from, to }` with date-only
+  `YYYY-MM-DD` days (both included) or `null`, shown as
+  `dd/mm/yyyy - dd/mm/yyyy`. The presets are props (`label` and
+  `range(today)`); `lib/dates.ts` has `todayInBogota()` and the usual
+  ranges (`todayRange`, `yesterdayRange`, `thisWeekRange` from Monday,
+  `thisMonthRange` from the 1st), all on the Bogota calendar whatever the
+  machine's time zone. The calendar (shadcn `Calendar`, `react-day-picker`)
+  starts weeks on Monday.
+- **FileDropzone**: a file is dropped or chosen (click, `Enter` or
+  `Space`); `accept` (MIME types and extensions) and `maxSizeBytes` refuse
+  the rest with a message under the zone (`role="alert"`) built from those
+  props. Accepted files go to `onFile` (or `onFiles` with `multiple`). It
+  uploads nothing: the screen uploads and passes `progress` (0 to 100),
+  shown as a progress bar with the file name.
 
 ## UX principles
 
