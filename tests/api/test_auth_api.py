@@ -93,16 +93,11 @@ def _csrf_token(client, path: str) -> str:
 
 
 def _admin_web_client(user_id: int):
-    """A browser of its own, logged in to the Jinja app as the admin through
-    /login, and the CSRF token of its session read from the edit page of
-    `user_id` (CSRF stays on; login clears the session, so the token of the
-    login page no longer counts)."""
+    """A browser of its own, signed in as the admin through /api/auth/login,
+    and the CSRF token of its session read from the edit page of `user_id`
+    (CSRF stays on for the Jinja pages)."""
     admin = flask_app.test_client()
-    resp = admin.post(
-        "/login",
-        data={"username": TEST_USERNAME, "password": TEST_PASSWORD, "csrf_token": _csrf_token(admin, "/login")},
-    )
-    assert resp.status_code == 302
+    assert api_login(admin, TEST_USERNAME, TEST_PASSWORD).status_code == 200
     return admin, _csrf_token(admin, f"/usuarios/{user_id}")
 
 
@@ -177,7 +172,7 @@ class TestLogin:
     def test_csrf_stays_on_but_the_api_is_exempt(self, client, clean_db):
         assert flask_app.config["WTF_CSRF_ENABLED"]
         assert api_login(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200
-        resp = client.post("/login", data={"username": TEST_USERNAME, "password": TEST_PASSWORD})
+        resp = client.post("/logout")
         assert resp.status_code == 400
         assert "csrf" not in resp.content_type and "text/html" in resp.content_type
 

@@ -15,7 +15,7 @@ from datetime import date
 from urllib.parse import urlparse
 
 from app.orders import repository as orders_repository
-from tests.web._helpers import _insert_order, make_row
+from tests.web._helpers import _insert_order, log_in, make_row
 
 
 class TestProduccionRole:
@@ -152,8 +152,7 @@ class TestPuntoVentaRole:
 
     def test_lands_on_ingest_not_records(self, client, punto_venta_credentials):
         username, password = punto_venta_credentials
-        resp = client.post("/login", data={"username": username, "password": password})
-        assert resp.status_code == 302
+        assert log_in(client, username, password).status_code == 200
         resp2 = client.get("/")
         assert urlparse(resp2.headers["Location"]).path == "/ingest"
 

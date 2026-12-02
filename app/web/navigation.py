@@ -54,8 +54,7 @@ def landing_url(permissions: Iterable[str] | None = None) -> str:
     NAV_ITEMS entry their permissions open. With none, `/` -- which answers
     the 403 "no permissions" page itself instead of redirecting again, so
     there is no redirect loop. `permissions` defaults to the request's access
-    token; POST /login passes the new ones, because its request has no token
-    yet."""
+    token."""
     allowed = has_permission if permissions is None else set(permissions).__contains__
     for endpoint, _label, permission, _active in NAV_ITEMS:
         if allowed(permission):

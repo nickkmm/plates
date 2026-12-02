@@ -10,8 +10,10 @@ access token expires (5 minutes) and the refresh reloads them.
 Without a valid token a request is refused: an `/api` request with the JSON
 401, a genuine but expired token with a redirect through
 `auth_api.refresh_continue` (which rotates the tokens and comes back), and
-anything else with a redirect to `auth_routes.login`. Endpoints are named
-through url_for, never imported, so this module depends on no domain package.
+anything else with a redirect to the login page, `/login` (login_url), which
+is the Next.js screen behind the proxy, not a Flask route. Endpoints are
+named through url_for, never imported, so this module depends on no domain
+package.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from flask import abort, g, redirect, request, session, url_for
 from werkzeug.wrappers import Response
@@ -29,6 +31,9 @@ from app.shared.timezones import utc_now
 from app.shared.tokens import ACCESS_COOKIE, AccessClaims, ExpiredTokenError, TokenError, decode_access_token
 
 View = Callable[..., Any]
+
+# The Next.js login screen (frontend/src/app/(auth)/login), routed by the proxy.
+LOGIN_PATH = "/login"
 
 
 def _load() -> None:
@@ -86,6 +91,13 @@ def is_safe_next(target: str | None) -> bool:
     return not parsed.scheme and not parsed.netloc
 
 
+def login_url(next_path: str | None = None) -> str:
+    """The login page, with `next` (url-encoded) when one is given."""
+    if not next_path:
+        return LOGIN_PATH
+    return f"{LOGIN_PATH}?{urlencode({'next': next_path})}"
+
+
 def _next_target() -> str:
     """Where to come back to: the requested path for GET and HEAD. Any other
     method comes back to `/`, because the redirect turns it into a GET,
@@ -108,7 +120,7 @@ def _refuse() -> Response:
     # A session cookie from before the token login may still carry `user`;
     # it means nothing now, so drop it with the redirect.
     session.clear()
-    return redirect(url_for("auth_routes.login", next=_next_target()))
+    return redirect(login_url(_next_target()))
 
 
 def authenticated(view: View) -> View:

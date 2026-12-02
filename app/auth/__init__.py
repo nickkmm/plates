@@ -1,5 +1,5 @@
 """The auth domain: login, refresh and logout (app/auth/login.py, the Jinja
-routes and the JSON API), the users and roles admin screens, and their SQL
+logout route and the JSON API), the users and roles admin screens, and their SQL
 (app/auth/repository/). The per-request access check, permission_required,
 lives in app/shared/auth.py.
 
