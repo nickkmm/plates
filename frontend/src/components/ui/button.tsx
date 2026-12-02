@@ -5,14 +5,15 @@ import { Loader2Icon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:border-transparent disabled:bg-muted disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:border-transparent disabled:bg-muted disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           "bg-ink-700 text-white hover:bg-[color-mix(in_oklch,var(--ink-700),black_30%)]",
         primary:
-          "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),black_10%)]",
+          // A yellow ring would vanish around the yellow fill: the ring is ink.
+          "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),black_10%)] focus-visible:outline-foreground",
         ghost: "border-border bg-transparent text-foreground hover:bg-muted",
         destructive:
           "bg-destructive text-white hover:bg-[color-mix(in_oklch,var(--destructive),black_15%)]",
@@ -62,7 +63,7 @@ function Button({
         children
       ) : (
         <>
-          {loading && <Loader2Icon className="animate-spin" aria-hidden="true" />}
+          {loading && <Loader2Icon className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {children}
         </>
       )}
