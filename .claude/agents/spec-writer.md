@@ -31,7 +31,7 @@ in the main checkout; your one file goes there.
 4. The code the feature touches. Find the real files and components; don't
    guess at names.
 
-**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews) and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context; load the `vectorlab-ux-skills:page-patterns` skill and name the page pattern in the Requirements.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews) and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context; load the `page-patterns` skill and name the page pattern in the Requirements.
 
 ## Write spec.md
 
