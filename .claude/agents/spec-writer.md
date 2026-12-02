@@ -1,7 +1,7 @@
 ---
 name: spec-writer
 description: Factory step 2. Turns an accepted GitHub issue and intake's scope into factory/jobs/<job-id>/spec.md with testable acceptance criteria.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
 model: opus
 ---
 
@@ -31,7 +31,7 @@ in the main checkout; your one file goes there.
 4. The code the feature touches. Find the real files and components; don't
    guess at names.
 
-**Design inspiration.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design inspiration (21st.dev)": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews), and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews) and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context; load the `vectorlab-ux-skills:page-patterns` skill and name the page pattern in the Requirements.
 
 ## Write spec.md
 

@@ -560,30 +560,53 @@ skipped because "the prototype did it this way". Record the change and the
 reason in the PR description, and update this document when the change
 affects other screens or the shared rules.
 
-## Design inspiration (21st.dev)
+## Design workflow
 
-Before a screen or a shared component is designed, redesigned or reviewed,
-look for references on [21st.dev](https://21st.dev), a catalog of React,
-Tailwind and shadcn components (the same stack as `frontend/`). Claude Code
-reaches it through the `21st` MCP server; the factory's `spec-writer`,
-`builder` and `reviewer-ui` agents may call its read-only tools
-(`mcp__21st__search`, `mcp__21st__get_inspiration`,
-`mcp__21st__get_theme`).
+Every screen or shared component that is designed, redesigned or reviewed
+goes through four steps. The precedence when they disagree: what the owner
+asks for, then this document, then `.ux-profile.md`, then the skills.
 
-- **Search widely.** Run several queries (the screen's purpose, its layout,
-  its key control, its mood), open the preview images (`previewUrl`) and
-  keep 3 to 5 references. Record them (name, URL and what each one is a
-  reference for) in the spec, `build.md` or the UI review.
+1. **Inspiration: [21st.dev](https://21st.dev).** A catalog of React,
+   Tailwind and shadcn components (the same stack as `frontend/`), reached
+   through the `21st` MCP server. Run several searches (the screen's
+   purpose, its layout, its key control, its mood), open the preview images
+   (`previewUrl`) and keep 3 to 5 references, recorded (name, URL, what
+   each one is a reference for) in the spec, `build.md` or the review.
+2. **Direction: the `frontend-design` skill.** Before coding, a short design
+   plan (colours from the tokens, type, an ASCII wireframe, alignment, the
+   one memorable element), checked against the skill's list of generic
+   "AI-generated" tells and revised where it reads like a template.
+3. **Rules: the VectorLab UX skills** (`vectorlab-ux-skills:*`): layout and
+   taste (`anti-slop`, `colour-palette`, `typography`, `spacing`,
+   `viewports`, `page-patterns`), interaction (`forms`, `keyboard`,
+   `surfaces`, `defaults`, `icon-buttons`), feedback (`loaders`,
+   `empty-states`), voice (`verbs`, `errors`, `labels`) and motion
+   (`motion`, `transitions`, `reduced-motion`). The project profile they
+   read is `.ux-profile.md` at the repo root.
+4. **Audit: `vectorlab-ux-skills:ux-audit`** with screenshots at 375 and
+   1280 px, light and dark. Applicable hard-rule fails are fixed before the
+   work is called done.
+
+Who does what in the factory: `spec-writer` finds the references and names
+the page pattern; `builder` writes the design plan, applies the rules and
+runs the audit; `reviewer-ui` re-runs the visual audit and compares with
+the references; `reviewer-ux` checks the interaction and voice rules.
+
 - **Inspiration, not source.** Take layout, hierarchy, spacing and
-  interaction ideas. Don't install 21st packages or paste their code
-  (`get_component` is not available to the agents): build with this
-  project's tokens and shared components.
-- **INGSE identity wins.** Ink/black panels, the yellow diagonal stripes,
-  the red slogan, the logo and the Spanish copy of this document stay; drop
-  what doesn't apply to an internal staff tool (social sign-in, testimonials,
-  "create account", pricing).
-- Send no business data, customer data or code to 21st: only a description
-  of the UI being looked for.
+  interaction ideas from 21st. Don't install its packages or paste its code
+  (`get_component` is not given to the agents): build with this project's
+  tokens and shared components.
+- **INGSE identity wins.** Ink panels, `brand-yellow`, the yellow diagonal
+  stripes, the red slogan, the logo and Spanish copy stay; drop what doesn't
+  fit an internal staff tool (social sign-in, testimonials, "create
+  account", pricing). The skills' copy examples are English; the writing
+  rules of this document win.
+- Send no business data, customer data or code to 21st: only a
+  description of the UI being looked for.
+- The skills and the `21st` MCP server are installed in Claude Code on the
+  owner's machine (plugins `frontend-design` and `vectorlab-ux-skills`,
+  MCP server `21st` at user scope), not in this repo. Another machine
+  running the factory needs them installed too.
 
 ## Process
 
