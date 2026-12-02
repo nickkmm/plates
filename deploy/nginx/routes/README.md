@@ -1,0 +1,35 @@
+# Per-screen routes to the Next.js front end
+
+`plates-proxy` (`deploy/nginx/nginx.conf`) sends every path to Flask
+(`plates-web`) except `/_next/`. A screen goes to Next (`plates-front`) only
+once it has been migrated (`docs/MIGRATION_PLAN.md`, "Phase 3"), and this
+folder is where that switch lives.
+
+- One `<screen>.conf` file per migrated screen, holding the `location`
+  blocks for its paths, each with `proxy_pass $front;`.
+- The files are included inside the `server` block
+  (`include /etc/nginx/routes/*.conf;`, before the default `location /`),
+  so they can use the `$front` and `$web` variables.
+- They must not set `proxy_set_header`: a `location` that sets one drops
+  the headers set once at `server` level (`Host`, `X-Real-IP`,
+  `X-Forwarded-For`, `X-Forwarded-Proto`), and the public form's anti-spam
+  check needs `X-Real-IP`.
+- Adding the file switches the screen to Next; removing it switches the
+  screen back to Flask. It ships as a normal PR, and the `nginx` job in
+  `.github/workflows/test.yml` runs `nginx -t` on it.
+
+Only this README is here today: no screen is routed to Next yet. An example,
+for a hypothetical `customers.conf`:
+
+```nginx
+location = /customers {
+    proxy_pass $front;
+}
+
+location /customers/ {
+    proxy_pass $front;
+}
+```
+
+`proxy_pass` takes the variable with no URI part, so the original request URI
+reaches Next unchanged.

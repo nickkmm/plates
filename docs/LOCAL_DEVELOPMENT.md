@@ -8,8 +8,9 @@ README does not cover.
 
 ## Infra gotchas
 
-- **Fixed container names and ports**: `plates-db-1` (host `5433`) and
-  `plates-web` (host `8000`). Only **one** instance of each can run at a
+- **Fixed container names and ports**: `plates-db-1` (host `5433`),
+  `plates-web` (host `8000`), `plates-proxy` (host `8090`) and
+  `plates-front` (no host port, reached through `plates-proxy`). Only **one** instance of each can run at a
   time on a given machine — if you need to bring the project up from two
   different worktrees/branches in parallel (e.g. two agents working at the
   same time), they have to coordinate so they do not step on the same
@@ -30,6 +31,28 @@ README does not cover.
 The Next.js front end is a separate npm project with its own Node version
 (`frontend/.nvmrc`). Setup, dev server, the API client generation and every
 check are in [`frontend/README.md`](../frontend/README.md).
+
+To run the whole stack as production routes it (`plates-proxy` in front of
+`plates-web` and `plates-front`, see
+[`ARCHITECTURE.md`](ARCHITECTURE.md#deployment-docker-compose)):
+
+```sh
+docker network create informes_informes_net   # once, if it does not exist
+docker compose up -d --build
+```
+
+Then open `http://127.0.0.1:8090`. Flask serves every screen; `/_next/` is
+served by `plates-front` (built from `frontend.Dockerfile`).
+
+To check that the proxy passes the client IP through unchanged (the public
+form's anti-spam relies on `X-Real-IP`):
+
+```sh
+curl -s -H 'X-Real-IP: 203.0.113.7' 127.0.0.1:8090/healthz
+docker logs plates-web --tail 5
+```
+
+The last access-log line ends with `203.0.113.7`.
 
 ## Dozzle (web log viewer)
 
