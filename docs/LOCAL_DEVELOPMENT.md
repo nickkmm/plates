@@ -41,8 +41,16 @@ docker network create informes_informes_net   # once, if it does not exist
 docker compose up -d --build
 ```
 
-Then open `http://127.0.0.1:8090`. Flask serves every screen; `/_next/` is
-served by `plates-front` (built from `frontend.Dockerfile`).
+Then open `http://127.0.0.1:8090`. Flask serves every screen except the ones
+routed to Next in `deploy/nginx/routes/` (today `/login`); those and
+`/_next/` are served by `plates-front` (built from `frontend.Dockerfile`).
+
+Flask alone on its port no longer serves `/login` (it answers 404), so the
+redirect of a Flask page without a session lands on a 404 there. Sign in
+through the proxy stack above, or call `POST /api/auth/login` first (for
+example from the browser console:
+`fetch('/api/auth/login', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, body: JSON.stringify({username, password})})`)
+and then open the page.
 
 To check that the proxy passes the client IP through unchanged (the public
 form's anti-spam relies on `X-Real-IP`):

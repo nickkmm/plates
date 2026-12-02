@@ -88,7 +88,7 @@ end are.
 
 | Domain | Endpoint | Replaces |
 |---|---|---|
-| auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` | `/login`, `/logout` |
+| auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` | `/login` (moved: the Next.js login screen), `/logout` |
 | auth | `GET /api/users`, `POST /api/users`, `GET /api/users/{id}`, `PATCH /api/users/{id}`, `PUT /api/users/{id}/password` | `/usuarios`, `/usuarios/nuevo`, `/usuarios/<id>`, `/usuarios/<id>/password` |
 | auth | `GET /api/roles`, `POST /api/roles`, `GET /api/roles/{name}`, `PATCH /api/roles/{name}`, `DELETE /api/roles/{name}`, `GET /api/permissions` | `/usuarios/roles/*` |
 | customers | `GET /api/customers?q=`, `GET /api/customers/{id}`, `PATCH /api/customers/{id}`, `GET /api/customers/{id}/ownership-cards` | `/customers`, `/customers/<id>` |
@@ -231,7 +231,10 @@ safety net: it must pass unchanged apart from import paths.
   `npm run gen:api` producing `src/lib/api/`. CI fails if the committed contract
   or the generated client is out of date.
 - Login page, layout with the navigation menu (built from
-  `/api/auth/me` permissions), refresh middleware.
+  `/api/auth/me` permissions), refresh middleware. The login page is done:
+  `/login` is the Next.js screen (`frontend/src/app/(auth)/login/`), routed
+  by `deploy/nginx/routes/login.conf`, and Flask's `login.html` and
+  `GET`/`POST /login` are deleted.
 - nginx sends a path to Next only once that screen is migrated; everything
   else keeps going to Flask.
 

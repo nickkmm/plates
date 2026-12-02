@@ -3,7 +3,8 @@
 The Next.js front end that replaces the Jinja screens, one domain at a time
 (see [`docs/MIGRATION_PLAN.md`](../docs/MIGRATION_PLAN.md)). The stack, the
 folder structure and the rules are in [`docs/FRONTEND.md`](../docs/FRONTEND.md).
-Today it holds the skeleton and the tooling only: no screen is built yet.
+Its first screen is the login page, `/login` (`src/app/(auth)/login/` and
+`src/features/auth/`); every other path is still a Flask page.
 It ships as the `plates-front` container, built from
 [`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
 `plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
@@ -130,6 +131,22 @@ npm run e2e
 
 The config starts `npm run dev` itself (port 3000, or `PORT`) and runs the
 tests in `e2e/`, which include an `axe` accessibility scan.
+
+**Login e2e.** `e2e/login.spec.ts` signs in for real and checks the Flask page
+it lands on, so it runs against the whole stack behind the proxy, never
+`next dev`. Without the variables below its tests are skipped. From the repo
+root, start the stack (see
+[`docs/LOCAL_DEVELOPMENT.md`](../docs/LOCAL_DEVELOPMENT.md#front-end-frontend)),
+make sure a user exists in that database, then run:
+
+```sh
+docker compose up -d --build
+cd frontend
+E2E_BASE_URL=http://localhost:8090 E2E_USERNAME=... E2E_PASSWORD=... npm run e2e
+```
+
+With `E2E_BASE_URL` set the config starts no dev server and the placeholder
+smoke test is skipped (behind the proxy `/` is Flask's).
 
 ## Dependency direction (boundaries)
 
