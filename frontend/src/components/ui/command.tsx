@@ -5,6 +5,14 @@ import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "cn"
 import { SearchIcon } from "lucide-react"
 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+
 function Command({
   className,
   ...props
@@ -18,6 +26,46 @@ function Command({
       )}
       {...props}
     />
+  )
+}
+
+function CommandDialog({
+  title = "Command Palette",
+  description = "Search for a command to run...",
+  children,
+  className,
+  commandProps,
+  contentProps,
+  ...props
+}: React.ComponentProps<typeof Dialog> & {
+  title?: string
+  description?: string
+  className?: string
+  commandProps?: React.ComponentProps<typeof Command>
+  contentProps?: React.ComponentProps<typeof DialogContent>
+}) {
+  return (
+    <Dialog {...props}>
+      <DialogContent
+        {...contentProps}
+        className={cn("top-4 translate-y-0 overflow-hidden p-0 sm:top-[12vh] sm:max-w-xl", className)}
+        showCloseButton={false}
+      >
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <Command
+          {...commandProps}
+          className={cn(
+            "rounded-none! p-0 **:data-[slot=command-input-wrapper]:h-12 **:data-[slot=command-input-wrapper]:px-3",
+            commandProps?.className
+          )}
+        >
+          {children}
+        </Command>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -72,6 +120,35 @@ function CommandEmpty({
   )
 }
 
+function CommandGroup({
+  className,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+  return (
+    <CommandPrimitive.Group
+      data-slot="command-group"
+      className={cn(
+        "overflow-hidden p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function CommandSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+  return (
+    <CommandPrimitive.Separator
+      data-slot="command-separator"
+      className={cn("-mx-1 h-px bg-border", className)}
+      {...props}
+    />
+  )
+}
+
 function CommandItem({
   className,
   ...props
@@ -90,8 +167,11 @@ function CommandItem({
 
 export {
   Command,
+  CommandDialog,
   CommandInput,
   CommandList,
   CommandEmpty,
+  CommandGroup,
   CommandItem,
+  CommandSeparator,
 }
