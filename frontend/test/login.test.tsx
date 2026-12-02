@@ -56,7 +56,7 @@ function fill(username: string, password: string) {
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole("button", { name: /Iniciar sesión|Iniciando sesión/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Entrar|Iniciando sesión/ }));
 }
 
 beforeEach(() => {
@@ -82,7 +82,38 @@ describe("login screen", () => {
     expect(screen.getByText("Una buena señal para ti")).toBeInTheDocument();
     expect(screen.getByLabelText("Usuario")).toHaveFocus();
     expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "password");
-    expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
+
+  it("shows the footer line, the subtitle and the help text", () => {
+    mockApi({});
+    renderLogin();
+
+    expect(screen.getByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(screen.getByText("Ingresa con tu usuario del sistema.")).toBeInTheDocument();
+    expect(screen.getByText("INGSE · Señalización vial · Palmira")).toBeInTheDocument();
+    expect(
+      screen.getByText("¿Olvidaste la contraseña? Pídele a un administrador que la cambie."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows and hides the password with the toggle", () => {
+    mockApi({});
+    renderLogin();
+
+    const password = screen.getByLabelText("Contraseña");
+    const toggle = screen.getByRole("button", { name: "Mostrar contraseña" });
+    expect(toggle).toHaveAttribute("type", "button");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle);
+    expect(password).toHaveAttribute("type", "text");
+    const hide = screen.getByRole("button", { name: "Ocultar contraseña" });
+    expect(hide).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(hide);
+    expect(password).toHaveAttribute("type", "password");
+    expect(loginRequests).toHaveLength(0);
   });
 
   it("shows both field errors on an empty submit and sends no request", async () => {
@@ -118,7 +149,7 @@ describe("login screen", () => {
     renderLogin();
 
     fill("ana", "clave");
-    const form = screen.getByRole("button", { name: "Iniciar sesión" }).closest("form")!;
+    const form = screen.getByRole("button", { name: "Entrar" }).closest("form")!;
     fireEvent.submit(form);
     fireEvent.submit(form);
 
@@ -216,7 +247,7 @@ describe("login screen", () => {
     renderLogin();
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Iniciar sesión" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
     expect(replace).not.toHaveBeenCalled();
   });
 });

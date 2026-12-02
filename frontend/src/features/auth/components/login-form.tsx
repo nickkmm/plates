@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useId } from "react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ type LoginFormProps = {
 
 export function LoginForm({ onSubmit, pending = false, error = null, passwordRejected = false }: LoginFormProps) {
   const id = useId();
+  const [showPassword, setShowPassword] = useState(false);
   const {
     register,
     handleSubmit,
@@ -70,15 +72,26 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-password`}>Contraseña</Label>
-        <Input
-          id={`${id}-password`}
-          type="password"
-          autoComplete="current-password"
-          className="h-11"
-          aria-invalid={errors.password ? true : undefined}
-          aria-describedby={errors.password ? passwordError : undefined}
-          {...register("password")}
-        />
+        <div className="relative">
+          <Input
+            id={`${id}-password`}
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            className="h-11 pr-11"
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={errors.password ? passwordError : undefined}
+            {...register("password")}
+          />
+          <button
+            type="button"
+            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((shown) => !shown)}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-ring"
+          >
+            {showPassword ? <EyeOffIcon className="size-5" aria-hidden="true" /> : <EyeIcon className="size-5" aria-hidden="true" />}
+          </button>
+        </div>
         {errors.password && (
           <p id={passwordError} className="text-sm text-danger">
             {errors.password.message}
@@ -86,8 +99,9 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
         )}
       </div>
       <Button type="submit" variant="primary" loading={pending} className="w-full">
-        {pending ? "Iniciando sesión…" : "Iniciar sesión"}
+        {pending ? "Iniciando sesión…" : "Entrar"}
       </Button>
+      <p className="text-sm text-muted-foreground">¿Olvidaste la contraseña? Pídele a un administrador que la cambie.</p>
     </form>
   );
 }

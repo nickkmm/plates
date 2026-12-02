@@ -12,8 +12,8 @@ test.skip(
 
 async function signIn(page: Page, password = E2E_PASSWORD ?? "") {
   await page.getByLabel("Usuario").fill(E2E_USERNAME ?? "");
-  await page.getByLabel("Contraseña").fill(password);
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await page.getByLabel("Contraseña", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
 }
 
 test("signing in lands on the user's first Flask screen", async ({ page }) => {
@@ -40,7 +40,7 @@ test("a wrong password shows the error banner", async ({ page }) => {
 
   await expect(page.getByRole("alert")).toHaveText("Usuario o contraseña incorrectos.");
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByLabel("Contraseña")).toHaveValue("");
+  await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

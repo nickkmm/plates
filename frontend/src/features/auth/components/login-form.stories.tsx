@@ -17,7 +17,7 @@ export const Default: Story = {};
 
 export const FieldErrors: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Iniciar sesión" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Entrar" }));
   },
 };
 
@@ -28,6 +28,14 @@ export const WrongCredentials: Story = {
 };
 
 export const NetworkError: Story = { args: { error: NETWORK_MESSAGE } };
+
+export const PasswordShown: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Contraseña"), "clave");
+    await userEvent.click(canvas.getByRole("button", { name: "Mostrar contraseña" }));
+  },
+};
 
 export const LongUsername: Story = {
   play: async ({ canvasElement }) => {
