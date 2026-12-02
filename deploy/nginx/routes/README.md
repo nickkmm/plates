@@ -16,7 +16,9 @@ folder is where that switch lives.
   check needs `X-Real-IP`.
 - Adding the file switches the screen to Next; removing it switches the
   screen back to Flask. It ships as a normal PR, and the `nginx` job in
-  `.github/workflows/test.yml` runs `nginx -t` on it.
+  `.github/workflows/test.yml` runs `nginx -t` on it. The deploy restarts
+  `plates-proxy` after `docker compose up`, so the new file takes effect
+  on the next deploy (nginx reads its config only at start).
 
 `login.conf` is the first routed screen: it sends `/login` (exact match,
 query string included) to Next, and Flask no longer serves that path. A
