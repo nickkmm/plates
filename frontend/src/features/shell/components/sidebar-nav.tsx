@@ -1,0 +1,40 @@
+import { cn } from "cn";
+import { NavLink } from "@/features/shell/components/nav-link";
+import { isActiveHref, type NavGroup } from "@/features/shell/nav";
+
+type SidebarNavProps = {
+  groups: readonly NavGroup[];
+  pathname: string | null;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+  id?: string;
+};
+
+// The navigation, grouped by work area: the sidebar and the mobile drawer
+// render the same component. Collapsed, the headings stay for screen readers
+// and a rule separates the groups.
+export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id }: SidebarNavProps) {
+  return (
+    <nav id={id} aria-label="Principal" className="flex flex-col gap-4">
+      {groups.map((group, index) => (
+        <div key={group.id} className={cn("flex flex-col gap-1", collapsed && index > 0 && "border-t pt-4")}>
+          <h2 className={cn("px-3 text-xs font-medium text-muted-foreground", collapsed && "sr-only")}>
+            {group.label}
+          </h2>
+          <ul className="flex flex-col gap-0.5">
+            {group.items.map((item) => (
+              <li key={item.id}>
+                <NavLink
+                  item={item}
+                  active={isActiveHref(item.href, pathname)}
+                  collapsed={collapsed}
+                  onNavigate={onNavigate}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}

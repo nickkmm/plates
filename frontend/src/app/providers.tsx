@@ -5,10 +5,11 @@ import { ThemeProvider } from "next-themes";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useState } from "react";
 import { Toaster } from "@/components/toaster";
+import { CommandPaletteProvider } from "@/features/shell";
 import { SessionProvider } from "@/lib/auth";
 
 // App-wide providers (docs/FRONTEND.md, "Rules"): theme, server data, the
-// session from /api/auth/me, URL state and the toaster.
+// session from /api/auth/me, URL state, the command palette and the toaster.
 export function Providers({ children }: { children: React.ReactNode }) {
   // One client per browser tab, never shared between server requests.
   const [queryClient] = useState(
@@ -20,8 +21,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
           <NuqsAdapter>
-            {/* TODO(command palette): its provider wraps the children here. */}
-            {children}
+            <CommandPaletteProvider>{children}</CommandPaletteProvider>
             <Toaster />
           </NuqsAdapter>
         </SessionProvider>

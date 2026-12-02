@@ -1,0 +1,109 @@
+import {
+  BoxesIcon,
+  CalculatorIcon,
+  CopyCheckIcon,
+  FileSignatureIcon,
+  type LucideIcon,
+  ReceiptTextIcon,
+  ShoppingCartIcon,
+  SquareKanbanIcon,
+  TagsIcon,
+  UserCogIcon,
+  UsersIcon,
+} from "lucide-react";
+
+// The shell's only navigation config: the sidebar, the palette's "Ir a" group
+// and the / landing all read it. While legacy is true, href is today's Flask
+// URL and the entry is a plain <a> (a full page load), never next/link; a
+// screen task flips its own entry when the screen moves to Next.
+export type NavItem = {
+  id: string;
+  label: string;
+  href: string;
+  permission: string;
+  icon: LucideIcon;
+  legacy: boolean;
+};
+
+export type NavGroup = { id: string; label: string; items: readonly NavItem[] };
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: "sales",
+    label: "Ventas",
+    items: [
+      { id: "ingest", label: "Punto de venta", href: "/ingest", permission: "orders.capture", icon: ShoppingCartIcon, legacy: true },
+      { id: "records", label: "Pedidos", href: "/records", permission: "records.view", icon: ReceiptTextIcon, legacy: true },
+      { id: "review", label: "Revisión", href: "/review", permission: "duplicates.review", icon: CopyCheckIcon, legacy: true },
+      { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: true },
+    ],
+  },
+  {
+    id: "production",
+    label: "Producción",
+    items: [
+      { id: "produccion", label: "Tablero", href: "/produccion", permission: "production.view", icon: SquareKanbanIcon, legacy: true },
+      { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon, legacy: true },
+    ],
+  },
+  {
+    id: "declarations",
+    label: "Declaraciones",
+    items: [
+      { id: "declaraciones", label: "Declaraciones", href: "/declaraciones", permission: "declarations.review", icon: FileSignatureIcon, legacy: true },
+    ],
+  },
+  {
+    id: "admin",
+    label: "Administración",
+    items: [
+      { id: "precios", label: "Precios", href: "/precios", permission: "pricing.manage", icon: TagsIcon, legacy: true },
+      { id: "cuadre", label: "Cuadre de caja", href: "/cuadre", permission: "cash_summary.view", icon: CalculatorIcon, legacy: true },
+      { id: "usuarios", label: "Usuarios", href: "/usuarios", permission: "users.manage", icon: UserCogIcon, legacy: true },
+    ],
+  },
+];
+
+// Where / sends the user: the first entry they may open, in this order. It
+// mirrors NAV_ITEMS in app/web/navigation.py (landing_url()); keep both equal.
+export const LANDING_ORDER: readonly string[] = [
+  "ingest",
+  "cuadre",
+  "declaraciones",
+  "produccion",
+  "review",
+  "inventory",
+  "precios",
+  "customers",
+  "usuarios",
+  "records",
+];
+
+const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
+
+/** The groups with only the entries the user may open; empty groups are dropped. */
+export function visibleNavGroups(permissions: ReadonlySet<string>): NavGroup[] {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => permissions.has(item.permission)),
+  })).filter((group) => group.items.length > 0);
+}
+
+/** The first entry the user may open in LANDING_ORDER, or null with none. */
+export function landingItem(permissions: ReadonlySet<string>): NavItem | null {
+  for (const id of LANDING_ORDER) {
+    const item = NAV_ITEMS.find((entry) => entry.id === id);
+    if (item && permissions.has(item.permission)) return item;
+  }
+  return null;
+}
+
+export function landingHref(permissions: ReadonlySet<string>): string | null {
+  return landingItem(permissions)?.href ?? null;
+}
+
+/** True when the entry's href is the pathname or a prefix of it at a "/". */
+export function isActiveHref(href: string, pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

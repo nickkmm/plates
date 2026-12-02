@@ -1,0 +1,10 @@
+export { AppShell } from "@/features/shell/components/app-shell";
+export { LandingRedirect } from "@/features/shell/components/landing-redirect";
+export { NoPermissionState } from "@/features/shell/components/no-permission-state";
+export { NotFoundState } from "@/features/shell/components/not-found-state";
+export { StatusMessage } from "@/features/shell/components/status-message";
+export { registerCommands } from "@/features/shell/commands";
+export type { Command, CommandSource } from "@/features/shell/commands";
+export { CommandPaletteProvider, useCommandPalette } from "@/features/shell/context/command-palette-context";
+export { LANDING_ORDER, NAV_GROUPS, landingHref, visibleNavGroups } from "@/features/shell/nav";
+export type { NavGroup, NavItem } from "@/features/shell/nav";

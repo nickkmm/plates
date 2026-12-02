@@ -115,6 +115,12 @@
   --plate-trailer-border: #0F4D24;
   --plate-ink: #141414;
 
+  /* The app shell's top bar: ink-800 with light text in both themes. */
+  --top-bar: var(--ink-800);
+  --top-bar-foreground: #F2F2F2;
+  --top-bar-muted: var(--brand-panel-muted);
+  --top-bar-border: var(--ink-600);
+
   /* shadcn variables, pointed at the tokens above. */
   --background: var(--canvas);
   --foreground: var(--ink-900);
@@ -181,6 +187,18 @@
 @utility bg-hazard-stripes {
   background-image: repeating-linear-gradient(-45deg, transparent 0 22px, var(--hazard-stripe) 22px 44px);
   mask-image: linear-gradient(to bottom, black 35%, transparent);
+}
+
+/* The top bar's scheme. The shadcn variables are resolved on :root, so the
+   ones its controls read (ThemeToggle, ghost buttons, KeyboardHint) are set
+   again here, on the bar itself. */
+@utility top-bar-scheme {
+  --foreground: var(--top-bar-foreground);
+  --muted: var(--top-bar-border);
+  --muted-foreground: var(--top-bar-muted);
+  --border: var(--top-bar-border);
+  background-color: var(--top-bar);
+  color: var(--top-bar-foreground);
 }
 
 @layer base {
