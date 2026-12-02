@@ -22,6 +22,8 @@ WORKDIR /app
 ENV PORT=3000 HOSTNAME=0.0.0.0 NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+# frontend/public (logo_ingse.png): standalone does not copy it by itself.
+COPY --from=build --chown=node:node /app/public ./public
 # The node image's built-in non-root user (uid 1000).
 USER node
 EXPOSE 3000
