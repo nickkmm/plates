@@ -1,0 +1,95 @@
+"""Static checks of the plates-proxy nginx config (deploy/nginx/nginx.conf).
+
+No Docker and no database: the file is read as text. The end-to-end check
+(X-Real-IP reaching the gunicorn access log) is in docs/LOCAL_DEVELOPMENT.md.
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NGINX_CONF = ROOT / "deploy" / "nginx" / "nginx.conf"
+COMPOSE = ROOT / "docker-compose.yml"
+TEST_WORKFLOW = ROOT / ".github" / "workflows" / "test.yml"
+
+PASS_THROUGH_HEADERS = [
+    "proxy_set_header Host $http_host;",
+    "proxy_set_header X-Real-IP $http_x_real_ip;",
+    "proxy_set_header X-Forwarded-For $http_x_forwarded_for;",
+    "proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;",
+]
+
+
+def _without_comments(text: str) -> str:
+    return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+
+
+def _conf() -> str:
+    return _without_comments(NGINX_CONF.read_text(encoding="utf-8"))
+
+
+def _location_bodies(conf: str) -> list[str]:
+    """The text between the braces of every `location` block."""
+    bodies = []
+    for match in re.finditer(r"\blocation\b[^{;]*\{", conf):
+        depth, start = 1, match.end()
+        pos = start
+        while depth:
+            if conf[pos] == "{":
+                depth += 1
+            elif conf[pos] == "}":
+                depth -= 1
+            pos += 1
+        bodies.append(conf[start : pos - 1])
+    return bodies
+
+
+def _compose_services() -> dict[str, str]:
+    """Each top-level service of docker-compose.yml, comments stripped."""
+    text = _without_comments(COMPOSE.read_text(encoding="utf-8"))
+    services_block = re.search(r"^services:\n(.*?)(?=^\S)", text, re.M | re.S)
+    assert services_block
+    parts = re.split(r"^  (\w[\w-]*):\n", services_block.group(1), flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def test_headers_are_passed_through_unchanged():
+    conf = _conf()
+    for header in PASS_THROUGH_HEADERS:
+        assert header in conf
+
+
+def test_client_address_is_never_rewritten():
+    conf = _conf()
+    for forbidden in ("$remote_addr", "$proxy_add_x_forwarded_for", "real_ip_header", "set_real_ip_from"):
+        assert forbidden not in conf
+
+
+def test_no_location_sets_its_own_headers():
+    bodies = _location_bodies(_conf())
+    assert bodies
+    for body in bodies:
+        assert "proxy_set_header" not in body
+
+
+def test_resolver_body_size_and_routes_include():
+    conf = _conf()
+    assert "resolver 127.0.0.11" in conf
+    assert "client_max_body_size 40m" in conf
+    assert "include /etc/nginx/routes/*.conf" in conf
+
+
+def test_ci_checks_the_same_nginx_image_as_compose():
+    proxy_image = re.search(r"^\s*image:\s*(nginx:\S+)", _compose_services()["proxy"], re.M)
+    assert proxy_image
+    ci_images = set(
+        re.findall(r"\bnginx:[\w.-]+", _without_comments(TEST_WORKFLOW.read_text(encoding="utf-8")))
+    )
+    assert ci_images == {proxy_image.group(1)}
+
+
+def test_plates_web_alias_belongs_to_proxy_only():
+    services = _compose_services()
+    holders = [name for name, block in services.items() if "plates_web" in block]
+    assert holders == ["proxy"]
+    assert re.search(r"edge:\s*\n\s*aliases:\s*\n\s*- plates_web\b", services["proxy"])
