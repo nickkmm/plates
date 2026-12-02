@@ -51,14 +51,27 @@ frontend/src/
     customers/
     ...
   components/
-    ui/                         shadcn primitives: Button, Input, Dialog, Sheet, ...
-    (shared composites)         DataTable, PageHeader, EmptyState, StatusBadge,
-                                MoneyInput, PlateInput, DateRangePicker,
-                                ConfirmDialog, FileDropzone, KeyboardHint
+    ui/                         shadcn primitives: Button, Input, Select, Sheet,
+                                AlertDialog, Checkbox, DropdownMenu, Skeleton,
+                                Table, Tooltip, ...
+    (shared composites)         DataTable, FilterBar, SidePanel, PageHeader,
+                                EmptyState, StatusBadge, ConfirmDialog,
+                                Skeleton variants, KeyboardHint, Toaster and
+                                toast helpers, Plate, ThemeToggle,
+                                MoneyInput, PlateInput, Combobox,
+                                DateRangePicker, FileDropzone
   lib/
-    api/                        generated client (never edited by hand) + fetch middleware
-    auth/                       session from /api/auth/me, permission helpers
-    format.ts                   COP currency, dates (dd/mm/yyyy, America/Bogota)
+    api/
+      schema.d.ts               generated types (never edited by hand)
+      client.ts                 browser client: X-Requested-With, token refresh
+      server.ts                 server-only client (API_INTERNAL_URL + cookies)
+      errors.ts                 ApiError and unwrap
+      login-redirect.ts         redirect to /login with a safe next
+    auth/                       session from /api/auth/me: SessionProvider,
+                                useSession, usePermission, <Can>
+    format.ts                   COP currency, money fields, dates (dd/mm/yyyy,
+                                America/Bogota), plate numbers
+    dates.ts                    today in Bogota and the date range presets
   styles/globals.css            design tokens
 ```
 
@@ -92,7 +105,13 @@ everything the user reads on screen is Spanish.
    yellow for `PARTICULAR` types, a slightly gray white (`#E4E4E0`, so it
    stands apart from the white of the interface) for `PÚBLICO` types, green with white
    text for `REMOLQUE`. The color is derived from the type in one function,
-   never chosen per screen, and the type is also given as text (tooltip and
+   `plateStyle(type)` in `src/components/plate-style.ts`, never chosen per
+   screen. It ignores case and accents and checks, in order: `REMOLQUE`
+   (green), `PUBLICO` (gray white), `PARTICULAR` or `ORNAMENTAL` (yellow;
+   `ORNAMENTAL` is yellow until the owner says otherwise). Any other type,
+   empty included, gets the `unknown` kind: a neutral style from the
+   themeable tokens (`muted` background, `foreground` text), so it never
+   passes for a real plate class. The type is also given as text (tooltip and
    accessible name), so the color is never the only cue.
 10. **No prop drilling: React Context for shared client state.** A value
     that many components at different depths need is provided once and read
@@ -119,6 +138,96 @@ everything the user reads on screen is Spanish.
     - If shared client state outgrows Context (many independent slices,
       frequent updates), the next step is a small store (`zustand`), decided
       per case.
+
+### Shared list components
+
+Every list screen is built from the same composites in `src/components/`
+(each with its stories in Storybook). They are presentational: they fetch
+nothing, hold no server data and carry no domain words or types; every
+string is a prop, with a generic Spanish default where one makes sense
+("Buscar", "Limpiar filtros", "Columnas", "Cancelar", "Deshacer").
+
+- **DataTable** (`components/data-table`): generic over the row type, takes
+  TanStack Table column definitions (`createDataTableColumnHelper<Row>()`)
+  and `data`. Sorting by header (with `aria-sort`), a column menu
+  (`enableColumnVisibility`), row selection with select-all
+  (`enableRowSelection`, `onSelectedRowsChange`), `onRowClick` on click and
+  `Enter`, and the `loading` (skeleton rows), `empty` and `error` slots.
+  Sorting, selection and column visibility work on their own or controlled
+  through props (`sorting` + `onSortingChange`, ...), so a screen can bind
+  them to the URL. Sorting is client-side, with no virtualization: 1 000 rows
+  sort in about 0.1 s.
+- **Narrow screens: horizontal scroll.** The table scrolls horizontally
+  inside its own container (the page never scrolls sideways) and keeps its
+  columns, alignment and sorting; there is no stacked "card" layout per
+  screen. The container is also the vertical scroller (at most 70% of the
+  viewport height by default), which is what keeps the header sticky.
+- **FilterBar** and **SidePanel** take all their state from props: the
+  search text, the active-filters flag and `onClear`; `open` and
+  `onOpenChange`. The screen binds them to `nuqs`, so filters and the open
+  item live in the URL. The side panel opens from the right (full width on
+  narrow screens), traps focus, closes on `Esc` and returns focus to what
+  opened it, without moving the list behind. The search input and the
+  clear button are 44px tall, so the filter controls a screen passes as
+  `children` are 44px tall too (`h-11`; a `SelectTrigger` needs
+  `data-[size=default]:h-11`, which overrides its 32px default).
+- **StatusBadge** takes a `tone` (`neutral`, `success`, `warning`,
+  `danger`, `info`) and the visible `label`; each screen maps its own
+  statuses to a tone.
+- **ConfirmDialog** is only for destructive actions: its description says
+  exactly what is lost, focus starts on Cancel, and it stays open (with
+  `loading`) until the screen closes it.
+- **Toasts:** one `Toaster` (`components/toaster.tsx`, themed with the
+  tokens) is mounted in `src/app/providers.tsx`. Success messages go
+  through `toastSuccess(message, { undo: { onUndo } })`, which adds the
+  "Deshacer" button for reversible actions; errors through `toastError`.
+- **PageHeader**, **EmptyState** (one line and one optional action),
+  **Skeleton variants** (`SkeletonText`, `SkeletonTableRows`,
+  `SkeletonBlock`, announced once as loading) and **KeyboardHint** (one
+  `<kbd>` per key, also inside a Tooltip) complete the set.
+
+### Shared form components
+
+The fields screens build their forms from, in `src/components/`, each with
+its stories in Storybook. Like the list components they are presentational
+(no API call, no domain words or types, every string a prop with a neutral
+Spanish default) and work with React Hook Form: the value and `onChange`
+are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
+`aria-*` props reach the `<input>`. Their main controls are 44px tall.
+
+- **MoneyInput**: the value is `number | null`, whole pesos, `null` while
+  empty (so a required field can tell "not typed" from 0). It shows the
+  thousands dots while typing (`formatMoneyInput` in `lib/format.ts`, the
+  same grouping as `formatCurrency`; `parseMoney` reads it back), accepts
+  only digits (no cents, no sign) and keeps the caret on the same digit.
+- **PlateInput**: the value is a string, always normalized by
+  `normalizePlate` (`lib/format.ts`): uppercase, no whitespace and **no
+  dashes**, one step further than the back end's `clean_plate`, which
+  removes only whitespace. `validate(value)` returns the error message or
+  `null`; the message shows under the field (`aria-describedby`,
+  `aria-invalid`). A valid value is also drawn as `<Plate>` with
+  `plateType`. Plate formats, plate types and their messages belong to the
+  feature that passes `validate`, never to `components/`.
+- **Combobox** (`components/combobox`): generic over the option type;
+  the screen passes `search(query) => Promise<Option[]>`,
+  `getOptionLabel` / `getOptionValue`, `value` / `onChange` and `label`.
+  The search is debounced (`debounceMs`, 300 by default) and a response to
+  an older query is dropped. `createLabel` with `onCreate` adds an item that
+  creates what was typed. Arrows move, `Enter` picks, `Esc` closes.
+- **DateRangePicker**: the value is `{ from, to }` with date-only
+  `YYYY-MM-DD` days (both included) or `null`, shown as
+  `dd/mm/yyyy - dd/mm/yyyy`. The presets are props (`label` and
+  `range(today)`); `lib/dates.ts` has `todayInBogota()` and the usual
+  ranges (`todayRange`, `yesterdayRange`, `thisWeekRange` from Monday,
+  `thisMonthRange` from the 1st), all on the Bogota calendar whatever the
+  machine's time zone. The calendar (shadcn `Calendar`, `react-day-picker`)
+  starts weeks on Monday.
+- **FileDropzone**: a file is dropped or chosen (click, `Enter` or
+  `Space`); `accept` (MIME types and extensions) and `maxSizeBytes` refuse
+  the rest with a message under the zone (`role="alert"`) built from those
+  props. Accepted files go to `onFile` (or `onFiles` with `multiple`). It
+  uploads nothing: the screen uploads and passes `progress` (0 to 100),
+  shown as a progress bar with the file name.
 
 ## UX principles
 
@@ -345,18 +454,54 @@ read from that site's CSS and checked against screenshots (November 2026).
   white text on `brand-yellow` (the site's cookie button) is about 1.6:1
   contrast, so primary buttons use `ink-900` text instead; yellow text is
   only used on dark backgrounds, never on white.
-- The tokens live in one place (the Tailwind theme or CSS variables in
-  `frontend/src/app/globals.css`) so every screen uses them by name.
+- The tokens live in one place, the CSS variables in
+  `frontend/src/styles/globals.css`, each mapped into the Tailwind theme
+  (`@theme inline`, `--color-<name>`), so every screen uses them by name
+  (`bg-brand-yellow`, `text-ink-900`, `bg-plate-trailer`). No other file
+  under `frontend/src` holds a hex color. Besides the table above
+  (`canvas` is `#F9F9F9`, the content background; `surface` is white,
+  for cards):
+
+  | Token | Value | Use |
+  |---|---|---|
+  | `brand-yellow-foreground` | `#141414` | Text on `brand-yellow` (primary buttons); never changes with the theme |
+  | `brand-red` | `#E53935` | The login slogan only |
+  | `success` / `success-tint` | `#1A8F55` / `#E7F6EE` | Status color and its tint background |
+  | `warning` / `warning-tint` | `#B45309` / `#FFF4E0` | Same |
+  | `danger` / `danger-tint` | `#C62828` / `#FDECEC` | Same; invalid fields and the destructive button |
+  | `info` / `info-tint` | `#3957FF` / `#EEF1FF` | Same |
+  | `plate-particular` | `brand-yellow` | `PARTICULAR` and `ORNAMENTAL` plates |
+  | `plate-public` | `#E4E4E0` | `PÚBLICO` plates |
+  | `plate-trailer`, `-foreground`, `-border` | `#1E7A3C`, white, `#0F4D24` | `REMOLQUE` plates |
+  | `plate-ink` | `#141414` | Text and border of yellow and public plates |
+
+  The shadcn variables point at these tokens: `--background` is `canvas`,
+  cards and popovers `surface`, `--primary` `brand-yellow` with
+  `brand-yellow-foreground` text, the focus `--ring` `brand-yellow` (as in
+  the prototypes). Decisions: `--destructive` uses `danger`, not
+  `brand-red` (white on `#E53935` is about 4:1, below AA); muted text
+  (`--muted-foreground`) is `gray-600`, not `gray-500` (`#7A7A7A` on
+  white is about 4.3:1), and `gray-500` is kept for borders of inputs and
+  other non-text uses.
 
 ### Dark mode
 
 Light is the default; dark mode follows the operating system until the user
-picks one with the toggle in the top bar (remembered per browser). It is
+picks one with the toggle in the top bar (remembered per browser). The theme
+is handled by `next-themes` (`ThemeProvider` in `src/app/providers.tsx`,
+`dark` class on `<html>`, choice stored in `localStorage` under `theme`,
+set before the first paint), and the toggle is `ThemeToggle` in
+`src/components/theme-toggle.tsx` (a shared composite, not `components/ui`,
+because it carries Spanish copy). It is
 built from the same tokens: the theme only redefines the CSS variables
 (`--surface`, `--canvas`, grays, text inks and the status tints) under a
 `dark` class, so components never hard-code a color for one theme. Things
 that represent physical objects keep their real colors in both themes:
-plates, and the dark text on the yellow brand color. Every screen is
+plates, and the dark text on the yellow brand color. In dark, `ink-900`
+(the text ink) turns light and `ink-700` lifts to a lighter dark gray, so
+the default button stays visible on the canvas; `danger` turns light for
+text and borders, while `--destructive` keeps a deep red so the white text
+of the destructive button stays above 4.5:1. Every screen is
 checked in both themes during the review (contrast included).
 
 ### Login screen

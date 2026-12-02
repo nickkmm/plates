@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import {
+  ApiError,
+  apiErrorFromBody,
+  apiErrorFromResponse,
+  networkError,
+  unwrap,
+} from "@/lib/api/errors";
+
+describe("ApiError mapping", () => {
+  it("uses the API's status, code and Spanish message", async () => {
+    const response = new Response(
+      JSON.stringify({ error: { code: "forbidden", message: "No tienes permiso para esto." } }),
+      { status: 403, headers: { "Content-Type": "application/json" } },
+    );
+
+    const error = await apiErrorFromResponse(response);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 403,
+      code: "forbidden",
+      message: "No tienes permiso para esto.",
+    });
+  });
+
+  it.each([
+    ["an HTML body", "<html><body>502 Bad Gateway</body></html>"],
+    ["an empty body", ""],
+    ["unexpected JSON", JSON.stringify({ detail: "Traceback ..." })],
+  ])("maps %s to unexpected_response", async (_label, body) => {
+    const error = await apiErrorFromResponse(new Response(body, { status: 502 }));
+
+    expect(error).toMatchObject({
+      status: 502,
+      code: "unexpected_response",
+      message: "Algo salió mal. Intenta de nuevo en unos minutos.",
+    });
+  });
+
+  it("maps a network failure to status 0 and the connection message", () => {
+    expect(networkError()).toMatchObject({
+      status: 0,
+      code: "network_error",
+      message: "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+    });
+  });
+
+  it("unwraps data or throws the ApiError", () => {
+    const ok = new Response(null, { status: 200 });
+    expect(unwrap({ data: { id: 1 }, response: ok })).toEqual({ id: 1 });
+
+    const failed = new Response(null, { status: 409 });
+    const body = { error: { code: "conflict", message: "Ya existe." } };
+    expect(() => unwrap({ error: body, response: failed })).toThrow(
+      expect.objectContaining({ status: 409, code: "conflict", message: "Ya existe." }),
+    );
+    expect(apiErrorFromBody(500, "boom").code).toBe("unexpected_response");
+  });
+});
