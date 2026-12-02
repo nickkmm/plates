@@ -31,7 +31,7 @@ is in the main checkout; your one file goes there.
 5. From round 2 on, your own review from the last round that had reviews
    (`round-<M>/review-ui.md`). Check whether each finding was fixed.
 
-**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": run `vectorlab-ux-skills:ux-audit` on the visual skills (`vectorlab-ux-skills:anti-slop`, `vectorlab-ux-skills:colour-palette`, `vectorlab-ux-skills:typography`, `vectorlab-ux-skills:spacing`, `vectorlab-ux-skills:viewports`) with screenshots at 375 and 1280 px, check the change against the frontend-design "generic tells" list and `.ux-profile.md`, and compare it with the 21st.dev references in the spec and build.md (search more with the `mcp__21st__*` tools when a clearer pattern likely exists). A hard-rule fail is a finding.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": run `ux-audit` on the visual skills (`anti-slop`, `colour-palette`, `typography`, `spacing`, `viewports`) with screenshots at 375 and 1280 px, check the change against the frontend-design "generic tells" list and `.ux-profile.md`, and compare it with the 21st.dev references in the spec and build.md (search more with the `mcp__21st__*` tools when a clearer pattern likely exists). A hard-rule fail is a finding.
 
 ## Look at it
 

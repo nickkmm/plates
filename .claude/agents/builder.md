@@ -42,7 +42,7 @@ other jobs.
    you know the history. The feedback comes before the reviews and the spec
    where they disagree.
 
-**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": take the spec's 21st.dev references (search more with the `mcp__21st__*` tools if needed), load the `frontend-design:frontend-design` skill and write its short design plan in build.md before coding, load the VectorLab skills for what the change touches (`vectorlab-ux-skills:forms`, `vectorlab-ux-skills:labels`, `vectorlab-ux-skills:errors`, `vectorlab-ux-skills:verbs`, `vectorlab-ux-skills:keyboard`, `vectorlab-ux-skills:viewports`, `vectorlab-ux-skills:loaders`, `vectorlab-ux-skills:empty-states`, `vectorlab-ux-skills:surfaces`, `vectorlab-ux-skills:motion`), and before you finish run `vectorlab-ux-skills:ux-audit` with screenshots at 375 and 1280 px, fix every applicable hard-rule fail, and paste its report in build.md. `.ux-profile.md` is the project profile; `docs/FRONTEND.md` wins over any skill.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": take the spec's 21st.dev references (search more with the `mcp__21st__*` tools if needed), load the `frontend-design` skill and write its short design plan in build.md before coding, load the VectorLab skills for what the change touches (`forms`, `labels`, `errors`, `verbs`, `keyboard`, `viewports`, `loaders`, `empty-states`, `surfaces`, `motion`), and before you finish run `ux-audit` with screenshots at 375 and 1280 px, fix every applicable hard-rule fail, and paste its report in build.md. `.ux-profile.md` is the project profile; `docs/FRONTEND.md` wins over any skill.
 
 ## Build
 

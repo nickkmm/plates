@@ -576,14 +576,14 @@ asks for, then this document, then `.ux-profile.md`, then the skills.
    plan (colours from the tokens, type, an ASCII wireframe, alignment, the
    one memorable element), checked against the skill's list of generic
    "AI-generated" tells and revised where it reads like a template.
-3. **Rules: the VectorLab UX skills** (`vectorlab-ux-skills:*`): layout and
+3. **Rules: the VectorLab UX skills** (): layout and
    taste (`anti-slop`, `colour-palette`, `typography`, `spacing`,
    `viewports`, `page-patterns`), interaction (`forms`, `keyboard`,
    `surfaces`, `defaults`, `icon-buttons`), feedback (`loaders`,
    `empty-states`), voice (`verbs`, `errors`, `labels`) and motion
    (`motion`, `transitions`, `reduced-motion`). The project profile they
    read is `.ux-profile.md` at the repo root.
-4. **Audit: `vectorlab-ux-skills:ux-audit`** with screenshots at 375 and
+4. **Audit: `ux-audit`** with screenshots at 375 and
    1280 px, light and dark. Applicable hard-rule fails are fixed before the
    work is called done.
 
@@ -603,10 +603,13 @@ the references; `reviewer-ux` checks the interaction and voice rules.
   rules of this document win.
 - Send no business data, customer data or code to 21st: only a
   description of the UI being looked for.
-- The skills and the `21st` MCP server are installed in Claude Code on the
-  owner's machine (plugins `frontend-design` and `vectorlab-ux-skills`,
-  MCP server `21st` at user scope), not in this repo. Another machine
-  running the factory needs them installed too.
+- The skills live in this repo, in `.claude/skills/`, so every checkout and
+  every factory agent has the same version: `frontend-design` (Anthropic,
+  Apache 2.0) and the VectorLab UX skills (MIT); sources, versions and
+  licenses are in `.claude/skills/THIRD_PARTY.md`. To update one, copy the
+  new upstream version over it in a PR. The `21st` MCP server is not in the
+  repo (it needs a personal API key): install it in Claude Code with
+  `claude mcp add --transport http --scope user 21st https://21st.dev/api/mcp --header "x-api-key: <key>"`.
 
 ## Process
 
