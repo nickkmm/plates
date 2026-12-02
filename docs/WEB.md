@@ -35,7 +35,7 @@ in `app/web/templates/` as well.
 
 | Method | Path | Blueprint | What it does | Calls from `core` | Template | Auth |
 |---|---|---|---|---|---|---|
-| GET | `/` | `app.py` | Redirects to the first tab of `NAV_ITEMS` the user can open (`landing_url()`); if their role has no permission at all, responds 403 with `no_permissions.html` | — | (redirect) / `no_permissions.html` | `@authenticated` |
+| GET | `/` | — (Next.js) / `app.py` | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the app shell sends the user to the first entry of `LANDING_ORDER` in `frontend/src/features/shell/nav.ts` they may open (the same order as `NAV_ITEMS`), or shows "Sin permisos". Flask's `index` is no longer reached through the proxy; on Flask alone it still redirects to `landing_url()`, or responds 403 with `no_permissions.html` | — | (redirect) / `no_permissions.html` | `@authenticated` |
 | GET | `/healthz` | `app.py` | Liveness probe | — | — | open |
 | GET | `/login` | — (Next.js) | Not a Flask route: the Next.js login screen, sent to `plates-front` by `deploy/nginx/routes/login.conf` (see "Login" below). Flask alone answers 404 | — | — | open |
 | POST | `/logout` | `app/auth/routes.py` | Clears the `access_token` cookie and the session, then redirects to `/api/auth/logout/continue` (POST only: a GET responds 405 and closes nothing) | `login.clear_access_cookie` | (redirect) | open |
@@ -155,10 +155,12 @@ every plate that already existed), so it appears in `/review` and in the summary
     usual). It never sends them on a cross-site POST, `fetch` or iframe.
 - **Login** — `/login` is not a Flask route: it is the Next.js screen
   (`frontend/src/app/(auth)/login/`, `frontend/src/features/auth/`) that
-  `plates-proxy` routes to `plates-front` (`deploy/nginx/routes/login.conf`).
+  `plates-proxy` routes to `plates-front` (`deploy/nginx/routes/login.conf`;
+  `/` is routed to Next too, by `shell.conf`, so Flask's `index` is no longer
+  reached through the proxy).
   It signs in through `POST /api/auth/login`, then makes a full navigation
-  to the safe `next` or to `/`, where `landing_url()` picks the first screen
-  the user may open; a user already signed in (`/api/auth/me`) is sent there
+  to the safe `next` or to `/`, where the app shell picks the first screen
+  the user may open (the `landing_url()` order); a user already signed in (`/api/auth/me`) is sent there
   at once. Flask alone answers 404 to `/login`. The redirects to it are the
   plain path `/login?next=...` built by `login_url()` in
   `app/shared/auth.py`. `app/auth/login.py` holds the sign-in code that the

@@ -20,9 +20,13 @@ folder is where that switch lives.
   `plates-proxy` after `docker compose up`, so the new file takes effect
   on the next deploy (nginx reads its config only at start).
 
-`login.conf` is the first routed screen: it sends `/login` (exact match,
-query string included) to Next, and Flask no longer serves that path. A
-screen with sub-paths needs two blocks, as in this example for a
+- `login.conf`, the first routed screen: it sends `/login` (exact match,
+  query string included) to Next, and Flask no longer serves that path.
+- `shell.conf`: it sends exactly `/` to Next, the app shell's landing, which
+  sends the user to their first permitted screen (Flask's `index` is no
+  longer reached through the proxy). Every other path stays with Flask.
+
+A screen with sub-paths needs two blocks, as in this example for a
 hypothetical `customers.conf`:
 
 ```nginx

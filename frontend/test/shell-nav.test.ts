@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { LANDING_ORDER, NAV_GROUPS, landingHref, visibleNavGroups } from "@/features/shell";
+
+const ALL = new Set([
+  "orders.capture",
+  "records.view",
+  "records.delete",
+  "duplicates.review",
+  "customers.manage",
+  "production.view",
+  "production.manage",
+  "production.deliver",
+  "inventory.manage",
+  "declarations.review",
+  "pricing.manage",
+  "cash_summary.view",
+  "users.manage",
+]);
+// The seeded production role (app/migrations/0015_roles_and_permissions.sql).
+const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.manage", "production.deliver"]);
+
+describe("nav config", () => {
+  it("lists every entry with its Flask URL and permission, all legacy", () => {
+    const entries = NAV_GROUPS.map((group) => [
+      group.label,
+      group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
+    ]);
+    expect(entries).toEqual([
+      [
+        "Ventas",
+        [
+          ["Punto de venta", "/ingest", "orders.capture", true],
+          ["Pedidos", "/records", "records.view", true],
+          ["Revisión", "/review", "duplicates.review", true],
+          ["Clientes", "/customers", "customers.manage", true],
+        ],
+      ],
+      [
+        "Producción",
+        [
+          ["Tablero", "/produccion", "production.view", true],
+          ["Inventario", "/inventory", "inventory.manage", true],
+        ],
+      ],
+      ["Declaraciones", [["Declaraciones", "/declaraciones", "declarations.review", true]]],
+      [
+        "Administración",
+        [
+          ["Precios", "/precios", "pricing.manage", true],
+          ["Cuadre de caja", "/cuadre", "cash_summary.view", true],
+          ["Usuarios", "/usuarios", "users.manage", true],
+        ],
+      ],
+    ]);
+  });
+
+  it("orders the landing like NAV_ITEMS in app/web/navigation.py", () => {
+    expect(LANDING_ORDER).toEqual([
+      "ingest",
+      "cuadre",
+      "declaraciones",
+      "produccion",
+      "review",
+      "inventory",
+      "precios",
+      "customers",
+      "usuarios",
+      "records",
+    ]);
+  });
+});
+
+describe("visibleNavGroups", () => {
+  it("gives an admin all four groups and ten entries", () => {
+    const groups = visibleNavGroups(ALL);
+    expect(groups.map((group) => group.label)).toEqual(["Ventas", "Producción", "Declaraciones", "Administración"]);
+    expect(groups.flatMap((group) => group.items)).toHaveLength(10);
+  });
+
+  it("gives Producción only to a user with production.view and inventory.manage", () => {
+    const groups = visibleNavGroups(new Set(["production.view", "inventory.manage"]));
+    expect(groups.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      ["Producción", ["Tablero", "Inventario"]],
+    ]);
+  });
+
+  it("drops groups left empty and entries the user lacks", () => {
+    const groups = visibleNavGroups(new Set(["records.view", "users.manage"]));
+    expect(groups.map((group) => [group.label, group.items.map((item) => item.label)])).toEqual([
+      ["Ventas", ["Pedidos"]],
+      ["Administración", ["Usuarios"]],
+    ]);
+    expect(visibleNavGroups(new Set())).toEqual([]);
+  });
+});
+
+describe("landingHref", () => {
+  it("follows the NAV_ITEMS order", () => {
+    expect(landingHref(ALL)).toBe("/ingest");
+    expect(landingHref(PRODUCTION_ROLE)).toBe("/produccion");
+    expect(landingHref(new Set(["records.view"]))).toBe("/records");
+    expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cuadre");
+  });
+
+  it("is null without any permission", () => {
+    expect(landingHref(new Set())).toBeNull();
+    expect(landingHref(new Set(["records.delete"]))).toBeNull();
+  });
+});

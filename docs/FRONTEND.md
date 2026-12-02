@@ -264,13 +264,47 @@ actions).
 
 ### App shell
 
+The shell is `src/features/shell/`, rendered by `src/app/(app)/layout.tsx`
+around every signed-in Next page.
+
 - **Sidebar** grouped by work area instead of today's flat row of tabs:
-  *Ventas* (Punto de venta, Pedidos, Clientes), *Producción* (Tablero,
-  Inventario), *Declaraciones*, *Administración* (Precios, Cuadre de caja,
-  Usuarios). Collapsible; shows only what the user's permissions allow.
-- **Top bar:** global search, user menu, logout.
-- **Command palette (`Ctrl+K`):** search a plate, order number or customer
-  from anywhere and jump to it; run actions ("Nuevo pedido", "Cuadre de hoy").
+  *Ventas* (Punto de venta, Pedidos, Revisión, Clientes), *Producción*
+  (Tablero, Inventario), *Declaraciones*, *Administración* (Precios, Cuadre
+  de caja, Usuarios). It shows only what the user's permissions allow and
+  drops a group left empty, marks the active entry (`aria-current="page"`),
+  and collapses to an icon rail whose state is kept per browser in
+  `localStorage` (`shell.sidebar-collapsed`). Below the `lg` breakpoint
+  it is hidden and the top bar's menu button opens it in a drawer.
+- **One navigation config:** `src/features/shell/nav.ts` holds every entry
+  (Spanish label, `href`, permission code, icon) and is read by the sidebar,
+  the palette and the `/` landing. An entry with `legacy: true` points at
+  today's Flask URL and is a plain `<a>` (a full page load); a screen task
+  sets its own entry's `legacy` to `false` and its new `href` when the
+  screen moves to Next, and nothing else in the shell changes. The file also
+  holds the landing order (`LANDING_ORDER`), which mirrors `NAV_ITEMS` in
+  `app/web/navigation.py`: `/` sends the user to the first entry they may
+  open in that order (`landingHref`), or shows "Sin permisos".
+- **Top bar** (`ink-800` with light text in both themes, the
+  `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
+  shortcut), the theme toggle and the user menu with "Cerrar sesión", which
+  calls `POST /api/auth/logout` and then loads `/login`.
+- **Command palette (`Ctrl+K` / `Cmd+K`):** "Ir a" lists every entry the
+  user may open and "Acciones" holds "Nuevo pedido" and "Cuadre de hoy", each
+  behind its permission. Searching a plate, order number or customer comes
+  from the domains: a feature adds a group with
+  `registerCommands({ id, heading, permission?, getCommands(query) })` from
+  its own `index.ts` (imported from `@/features/shell`), without editing
+  the shell; `getCommands` returns, or resolves to, a list of
+  `{ id, label, href, legacy?, keywords? }`, the group shows under its
+  heading only to users with its permission, and the call returns the
+  function that removes it. The palette's open state is
+  `CommandPaletteProvider` in `src/app/providers.tsx`; its shortcut and
+  dialog live in the shell, so `/login` has none.
+- **Routes:** `/` (`deploy/nginx/routes/shell.conf`) and any unknown URL
+  that reaches Next (`(app)/[...slug]`) render inside the shell, the latter
+  as "Página no encontrada". The not-found, no-permission, error and loading
+  states are full-content states of the shell's main area: a heading, one
+  line and at most one action.
 
 ### Point of sale (`/ingest` today)
 
@@ -476,6 +510,7 @@ read from that site's CSS and checked against screenshots (November 2026).
   | `plate-public` | `#E4E4E0` | `PÚBLICO` plates |
   | `plate-trailer`, `-foreground`, `-border` | `#1E7A3C`, white, `#0F4D24` | `REMOLQUE` plates |
   | `plate-ink` | `#141414` | Text and border of yellow and public plates |
+  | `top-bar`, `-foreground`, `-muted`, `-border` | `ink-800`, `#F2F2F2`, `brand-panel-muted`, `ink-600` | The app shell's top bar, the same in both themes (`top-bar-scheme` utility) |
 
   The shadcn variables point at these tokens: `--background` is `canvas`,
   cards and popovers `surface`, `--primary` `brand-yellow` with
