@@ -4,6 +4,10 @@ The Next.js front end that replaces the Jinja screens, one domain at a time
 (see [`docs/MIGRATION_PLAN.md`](../docs/MIGRATION_PLAN.md)). The stack, the
 folder structure and the rules are in [`docs/FRONTEND.md`](../docs/FRONTEND.md).
 Today it holds the skeleton and the tooling only: no screen is built yet.
+It ships as the `plates-front` container, built from
+[`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
+`plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
+and [`docs/LOCAL_DEVELOPMENT.md`](../docs/LOCAL_DEVELOPMENT.md#front-end-frontend).
 
 ## Prerequisites
 

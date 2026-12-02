@@ -78,11 +78,12 @@ def honeypot_triggered(form: Mapping[str, Any], field_name: str = "website") -> 
 def client_ip(request: Any) -> str:
     """Best-effort client IP.
 
-    Reads `X-Real-IP` first: the shared nginx in front of the app sets it,
-    while `request.remote_addr` would be the nginx container. The header is
-    trusted ONLY because the app container's port is bound to localhost and is
-    otherwise reachable only through that nginx (over the `edge` network), so
-    a client cannot reach the app directly and spoof it.
+    Reads `X-Real-IP` first: the shared nginx sets it, and the app is
+    reached through `plates-proxy` (deploy/nginx/nginx.conf), which passes
+    that header through unchanged, while `request.remote_addr` would be the
+    proxy container. The header is trusted ONLY because the app container's
+    port is bound to localhost and is otherwise reachable only through those
+    proxies, so a client cannot reach the app directly and spoof it.
     """
     real_ip = (request.headers.get("X-Real-IP") or "").strip()
     if real_ip:

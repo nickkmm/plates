@@ -45,7 +45,7 @@ updates:
           - minor
           - patch
 
-  # web.Dockerfile
+  # web.Dockerfile and frontend.Dockerfile
   - package-ecosystem: docker
     directory: "/"
     schedule:

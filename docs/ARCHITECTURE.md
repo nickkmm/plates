@@ -98,17 +98,42 @@ and [`WEB.md`](WEB.md) for the routes that trigger it.
 flowchart LR
     subgraph VPS["VPS — /opt/plates"]
         subgraph internal["network: internal"]
+            PROXY["plates-proxy (nginx)<br/>127.0.0.1:8090→8000"]
             WEB["plates-web<br/>127.0.0.1:8000→8000"]
+            FRONT["plates-front (Next.js)<br/>port 3000, not published"]
             DB[("plates-db-1<br/>127.0.0.1:5433→5432")]
         end
         subgraph edge["network: edge (informes_informes_net, external)"]
+            PROXY
             WEB
             NGINX["nginx of the 'informes' stack<br/>(another project, same VPS)"]
         end
     end
+    NGINX -->|"proxy_pass → alias plates_web"| PROXY
+    PROXY -->|"/api/, /healthz, everything else<br/>plates-web:8000"| WEB
+    PROXY -->|"/_next/, migrated screens<br/>plates-front:3000"| FRONT
+    FRONT -->|"API_INTERNAL_URL=http://web:8000"| WEB
     WEB -->|"DB_HOST=plates-db-1<br/>DB_PORT=5432"| DB
-    NGINX -->|"proxy_pass → alias plates_web"| WEB
 ```
+
+**In-stack proxy.** `plates-proxy` (service `proxy`, image pinned to an exact
+nginx tag, config in `deploy/nginx/nginx.conf`) holds the `plates_web` alias
+on `edge`, so the informes nginx still proxies `placas.ingse.co` to
+`plates_web:8000` and needs no change. `web` stays on `edge` without an
+alias. The proxy sends `/api/`, `/healthz` and every other path to Flask
+(`plates-web`), and `/_next/` (Next's static assets) to `plates-front`. A
+screen moves to Next when a `deploy/nginx/routes/<screen>.conf` file with its
+`location` blocks is added (see `deploy/nginx/routes/README.md`). The folder
+holds no `.conf` file yet, so no screen is routed to Next. The upstreams are
+set in variables and resolved per request by Docker's DNS
+(`resolver 127.0.0.11`), so nginx starts even when an upstream is down and
+follows a recreated container's new IP. The proxy is on `edge`, so it reaches
+its upstreams by their unique container names (`plates-web`, `plates-front`),
+never by the service names (same gotcha as `db` below). It passes `Host`,
+`X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` through unchanged,
+set once at `server` level (a `location` must never set its own
+`proxy_set_header`), because `antispam.client_ip` trusts `X-Real-IP`.
+`tests/test_nginx_conf.py` checks these rules.
 
 **Real production gotcha** (also documented as a comment in
 `docker-compose.yml`): `web` is on the same `edge` network as the
@@ -127,6 +152,8 @@ time on a given machine:
 - Postgres: host `5433` → container `5432` (5432 on the host is already
   used by another project on the VPS).
 - Web: host `8000` → container `8000`.
+- Proxy: host `8090` → container `8000` (the whole stack, as production
+  routes it). `plates-front` publishes no host port.
 
 Details on what this implies for running the project locally (and for
 running agents/tests in parallel) are in
@@ -136,7 +163,7 @@ running agents/tests in parallel) are in
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| `.github/workflows/test.yml` | `pull_request` (any branch), push to `main`, and `workflow_call` (reused by `deploy.yml`) | Starts Postgres 16 as a service (port 5433) → `pip install -r requirements-dev.txt` (with pip cache) → `ruff check app/` → `mypy app/` → `pytest --cov=app --cov-report=term-missing`. A second job, `frontend`, runs in `frontend/` on the Node version from `.nvmrc`: `npm ci` → `npm run lint` → `npm run typecheck` → `npm run test -- --run` → `npm run gen:api:check` → `npm run build`. `deploy.yml` runs this whole workflow, so the `frontend` job gates the deploy too |
+| `.github/workflows/test.yml` | `pull_request` (any branch), push to `main`, and `workflow_call` (reused by `deploy.yml`) | Starts Postgres 16 as a service (port 5433) → `pip install -r requirements-dev.txt` (with pip cache) → `ruff check app/` → `mypy app/` → `pytest --cov=app --cov-report=term-missing`. A second job, `frontend`, runs in `frontend/` on the Node version from `.nvmrc`: `npm ci` → `npm run lint` → `npm run typecheck` → `npm run test -- --run` → `npm run gen:api:check` → `npm run build`. A third job, `nginx`, runs `nginx -t` on `deploy/nginx/` in the same image tag as the compose `proxy` service. `deploy.yml` runs this whole workflow, so the `frontend` and `nginx` jobs gate the deploy too |
 | `.github/workflows/deploy.yml` | push to `main`, or manual `workflow_dispatch` | Job `test` (reuses `test.yml`) → job `deploy` (only if `test` passed, only on `main` of `nickkmm/plates`, in the `production` environment) → SSH to the VPS (`appleboy/ssh-action`, verifying the host fingerprint if `VPS_SSH_FINGERPRINT` exists) → in `/opt/plates`: `git fetch --depth 1 origin "$DEPLOY_SHA"` → `git reset --hard FETCH_HEAD` (the exact commit that was tested) → decodes the `ENV_FILE_B64` secret into `.env` → `docker compose up -d --build` → `docker compose exec -T web python -m app.schema_migrate` |
 | `.github/workflows/codeql.yml` | `pull_request` to `main`, push to `main`, and weekly (`schedule`) | CodeQL analysis of `python` and `actions` (no build) → results in the *Security* tab |
 
@@ -144,7 +171,7 @@ All workflows declare minimal `permissions` (`contents: read`, plus
 `security-events: write` and `actions: read` in CodeQL) and pin every
 third-party action to a full commit SHA (with a `# vX.Y.Z` comment).
 Dependabot (`.github/dependabot.yml`) checks `pip`, `github-actions`,
-`npm` (`frontend/`) and `docker` (`web.Dockerfile`) every week, and groups minor and patch updates
+`npm` (`frontend/`) and `docker` (`web.Dockerfile`, `frontend.Dockerfile`) every week, and groups minor and patch updates
 into a single PR per ecosystem.
 
 The deploy no longer depends on someone having looked at the tests:
