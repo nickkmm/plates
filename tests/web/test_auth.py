@@ -261,6 +261,17 @@ class TestIsSafeNext:
         assert shared_auth.is_safe_next("/") is True
 
 
+class TestLoginUrl:
+    def test_without_next_is_the_bare_path(self):
+        assert shared_auth.login_url() == "/login"
+        assert shared_auth.login_url("") == "/login"
+
+    def test_next_is_url_encoded(self):
+        location = urlparse(shared_auth.login_url("/records/5?x=1&y=2"))
+        assert location.path == "/login"
+        assert parse_qs(location.query) == {"next": ["/records/5?x=1&y=2"]}
+
+
 # --------------------------------------------------------------------------
 # permission_required / authenticated -- against a tiny standalone Flask app
 # (one dummy view each), with access tokens issued by the test.
@@ -273,19 +284,14 @@ def guarded_app():
     @permission_required("orders.capture"), one behind @authenticated and one
     under /api.
 
-    Also registers stand-in "auth_routes.login", "auth_api.refresh_continue"
-    and "auth_api.logout_continue" endpoints: app/shared/auth.py builds its
-    redirects with url_for, which would otherwise raise BuildError in an app
-    that never registers the real blueprints.
+    Also registers stand-in "auth_api.refresh_continue" and
+    "auth_api.logout_continue" endpoints: app/shared/auth.py builds the
+    refresh redirect with url_for, which would otherwise raise BuildError in
+    an app that never registers the real blueprints. The login redirect is the
+    plain path /login (login_url), so it needs no endpoint.
     """
     app = flask.Flask(__name__)
     app.secret_key = "test-only"
-
-    auth_routes = flask.Blueprint("auth_routes", __name__)
-
-    @auth_routes.get("/login")
-    def login():
-        return "login page"
 
     auth_api = flask.Blueprint("auth_api", __name__, url_prefix="/api/auth")
 
@@ -297,7 +303,6 @@ def guarded_app():
     def logout_continue():
         return "logout"
 
-    app.register_blueprint(auth_routes)
     app.register_blueprint(auth_api)
 
     @app.route("/capture-only", methods=["GET", "POST"])

@@ -28,7 +28,7 @@ from werkzeug.security import generate_password_hash
 from app.auth import repository, service
 from app.web.app import app as flask_app
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
-from tests.web._helpers import expire_access_token
+from tests.web._helpers import expire_access_token, log_in
 
 INTERNAL_NAMES = ("custom_", "point_of_sale", "production", "admin")
 ADMIN_READ_ONLY = "El rol Administrador siempre tiene todos los permisos y no se puede editar."
@@ -66,7 +66,7 @@ def _fresh_client(username=None, password=None):
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     client = flask_app.test_client()
     if username is not None:
-        client.post("/login", data={"username": username, "password": password})
+        log_in(client, username, password)
     return client
 
 

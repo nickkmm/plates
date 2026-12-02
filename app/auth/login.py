@@ -1,5 +1,6 @@
-"""Sign-in, refresh and sign-out, shared by the Jinja `/login` and `/logout`
-(app/auth/routes.py) and the JSON auth API (app/auth/api.py).
+"""Sign-in, refresh and sign-out, shared by the Jinja `/logout`
+(app/auth/routes.py) and the JSON auth API (app/auth/api.py), which the
+Next.js login page (`/login`) calls.
 
 `authenticate` checks a username and password against the `users` table.
 `sign_in` and `refresh` return the user, their effective permissions (the

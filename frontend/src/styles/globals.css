@@ -17,6 +17,7 @@
   --color-ink-800: var(--ink-800);
   --color-ink-700: var(--ink-700);
   --color-ink-600: var(--ink-600);
+  --color-brand-panel-muted: var(--brand-panel-muted);
   --color-gray-600: var(--gray-600);
   --color-gray-500: var(--gray-500);
   --color-gray-200: var(--gray-200);
@@ -81,6 +82,9 @@
   --brand-yellow: #FFCC00;
   --brand-yellow-foreground: #141414;
   --brand-red: #E53935;
+  /* The login brand panel (ink-800 in both themes), striped like caution tape. */
+  --brand-panel-muted: #A3A3A3;
+  --hazard-stripe: rgb(255 204 0 / 0.06);
 
   /* Inks and grays. */
   --ink-900: #141414;
@@ -170,6 +174,13 @@
   /* --danger turns light for text and borders; the destructive fill keeps a
      deep red so its white text stays above 4.5:1. */
   --destructive: #C62828;
+}
+
+/* Faint diagonal yellow stripes (road signage) that fade toward the bottom,
+   so the text over them stays readable. */
+@utility bg-hazard-stripes {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 22px, var(--hazard-stripe) 22px 44px);
+  mask-image: linear-gradient(to bottom, black 35%, transparent);
 }
 
 @layer base {

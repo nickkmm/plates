@@ -17,8 +17,13 @@ from app.shared.tokens import ACCESS_COOKIE, decode_access_token, issue_access_t
 
 
 def log_in(client, username: str, password: str):
-    """POST /login, which leaves both token cookies on the client."""
-    return client.post("/login", data={"username": username, "password": password})
+    """POST /api/auth/login (the API the Next.js login page calls), which
+    leaves both token cookies on the client."""
+    return client.post(
+        "/api/auth/login",
+        json={"username": username, "password": password},
+        headers={"X-Requested-With": "XMLHttpRequest"},
+    )
 
 
 def set_access_token(client, user_id: int, username: str, perms: Iterable[str], now: datetime | None = None) -> str:

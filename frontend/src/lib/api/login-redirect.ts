@@ -19,7 +19,8 @@ export function loginRedirectPath(pathname: string, search: string): string | nu
   return `${LOGIN_PATH}?next=${encodeURIComponent(safeNextPath(pathname + search))}`;
 }
 
-// A full navigation, not the Next router: /login is still the Flask page.
+// A full navigation, not the Next router: /login is the Next screen, but the
+// page the user comes back to after signing in may still be a Flask page.
 export function redirectToLogin(target: string): void {
   window.location.assign(target);
 }

@@ -466,6 +466,8 @@ read from that site's CSS and checked against screenshots (November 2026).
   |---|---|---|
   | `brand-yellow-foreground` | `#141414` | Text on `brand-yellow` (primary buttons); never changes with the theme |
   | `brand-red` | `#E53935` | The login slogan only |
+  | `brand-panel-muted` | `#A3A3A3` | Muted text on the brand panel |
+  | `hazard-stripe` | `brand-yellow` at 6% | The diagonal stripes of `bg-hazard-stripes` |
   | `success` / `success-tint` | `#1A8F55` / `#E7F6EE` | Status color and its tint background |
   | `warning` / `warning-tint` | `#B45309` / `#FFF4E0` | Same |
   | `danger` / `danger-tint` | `#C62828` / `#FDECEC` | Same; invalid fields and the destructive button |
@@ -508,6 +510,31 @@ checked in both themes during the review (contrast included).
 
 The brand panel carries the slogan **"Una buena señal para ti"** in red
 (`--brand-red`, `#E53935`, large bold text on the dark panel).
+
+- The panel is `bg-ink-800` in both themes, under a layer of
+  `bg-hazard-stripes`: faint diagonal yellow stripes, like road signage or
+  caution tape, masked to fade toward the bottom so the slogan stays
+  readable. The utility lives in `globals.css`.
+- On wide screens it is a column with the logo (64px tall) at the top, and
+  the slogan (30px) above the plain line "Señalización vial en Palmira
+  desde 1987." at the bottom left. On narrow screens it is a compact
+  header with a smaller logo and the slogan at 20px, and no bottom line.
+- A 1px `brand-yellow` line separates the panel from the form, so the two
+  halves stay distinct in dark mode too.
+- The stripes are the one bold element; the rest stays quiet. The form side
+  has the heading, one muted line "Ingresa con tu usuario del sistema.",
+  the button "Entrar", a show/hide toggle in the password field, and the help line
+  "¿Olvidaste la contraseña? Pídele a un administrador que la cambie."
+- A field is validated when it first loses focus, then on every keystroke
+  (React Hook Form `mode: "onTouched"`), so an error clears as soon as it
+  is fixed. A refused sign-in shows "Usuario o contraseña incorrectos.
+  Revísalos e inténtalo de nuevo." and clears and focuses the password.
+- Focus: the password toggle and the primary button draw an ink
+  (`foreground`) outline, because a yellow ring disappears against the
+  yellow button and the white field.
+- The logo PNG has a light grey gloss on the left edge of the shield. It is
+  part of the only export there is (the prototype uses the same file);
+  replace it with the vector file when the owner sends it.
 
 ## Prototypes
 

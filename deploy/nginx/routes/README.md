@@ -18,8 +18,10 @@ folder is where that switch lives.
   screen back to Flask. It ships as a normal PR, and the `nginx` job in
   `.github/workflows/test.yml` runs `nginx -t` on it.
 
-Only this README is here today: no screen is routed to Next yet. An example,
-for a hypothetical `customers.conf`:
+`login.conf` is the first routed screen: it sends `/login` (exact match,
+query string included) to Next, and Flask no longer serves that path. A
+screen with sub-paths needs two blocks, as in this example for a
+hypothetical `customers.conf`:
 
 ```nginx
 location = /customers {

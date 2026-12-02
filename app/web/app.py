@@ -21,7 +21,8 @@ and in app/auth/:
   admin_routes.py  -- GET /usuarios, GET/POST /usuarios/nuevo,
                       GET/POST /usuarios/<id>, POST /usuarios/<id>/password
                       (admin-only login account management)
-  routes.py        -- GET/POST /login, POST /logout
+  routes.py        -- POST /logout (the login page /login is the Next.js
+                      screen behind the proxy)
   api.py           -- POST /api/auth/login|refresh|logout, GET /api/auth/me
                       (the JSON auth API: httpOnly token cookies)
 and in each domain package's routes.py:
@@ -36,7 +37,7 @@ and in each domain package's routes.py:
   app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
                       report, Fase 5b)
 
-All routes except /login, /logout, /healthz, /declaracion,
+All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
 require a logged-in user, read from the JWT in the `access_token` cookie with
 no database read. Each one requires one permission code of the user's

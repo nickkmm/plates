@@ -34,7 +34,7 @@ from werkzeug.wrappers import Response as BaseResponse
 from app.auth import login as auth_login
 from app.auth.schemas import LoginRequest, LoginResponse, MeResponse, MeUser, UserOut
 from app.shared.api import ErrorResponse, error_response, http_error_response
-from app.shared.auth import current_user
+from app.shared.auth import current_user, login_url
 from app.shared.tokens import REFRESH_COOKIE
 
 bp = APIBlueprint("auth_api", __name__, url_prefix="/api/auth", abp_tags=[Tag(name="auth")])
@@ -139,8 +139,7 @@ def refresh_continue() -> BaseResponse:
     raw = request.cookies.get(REFRESH_COOKIE)
     signed_in = auth_login.refresh(raw) if raw else None
     if signed_in is None:
-        login_url = url_for("auth_routes.login", next=safe_next) if safe_next else url_for("auth_routes.login")
-        return auth_login.clear_token_cookies(redirect(login_url))
+        return auth_login.clear_token_cookies(redirect(login_url(safe_next)))
     if safe_next:
         return auth_login.set_token_cookies(redirect(safe_next), signed_in)
     return auth_login.set_token_cookies(redirect(url_for("index")), signed_in)
@@ -155,4 +154,4 @@ def logout_continue() -> BaseResponse:
     raw = request.cookies.get(REFRESH_COOKIE)
     if raw:
         auth_login.sign_out(raw)
-    return auth_login.clear_token_cookies(redirect(url_for("auth_routes.login")))
+    return auth_login.clear_token_cookies(redirect(login_url()))

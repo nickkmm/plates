@@ -25,7 +25,7 @@ from werkzeug.security import generate_password_hash
 from app.auth import repository, service
 from app.web.app import app as flask_app
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
-from tests.web._helpers import expire_access_token
+from tests.web._helpers import expire_access_token, log_in
 
 NEW_PASSWORD = "nuevaclave123"
 
@@ -62,7 +62,7 @@ def _fresh_client(username=None, password=None):
 
 
 def _log_in(client, username, password):
-    return client.post("/login", data={"username": username, "password": password})
+    return log_in(client, username, password)
 
 
 def _new_form(**overrides):
@@ -98,9 +98,9 @@ class TestCreate:
         assert new_user.password_hash not in log
         assert "password_hash" not in log
 
-        resp = _log_in(_fresh_client(), "cajero.nuevo", NEW_PASSWORD)
-        assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/ingest"
+        new_client = _fresh_client()
+        assert _log_in(new_client, "cajero.nuevo", NEW_PASSWORD).status_code == 200
+        assert urlparse(new_client.get("/").headers["Location"]).path == "/ingest"
 
     def test_username_is_stripped(self, authenticated_client, db_conn):
         resp = authenticated_client.post("/usuarios/nuevo", data=_new_form(username="  cajero.nuevo  "))
@@ -299,9 +299,9 @@ class TestPassword:
         assert _user(db_conn, PRODUCCION_USERNAME).password_hash not in log
 
         assert _log_in(_fresh_client(), PRODUCCION_USERNAME, PRODUCCION_PASSWORD).status_code == 401
-        resp = _log_in(_fresh_client(), PRODUCCION_USERNAME, NEW_PASSWORD)
-        assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/produccion"
+        production = _fresh_client()
+        assert _log_in(production, PRODUCCION_USERNAME, NEW_PASSWORD).status_code == 200
+        assert urlparse(production.get("/").headers["Location"]).path == "/produccion"
 
     @pytest.mark.parametrize(
         ("password", "confirm", "message"),

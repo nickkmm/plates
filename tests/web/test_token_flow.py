@@ -6,9 +6,9 @@ The contract under test:
 - refresh/continue never redirects off-site, with or without a refresh cookie.
 - Every route behind @permission_required refuses a request without a token
   (302 to /login, or 401 under /api) and one without its code (403).
-- Jinja POST /login sets the same cookies as /api/auth/login and writes no
-  user to the session; POST /logout ends at /api/auth/logout/continue, which
-  revokes the refresh token.
+- Flask no longer serves /login (the Next.js screen behind the proxy does);
+  POST /logout ends at /api/auth/logout/continue, which revokes the refresh
+  token.
 
 Needs a real Postgres connection for the login tests (`test_credentials`).
 """
@@ -21,14 +21,13 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from werkzeug.security import generate_password_hash
 
 from app.auth import repository
 from app.auth.permissions import PERMISSION_CODES
 from app.shared import db
 from app.shared.timezones import utc_now
 from app.web.app import app as flask_app
-from tests.conftest import TEST_PASSWORD, TEST_USERNAME
+from tests.conftest import TEST_USERNAME
 from tests.web._helpers import expire_access_token, log_in, set_access_token
 
 _TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
@@ -37,10 +36,6 @@ EVIL_NEXTS = ("https://evil.example", "//evil.example", "/\\evil.example", "http
 
 def _set_cookies(resp) -> dict[str, str]:
     return {header.split("=", 1)[0]: header for header in resp.headers.getlist("Set-Cookie")}
-
-
-def _attributes(header: str) -> set[str]:
-    return {part.strip() for part in header.split(";")[1:]}
 
 
 def _cookie_value(header: str) -> str:
@@ -147,15 +142,23 @@ class TestEveryGuardedRoute:
         assert visited >= 50
 
 
-class TestJinjaLogin:
-    def test_sets_the_api_cookies_and_no_session_user(self, client, test_credentials, db_conn):
-        resp = log_in(client, *test_credentials)
-        assert resp.status_code == 302
-        cookies = _set_cookies(resp)
-        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/"} <= _attributes(cookies["access_token"])
-        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api/auth"} <= _attributes(
-            cookies["refresh_token"]
-        )
+class TestNoFlaskLogin:
+    """/login is the Next.js screen behind the proxy: Flask answers 404 to
+    GET and 404 or 405 to POST, and sets no cookie."""
+
+    def test_get_login_is_404(self, client):
+        assert client.get("/login").status_code == 404
+        assert client.get("/login?next=/records").status_code == 404
+
+    def test_post_login_is_refused_and_sets_no_cookie(self, client, test_credentials):
+        username, password = test_credentials
+        resp = client.post("/login", data={"username": username, "password": password})
+        assert resp.status_code in (404, 405)
+        assert "access_token" not in _set_cookies(resp)
+        assert client.get_cookie("access_token") is None
+
+    def test_api_login_session_writes_no_session_user(self, client, test_credentials, db_conn):
+        assert log_in(client, *test_credentials).status_code == 200
         with client.session_transaction() as sess:
             assert "user" not in sess
             assert "user_id" not in sess
@@ -166,34 +169,13 @@ class TestJinjaLogin:
         assert me.status_code == 200
         assert me.get_json()["user"] == {"id": user.id, "username": TEST_USERNAME}
 
-    def test_failures_are_identical_and_set_no_cookie(self, client, db_conn):
-        repository.create_user(
-            db_conn, username="inactivo", password_hash=generate_password_hash("clave-correcta"),
-            roles=["admin"], active=False,
-        )
-        db_conn.commit()
-        bodies = set()
-        for username, password in (("ghost", "whatever"), (TEST_USERNAME, "wrong-password"),
-                                   ("inactivo", "clave-correcta")):
-            resp = log_in(client, username, password)
-            assert resp.status_code == 401
-            assert "access_token" not in _set_cookies(resp)
-            # The CSRF token is signed with a timestamp, so it can differ between
-            # two responses a second apart; everything else must be identical.
-            bodies.add(_TOKEN_RE.sub("", resp.get_data(as_text=True)))
-        assert len(bodies) == 1
-
 
 class TestJinjaLogout:
     def test_logout_revokes_the_refresh_token_and_clears_both_cookies(self, client, test_credentials, db_conn):
         previous = flask_app.config["WTF_CSRF_ENABLED"]
         flask_app.config["WTF_CSRF_ENABLED"] = True
         try:
-            login_page = client.get("/login").get_data(as_text=True)
-            match = _TOKEN_RE.search(login_page)
-            assert match is not None
-            username, password = test_credentials
-            client.post("/login", data={"username": username, "password": password, "csrf_token": match.group(1)})
+            log_in(client, *test_credentials)
             refresh = client.get_cookie("refresh_token", path="/api/auth")
             assert refresh is not None
 

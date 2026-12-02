@@ -12,6 +12,7 @@ The contract under test:
 - /ingest/pdf accepts the token in the X-CSRFToken header (its XHR sends it).
 - /declaracion checks the token by hand, after raising its own 40 MB cap.
 - /logout is POST-only.
+- Signing in goes through /api/auth/login, which is exempt from the token.
 - Every posting form in app/web/templates/ carries the token.
 """
 
@@ -35,7 +36,7 @@ from app.shared import db
 from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
 from tests.pdf_fixtures import build_pedido_pdf
-from tests.web._helpers import _insert_order, make_row
+from tests.web._helpers import _insert_order, log_in, make_row
 from tests.web.test_declarations import _pending_recent, _status
 from tests.web.test_public_declaration import (  # noqa: F401 -- fixtures
     _files,
@@ -69,9 +70,7 @@ def _token(client, path: str) -> str:
 
 
 def _log_in(client) -> None:
-    token = _token(client, "/login")
-    resp = client.post("/login", data={"username": TEST_USERNAME, "password": TEST_PASSWORD, "csrf_token": token})
-    assert resp.status_code == 302
+    assert log_in(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200
 
 
 @pytest.fixture
@@ -94,31 +93,11 @@ def _logged_in(client) -> bool:
 
 
 class TestLogin:
-    def test_without_token_is_rejected_and_logs_nobody_in(self, csrf_on, test_credentials):
-        resp = csrf_on.post("/login", data={"username": TEST_USERNAME, "password": TEST_PASSWORD})
-        _assert_csrf_rejected(resp)
-        assert 'href="/"' in resp.get_data(as_text=True)
-        assert not any(h.startswith("access_token=") for h in resp.headers.getlist("Set-Cookie"))
-        assert csrf_on.get_cookie("access_token") is None
-        resp = csrf_on.get("/records")
-        assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/login"
-
-    def test_with_token_logs_in(self, csrf_on, test_credentials):
-        token = _token(csrf_on, "/login")
-        resp = csrf_on.post(
-            "/login", data={"username": TEST_USERNAME, "password": TEST_PASSWORD, "csrf_token": token},
-        )
-        assert resp.status_code == 302
+    def test_api_login_needs_no_token(self, csrf_on, test_credentials):
+        assert log_in(csrf_on, TEST_USERNAME, TEST_PASSWORD).status_code == 200
         assert csrf_on.get_cookie("access_token") is not None
         assert csrf_on.get_cookie("refresh_token", path="/api/auth") is not None
-
-    def test_invalid_token_is_rejected(self, csrf_on, test_credentials):
-        _token(csrf_on, "/login")
-        resp = csrf_on.post(
-            "/login", data={"username": TEST_USERNAME, "password": TEST_PASSWORD, "csrf_token": "forged"},
-        )
-        _assert_csrf_rejected(resp)
+        assert _logged_in(csrf_on)
 
 
 class TestLogout:

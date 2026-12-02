@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NGINX_CONF = ROOT / "deploy" / "nginx" / "nginx.conf"
+ROUTES_DIR = ROOT / "deploy" / "nginx" / "routes"
 COMPOSE = ROOT / "docker-compose.yml"
 TEST_WORKFLOW = ROOT / ".github" / "workflows" / "test.yml"
 
@@ -70,6 +71,20 @@ def test_no_location_sets_its_own_headers():
     assert bodies
     for body in bodies:
         assert "proxy_set_header" not in body
+
+
+def test_route_files_set_no_headers():
+    routes = sorted(ROUTES_DIR.glob("*.conf"))
+    assert routes
+    for route in routes:
+        assert "proxy_set_header" not in _without_comments(route.read_text(encoding="utf-8")), route.name
+
+
+def test_login_is_routed_to_next():
+    conf = _without_comments((ROUTES_DIR / "login.conf").read_text(encoding="utf-8"))
+    match = re.search(r"\blocation\s*=\s*/login\s*\{([^}]*)\}", conf)
+    assert match
+    assert match.group(1).split() == ["proxy_pass", "$front;"]
 
 
 def test_resolver_body_size_and_routes_include():
