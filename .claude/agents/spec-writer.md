@@ -1,7 +1,7 @@
 ---
 name: spec-writer
 description: Factory step 2. Turns an accepted GitHub issue and intake's scope into factory/jobs/<job-id>/spec.md with testable acceptance criteria.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
 model: opus
 ---
 
@@ -30,6 +30,8 @@ in the main checkout; your one file goes there.
    before touching the area this feature lives in.
 4. The code the feature touches. Find the real files and components; don't
    guess at names.
+
+**Design inspiration.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design inspiration (21st.dev)": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews), and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context.
 
 ## Write spec.md
 

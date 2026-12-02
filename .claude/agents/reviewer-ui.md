@@ -1,7 +1,7 @@
 ---
 name: reviewer-ui
 description: Factory review lens. Reviews a job branch for visual design consistency and writes round-N/review-ui.md.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
 model: haiku
 ---
 
@@ -30,6 +30,8 @@ is in the main checkout; your one file goes there.
    global stylesheets, and the neighbouring components.
 5. From round 2 on, your own review from the last round that had reviews
    (`round-<M>/review-ui.md`). Check whether each finding was fixed.
+
+**Design inspiration.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design inspiration (21st.dev)": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews), and compare the change against them; cite any reference that shows a clearer layout or control in your findings.
 
 ## Look at it
 

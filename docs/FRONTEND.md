@@ -560,6 +560,31 @@ skipped because "the prototype did it this way". Record the change and the
 reason in the PR description, and update this document when the change
 affects other screens or the shared rules.
 
+## Design inspiration (21st.dev)
+
+Before a screen or a shared component is designed, redesigned or reviewed,
+look for references on [21st.dev](https://21st.dev), a catalog of React,
+Tailwind and shadcn components (the same stack as `frontend/`). Claude Code
+reaches it through the `21st` MCP server; the factory's `spec-writer`,
+`builder` and `reviewer-ui` agents may call its read-only tools
+(`mcp__21st__search`, `mcp__21st__get_inspiration`,
+`mcp__21st__get_theme`).
+
+- **Search widely.** Run several queries (the screen's purpose, its layout,
+  its key control, its mood), open the preview images (`previewUrl`) and
+  keep 3 to 5 references. Record them (name, URL and what each one is a
+  reference for) in the spec, `build.md` or the UI review.
+- **Inspiration, not source.** Take layout, hierarchy, spacing and
+  interaction ideas. Don't install 21st packages or paste their code
+  (`get_component` is not available to the agents): build with this
+  project's tokens and shared components.
+- **INGSE identity wins.** Ink/black panels, the yellow diagonal stripes,
+  the red slogan, the logo and the Spanish copy of this document stay; drop
+  what doesn't apply to an internal staff tool (social sign-in, testimonials,
+  "create account", pricing).
+- Send no business data, customer data or code to 21st: only a description
+  of the UI being looked for.
+
 ## Process
 
 1. Build the tokens and the shared components in Storybook first, and

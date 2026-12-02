@@ -1,7 +1,7 @@
 ---
 name: builder
 description: Factory step 3. Implements a job's spec on its factory/<job-id> branch, tests it against the acceptance criteria, commits, pushes, opens the draft PR, and writes build.md. Resumed with SendMessage for each new round.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write
+tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
 model: opus
 hooks:
   Stop:
@@ -41,6 +41,8 @@ other jobs.
    after the job escalated. Read `decision.md` and every round folder too, so
    you know the history. The feedback comes before the reviews and the spec
    where they disagree.
+
+**Design inspiration.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design inspiration (21st.dev)": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews), and list the references you used, and what you took from each, in build.md.
 
 ## Build
 
