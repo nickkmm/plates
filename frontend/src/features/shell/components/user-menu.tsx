@@ -26,7 +26,7 @@ export function UserMenu({ username, onLogout, pending = false }: UserMenuProps)
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="max-w-48 gap-2 border-transparent px-3" loading={pending}>
+            <Button variant="ghost" className="max-w-48 min-w-11 gap-2 border-transparent px-3" loading={pending}>
               {!pending && <UserIcon aria-hidden="true" />}
               <span className="sr-only truncate sm:not-sr-only">{username}</span>
               <ChevronDownIcon aria-hidden="true" className="hidden sm:block" />

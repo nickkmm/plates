@@ -10,7 +10,7 @@ const meta = {
   args: {
     title: "No pudimos cargar esta página",
     message: "Revisa tu conexión e inténtalo de nuevo.",
-    action: <Button>Reintentar</Button>,
+    action: <Button variant="primary">Reintentar</Button>,
   },
 } satisfies Meta<typeof StatusMessage>;
 

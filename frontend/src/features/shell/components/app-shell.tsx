@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     title="No pudimos cargar tu sesión."
                     message="Revisa tu conexión e inténtalo de nuevo."
                     action={
-                      <Button onClick={() => queryClient.refetchQueries({ queryKey: sessionKeys.me() })}>
+                      <Button variant="primary" onClick={() => queryClient.refetchQueries({ queryKey: sessionKeys.me() })}>
                         Reintentar
                       </Button>
                     }

@@ -14,7 +14,7 @@ export default function AppError({ error, retry }: { error: unknown; retry: () =
     <StatusMessage
       title="No pudimos cargar esta página"
       message="Revisa tu conexión e inténtalo de nuevo."
-      action={<Button onClick={() => retry()}>Reintentar</Button>}
+      action={<Button variant="primary" onClick={() => retry()}>Reintentar</Button>}
     />
   );
 }

@@ -9,7 +9,7 @@ export function NotFoundState() {
       title="Página no encontrada"
       message="La página que buscas no existe o ya no está disponible."
       action={
-        <Button asChild>
+        <Button variant="primary" asChild>
           <Link href="/">Volver al inicio</Link>
         </Button>
       }
