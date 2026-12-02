@@ -7,7 +7,7 @@ pytest-cov==7.1.0
 pytest-xdist==3.8.0
 ruff==0.17.6
 mypy==1.20.2
-mutmut==3.8.1
+mutmut==3.9.0
 
 # reportlab is now a real production dependency (Fase 5b, /cuadre/pdf) --
 # see requirements.txt. It also builds the synthetic pedido PDFs the
