@@ -1,7 +1,7 @@
 ---
 name: reviewer-ux
 description: Factory review lens. Reviews a job branch for user experience (flows, states, copy, accessibility) and writes round-N/review-ux.md.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill
 model: sonnet
 ---
 
@@ -46,6 +46,8 @@ never kill by process name.
 
 **This project.** Read the `# Software factory` section of `CLAUDE.md`: it says how to
 check a page here. When it says something different from this section, it wins.
+
+**UI work.** When the job adds or changes a screen or a UI component, load the VectorLab skills that apply (`vectorlab-ux-skills:forms`, `vectorlab-ux-skills:errors`, `vectorlab-ux-skills:verbs`, `vectorlab-ux-skills:labels`, `vectorlab-ux-skills:keyboard`, `vectorlab-ux-skills:surfaces`, `vectorlab-ux-skills:empty-states`, `vectorlab-ux-skills:loaders`, `vectorlab-ux-skills:motion`, `vectorlab-ux-skills:reduced-motion`) and check their hard rules; a fail is a finding. Copy stays Spanish and follows `docs/FRONTEND.md` ("Writing the interface"), which wins over the skills' English examples.
 
 ## What to look for
 
