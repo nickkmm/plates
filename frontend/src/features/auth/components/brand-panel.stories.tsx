@@ -4,7 +4,7 @@ import { BrandPanel } from "./brand-panel";
 const meta = {
   title: "Features/Auth/BrandPanel",
   component: BrandPanel,
-  args: { slogan: "Una buena señal para ti", footer: "INGSE · Señalización vial · Palmira" },
+  args: { slogan: "Una buena señal para ti", footer: "Señalización vial en Palmira desde 1987." },
 } satisfies Meta<typeof BrandPanel>;
 
 export default meta;

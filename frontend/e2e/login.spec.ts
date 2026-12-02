@@ -38,7 +38,7 @@ test("a wrong password shows the error banner", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, `${E2E_PASSWORD}-wrong`);
 
-  await expect(page.getByRole("alert")).toHaveText("Usuario o contraseña incorrectos.");
+  await expect(page.getByRole("alert")).toContainText("Usuario o contraseña incorrectos.");
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByLabel("Contraseña", { exact: true })).toHaveValue("");
 });

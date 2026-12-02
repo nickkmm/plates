@@ -29,6 +29,8 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
     formState: { errors },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
+    // Validate a field when it first loses focus, then on every keystroke.
+    mode: "onTouched",
     defaultValues: { username: "", password: "" },
   });
 
@@ -42,11 +44,11 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
   const passwordError = `${id}-password-error`;
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-danger bg-danger-tint px-3 py-2.5 text-sm text-danger"
+          className="rounded-lg border border-danger bg-danger-tint px-3 py-2.5 text-sm leading-normal text-danger"
         >
           {error}
         </div>
@@ -65,7 +67,7 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
           {...register("username")}
         />
         {errors.username && (
-          <p id={usernameError} className="text-sm text-danger">
+          <p id={usernameError} className="text-sm leading-normal text-danger">
             {errors.username.message}
           </p>
         )}
@@ -87,13 +89,13 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
             aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
             aria-pressed={showPassword}
             onClick={() => setShowPassword((shown) => !shown)}
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-ring"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-6px] focus-visible:outline-foreground"
           >
             {showPassword ? <EyeOffIcon className="size-5" aria-hidden="true" /> : <EyeIcon className="size-5" aria-hidden="true" />}
           </button>
         </div>
         {errors.password && (
-          <p id={passwordError} className="text-sm text-danger">
+          <p id={passwordError} className="text-sm leading-normal text-danger">
             {errors.password.message}
           </p>
         )}
@@ -101,7 +103,7 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
       <Button type="submit" variant="primary" loading={pending} className="w-full">
         {pending ? "Iniciando sesión…" : "Entrar"}
       </Button>
-      <p className="text-sm text-muted-foreground">¿Olvidaste la contraseña? Pídele a un administrador que la cambie.</p>
+      <p className="text-sm leading-normal text-muted-foreground">¿Olvidaste la contraseña? Pídele a un administrador que la cambie.</p>
     </form>
   );
 }

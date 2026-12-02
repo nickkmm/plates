@@ -91,7 +91,7 @@ describe("login screen", () => {
 
     expect(screen.getByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
     expect(screen.getByText("Ingresa con tu usuario del sistema.")).toBeInTheDocument();
-    expect(screen.getByText("INGSE · Señalización vial · Palmira")).toBeInTheDocument();
+    expect(screen.getByText("Señalización vial en Palmira desde 1987.")).toBeInTheDocument();
     expect(
       screen.getByText("¿Olvidaste la contraseña? Pídele a un administrador que la cambie."),
     ).toBeInTheDocument();
@@ -129,6 +129,24 @@ describe("login screen", () => {
     expect(username).toHaveAttribute("aria-invalid", "true");
     expect(username).toHaveAccessibleDescription("Escribe tu usuario.");
     expect(password).toHaveAccessibleDescription("Escribe tu contraseña.");
+    expect(loginRequests).toHaveLength(0);
+  });
+
+  it("validates a field on blur and clears the error on the next keystroke", async () => {
+    mockApi({});
+    renderLogin();
+
+    const username = screen.getByLabelText("Usuario");
+    fireEvent.change(username, { target: { value: "a" } });
+    fireEvent.change(username, { target: { value: "" } });
+    expect(screen.queryByText("Escribe tu usuario.")).not.toBeInTheDocument();
+
+    fireEvent.blur(username);
+    expect(await screen.findByText("Escribe tu usuario.")).toBeInTheDocument();
+    expect(username).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(username, { target: { value: "ana" } });
+    await waitFor(() => expect(screen.queryByText("Escribe tu usuario.")).not.toBeInTheDocument());
     expect(loginRequests).toHaveLength(0);
   });
 
@@ -175,7 +193,9 @@ describe("login screen", () => {
     fill("ana", "mala");
     submit();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Usuario o contraseña incorrectos.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Usuario o contraseña incorrectos. Revísalos e inténtalo de nuevo.",
+    );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     const password = screen.getByLabelText("Contraseña");
     await waitFor(() => expect(password).toHaveValue(""));

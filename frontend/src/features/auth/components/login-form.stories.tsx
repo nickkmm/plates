@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn, userEvent, within } from "storybook/test";
 import { NETWORK_MESSAGE } from "@/lib/api/errors";
+import { WRONG_CREDENTIALS_MESSAGE } from "../schemas";
 import { LoginForm } from "./login-form";
 import { LoginLayout } from "./login-layout";
 
@@ -24,7 +25,7 @@ export const FieldErrors: Story = {
 export const Submitting: Story = { args: { pending: true } };
 
 export const WrongCredentials: Story = {
-  args: { error: "Usuario o contraseña incorrectos.", passwordRejected: true },
+  args: { error: WRONG_CREDENTIALS_MESSAGE, passwordRejected: true },
 };
 
 export const NetworkError: Story = { args: { error: NETWORK_MESSAGE } };
