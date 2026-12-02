@@ -20,5 +20,11 @@ EXPOSE 8000
 # WSGI's REMOTE_USER, which our session-cookie auth never sets) -- that's
 # what the app.logger.info calls in app/auth/routes.py and the
 # ingest/records blueprints are for.
+# --access-logformat: gunicorn's default fields plus the X-Real-IP header.
+# Behind two proxies (the informes nginx, then plates-proxy) %(h)s is only
+# the proxy's address, so the last field is the real client IP passed
+# through unchanged (see app/declarations/antispam.py, client_ip).
 CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120", \
-     "--access-logfile", "-", "app.web.app:app"]
+     "--access-logfile", "-", \
+     "--access-logformat", "%(h)s %(l)s %(u)s %(t)s \"%(r)s\" %(s)s %(b)s \"%(f)s\" \"%(a)s\" %({x-real-ip}i)s", \
+     "app.web.app:app"]

@@ -51,11 +51,63 @@ services:
       - plates_uploads:/srv/uploads
     ports:
       # Localhost only — for local dev and on-VPS debugging. In production the
-      # shared nginx reaches the app over the `edge` network as plates_web:8000.
+      # shared nginx reaches plates-proxy (alias plates_web on `edge`), which
+      # forwards to this container as plates-web:8000.
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      internal: {}
+      # Still on `edge`, but without an alias: the plates_web alias now
+      # belongs to the proxy service below.
+      edge: {}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Next.js front end (frontend/, standalone build). Only on `internal`, with
+  # no published port: it is reached through plates-proxy, which sends it
+  # /_next/ and the screens listed in deploy/nginx/routes/.
+  front:
+    build:
+      context: .
+      dockerfile: frontend.Dockerfile
+    container_name: plates-front
+    restart: unless-stopped
+    environment:
+      # Server-side API calls go to the Flask app over `internal`. `front` is
+      # not on `edge`, so the service name `web` can't resolve to the
+      # informes stack. Must never point to an external host: the server
+      # client forwards every incoming cookie to it.
+      API_INTERNAL_URL: http://web:8000
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # In-stack nginx (deploy/nginx/nginx.conf). It took over the plates_web
+  # alias on `edge`, so the informes nginx keeps proxying placas.ingse.co to
+  # plates_web:8000 with no change, and this proxy routes each path to
+  # plates-web (Flask) or plates-front (Next).
+  proxy:
+    image: nginx:1.30.8-alpine
+    container_name: plates-proxy
+    restart: unless-stopped
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/routes:/etc/nginx/routes:ro
+    ports:
+      # Localhost only -- for local dev and on-VPS debugging of the full stack.
+      - "127.0.0.1:8090:8000"
+    depends_on:
+      - web
+      - front
     networks:
       internal: {}
       edge:
