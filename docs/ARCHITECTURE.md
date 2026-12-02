@@ -123,8 +123,8 @@ on `edge`, so the informes nginx still proxies `placas.ingse.co` to
 alias. The proxy sends `/api/`, `/healthz` and every other path to Flask
 (`plates-web`), and `/_next/` (Next's static assets) to `plates-front`. A
 screen moves to Next when a `deploy/nginx/routes/<screen>.conf` file with its
-`location` blocks is added (see `deploy/nginx/routes/README.md`). The folder
-holds no `.conf` file yet, so no screen is routed to Next. The upstreams are
+`location` blocks is added (see `deploy/nginx/routes/README.md`). Today
+`login.conf` routes `/login` and `shell.conf` routes `/` to Next. The upstreams are
 set in variables and resolved per request by Docker's DNS
 (`resolver 127.0.0.11`), so nginx starts even when an upstream is down and
 follows a recreated container's new IP. The proxy is on `edge`, so it reaches

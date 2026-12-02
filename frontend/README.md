@@ -3,8 +3,10 @@
 The Next.js front end that replaces the Jinja screens, one domain at a time
 (see [`docs/MIGRATION_PLAN.md`](../docs/MIGRATION_PLAN.md)). The stack, the
 folder structure and the rules are in [`docs/FRONTEND.md`](../docs/FRONTEND.md).
-Its first screen is the login page, `/login` (`src/app/(auth)/login/` and
-`src/features/auth/`); every other path is still a Flask page.
+It serves the login page, `/login` (`src/app/(auth)/login/` and
+`src/features/auth/`), and `/`, the app shell's landing (`src/app/(app)/` and
+`src/features/shell/`), which sends the user to their first permitted screen;
+every other path is still a Flask page.
 It ships as the `plates-front` container, built from
 [`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
 `plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
@@ -145,8 +147,13 @@ cd frontend
 E2E_BASE_URL=http://localhost:8090 E2E_USERNAME=... E2E_PASSWORD=... npm run e2e
 ```
 
-With `E2E_BASE_URL` set the config starts no dev server and the placeholder
-smoke test is skipped (behind the proxy `/` is Flask's).
+**Shell e2e.** `e2e/shell.spec.ts` runs on `next dev` and stubs
+`/api/auth/me`, `/api/auth/refresh` and `/api/auth/logout` with
+`page.route`, so it needs no backend: the sidebar per permission, the
+`Control+K` palette, the not-found state (with `axe` in light and dark), the
+`/` landing, "Cerrar sesión", the drawer at 375px and the collapsed sidebar.
+With `E2E_BASE_URL` set the config starts no dev server and this spec is
+skipped.
 
 ## Dependency direction (boundaries)
 

@@ -234,9 +234,14 @@ safety net: it must pass unchanged apart from import paths.
   `/api/auth/me` permissions), refresh middleware. The login page is done:
   `/login` is the Next.js screen (`frontend/src/app/(auth)/login/`), routed
   by `deploy/nginx/routes/login.conf`, and Flask's `login.html` and
-  `GET`/`POST /login` are deleted.
-- nginx sends a path to Next only once that screen is migrated; everything
-  else keeps going to Flask.
+  `GET`/`POST /login` are deleted. The layout is done too: the app shell
+  (`frontend/src/features/shell/`, see `docs/FRONTEND.md`, "App shell")
+  serves `/`, routed by `deploy/nginx/routes/shell.conf`, and sends the
+  user to their first permitted screen; its entries are plain links to the
+  Flask screens until each one migrates.
+- nginx sends a path to Next only once that screen is migrated (or, for `/`,
+  once the shell's landing replaced Flask's `index`); everything else keeps
+  going to Flask.
 
 ### Phase 4: API + screen, one domain at a time
 

@@ -42,7 +42,7 @@ docker compose up -d --build
 ```
 
 Then open `http://127.0.0.1:8090`. Flask serves every screen except the ones
-routed to Next in `deploy/nginx/routes/` (today `/login`); those and
+routed to Next in `deploy/nginx/routes/` (today `/login` and `/`); those and
 `/_next/` are served by `plates-front` (built from `frontend.Dockerfile`).
 
 Flask alone on its port no longer serves `/login` (it answers 404), so the
