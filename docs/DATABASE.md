@@ -10,7 +10,7 @@
 > columns of `production_orders`/`plates` below. **The complete feature is
 > already in production** (Phases 1-5b, see
 > `ARCHITECTURE_AND_POS_PLAN.md` at the repo root for the full history):
-> `/ingest` captures all the POS fields, `/precios` manages
+> `/ingest` captures all the POS fields, `/prices` manages
 > `plate_type_prices`, `/cuadre` aggregates the totals, and `app/auth/login.py`
 > queries `users` on every login. This document reflects that final state.
 >
@@ -485,8 +485,8 @@ table with a real FK.
 
 ### `plate_type_prices`
 
-*Added in Phase 1, starts **empty** — no seed data.* Managed from `/precios`
-(Phase 5a, admin-only) — see [`WEB.md`](WEB.md).
+*Added in Phase 1, starts **empty** — no seed data.* Managed from `/prices`
+(admin-only, through `/api/plate-type-prices`) — see [`WEB.md`](WEB.md).
 
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|

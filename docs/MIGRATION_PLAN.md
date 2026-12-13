@@ -252,7 +252,8 @@ Suggested order, simplest first:
 1. `customers` (pilot: validates the whole pattern before going on). Done:
    the API in #130, the screen in #131; the lessons are in `FRONTEND.md`,
    "Customers (`/customers`)".
-2. `pricing`
+2. `pricing`. Done in #132: the API and the `/prices` screen in one PR;
+   see `FRONTEND.md`, "Prices (`/prices`)".
 3. `inventory`
 4. `auth` admin screens (users and roles)
 5. `production`, including the delivery signature (see "Delivery signature")
