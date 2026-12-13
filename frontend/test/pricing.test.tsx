@@ -97,10 +97,14 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("prices list", () => {
   it("shows every plate type with its price, or Sin tarifa", async () => {
+    // A desktop width: every column shows.
+    const narrow = window.matchMedia("");
+    vi.spyOn(window, "matchMedia").mockReturnValue({ ...narrow, matches: true });
     mockApi();
     renderScreen();
     const table = await screen.findByRole("table", { name: "Precios" });
@@ -109,6 +113,17 @@ describe("prices list", () => {
     expect(within(table).getAllByText("Sin tarifa")).toHaveLength(5);
     expect(within(table).getAllByText("10/12/2026 10:42")).toHaveLength(2);
     expect(within(table).getAllByRole("row")).toHaveLength(8);
+  });
+
+  it("keeps only the type and the price on a phone", async () => {
+    mockApi();
+    renderScreen();
+    const table = await screen.findByRole("table", { name: "Precios" });
+    expect(await within(table).findByText("CARRO PARTICULAR")).toBeInTheDocument();
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Tipo de placa",
+      "Precio",
+    ]);
   });
 
   it("tells a user without pricing.manage they have no permission", async () => {

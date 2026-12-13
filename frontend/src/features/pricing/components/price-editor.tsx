@@ -49,7 +49,7 @@ export function PriceEditor({
 
   return (
     <div
-      className="flex w-60 flex-col gap-1"
+      className="flex w-48 flex-col gap-1 md:w-60"
       onKeyDown={handleKeyDown}
       onBlur={(event) => {
         // Moving to Guardar or Cancelar is still editing.
@@ -57,7 +57,7 @@ export function PriceEditor({
       }}
     >
       <div className="flex items-center gap-1">
-        <div className="w-36">
+        <div className="w-24 md:w-36">
           <MoneyInput
             aria-label={`Precio de ${plateType}`}
             value={value}

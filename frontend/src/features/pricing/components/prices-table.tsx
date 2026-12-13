@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PlateTypeChip } from "@/features/pricing/components/plate-type-chip";
 import { PriceCell } from "@/features/pricing/components/price-cell";
 import { PriceEditingProvider, usePriceEditing } from "@/features/pricing/context/price-editing-context";
+import { useWideScreen } from "@/features/pricing/hooks/use-wide-screen";
 import type { PlateTypePrice } from "@/features/pricing/schemas";
 import { formatDateTime } from "@/lib/format";
 
@@ -57,7 +58,8 @@ const COLUMNS = helper.columns([
     cell: ({ getValue }) => <PlateTypeChip type={getValue()} />,
   }),
   helper.accessor("unit_price", {
-    header: () => <span className="block w-36 text-right">Precio</span>,
+    // The same box and padding as the shown price, so the label ends above the figures.
+    header: () => <span className="block w-24 px-3 text-right md:w-36">Precio</span>,
     meta: { label: "Precio" },
     enableSorting: false,
     cell: ({ row }) => <EditablePriceCell row={row.original} />,
@@ -90,6 +92,8 @@ export function PricesTable({
   onInput,
   onCheck,
 }: PricesTableProps) {
+  // Below md only the type and the price fit a phone without sideways scroll.
+  const wide = useWideScreen();
   const triggers = useRef(new Map<string, HTMLButtonElement>());
   const previous = useRef(editing);
   useEffect(() => {
@@ -115,6 +119,7 @@ export function PricesTable({
           columns={COLUMNS}
           data={prices}
           getRowId={(row) => row.plate_type}
+          columnVisibility={{ updated_at: wide, updated_by: wide }}
           loading={loading}
           loadingRows={7}
           loadingLabel="Cargando precios"

@@ -99,6 +99,28 @@ test("Esc cancels without a request and a 0 shows its message under the field", 
   expect(puts).toBe(0);
 });
 
+test.describe("at 375px", () => {
+  test.use({ viewport: { width: 375, height: 740 } });
+
+  test("the type, the price and the open editor fit without sideways scroll", async ({ page }) => {
+    await page.goto("/prices");
+    const row = priceRow(page, "MOTO CARRO PARTICULAR");
+    await expect(row).toContainText("Sin tarifa");
+    await expect(page.getByRole("columnheader", { name: "Actualizado" })).toHaveCount(0);
+
+    await row.getByRole("button", { name: "Editar precio de MOTO CARRO PARTICULAR" }).click();
+    const input = row.getByRole("textbox", { name: "Precio de MOTO CARRO PARTICULAR" });
+    await input.fill("0");
+    await input.press("Enter");
+    await expect(row.getByText("El precio tiene que ser mayor que cero.")).toBeInViewport({ ratio: 1 });
+    await expect(row.getByRole("button", { name: "Cancelar" })).toBeInViewport({ ratio: 1 });
+
+    const frame = page.getByRole("group", { name: "Precios" });
+    const [scroll, client] = await frame.evaluate((element) => [element.scrollWidth, element.clientWidth]);
+    expect(scroll).toBeLessThanOrEqual(client);
+  });
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(colorScheme, () => {
     test.use({ colorScheme });

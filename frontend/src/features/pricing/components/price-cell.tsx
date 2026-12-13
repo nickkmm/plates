@@ -50,11 +50,11 @@ export function PriceCell({
   }
 
   return (
-    <div className="flex w-60 items-center gap-1">
+    <div className="flex w-48 items-center gap-1 md:w-60">
       {/* A click on the price edits it too; keyboard users have the button. */}
       <div
         onClick={onEdit}
-        className="flex h-11 w-36 cursor-pointer items-center justify-end rounded-md px-3 tabular-nums hover:bg-muted"
+        className="flex h-11 w-24 cursor-pointer items-center justify-end rounded-md px-3 tabular-nums hover:bg-muted md:w-36"
       >
         {row.unit_price === null ? (
           <span className="text-muted-foreground">Sin tarifa</span>
