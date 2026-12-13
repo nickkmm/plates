@@ -293,7 +293,9 @@ registered with `app.register_api`, with their Pydantic models in
 (see [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Decisions"). It never touches
 the Flask session. The Jinja pages share the same cookies: the Next.js
 `/login` screen sets them through this endpoint, and every page reads the
-access token (see "Roles and permissions").
+access token (see "Roles and permissions"). The customers endpoints
+(`app/customers/api.py`) follow the same plumbing; they are listed under
+"API", "Domain API pattern".
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
@@ -326,7 +328,9 @@ codes map to `bad_request` (400), `not_authenticated` (401), `forbidden`
 `conflict` (409), `rate_limited` (429, nothing raises it yet) and
 `internal_error` (500, registered on `InternalServerError`, so Flask's
 exception logging and Sentry still see the error). The endpoints add
-`invalid_body`, `invalid_credentials` and `missing_requested_with`. Outside
+`invalid_body`, `invalid_credentials`, `missing_requested_with`,
+`invalid_filter` (an unknown list filter), `invalid_fields` (400 with a
+`fields` object, see "Domain API pattern") and `customer_name_exists` (409). Outside
 `/api/` every error keeps its usual response (the 404 page, the CSRF page,
 Werkzeug's defaults).
 
@@ -403,6 +407,69 @@ CI fail on a stale contract. `.gitattributes` keeps `openapi.json` LF on
 every checkout so the byte comparison holds on Windows. Generating the
 front-end client from it (`cd frontend && npm run gen:api`) joins this step
 with the front-end task.
+
+### Domain API pattern
+
+Each domain's JSON API follows the customers API (the phase-4 pilot); copy it
+for the next domain.
+
+- **Files.** `app/<domain>/api.py` holds the `APIBlueprint`
+  (`APIBlueprint("customers_api", __name__, url_prefix="/api/customers",
+  abp_tags=[Tag(name="customers")])`), `schemas.py` its Pydantic request,
+  response, query and path models, and `service.py` the business rules, shared
+  with the domain's Jinja routes so both answer the same way
+  (`app/customers/service.py` is the one home of the customer edit rules:
+  `POST /customers/<id>` and `PATCH /api/customers/<id>` both call
+  `update_customer`). The routes stay thin: read the input, call the
+  service, turn its exceptions into error responses, return a schema.
+- **Registration** in `app/web/app.py`: `csrf.exempt(customers_api_bp)` and
+  `app.register_api(customers_api_bp)`, next to `auth_api`.
+- **Permissions.** `@permission_required` under the route decorator. Reads
+  accept every permission whose screens need the data
+  (`"customers.manage", "orders.capture"`: the point of sale reads customers
+  to pick one); writes take the domain's manage permission only.
+- **Query and path parameters** are models (`CustomerQuery`,
+  `CustomerPath`) taken as the view's `query`/`path` arguments, so
+  flask-openapi3 documents them; keep their fields plain optional strings
+  and ints, so its validation (a 422) can never fire.
+- **Bodies** are declared for the contract only
+  (`bp.components_schemas[...]` plus `openapi_extensions={"requestBody":
+  ...}`) and validated by hand with a strict model (`ConfigDict(strict=True,
+  extra="forbid")`): a body that is not a JSON object, has a wrong type or an
+  unknown key answers **400** `invalid_body`. A partial update reads
+  `model_dump(exclude_unset=True)`: an omitted key keeps the stored value.
+- **Field errors.** The service raises one exception carrying a Spanish
+  message per bad field; the route answers `field_error_response(fields)`
+  from `app/shared/api.py`: **400** `{"error": {"code": "invalid_fields",
+  "message": "Revisa los campos marcados e intenta de nuevo.", "fields":
+  {"<field>": "<message>"}}}`, documented as `FieldErrorResponse` (its
+  `fields` is optional, so the same status also covers `invalid_body`).
+  Every other error is `ErrorResponse`, so the auth contract is unchanged.
+- **Caching.** An `after_request` on the blueprint sets
+  `Cache-Control: no-store` on every response.
+- **Contract.** Every route lists its success model and each error status in
+  `responses={...}`; then regenerate `openapi.json` (`python -m
+  app.openapi_export`) and the client (`cd frontend && npm run gen:api`), and
+  add the operations to `EXPECTED_OPERATIONS` in
+  `tests/api/test_openapi.py`.
+- **Tests.** `tests/api/test_<domain>_api.py` (database tests) covers, per
+  endpoint, success, `401` without a token, `403` for a user without the
+  permission (and the read-only role on the writes), `404`, each validation
+  error, `403` `missing_requested_with` on writes and `no-store`; service
+  rules that need no database get unit tests in `tests/core/`.
+
+**Customers endpoints** (`app/customers/api.py`). Reads need
+`customers.manage` or `orders.capture`; PATCH needs `customers.manage`.
+Every answer carries `Cache-Control: no-store`; every endpoint also answers
+**401** `not_authenticated` without a valid access token and **403**
+`forbidden` without the permission.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/customers?q=&type=` | — | **200** `{"items": [{"id", "name", "type", "document_type", "document_number", "phone", "email", "municipality"}]}`, every customer ordered by name whose name or document number contains `q` (case- and accent-insensitive; blank: all) and whose type is `type` (any spelling of a `CUSTOMER_TYPES` value; blank: all); **400** `invalid_filter` for an unknown `type` |
+| GET | `/api/customers/{customer_id}` | — | **200** the 11 `customers` columns; **404** `not_found` |
+| PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null` | **200** the stored customer: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
+| GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the

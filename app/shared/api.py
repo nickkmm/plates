@@ -31,6 +31,7 @@ HTTP_ERRORS: dict[int, tuple[str, str]] = {
     500: ("internal_error", "Algo salió mal. Intenta de nuevo en unos minutos."),
 }
 MSG_MISSING_REQUESTED_WITH = "No se pudo procesar la solicitud. Recarga la página e intenta de nuevo."
+MSG_INVALID_FIELDS = "Revisa los campos marcados e intenta de nuevo."
 
 
 class ErrorDetail(BaseModel):
@@ -40,6 +41,18 @@ class ErrorDetail(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorDetail
+
+
+class FieldErrorDetail(BaseModel):
+    code: str
+    message: str
+    # field name -> its Spanish message. Absent from a 400 that is not about
+    # the fields (invalid_body), which shares the status.
+    fields: dict[str, str] = {}
+
+
+class FieldErrorResponse(BaseModel):
+    error: FieldErrorDetail
 
 
 def is_api_request() -> bool:
@@ -52,6 +65,15 @@ def error_response(status: int, code: str, message: str) -> Response:
     body = ErrorResponse(error=ErrorDetail(code=code, message=message))
     response = jsonify(body.model_dump())
     response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def field_error_response(fields: dict[str, str]) -> Response:
+    """400 invalid_fields with one Spanish message per bad field, never cached."""
+    body = FieldErrorResponse(error=FieldErrorDetail(code="invalid_fields", message=MSG_INVALID_FIELDS, fields=fields))
+    response = jsonify(body.model_dump())
+    response.status_code = 400
     response.headers["Cache-Control"] = "no-store"
     return response
 

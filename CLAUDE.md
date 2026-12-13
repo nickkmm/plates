@@ -86,7 +86,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/customers/`, `app/pricing/`, `app/inventory/`, `app/production/`,
   `app/cash_summary/`: each domain's routes (`routes.py`) and SQL
   (`repository`); `app/production/` and `app/cash_summary/` also hold a
-  `service.py` for the business rules. Their templates stay in
+  `service.py` for the business rules, and `app/customers/` holds its JSON
+  API (`api.py`, models in `schemas.py`) and the customer rules both its
+  screens and the API use (`service.py`). Their templates stay in
   `app/web/templates/`.
 - `app/orders/`: the point of sale, records and duplicates review
   (`routes/`: `ingest.py`, `records.py`, `review.py`), the ingestion pipeline

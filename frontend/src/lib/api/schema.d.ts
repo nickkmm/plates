@@ -72,10 +72,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search customers by name or document number */
+        get: operations["customers_api_list_customers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers/{customer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One customer */
+        get: operations["customers_api_get_customer__int_customer_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change some of a customer's fields */
+        patch: operations["customers_api_update_customer__int_customer_id__patch"];
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/ownership-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A customer's ownership cards */
+        get: operations["customers_api_list_ownership_cards__int_customer_id__ownership_cards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CustomerList */
+        CustomerList: {
+            /** Items */
+            items: components["schemas"]["CustomerSummary"][];
+        };
+        /** CustomerOut */
+        CustomerOut: {
+            /** Address */
+            address: string | null;
+            /** Document Number */
+            document_number: string | null;
+            /** Document Relation */
+            document_relation: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: number;
+            /** Municipality */
+            municipality: string | null;
+            /** Name */
+            name: string;
+            /** Neighborhood */
+            neighborhood: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /** CustomerSummary */
+        CustomerSummary: {
+            /** Document Number */
+            document_number: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: number;
+            /** Municipality */
+            municipality: string | null;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /**
+         * CustomerUpdate
+         * @description A partial update: an omitted key keeps the stored value, null or a
+         *     blank string clears it.
+         */
+        CustomerUpdate: {
+            /**
+             * Address
+             * @default null
+             */
+            address: string | null;
+            /**
+             * Document Number
+             * @default null
+             */
+            document_number: string | null;
+            /**
+             * Document Relation
+             * @default null
+             */
+            document_relation: string | null;
+            /**
+             * Document Type
+             * @default null
+             */
+            document_type: string | null;
+            /**
+             * Email
+             * @default null
+             */
+            email: string | null;
+            /**
+             * Municipality
+             * @default null
+             */
+            municipality: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Neighborhood
+             * @default null
+             */
+            neighborhood: string | null;
+            /**
+             * Phone
+             * @default null
+             */
+            phone: string | null;
+            /**
+             * Type
+             * @default null
+             */
+            type: string | null;
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -86,6 +244,24 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** FieldErrorDetail */
+        FieldErrorDetail: {
+            /** Code */
+            code: string;
+            /**
+             * Fields
+             * @default {}
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /** Message */
+            message: string;
+        };
+        /** FieldErrorResponse */
+        FieldErrorResponse: {
+            error: components["schemas"]["FieldErrorDetail"];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -112,6 +288,30 @@ export interface components {
             id: number;
             /** Username */
             username: string;
+        };
+        /** OwnershipCardList */
+        OwnershipCardList: {
+            /** Items */
+            items: components["schemas"]["OwnershipCardOut"][];
+        };
+        /** OwnershipCardOut */
+        OwnershipCardOut: {
+            /** Chassis Number */
+            chassis_number: string | null;
+            /** Engine Number */
+            engine_number: string | null;
+            /** Id */
+            id: number;
+            /** Plate Number */
+            plate_number: string;
+            /** Registered In */
+            registered_in: string | null;
+            /** Transit License */
+            transit_license: string;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+            /** Vehicle Type */
+            vehicle_type: string | null;
         };
         /** UserOut */
         UserOut: {
@@ -267,6 +467,225 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_list_customers_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                type?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_get_customer__int_customer_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_update_customer__int_customer_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_list_ownership_cards__int_customer_id__ownership_cards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipCardList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -11,25 +11,34 @@ every attribute NULL (see docs/DATABASE.md).
 
 @permission_required("customers.manage"), seeded for admin only, like /precios
 -- master data, not order/payment capture, so 'point_of_sale' doesn't get it.
+
+The edit rules (name required and canonicalized, closed vocabularies, which
+fields apply to each type, unique name) are app/customers/service.py's, shared
+with the JSON API (app/customers/api.py).
 """
 
 from __future__ import annotations
 
-import psycopg
 from flask import Blueprint, redirect, render_template, request, url_for
 
-from app.customers import repository
+from app.customers import repository, service
 from app.shared import db
 from app.shared.auth import permission_required
 from app.shared.normalize import (
     CUSTOMER_TYPES,
     DOCUMENT_RELATIONS,
     DOCUMENT_TYPES,
-    normalize_requested_by,
 )
-from app.web.helpers import customer_fields_from_form
 
 bp = Blueprint("customers", __name__)
+
+# customers column -> the edit form's field (the 'cliente' fieldset's names).
+_FORM_FIELDS = {
+    "name": "name", "type": "customer_type", "document_type": "customer_document_type",
+    "document_number": "customer_document_number", "document_relation": "customer_document_relation",
+    "phone": "customer_phone", "email": "customer_email", "address": "customer_address",
+    "neighborhood": "customer_neighborhood", "municipality": "customer_municipality",
+}
 
 
 @bp.get("/customers")
@@ -72,21 +81,17 @@ def customer_save(customer_id: int):
             document_relations=DOCUMENT_RELATIONS,
         ), 400
 
-    name = (request.form.get("name") or "").strip()
-    if not name:
-        return _rerender("El nombre no puede quedar vacío.")
-    canonical = normalize_requested_by(name)
-
+    # The form overwrites every field: one it doesn't send (a disabled input) is cleared.
+    changes = {column: request.form.get(field) for column, field in _FORM_FIELDS.items()}
     try:
         with db.get_conn() as conn:
-            existing = repository.get_customer(conn, customer_id)
-            if existing is None:
-                return redirect(url_for("customers.customers"))
-            repository.update_customer(
-                conn, customer_id, name=canonical, **customer_fields_from_form(request.form),
-            )
+            service.update_customer(conn, customer_id, changes)
             conn.commit()
-    except psycopg.errors.UniqueViolation:
-        return _rerender(f"Ya existe otro cliente con el nombre '{canonical}'.")
+    except service.CustomerNotFoundError:
+        return redirect(url_for("customers.customers"))
+    except service.CustomerValidationError as exc:
+        return _rerender(" ".join(exc.fields.values()))
+    except service.CustomerNameExistsError as exc:
+        return _rerender(exc.message)
 
     return redirect(url_for("customers.customer_detail", customer_id=customer_id))
