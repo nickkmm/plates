@@ -49,7 +49,7 @@ session). It stays the user's: you and the agents never change it except
 through the scripts. `factory/jobs/` is gitignored runtime state.
 
 **The local environment is always current.** The user's local stack
-(http://localhost:8000, Docker) must always run the newest code they have to
+(http://localhost:8090, Docker: Flask and Next behind the proxy) must always run the newest code they have to
 look at, with its migrations applied, before production gets it.
 `factory/bin/local-env` does that and is the only thing that touches the main
 checkout's branch (a fast-forward of `main`, never a switch) or the local
@@ -63,7 +63,7 @@ Docker down), tell the user why and go on with the factory work.
 <repo>/factory/bin/job                         the only writer of job.json
 <repo>/factory/bin/gate                        runs checks.sh in a worktree → round-N/checks.md
 <repo>/factory/bin/route                       risk + surfaces → the job's agents
-<repo>/factory/bin/local-env                   localhost:8000 → a job's branch, or main; rebuilds and migrates
+<repo>/factory/bin/local-env                   localhost:8090 → a job's branch, or main; rebuilds web + front, remounts proxy routes, migrates
 <repo>/factory/bin/step                        every scripted move between two agents; prints NEXT
 <repo>/factory/bin/setup                       installs a worktree's dependencies (in the background from step)
 <repo>/factory/jobs/<job-id>/job.json          the job's state; the dashboard reads it
@@ -135,7 +135,7 @@ stage calls for (route, `job advance`, setup, gate, archive, `job merge`,
 - `NEXT: done <stage>`: the job is finished for this run (`needs-human`,
   `needs-info`, `merged`, `rejected`). On `needs-human`, step has already
   archived the record into the PR and pointed `local-env` at it: say that the
-  PR runs on http://localhost:8000, using local-env's `step:` line.
+  PR runs on http://localhost:8090, using local-env's `step:` line.
 - `NEXT: stop <why>`: a script refused or the machine isn't ready (usually
   the gate: `can't run the database tests`, so start Postgres with `docker
   compose up -d db`). The job keeps its stage; tell the user, and run `step`
