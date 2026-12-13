@@ -64,6 +64,8 @@ Docker down), tell the user why and go on with the factory work.
 <repo>/factory/bin/gate                        runs checks.sh in a worktree → round-N/checks.md
 <repo>/factory/bin/route                       risk + surfaces → the job's agents
 <repo>/factory/bin/local-env                   localhost:8000 → a job's branch, or main; rebuilds and migrates
+<repo>/factory/bin/step                        every scripted move between two agents; prints NEXT
+<repo>/factory/bin/setup                       installs a worktree's dependencies (in the background from step)
 <repo>/factory/jobs/<job-id>/job.json          the job's state; the dashboard reads it
 <repo>/factory/jobs/<job-id>/issue.md          the issue, quoted as data
 <repo>/factory/jobs/<job-id>/intake.md         intake's decision, scope, risk, surfaces
@@ -108,82 +110,71 @@ Start every message to it with `<header>` too.
 
 ## Advancing a job
 
-Whenever a job with a PR is about to go to `needs-human`, run
-`factory/bin/archive <id>` first, so the PR carries the job's record. Right
-after it reaches `needs-human`, run `factory/bin/local-env <id>`, so the PR is
-what runs on http://localhost:8000 when the user tries it, and say so in the
-report. With several jobs waiting, the last one wins; `local-env <id>` switches.
+`factory/bin/step <id>` does every scripted move between two agents, so you
+don't run them one by one. Run it when the job starts at intake, and again
+each time one of the job's agents returns. It syncs the job, runs whatever the
+stage calls for (route, `job advance`, setup, gate, archive, `job merge`,
+`local-env`), prints a `step:` line for each, and ends with what's next:
 
-Each step below runs when the previous agent or script finishes. Report one
-short line per transition, e.g. `004-dark-mode #12: gate PASS → reviewing (code, ux, ui)`.
+- `NEXT: spawn <agent> [model=<m>] [name=<name>] :: <prompt>`: spawn that
+  agent in the background with `subagent_type` `<agent>`, the prompt after
+  `::` exactly as printed, the model only when the line has one, and the name
+  when it has one. Several `spawn` lines (the reviewers) go out **in one
+  message**, so they run in parallel.
+- `NEXT: resume builder-<id> :: <prompt>`: `SendMessage` that prompt to
+  `builder-<id>` when this session spawned it; otherwise spawn a new
+  `builder` with that name and prompt. If the prompt says `job` refused to
+  send the build to the gate and the next `step` says it again, stop this job
+  and tell the user.
+- `NEXT: wait <what>`: other agents of the job are still running (the
+  reviewers: **wait for all**). Run `step` again as each one returns. When
+  every reviewer has returned and one is still `pending`, its
+  `review-<r>.md` is missing: resume it once with `SendMessage`, `<header>
+  Review round <N>. Write your review to round-<N>/review-<r>.md with your
+  Write tool, then reply with its first line.` Never write a review yourself.
+- `NEXT: done <stage>`: the job is finished for this run (`needs-human`,
+  `needs-info`, `merged`, `rejected`). On `needs-human`, step has already
+  archived the record into the PR and pointed `local-env` at it: say that the
+  PR runs on http://localhost:8000, using local-env's `step:` line.
+- `NEXT: stop <why>`: a script refused or the machine isn't ready (usually
+  the gate: `can't run the database tests`, so start Postgres with `docker
+  compose up -d db`). The job keeps its stage; tell the user, and run `step`
+  again once they say it's fixed.
 
-**intake.** Spawn `intake` with `<header>`. When it returns, read its
-decision:
+Report one short line per step, e.g. `004-dark-mode #12: gate PASS → reviewing (code, ux, ui)`.
 
-- `ACCEPT`: run `factory/bin/route <id>`, then `factory/bin/job advance <id> spec`
-  (it comments on the issue and creates the worktree). Go to **spec**.
-- `NEEDS-INFO`: `factory/bin/job advance <id> needs-info`. The job parks until
-  the author replies.
-- `REJECT`: `factory/bin/job advance <id> rejected`.
+What `step` does at each stage, so you can explain it and follow it by hand
+if it breaks:
 
-**spec.** Spawn `spec-writer` with `<header>`. When it returns,
-`factory/bin/job advance <id> build` and go to **build**.
+- **intake**: no `intake.md` → spawn `intake`. `ACCEPT` → `route`,
+  `job advance spec` (comments on the issue, creates the worktree), `setup
+  --detach` (installs the worktree's dependencies while the spec is written),
+  spawn `spec-writer`. `NEEDS-INFO` / `REJECT` → `job advance needs-info` /
+  `rejected`.
+- **spec**: `job advance build`, spawn the builder for round 1 on its port
+  (`ports` in `config.json`: `base + step × n`, +1 for `reviewer-ux`, +2
+  for `reviewer-ui`).
+- **build**: `STATUS: READY` → `job advance gate` (on a refusal, resume the
+  builder with it), then the gate. `STATUS: BLOCKED` → needs-human.
+- **gate**: `factory/bin/gate`. It reuses the builder's Stop-hook run of
+  `checks.sh` when that run tested this exact commit and `checks.sh`, and
+  runs the suite itself otherwise. PASS → `job advance review`, spawn every
+  reviewer in `agents.reviewers`. FAIL → `job advance build` and resume the
+  builder with the gate's log, or needs-human after the last round. No
+  reviewer runs on a failing build.
+- **review**: once no review is `pending`: all PASS → `job advance approve`,
+  spawn `approver`. Any CHANGES → `job advance build` and resume the builder
+  with the reviews, or needs-human after the last round.
+- **approve**: `archive`, then `APPROVE` → `job merge` (syncs with the base,
+  gates again, and with `auto_merge` off hands the PR to a person);
+  `ESCALATE` → `job advance needs-human` (PR ready, decision posted, issue
+  labeled). Then `local-env`.
+- Every move to needs-human runs `archive` first, so the PR carries the job's
+  record, and `local-env <id>` after it. With several jobs waiting, the last
+  one wins; `local-env <id>` switches.
 
-**build.** Spawn or resume `builder-<id>` with
-`<header> Build round <N>. Port: <port>.` plus what this round is for: the
-gate's `round-<N-1>/checks.md`, the reviews in `round-<N-1>/`, or
-`feedback-<k>.md`. When it returns, read `build.md`'s first line:
-
-- `STATUS: READY`: `factory/bin/job advance <id> gate`, then go to **gate**. If
-  `advance` refuses (nothing pushed, no PR, a dirty tree), resume the builder
-  once with the refusal. If it refuses again, stop this job and tell the user.
-- `STATUS: BLOCKED`: `factory/bin/job advance <id> needs-human`.
-
-**gate.** Run `factory/bin/gate <id>`. It prints `GATE: PASS` or `GATE: FAIL`.
-
-- PASS: `factory/bin/job advance <id> review` and go to **review**.
-- FAIL: `factory/bin/job advance <id> build`. If it refuses because this was the
-  last round, `factory/bin/job advance <id> needs-human` instead. Otherwise
-  resume the builder for the next round with
-  `The gate failed: read round-<N-1>/checks.md and checks.log, fix it, push, and update build.md.`
-  No reviewer runs on a failing build.
-- Neither (`gate: can't run the database tests: ...`): the machine isn't ready,
-  not the branch. The job stays at `gate`; stop and tell the user what the
-  message says (usually: start Postgres with `docker compose up -d db`). Run
-  the gate again once they say it's fixed.
-
-**review.** Spawn every reviewer in `job.json` `agents.reviewers` **in one
-message**, so they run in parallel: `subagent_type` `reviewer-<r>`, model from
-the same map, prompt `<header> Review round <N>.` plus the port for `ux` and
-`ui`. **WAIT FOR ALL.** Each time one finishes, run
-`factory/bin/job sync <id>` so the dashboard fills in. If `sync` still shows
-that reviewer as `pending`, its `review-<r>.md` is missing: resume it once
-with `SendMessage`, `<header> Review round <N>. Write your review to
-round-<N>/review-<r>.md with your Write tool, then reply with its first line.`
-Never write a review yourself. When every reviewer has finished and written
-its file:
-
-- all PASS: `factory/bin/job advance <id> approve`, then spawn `approver` with
-  `<header> PR: #<pr>. Final round: <N>.`
-- any CHANGES: `factory/bin/job advance <id> build` (or `needs-human` when it
-  refuses because this was the last round), then resume the builder:
-  `Round <N-1> reviews are in round-<N-1>/. Address every VERDICT: CHANGES, push, and update build.md for round <N>.`
-
-**approve.** When the approver returns, run `factory/bin/archive <id>` (it
-commits the job's record to `docs/factory-history/issue-<n>/` in the PR), then
-read `decision.md`'s first line:
-
-- `APPROVE`: `factory/bin/job merge <id>`. It syncs the branch with the base,
-  runs the gate again and pushes. With `auto_merge` off in `config.json` (the
-  default here: merging to `main` deploys) it then marks the PR ready, posts
-  the decision and moves the job to `needs-human` for a person to review and
-  merge; only with `auto_merge: true` does it merge the PR itself. If any step
-  fails it moves the job to `needs-human` and says why.
-- `ESCALATE`: `factory/bin/job advance <id> needs-human`. It marks the PR ready,
-  posts the decision on it and labels the issue `factory:needs-human`.
-
-A job is finished for this run when it reaches `merged`, `rejected`,
-`needs-info` or `needs-human`.
+A job has at most `max_rounds` build rounds; `job advance` sends it to
+needs-human instead of another round when the last one fails.
 
 A person can merge a job's PR by hand at any stage. `factory/bin/job queue`
 then moves the job to `merged`; stop any agents still running for it, and
@@ -204,7 +195,7 @@ run `factory/bin/local-env main` so the local stack has the merged code.
 2. Start every `resume` and `new` line, nothing else. Don't judge issues
    yourself: every new issue goes to intake, which decides whether it gets
    built. For a new issue, `factory/bin/job create <n>` prints the job id;
-   start it at **intake**.
+   run `factory/bin/step <id>` and follow its `NEXT`.
 3. Each time a job finishes, run `factory/bin/job queue` again and start its
    `resume` lines you aren't already running and its `new` lines.
 4. When nothing is queued or running, print `factory/bin/job summary <ids>`
@@ -213,13 +204,14 @@ run `factory/bin/local-env main` so the local stack has the merged code.
    questions waiting on authors.
 
 **Resuming.** State lives in files, so a new session picks up where a dead one
-stopped. For a `resume` job, run its stage's step again: `intake` and `spec`
-respawn their agent; `build` spawns a new builder told it is resuming (it reads
-`build.md` and `git log` to see how far the last one got); `gate` runs the
-gate; `review` spawns only the reviewers whose `review-<r>.md` is missing in
-the current round; `approve` respawns the approver; `merging` runs
-`factory/bin/job merge <id>`. A `needs-info` job the author has answered shows
-as `resume`: run `factory/bin/job advance <id> intake` and go to **intake**.
+stopped. For a `resume` job, run `factory/bin/step <id>` and follow its
+`NEXT`, except in two stages where an agent may have died mid-work: `build`
+spawns a new `builder-<id>` told it is resuming (`<header> Build round <N>.
+Port: <port>. You are resuming a build another session started: read build.md
+and git log to see how far it got.`), and `review` spawns only the reviewers
+whose `review-<r>.md` is missing in the current round. A `needs-info` job
+the author has answered shows as `resume`: run `factory/bin/job advance <id>
+intake`, then `step`.
 
 ## /factory run <n>
 
@@ -249,9 +241,10 @@ new feature, ask.
   ```
 
   It saves `feedback-<k>.md` and starts the next round with a fresh round
-  budget. Go to **build** with
-  `The user gave feedback: read feedback-<k>.md and address it, push, and update build.md for round <N>.`
-  and continue like any job.
+  budget. Resume `builder-<id>` (or spawn a new one with that name) with
+  `<header> Build round <N>. Port: <port>. The user gave feedback: read feedback-<k>.md and address it, push, and update build.md for round <N>.`
+  Don't run `step` before it: build.md still says READY from the last round.
+  When the builder returns, run `step` and continue like any job.
 - **Rejecting or benching a `needs-info` or `needs-human` job**: pass their
   reason verbatim on stdin:
 
@@ -267,7 +260,7 @@ new feature, ask.
   `factory` label again.
 - **An answer to a `needs-info` question**: post their words on the issue with
   `gh issue comment <n> --body "<their answer>"`, then
-  `factory/bin/job advance <id> intake` and go to **intake**.
+  `factory/bin/job advance <id> intake`, then `factory/bin/step <id>`.
 - **One new feature** that fits in one PR: create the issue, assigned to the
   user, then do **/factory run <n>** with the new number:
 

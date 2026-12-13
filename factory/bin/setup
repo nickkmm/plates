@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+# Run by bash by mistake (`bash factory/bin/<script>`), bash would read the
+# docstring below as shell code and run every backticked command in it. The
+# next line is a no-op string to Python and an exec into Python to bash.
+''''exec python3 "$0" "$@" #'''
+__doc__ = """Install a job worktree's dependencies, so the builder starts on a ready checkout.
+
+Usage:
+  setup <job-id>            run the CLAUDE.md setup in the job's worktree, in the foreground
+  setup <job-id> --detach   start the same in the background and return at once
+                            (factory/bin/step does this when a job enters spec)
+
+It creates .venv with the Python the main checkout's .venv was made from (the
+project's version: mypy and CI target it), falling back to `python` on PATH,
+installs
+requirements-dev.txt into it, and runs `npm ci` in frontend/ when npm is on
+PATH. The output goes to <job folder>/setup.log; <job folder>/setup.status
+holds RUNNING while it works, then the exit code (0 when everything
+installed). The builder waits for it instead of installing anything itself,
+and runs the setup by hand only when setup.status isn't 0.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+# On Windows, Python reads and writes files and subprocess output in the
+# locale codepage (cp1252), which garbles Spanish text from issues and specs.
+# Re-run this script in UTF-8 mode there.
+if sys.platform == "win32" and not sys.flags.utf8_mode:
+    sys.exit(subprocess.call([sys.executable, "-X", "utf8", *sys.argv]))
+
+FACTORY = Path(__file__).resolve().parents[1]
+
+
+def die(msg):
+    print(f"setup: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def base_python():
+    """The interpreter behind the main checkout's .venv, else `python` on PATH.
+
+    Not sys.executable: this script may run under a newer `python3` than the
+    project targets, and its stubs then fail mypy's python_version.
+    """
+    cfg = FACTORY.parent / ".venv" / "pyvenv.cfg"
+    if cfg.exists():
+        for line in cfg.read_text().splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "executable" and Path(value.strip()).exists():
+                return value.strip()
+    return shutil.which("python") or sys.executable
+
+
+def setup(job_id):
+    job_dir = FACTORY / "jobs" / job_id
+    job = json.loads((job_dir / "job.json").read_text())
+    worktree = Path(job["worktree"])
+    if not worktree.is_dir():
+        die(f"{worktree} doesn't exist yet")
+    status = job_dir / "setup.status"
+    status.write_text("RUNNING\n")
+    venv_py = worktree / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    steps = []
+    if not venv_py.exists():
+        steps.append([base_python(), "-m", "venv", ".venv"])
+    steps.append([str(venv_py), "-m", "pip", "install", "-q", "-r", "requirements-dev.txt"])
+    npm = shutil.which("npm")
+    if npm and (worktree / "frontend" / "package-lock.json").exists():
+        steps.append([npm, "ci", "--prefix", "frontend", "--no-audit", "--no-fund"])
+    code = 0
+    with (job_dir / "setup.log").open("w") as log:
+        for cmd in steps:
+            log.write(f"$ {' '.join(cmd)}\n")
+            log.flush()
+            code = subprocess.run(cmd, cwd=worktree, stdout=log, stderr=subprocess.STDOUT).returncode
+            if code != 0:
+                log.write(f"exit {code}\n")
+                break
+    status.write_text(f"{code}\n")
+    print(f"setup: {job_id} {'ready' if code == 0 else f'failed (exit {code}), see setup.log'}")
+    sys.exit(code)
+
+
+def detach(job_id):
+    job_dir = FACTORY / "jobs" / job_id
+    (job_dir / "setup.status").write_text("RUNNING\n")
+    kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen([sys.executable, "-X", "utf8", __file__, job_id], **kwargs)
+    print(f"setup: {job_id} installing in the background (setup.status, setup.log)")
+
+
+def main(argv):
+    if len(argv) == 1 and not argv[0].startswith("-"):
+        setup(argv[0])
+    elif len(argv) == 2 and argv[1] == "--detach":
+        detach(argv[0])
+    else:
+        die(__doc__.strip())
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

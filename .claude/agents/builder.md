@@ -48,8 +48,12 @@ other jobs.
 
 - Run `cd <worktree> && git branch --show-current` first. It must print the
   branch from your prompt. If it doesn't, stop and write a BLOCKED build.md.
-- In round 1, run the setup CLAUDE.md gives for a fresh checkout (installing
-  dependencies, for example) in the worktree.
+- Don't install dependencies yourself. `factory/bin/setup` runs the CLAUDE.md
+  setup in the background when the job enters spec. In round 1, read
+  `<job folder>/setup.status`: `0` means the `.venv` and `frontend/node_modules`
+  are ready. While it says `RUNNING`, read the spec and code and check again
+  later. If it holds a non-zero exit code or doesn't exist, read `setup.log`
+  and run `<main checkout>/factory/bin/setup <job-id>` once yourself.
 - Match the surrounding code: its idioms, formatting, naming and imports. Keep
   comment density like the neighbouring code.
 - Run only the formatters and linters the repo configures, and only on lines
@@ -64,10 +68,23 @@ other jobs.
 
 ## Test
 
-Run `bash <main checkout>/factory/checks.sh` from the worktree
-(`cd <worktree> && bash <main checkout>/factory/checks.sh`). It must pass:
-the gate runs exactly this after you finish, and reviewers only start once it
-passes.
+Test what you touch while you work, not the whole suite each time:
+
+- Python: `<main checkout>/factory/bin/gate <job-id> --quick <pytest args>`
+  runs ruff and mypy on `app/`, then pytest on the test files or `-k`
+  expressions you name, against the job's own test database. Name the test
+  files of the code you changed and of its callers (search for them).
+- Front end: the `npm run` scripts in `frontend/` that cover what you changed
+  (`lint`, `typecheck`, `test -- --run`, `gen:api:check`; `build` only
+  when you changed routing, config or something only the build checks).
+
+**Don't run `factory/checks.sh` yourself.** When you finish, your Stop hook
+runs the full `checks.sh` once on your pushed commit. If it fails, you get
+its output and keep working: fix it, rerun the failing tests with `--quick`,
+push, update build.md and finish again. When it passes, the gate reuses that
+run instead of repeating it, so finish with everything committed and pushed:
+any later change makes the gate run the whole suite again. Reviewers only
+start once the gate passes.
 
 Then verify every acceptance criterion and record the evidence in build.md: the
 command you ran and its result, or what the page showed.
