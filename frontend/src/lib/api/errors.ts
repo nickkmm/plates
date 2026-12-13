@@ -8,13 +8,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   override readonly message: string;
+  // One Spanish message per bad field, on a 400 invalid_fields.
+  readonly fields?: Readonly<Record<string, string>>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, fields?: Record<string, string>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.message = message;
+    if (fields) this.fields = fields;
   }
 }
 
@@ -31,10 +34,18 @@ function isErrorBody(body: unknown): body is { error: { code: string; message: s
   );
 }
 
+// The "fields" of an invalid_fields error, kept only when every value is a string.
+function fieldsOf(detail: object): Record<string, string> | undefined {
+  if (!("fields" in detail) || typeof detail.fields !== "object" || detail.fields === null) return undefined;
+  const entries = Object.entries(detail.fields);
+  if (!entries.every(([, value]) => typeof value === "string")) return undefined;
+  return Object.fromEntries(entries) as Record<string, string>;
+}
+
 // Any other body (HTML from a proxy, empty, unexpected JSON) gets the generic
 // message: the raw body never reaches the user.
 export function apiErrorFromBody(status: number, body: unknown): ApiError {
-  if (isErrorBody(body)) return new ApiError(status, body.error.code, body.error.message);
+  if (isErrorBody(body)) return new ApiError(status, body.error.code, body.error.message, fieldsOf(body.error));
   return new ApiError(status, "unexpected_response", UNEXPECTED_MESSAGE);
 }
 
