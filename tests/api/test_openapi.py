@@ -13,8 +13,14 @@ EXPECTED_OPERATIONS = {
     "/api/auth/logout": {"post"},
     "/api/auth/me": {"get"},
     "/api/auth/refresh": {"post"},
+    "/api/customers": {"get"},
+    "/api/customers/{customer_id}": {"get", "patch"},
+    "/api/customers/{customer_id}/ownership-cards": {"get"},
 }
 ERROR_REF = "#/components/schemas/ErrorResponse"
+FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
+# The one 4xx documented with FieldErrorResponse: (path, method, status).
+FIELD_ERROR_RESPONSES = {("/api/customers/{customer_id}", "patch", "400")}
 
 
 def _contract() -> dict:
@@ -38,7 +44,7 @@ def test_check_fails_on_a_missing_contract(tmp_path):
     assert openapi_export.check(tmp_path / "openapi.json") == 1
 
 
-def test_contract_has_only_the_auth_api_operations():
+def test_contract_has_exactly_the_expected_operations():
     paths = _contract()["paths"]
     assert {path: set(item) for path, item in paths.items()} == EXPECTED_OPERATIONS
 
@@ -46,15 +52,16 @@ def test_contract_has_only_the_auth_api_operations():
 def test_contract_error_responses_use_error_response():
     contract = _contract()
     statuses = set()
-    for item in contract["paths"].values():
-        for operation in item.values():
+    for path, item in contract["paths"].items():
+        for method, operation in item.items():
             assert "422" not in operation["responses"]
             for status, response in operation["responses"].items():
                 if status.startswith("4"):
                     statuses.add(status)
-                    assert response["content"]["application/json"]["schema"]["$ref"] == ERROR_REF
-    assert statuses == {"400", "401", "403"}
-    assert "ErrorResponse" in contract["components"]["schemas"]
+                    expected = FIELD_ERROR_REF if (path, method, status) in FIELD_ERROR_RESPONSES else ERROR_REF
+                    assert response["content"]["application/json"]["schema"]["$ref"] == expected
+    assert statuses == {"400", "401", "403", "404", "409"}
+    assert {"ErrorResponse", "FieldErrorResponse"} <= set(contract["components"]["schemas"])
 
 
 def test_docs_are_off_by_default(client):

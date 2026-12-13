@@ -128,8 +128,10 @@ class TestEveryGuardedRoute:
     def test_refuses_without_a_token_and_without_its_code(self, client):
         visited = 0
         for url, method, codes in _guarded_rules():
+            # An /api write without X-Requested-With is refused before the guard runs.
+            headers = {"X-Requested-With": "XMLHttpRequest"} if url.startswith("/api/") else {}
             client.delete_cookie("access_token", path="/")
-            resp = client.open(url, method=method)
+            resp = client.open(url, method=method, headers=headers)
             if url.startswith("/api/"):
                 assert resp.status_code == 401, (method, url)
             else:
@@ -137,7 +139,7 @@ class TestEveryGuardedRoute:
                 assert urlparse(resp.headers["Location"]).path == "/login", (method, url)
 
             set_access_token(client, 1, "someone", PERMISSION_CODES - set(codes))
-            assert client.open(url, method=method).status_code == 403, (method, url)
+            assert client.open(url, method=method, headers=headers).status_code == 403, (method, url)
             visited += 1
         assert visited >= 50
 
