@@ -1,7 +1,7 @@
 ---
 name: reviewer-ui
 description: Factory review lens. Reviews a job branch for visual design consistency and writes round-N/review-ui.md.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__find, mcp__21st__check
 model: haiku
 ---
 
