@@ -3,17 +3,21 @@
 # docstring below as shell code and run every backticked command in it. The
 # next line is a no-op string to Python and an exec into Python to bash.
 ''''exec python3 "$0" "$@" #'''
-__doc__ = """Put the local Docker stack (http://localhost:8000) on the code to test.
+__doc__ = """Put the local Docker stack (http://localhost:8090) on the code to test.
 
 Usage:
   local-env <job>     run the job's branch (its worktree) locally, so a person
                       tries the PR in a browser before merging it
   local-env main      fast-forward the main checkout to origin/<base> and run it
 
-Either way it rebuilds the `web` image, recreates the container and runs
+Either way it rebuilds the `web` (Flask) and `front` (Next) images, recreates
+`web`, `front` and `proxy` with the source's `deploy/nginx` routes, and runs
 `python -m app.schema_migrate`, so the local database has every migration of
-the code that is running. The main checkout's branch is never switched: a
-job's code is built from its worktree, and only the image changes.
+the code that is running. The full stack, routed like production, is
+http://localhost:8090; http://localhost:8000 is Flask alone, so screens that
+moved to Next are only on 8090. The main checkout's branch is never switched:
+a job's code is built from its worktree, and only the images and the proxy's
+mounts change.
 
 <job> is a job id (004-dark-mode) or an issue number (12).
 
@@ -33,7 +37,12 @@ if sys.platform == "win32" and not sys.flags.utf8_mode:
 REPO = Path(__file__).resolve().parents[2]
 JOBS = REPO / "factory" / "jobs"
 BASE = json.loads((REPO / "factory" / "config.json").read_text())["base_branch"]
-IMAGE = "plates-web"  # compose project `plates`, service `web`
+# compose project `plates`: service -> image; container_name is the same name.
+IMAGES = {"web": ("plates-web", "web.Dockerfile"), "front": ("plates-front", "frontend.Dockerfile")}
+CONTAINERS = ["plates-web", "plates-front", "plates-proxy"]
+PROJECT = "plates"
+# Compose override that mounts a job worktree's nginx config into the proxy.
+OVERRIDE = JOBS / "local-env.compose.yml"
 # docker-compose.yml expects this network (shared with `informes` on the VPS).
 EDGE_NETWORK = "informes_informes_net"
 
@@ -84,6 +93,35 @@ def source_for(arg):
     return worktree, f"{job['id']}{pr} ({head})"
 
 
+def write_override(src):
+    """Mount the job's nginx.conf and routes/ into the proxy instead of the main checkout's."""
+    nginx = (src / "deploy" / "nginx").as_posix()
+    mounts = [(f"{nginx}/nginx.conf", "/etc/nginx/nginx.conf"), (f"{nginx}/routes", "/etc/nginx/routes")]
+    lines = ["services:", "  proxy:", "    volumes:"]
+    for source, target in mounts:
+        lines += [
+            "      - type: bind",
+            f"        source: {json.dumps(source)}",
+            f"        target: {target}",
+            "        read_only: true",
+        ]
+    OVERRIDE.write_text("\n".join(lines) + "\n")
+    return OVERRIDE
+
+
+def drop_foreign_containers():
+    """Remove a stack container another compose project created (e.g. `docker compose up`
+    run inside a worktree), so its fixed container_name doesn't block this project."""
+    for name in CONTAINERS:
+        res = subprocess.run(
+            ["docker", "inspect", "-f", '{{index .Config.Labels "com.docker.compose.project"}}', name],
+            capture_output=True, text=True,
+        )
+        if res.returncode == 0 and res.stdout.strip() != PROJECT:
+            run(["docker", "rm", "-f", name])
+            print(f"local-env: removed {name}, created by compose project {res.stdout.strip() or '(none)'}")
+
+
 def main():
     if len(sys.argv) != 2 or sys.argv[1] in {"-h", "--help"}:
         print(__doc__.strip())
@@ -94,13 +132,18 @@ def main():
     if EDGE_NETWORK not in networks:
         run(["docker", "network", "create", EDGE_NETWORK])
 
-    run(["docker", "build", "-q", "-t", IMAGE, "-f", str(src / "web.Dockerfile"), str(src)])
-    run(["docker", "compose", "up", "-d", "db"])
-    run(["docker", "compose", "up", "-d", "--no-build", "--force-recreate", "web"])
-    migrated = run(["docker", "compose", "exec", "-T", "web", "python", "-m", "app.schema_migrate"])
+    for image, dockerfile in IMAGES.values():
+        run(["docker", "build", "-q", "-t", image, "-f", str(src / dockerfile), str(src)])
+    compose = ["docker", "compose", "-p", PROJECT, "-f", str(REPO / "docker-compose.yml")]
+    if src != REPO:
+        compose += ["-f", str(write_override(src))]
+    drop_foreign_containers()
+    run([*compose, "up", "-d", "db"])
+    run([*compose, "up", "-d", "--no-build", "--force-recreate", "web", "front", "proxy"])
+    migrated = run([*compose, "exec", "-T", "web", "python", "-m", "app.schema_migrate"])
     applied = [line for line in migrated.splitlines() if line.startswith("applied")]
 
-    print(f"local-env: http://localhost:8000 now runs {label}")
+    print(f"local-env: http://localhost:8090 now runs {label} (Flask + Next; :8000 is Flask alone)")
     for line in applied:
         print(f"local-env: {line}")
     if not applied:
