@@ -20,7 +20,7 @@ const ALL = new Set([
 const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.manage", "production.deliver"]);
 
 describe("nav config", () => {
-  it("lists every entry with its URL and permission, all legacy but Clientes", () => {
+  it("lists every entry with its URL and permission, all legacy but Clientes and Precios", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
       group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
@@ -46,7 +46,7 @@ describe("nav config", () => {
       [
         "Administración",
         [
-          ["Precios", "/precios", "pricing.manage", true],
+          ["Precios", "/prices", "pricing.manage", false],
           ["Cuadre de caja", "/cuadre", "cash_summary.view", true],
           ["Usuarios", "/usuarios", "users.manage", true],
         ],
@@ -62,7 +62,7 @@ describe("nav config", () => {
       "produccion",
       "review",
       "inventory",
-      "precios",
+      "prices",
       "customers",
       "usuarios",
       "records",
