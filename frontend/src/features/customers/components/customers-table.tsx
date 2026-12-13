@@ -3,7 +3,7 @@ import { createDataTableColumnHelper, DataTable } from "@/components/data-table"
 import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { type CustomerSummary, formatDocument, lacksData } from "@/features/customers/schemas";
+import { type CustomerSummary, lacksData } from "@/features/customers/schemas";
 
 type CustomersTableProps = {
   customers: CustomerSummary[];
@@ -42,7 +42,8 @@ export function CustomersTable({
           ),
         }),
         helper.accessor((row) => row.type ?? "", { id: "type", header: "Tipo" }),
-        helper.accessor((row) => formatDocument(row), { id: "document", header: "Documento" }),
+        helper.accessor((row) => row.document_type ?? "", { id: "document_type", header: "Tipo doc." }),
+        helper.accessor((row) => row.document_number ?? "", { id: "document_number", header: "N° documento" }),
         helper.accessor((row) => row.phone ?? "", { id: "phone", header: "Teléfono" }),
         helper.accessor((row) => row.municipality ?? "", { id: "municipality", header: "Municipio" }),
       ]),

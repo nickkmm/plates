@@ -49,6 +49,7 @@ _0016_SQL = (_MIGRATIONS_DIR / "0016_production_status.sql").read_text(encoding=
 _0017_SQL = (_MIGRATIONS_DIR / "0017_permissions.sql").read_text(encoding="utf-8")
 _0018_SQL = (_MIGRATIONS_DIR / "0018_user_roles.sql").read_text(encoding="utf-8")
 _0019_SQL = (_MIGRATIONS_DIR / "0019_refresh_tokens.sql").read_text(encoding="utf-8")
+_0020_SQL = (_MIGRATIONS_DIR / "0020_fill_customer_document_type.sql").read_text(encoding="utf-8")
 _0004_SQL = (_MIGRATIONS_DIR / "0004_translate_role_values_to_english.sql").read_text(encoding="utf-8")
 
 # Snapshot of init.sql exactly as it was immediately BEFORE the Fase 1
@@ -1452,6 +1453,48 @@ class TestRefreshTokens:
             cur.execute(_0019_SQL)
             cur.execute("SELECT count(*) FROM refresh_tokens")
             assert cur.fetchone() == (1,)
+
+
+class TestFillCustomerDocumentType:
+    """app/migrations/0020_fill_customer_document_type.sql: a number with no
+    type gets NIT or CÉDULA from its format; nothing else changes."""
+
+    def test_0020_fills_missing_types_from_the_number_and_is_safe_to_apply_twice(self, db_conn):
+        seeded = [
+            ("A", None, "900123456-7"),
+            ("B", None, "800.123.456-1"),
+            ("C", None, "900123456"),
+            ("D", None, "1012345678"),
+            ("E", None, "123456789"),
+            ("F", "OTROS", "900123456"),
+            ("G", "CÉDULA", None),
+            ("H", None, None),
+            ("I", "  ", "1032456789"),
+            ("J", None, "   "),
+        ]
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            cur.executemany(
+                "INSERT INTO customers (name, document_type, document_number) VALUES (%s, %s, %s)", seeded,
+            )
+            cur.execute(_0020_SQL)
+            cur.execute("SELECT name, document_type, document_number FROM customers ORDER BY name")
+            first = cur.fetchall()
+            cur.execute(_0020_SQL)
+            cur.execute("SELECT name, document_type, document_number FROM customers ORDER BY name")
+            second = cur.fetchall()
+        assert first == [
+            ("A", "NIT", "900123456-7"),
+            ("B", "NIT", "800.123.456-1"),
+            ("C", "NIT", "900123456"),
+            ("D", "CÉDULA", "1012345678"),
+            ("E", "CÉDULA", "123456789"),
+            ("F", "OTROS", "900123456"),
+            ("G", "CÉDULA", None),
+            ("H", None, None),
+            ("I", "CÉDULA", "1032456789"),
+            ("J", None, "   "),
+        ]
+        assert second == first
 
 
 # --------------------------------------------------------------------------

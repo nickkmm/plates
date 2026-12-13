@@ -35,10 +35,16 @@ from tests.core.test_declarations import (
 )
 from tests.web._helpers import _insert_order, make_row
 
+# Every POST /ingest that should get past the customer-document check sends
+# these (the route refuses an order without the customer's document type and
+# number).
+_DOC = {"customer_document_type": "CÉDULA", "customer_document_number": "1000000001"}
+
 
 class TestIngestPostRoute:
     def test_valid_single_plate_submission_inserts_and_shows_summary(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3000", "order_date": "2026-01-01",
             "requested_by": "PEDRO",
@@ -58,6 +64,7 @@ class TestIngestPostRoute:
     def test_successful_submission_is_logged(self, authenticated_client, clean_db, caplog):
         with caplog.at_level(logging.INFO):
             authenticated_client.post("/ingest", data={
+                **_DOC,
                 "payment_method": "OTROS",
                 "order_number": "3001", "order_date": "2026-01-01",
                 "requested_by": "PEDRO",
@@ -74,6 +81,7 @@ class TestIngestPostRoute:
         """The regression test for the original bug: city is per plate, so two
         lines of one order must NOT collapse onto the first line's city."""
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3010", "order_date": "2026-01-01",
             "requested_by": "PEDRO",
@@ -96,6 +104,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3011", "order_date": "2026-01-01",
             "requested_by": "PEDRO",
@@ -115,6 +124,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db, plate_type, line_type
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3013", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": [line_type], "plate_type": [plate_type],
@@ -129,6 +139,7 @@ class TestIngestPostRoute:
 
     def test_the_error_names_the_line_that_has_no_city(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3014", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": ["placa", "placa"], "plate_type": ["CARRO PARTICULAR", "CARRO PARTICULAR"],
@@ -139,6 +150,7 @@ class TestIngestPostRoute:
 
     def test_a_voided_order_line_does_not_need_a_city(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3015", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": ["anulada_orden"], "plate_type": ["CARRO PARTICULAR"],
@@ -150,6 +162,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3012", "order_date": "2026-01-01",
             "requested_by": "PEDRO",
@@ -168,6 +181,7 @@ class TestIngestPostRoute:
 
     def test_rango_line_type_inserts_desde_hasta(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3001", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -183,6 +197,7 @@ class TestIngestPostRoute:
 
     def test_no_plate_lines_shows_error_and_inserts_nothing(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3002", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -197,6 +212,7 @@ class TestIngestPostRoute:
 
     def test_requested_by_with_digits_is_rejected(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3003", "order_date": "2026-01-01",
             "requested_by": "PEDRO123", "city": "BOGOTA",
@@ -212,6 +228,7 @@ class TestIngestPostRoute:
 
     def test_future_order_date_is_rejected(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3004", "order_date": "2999-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -227,6 +244,7 @@ class TestIngestPostRoute:
 
     def test_rango_missing_hasta_is_rejected(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3005", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -244,6 +262,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3006", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -263,6 +282,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3007", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -280,6 +300,7 @@ class TestIngestPostRoute:
 
     def test_muestra_line_type_defaults_plate_number_when_blank(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3008", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -297,6 +318,7 @@ class TestIngestPostRoute:
         self, authenticated_client, clean_db
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3009", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -315,6 +337,7 @@ class TestIngestPostRoute:
         identifier is sometimes simply unknown, so (unlike 'rango') a blank
         plate_number here is valid and skips validate_plate() entirely."""
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3012", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -333,6 +356,7 @@ class TestIngestPostRoute:
         plate_number was actually given -- an intentionally blank plate is
         valid (e.g. a line whose plate is genuinely unknown yet)."""
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3010", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -351,6 +375,7 @@ class TestIngestPostRoute:
         the form) is dropped before validation/insert -- only the other,
         properly-filled line in the same submission gets inserted."""
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "3011", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": ["BOGOTA", "BOGOTA"],
@@ -371,6 +396,7 @@ class TestIngestDuplicateWarning:
         self, authenticated_client, clean_db
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "4000", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -378,6 +404,7 @@ class TestIngestDuplicateWarning:
             "plate_number": ["DUP001"], "plate_to": [""], "quantity": ["1"],
         })
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "4001", "order_date": "2026-01-02",
             "requested_by": "MARIA", "city": "BOGOTA",
@@ -395,6 +422,7 @@ class TestIngestDuplicateWarning:
 
     def test_confirm_duplicate_forces_the_save_through(self, authenticated_client, clean_db):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "4002", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -402,6 +430,7 @@ class TestIngestDuplicateWarning:
             "plate_number": ["DUP002"], "plate_to": [""], "quantity": ["1"],
         })
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "4003", "order_date": "2026-01-02",
             "requested_by": "MARIA", "city": "BOGOTA",
@@ -423,6 +452,7 @@ class TestIngestDuplicateWarning:
         self, authenticated_client, clean_db
     ):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "4004", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": ["BOGOTA", "BOGOTA"],
@@ -452,6 +482,7 @@ class TestIngestOrderDuplicateWarning:
         self, authenticated_client, clean_db
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5000", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -459,6 +490,7 @@ class TestIngestOrderDuplicateWarning:
             "plate_number": [""], "plate_to": [""], "quantity": ["50"],
         })
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5000", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -484,6 +516,7 @@ class TestIngestOrderDuplicateWarning:
         """Today's (bad, but explicitly chosen) behavior, fully preserved:
         confirming creates a SECOND production_orders row sharing the number."""
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5001", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -491,6 +524,7 @@ class TestIngestOrderDuplicateWarning:
             "plate_number": [""], "plate_to": [""], "quantity": ["50"],
         })
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5001", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -514,6 +548,7 @@ class TestIngestOrderDuplicateWarning:
         self, authenticated_client, clean_db
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5002", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -521,6 +556,7 @@ class TestIngestOrderDuplicateWarning:
             "plate_number": [""], "plate_to": [""], "quantity": ["50"],
         })
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5002", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -561,6 +597,7 @@ class TestIngestOrderDuplicateWarning:
         db_conn.commit()
 
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5003", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": ["BOGOTA", "BOGOTA"],
@@ -587,6 +624,7 @@ class TestIngestOrderDuplicateWarning:
         """Regression coverage: an ordinary, no-collision /ingest submission
         must save immediately, with no order-duplicate warning at all."""
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "5004", "order_date": "2026-01-01",
             "requested_by": "PEDRO", "city": "BOGOTA",
@@ -609,6 +647,7 @@ class TestIngestOrderDuplicateWarning:
 class TestIngestPaymentMethodRequired:
     def test_blank_payment_method_is_rejected_and_saves_nothing(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "order_number": "6500", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
             "plate_number": ["PAY100"], "plate_to": [""], "quantity": ["1"], "city": ["BOGOTA"],
@@ -622,6 +661,7 @@ class TestIngestPaymentMethodRequired:
 
     def test_otros_is_accepted_for_genuinely_unknown_cases(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_number": "6501", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
@@ -635,6 +675,7 @@ class TestIngestPaymentMethodRequired:
 class TestIngestCustomerCapture:
     def test_new_customer_attributes_are_persisted(self, authenticated_client, clean_db):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6600", "order_date": "2026-01-01", "requested_by": "CLIENTE UNO",
             "customer_type": "CLIENTE", "customer_document_type": "CÉDULA",
@@ -662,6 +703,7 @@ class TestIngestCustomerCapture:
         self, authenticated_client, clean_db
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6604", "order_date": "2026-01-01", "requested_by": "GESTOR UNO",
             "customer_type": "GESTOR", "customer_document_type": "CÉDULA DE EXTRANJERÍA",
@@ -687,6 +729,7 @@ class TestIngestCustomerCapture:
         is genuinely CLIENTE -- the HTML disables the field for anything
         else, but the server never trusts that alone."""
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6601", "order_date": "2026-01-01", "requested_by": "CLIENTE DOS",
             "customer_type": "EMPRESA", "customer_document_type": "NIT",
@@ -705,6 +748,7 @@ class TestIngestCustomerCapture:
         self, authenticated_client, clean_db, customer_type
     ):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6602", "order_date": "2026-01-01", "requested_by": "CLIENTE TRES",
             "customer_type": customer_type, "customer_phone": "300",
@@ -730,6 +774,7 @@ class TestIngestCustomerCapture:
             customers_repository.resolve_or_create_customer(conn, "CLIENTE CUATRO", type="EMPRESA", phone="111")
             conn.commit()
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6603", "order_date": "2026-01-01", "requested_by": "CLIENTE CUATRO",
             "customer_type": "CLIENTE", "customer_phone": "999",
@@ -772,6 +817,7 @@ class TestIngestCustomerFieldset:
 class TestIngestPlateLineFieldsPersist:
     def test_reason_vehicle_brand_unit_price_are_saved(self, authenticated_client, clean_db):
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "EFECTIVO",
             "order_number": "6700", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
@@ -880,6 +926,7 @@ def _declaration_form(declaration_id: int | None, **overrides) -> dict:
         "line_type": ["placa", "placa"], "plate_type": ["CARRO PARTICULAR", "MOTO PARTICULAR"],
         "plate_number": ["ABC123", "KWD91G"], "plate_to": ["", ""], "quantity": ["2", "1"],
         "city": ["CALI", "COLOMBIA"],
+        **_DOC,
     }
     if declaration_id is not None:
         data["declaration_id"] = str(declaration_id)
@@ -1206,3 +1253,140 @@ class TestIngestFromDeclaration:
             )
             assert cur.fetchone()[0] == 1
 
+
+def _counts() -> tuple[int, int, int]:
+    with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute(
+            "SELECT (SELECT count(*) FROM production_orders), (SELECT count(*) FROM plates), "
+            "(SELECT count(*) FROM customers)"
+        )
+        row = cur.fetchone()
+    assert row is not None
+    return row
+
+
+_TYPE_MSG = "Elige el tipo de documento del cliente."
+_NUMBER_MSG = "Escribe el número de documento del cliente."
+
+
+class TestIngestCustomerDocumentRequired:
+    """POST /ingest refuses an order until the customer's document type and
+    number are both filled in, before any duplicate check or write."""
+
+    def _form(self, **overrides) -> dict:
+        data: dict = {
+            "payment_method": "EFECTIVO",
+            "order_number": "8100", "order_date": "2026-01-01", "requested_by": "CLIENTE DOC",
+            "customer_phone": "3105551234",
+            "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
+            "plate_number": ["DOC100"], "plate_to": [""], "quantity": ["1"], "city": ["BOGOTA"],
+        }
+        data.update(overrides)
+        return data
+
+    @pytest.mark.parametrize(("document", "shown", "hidden"), [
+        ({}, [_TYPE_MSG, _NUMBER_MSG], []),
+        ({"customer_document_number": "123"}, [_TYPE_MSG], [_NUMBER_MSG]),
+        ({"customer_document_type": "CÉDULA", "customer_document_number": "  "}, [_NUMBER_MSG], [_TYPE_MSG]),
+        ({"customer_document_type": "PASAPORTE", "customer_document_number": "123"}, [_TYPE_MSG], [_NUMBER_MSG]),
+    ], ids=["both_missing", "type_missing", "number_missing", "invalid_type"])
+    def test_a_missing_document_field_refuses_the_save(
+        self, authenticated_client, clean_db, document, shown, hidden,
+    ):
+        resp = authenticated_client.post("/ingest", data=self._form(**document))
+        assert resp.status_code == 200
+        html = resp.data.decode()
+        assert "Completa el tipo y el número de documento del cliente antes de guardar." in html
+        for message in shown:
+            assert message in html
+        for message in hidden:
+            assert message not in html
+        assert "Registrado" not in html
+        assert _counts() == (0, 0, 0)
+
+    def test_a_refusal_gives_the_form_back_as_typed(self, authenticated_client, clean_db):
+        html = authenticated_client.post(
+            "/ingest", data=self._form(customer_document_type="NIT"),
+        ).data.decode()
+        for expected in ('value="8100"', 'value="CLIENTE DOC"', 'value="DOC100"', 'value="3105551234"'):
+            assert expected in html
+        assert '<option value="NIT" selected>' in html
+        assert 'id="documentNumberError"' in html
+        # The first invalid control takes the focus, so the error under it is seen.
+        assert 'aria-describedby="documentNumberError" autofocus' in html
+        assert "autofocus" not in html.split('id="documentType"')[1].split(">")[0]
+        assert _counts() == (0, 0, 0)
+
+    def test_messages_use_tu_not_voseo(self, authenticated_client, clean_db):
+        html = authenticated_client.post("/ingest", data=self._form()).data.decode()
+        for message in (_TYPE_MSG, _NUMBER_MSG, "Completa el tipo y el número de documento del cliente antes de guardar."):
+            assert message in html
+        for voseo in ("Elegí el tipo", "Escribí el número", "Completá el tipo", "completalos"):
+            assert voseo not in html
+
+    def test_replace_order_with_a_missing_field_leaves_the_existing_order(self, authenticated_client, clean_db):
+        authenticated_client.post("/ingest", data=self._form(**_DOC))
+        before = _counts()
+        assert before == (1, 1, 1)
+        resp = authenticated_client.post("/ingest", data=self._form(
+            customer_document_type="CÉDULA", plate_number=["DOC999"], replace_order="1",
+        ))
+        assert _NUMBER_MSG in resp.data.decode()
+        assert _counts() == before
+        with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute(
+                "SELECT p.plate_number FROM plates p JOIN production_orders o ON o.id = p.order_id "
+                "WHERE o.order_number = '8100'"
+            )
+            assert cur.fetchall() == [("DOC100",)]
+
+    def test_existing_customer_with_a_type_but_no_number_is_refused_without_one(
+        self, authenticated_client, clean_db,
+    ):
+        with db.get_conn() as conn:
+            customers_repository.resolve_or_create_customer(conn, "CLIENTE DOC", document_type="CÉDULA")
+            conn.commit()
+        html = authenticated_client.post(
+            "/ingest", data=self._form(customer_document_type="CÉDULA"),
+        ).data.decode()
+        assert _NUMBER_MSG in html
+        assert _counts() == (0, 0, 1)
+
+    def test_existing_customer_with_a_type_gets_the_typed_number(self, authenticated_client, clean_db):
+        with db.get_conn() as conn:
+            customers_repository.resolve_or_create_customer(conn, "CLIENTE DOC", document_type="CÉDULA")
+            conn.commit()
+        resp = authenticated_client.post("/ingest", data=self._form(
+            customer_document_type="CÉDULA", customer_document_number="1032456789",
+        ))
+        assert b"Registrado" in resp.data
+        with db.get_conn() as conn:
+            customer = customers_repository.get_customer_by_name(conn, "CLIENTE DOC")
+        assert customer is not None
+        assert (customer.document_type, customer.document_number) == ("CÉDULA", "1032456789")
+        assert _counts() == (1, 1, 1)
+
+    def test_new_customer_saves_with_both_fields(self, authenticated_client, clean_db):
+        resp = authenticated_client.post("/ingest", data=self._form(
+            customer_document_type="CÉDULA", customer_document_number="123",
+        ))
+        assert b"Registrado" in resp.data
+        with db.get_conn() as conn:
+            customer = customers_repository.get_customer_by_name(conn, "CLIENTE DOC")
+        assert customer is not None
+        assert (customer.document_type, customer.document_number) == ("CÉDULA", "123")
+
+    def test_declaration_backed_post_without_a_number_is_refused(self, authenticated_client, db_conn):
+        declaration_id = _two_card_declaration(db_conn)
+        html = authenticated_client.post(
+            "/ingest", data=_declaration_form(declaration_id, customer_document_number=""),
+        ).data.decode()
+        assert _NUMBER_MSG in html
+        assert _hidden(declaration_id) in html
+        assert _order_ids(db_conn, "7000") == []
+        assert _production_order_id(db_conn, declaration_id) is None
+
+    def test_page_has_the_locked_number_mirror(self, authenticated_client, clean_db):
+        html = authenticated_client.get("/ingest").data.decode()
+        assert '<input type="hidden" name="customer_document_number" id="documentNumberLocked" disabled>' in html
+        assert "_lockSelectWithMirror('documentNumber', 'documentNumberLocked', match.document_number)" in html

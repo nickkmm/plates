@@ -74,15 +74,14 @@ export function changedFields(
 
 /** True when a customer has none of the data the list shows ("Sin datos"). */
 export function lacksData(customer: CustomerSummary): boolean {
-  return [customer.type, customer.document_number, customer.phone, customer.email, customer.municipality].every(
-    (value) => !value,
-  );
-}
-
-/** "NIT 900123456", or the number alone without a type. */
-export function formatDocument(customer: Pick<CustomerSummary, "document_type" | "document_number">): string {
-  if (!customer.document_number) return "";
-  return customer.document_type ? `${customer.document_type} ${customer.document_number}` : customer.document_number;
+  return [
+    customer.type,
+    customer.document_type,
+    customer.document_number,
+    customer.phone,
+    customer.email,
+    customer.municipality,
+  ].every((value) => !value);
 }
 
 export type CustomerFilters = { q: string; type: string };
