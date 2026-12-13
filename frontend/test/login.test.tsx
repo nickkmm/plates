@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginScreen } from "@/features/auth";
@@ -114,6 +114,23 @@ describe("login screen", () => {
     fireEvent.click(hide);
     expect(password).toHaveAttribute("type", "password");
     expect(loginRequests).toHaveLength(0);
+  });
+
+  it("draws a single reveal toggle after typing a password", () => {
+    mockApi({});
+    renderLogin();
+
+    fill("ana", "clave");
+    const form = screen.getByRole("button", { name: "Entrar" }).closest("form")!;
+    const toggles = () => within(form).getAllByRole("button", { name: /^(Mostrar|Ocultar) contraseña$/ });
+    const names = () => within(form).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+    expect(toggles()).toHaveLength(1);
+    expect(names()).toEqual(["Mostrar contraseña", "Entrar"]);
+
+    fireEvent.click(toggles()[0]);
+    expect(toggles()).toHaveLength(1);
+    expect(names()).toEqual(["Ocultar contraseña", "Entrar"]);
   });
 
   it("shows both field errors on an empty submit and sends no request", async () => {

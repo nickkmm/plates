@@ -219,4 +219,9 @@
   h6 {
     @apply font-semibold;
   }
+  /* Edge draws its own reveal and clear buttons in password fields; our toggle is the only one. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
 }
