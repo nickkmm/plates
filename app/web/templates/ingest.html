@@ -32,6 +32,8 @@
     .rm { background:#eee; color:#900; padding:.3rem .55rem; }
     .summary { background:#eefbf3; border:1px solid var(--green); border-radius:8px; padding:1rem; margin-bottom:1rem; }
     .error { background:#fdecec; border:1px solid var(--red); border-radius:8px; padding:1rem; color:#900; margin-bottom:1rem; }
+    .field-error { display:block; color:#900; font-size:.85rem; margin-top:.25rem; }
+    [aria-invalid="true"] { border-color:var(--red); }
     .notice { background:#fff8e6; border:1px solid #e0a800; border-radius:8px; padding:1rem; color:#6b4e00; margin-bottom:1rem; }
     ul { margin:.3rem 0; }
   </style>
@@ -164,7 +166,8 @@
       <legend>Cliente</legend>
       <p class="muted">
         Si "Cliente / Solicitado por" coincide con un cliente ya guardado, estos datos se
-        autocompletan. Si es nuevo, completalos a mano (todos opcionales). Un dato que el
+        autocompletan. Si es nuevo, completalos a mano: el tipo y el número de documento (*) son
+        obligatorios, el resto es opcional. Un dato que el
         cliente ya tiene guardado queda bloqueado acá -- escribir uno distinto no lo cambiaría
         de todas formas (nunca se reemplaza un dato ya guardado desde una orden).
         {% if can('customers.manage') %}
@@ -179,14 +182,19 @@
           </select>
           <input type="hidden" name="customer_type" id="customerTypeLocked" disabled>
         </label>
-        <label>Tipo de documento
-          <select name="customer_document_type" id="documentType">
+        {% set fe = field_errors or {} %}
+        <label>Tipo de documento *
+          <select name="customer_document_type" id="documentType"{% if fe.customer_document_type %} aria-invalid="true" aria-describedby="documentTypeError"{% endif %}>
             <option value="" {% if not (header and header.customer_document_type) %}selected{% endif %}>— sin definir —</option>
             {% for dt in document_types %}<option value="{{ dt }}" {% if header and header.customer_document_type==dt %}selected{% endif %}>{{ dt }}</option>{% endfor %}
           </select>
           <input type="hidden" name="customer_document_type" id="documentTypeLocked" disabled>
+          {% if fe.customer_document_type %}<span class="field-error" id="documentTypeError">{{ fe.customer_document_type }}</span>{% endif %}
         </label>
-        <label>N° de documento<input type="text" name="customer_document_number" id="documentNumber" value="{{ header.customer_document_number if header else '' }}"></label>
+        <label>N° de documento *<input type="text" name="customer_document_number" id="documentNumber" value="{{ header.customer_document_number if header else '' }}"{% if fe.customer_document_number %} aria-invalid="true" aria-describedby="documentNumberError"{% endif %}>
+          <input type="hidden" name="customer_document_number" id="documentNumberLocked" disabled>
+          {% if fe.customer_document_number %}<span class="field-error" id="documentNumberError">{{ fe.customer_document_number }}</span>{% endif %}
+        </label>
         <label>Propietario/Poseedor
           <select name="customer_document_relation" id="documentRelation" {% if not (header and header.customer_type=='CLIENTE') %}disabled{% endif %}>
             <option value="" {% if not (header and header.customer_document_relation) %}selected{% endif %}>— sin definir —</option>
@@ -404,9 +412,11 @@
     // value. So locking those two disables the visible <select> (for
     // interaction) but submits its value through a same-named hidden
     // mirror input instead -- only one of the pair is ever enabled at a
-    // time. documentNumber/customerPhone/customerEmail have no such
-    // downstream dependent, so a plain 'disabled' (simply not submitted,
-    // same as leaving them blank) is enough for them.
+    // time. documentNumber is locked the same way because POST /ingest
+    // refuses an order without the customer's document number, so a locked
+    // stored number must still be posted. customerPhone/customerEmail have
+    // no such need, so a plain 'disabled' (simply not submitted, same as
+    // leaving them blank) is enough for them.
     function _lockSelectWithMirror(selectId, mirrorId, value) {
       const sel = document.getElementById(selectId);
       const mirror = document.getElementById(mirrorId);
@@ -432,7 +442,7 @@
       // only resets the separate VALUE-based lock from a previous match.
       _lockSelectWithMirror('customerType', 'customerTypeLocked', '');
       _lockSelectWithMirror('documentType', 'documentTypeLocked', '');
-      _lockPlainField('documentNumber', '');
+      _lockSelectWithMirror('documentNumber', 'documentNumberLocked', '');
       _lockPlainField('customerPhone', '');
       _lockPlainField('customerEmail', '');
       _lockPlainField('customerAddress', '');
@@ -467,7 +477,7 @@
       // value from /customers instead (admin-only).
       _lockSelectWithMirror('customerType', 'customerTypeLocked', match.type);
       _lockSelectWithMirror('documentType', 'documentTypeLocked', match.document_type);
-      _lockPlainField('documentNumber', match.document_number);
+      _lockSelectWithMirror('documentNumber', 'documentNumberLocked', match.document_number);
       _lockPlainField('customerPhone', match.phone);
       _lockPlainField('customerEmail', match.email);
       _addLock('documentRelation', match.document_relation);

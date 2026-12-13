@@ -110,9 +110,16 @@ class TestUpdateCustomerValidation:
 
     def test_messages_use_tu_not_voseo(self):
         for message in (service.MSG_INVALID_TYPE, service.MSG_INVALID_DOCUMENT_TYPE,
-                        service.MSG_INVALID_DOCUMENT_RELATION):
+                        service.MSG_INVALID_DOCUMENT_RELATION, service.MSG_DOCUMENT_TYPE_REQUIRED):
             assert "Elige" in message
             assert "Elegí" not in message
+
+    def test_document_number_without_a_type_is_refused(self):
+        assert self._errors({"document_type": None}) == {"document_type": service.MSG_DOCUMENT_TYPE_REQUIRED}
+        assert service.MSG_DOCUMENT_TYPE_REQUIRED == "Elige el tipo de documento para este número."
+
+    def test_invalid_type_with_a_number_keeps_the_invalid_message(self):
+        assert self._errors({"document_type": "Y"}) == {"document_type": service.MSG_INVALID_DOCUMENT_TYPE}
 
     def test_unknown_id_raises_not_found(self, monkeypatch):
         monkeypatch.setattr(service.repository, "get_customer", lambda conn, customer_id: None)
@@ -132,3 +139,16 @@ class TestUpdateCustomerWrite:
             "document_relation": None, "phone": "300", "email": None, "address": None,
             "neighborhood": None, "municipality": None,
         }
+
+    @pytest.mark.parametrize("changes", [
+        {"document_number": None},
+        {"document_type": None, "document_number": "  "},
+    ], ids=["type_without_number", "neither"])
+    def test_a_type_without_a_number_or_neither_is_fine(self, monkeypatch, changes):
+        written: dict[str, object] = {}
+        monkeypatch.setattr(service.repository, "get_customer", lambda conn, customer_id: _record())
+        monkeypatch.setattr(service.repository, "update_customer",
+                            lambda conn, customer_id, **kwargs: written.update(kwargs))
+        service.update_customer(None, 1, changes)  # type: ignore[arg-type]
+        assert written["document_number"] is None
+        assert written["document_type"] == ("CÉDULA" if "document_type" not in changes else None)

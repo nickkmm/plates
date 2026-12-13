@@ -29,6 +29,7 @@ MSG_NAME_REQUIRED = "El nombre no puede quedar vacío."
 MSG_INVALID_TYPE = "El tipo de cliente no es válido. Elige uno de la lista."
 MSG_INVALID_DOCUMENT_TYPE = "El tipo de documento no es válido. Elige uno de la lista."
 MSG_INVALID_DOCUMENT_RELATION = "La relación con el documento no es válida. Elige una de la lista."
+MSG_DOCUMENT_TYPE_REQUIRED = "Elige el tipo de documento para este número."
 
 # The columns an edit may change (every customers column but id).
 EDITABLE_FIELDS = (
@@ -122,8 +123,9 @@ def _clean(value: str | None) -> str | None:
 
 
 def _validate(fields: dict[str, str | None]) -> dict[str, str]:
-    """One Spanish message per bad field of a merged customer: a missing name
-    or a closed-vocabulary value that doesn't match its list. Rewrites every
+    """One Spanish message per bad field of a merged customer: a missing name,
+    a closed-vocabulary value that doesn't match its list, or a document
+    number with no document type (a type with no number is fine). Rewrites every
     vocabulary value it accepts to its canonical spelling, in place."""
     errors: dict[str, str] = {}
     if not fields["name"]:
@@ -137,6 +139,8 @@ def _validate(fields: dict[str, str | None]) -> dict[str, str]:
             errors[key] = message
         else:
             fields[key] = canonical
+    if fields["document_number"] and fields["document_type"] is None and "document_type" not in errors:
+        errors["document_type"] = MSG_DOCUMENT_TYPE_REQUIRED
     return errors
 
 

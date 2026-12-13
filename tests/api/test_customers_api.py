@@ -191,6 +191,13 @@ class TestUpdate:
         assert all("Elige" in message for message in error["fields"].values())
         assert _stored(db_conn, cliente).type == "CLIENTE"
 
+    def test_clearing_the_type_of_a_customer_with_a_number_is_400(self, admin, db_conn, cliente):
+        before = _stored(db_conn, cliente)
+        error = _assert_error(_patch(admin, cliente, {"document_type": None}), 400, "invalid_fields")
+        assert set(error["fields"]) == {"document_type"}
+        assert error["fields"]["document_type"] == "Elige el tipo de documento para este número."
+        assert vars(_stored(db_conn, cliente)) == vars(before)
+
     @pytest.mark.parametrize("body", [{"nombre": "a"}, {"phone": 3}, ["phone"], "texto"])
     def test_bad_body_is_400_invalid_body(self, admin, db_conn, cliente, body):
         _assert_error(_patch(admin, cliente, body), 400, "invalid_body")

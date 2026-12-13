@@ -541,6 +541,19 @@ def ingest():
     )
 
 
+def _missing_customer_document(form) -> dict[str, str]:
+    """The "cliente" document fields an order can't be saved without, each
+    mapped to the Spanish message shown under it: a type outside
+    DOCUMENT_TYPES and a blank number count as missing. Empty when both are
+    there."""
+    missing: dict[str, str] = {}
+    if normalize_choice(form.get("customer_document_type", ""), DOCUMENT_TYPES) is None:
+        missing["customer_document_type"] = "Elegí el tipo de documento del cliente."
+    if not (form.get("customer_document_number") or "").strip():
+        missing["customer_document_number"] = "Escribí el número de documento del cliente."
+    return missing
+
+
 @bp.post("/ingest")
 @permission_required("orders.capture")
 def ingest_post():
@@ -556,6 +569,7 @@ def ingest_post():
     attended_order = None
     attended_declaration_id: int | None = None
     exempt_plates: frozenset[str] = frozenset()
+    field_errors: dict[str, str] = {}
     try:
         raw_declaration_id = (request.form.get("declaration_id") or "").strip()
         if raw_declaration_id:
@@ -571,9 +585,16 @@ def ingest_post():
                 declaration_id = check.declaration.id
                 exempt_plates = frozenset(clean_plate(card.plate_number) for card in check.cards)
 
+        if not error:
+            field_errors = _missing_customer_document(request.form)
+            if field_errors:
+                error = "Completá el tipo y el número de documento del cliente antes de guardar."
+                header = _sticky_header_from_form(request.form)
+                lines = _sticky_lines_from_form(request.form)
+
         rows = [] if error else _rows_from_form(request.form)
         if error:
-            pass  # the declaration was refused above
+            pass  # the declaration or the customer's document was refused above
         elif not rows:
             error = "Agregá al menos una placa."
         elif request.form.get("replace_order"):
@@ -657,6 +678,7 @@ def ingest_post():
         # is only carried while the declaration still has to be attended.
         declaration_id=None if attended_declaration_id else declaration_id,
         attended_declaration_id=attended_declaration_id, attended_order=attended_order,
+        field_errors=field_errors,
     )
 
 

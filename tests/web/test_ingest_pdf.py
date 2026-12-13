@@ -17,6 +17,11 @@ from app.orders.pdf_extract import parse_pedido_pdf
 from app.orders.routes.ingest import _STICKY_HEADER_FIELDS, _form_from_pedido, _sticky_header_from_form
 from tests.pdf_fixtures import build_pdf_without_table, build_pedido_pdf, build_pedido_xlsx
 
+# Every POST /ingest that should get past the customer-document check sends
+# these (the route refuses an order without the customer's document type and
+# number).
+_DOC = {"customer_document_type": "CÉDULA", "customer_document_number": "1000000001"}
+
 
 def upload(client, data: bytes, filename: str = "pedido.pdf"):
     return client.post(
@@ -307,6 +312,7 @@ class TestSavingWhatThePdfProduced:
         header, lines, _ = _form_from_pedido(parse_pedido_pdf(build_pedido_pdf()))
 
         resp = authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_date": header["order_date"],
             "order_number": header["order_number"],
@@ -346,6 +352,7 @@ class TestSavingWhatThePdfProduced:
         _header, lines, _ = _form_from_pedido(parse_pedido_pdf(pdf))
 
         authenticated_client.post("/ingest", data={
+            **_DOC,
             "payment_method": "OTROS",
             "order_date": "2026-01-01", "order_number": "9002", "requested_by": "CLIENTE DEMO",
             "line_type": [line["line_type"] for line in lines],
