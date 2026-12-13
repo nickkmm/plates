@@ -2,13 +2,13 @@
 # (frontend/next.config.ts). Compose builds it with context: . (the repo root),
 # so every COPY path starts at frontend/. Node major = frontend/.nvmrc.
 
-FROM node:26.14.0-alpine AS deps
+FROM node:26.15.0-alpine AS deps
 WORKDIR /app
 # Dependencies first for better layer caching.
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
-FROM node:26.14.0-alpine AS build
+FROM node:26.15.0-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -17,7 +17,7 @@ RUN npm run build
 
 # Runtime: only the standalone server and the static assets, no node_modules
 # from the build and no source.
-FROM node:26.14.0-alpine AS runtime
+FROM node:26.15.0-alpine AS runtime
 WORKDIR /app
 ENV PORT=3000 HOSTNAME=0.0.0.0 NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /app/.next/standalone ./
