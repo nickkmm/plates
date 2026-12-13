@@ -108,19 +108,27 @@ describe("customers list", () => {
     expect(screen.getAllByRole("button", { name: "Limpiar filtros" })).toHaveLength(2);
   });
 
-  it("shows the rows, the Sin datos badge and the document", async () => {
+  it("shows the rows, the Sin datos badge and the document type and number apart", async () => {
     mockApi({
       list: () =>
         json(200, {
           items: [
             { ...CLIENTE, document_type: "NIT", document_number: "900123456" },
             { id: 3, name: "SIN NADA", type: null, document_type: null, document_number: null, phone: null, email: null, municipality: null },
+            { id: 4, name: "SOLO TIPO", type: null, document_type: "CÉDULA DE EXTRANJERÍA", document_number: null, phone: null, email: null, municipality: null },
           ],
         }),
     });
     renderScreen();
     const table = await screen.findByRole("table", { name: "Clientes" });
-    expect(await within(table).findByText("NIT 900123456")).toBeInTheDocument();
+    expect(await within(table).findByRole("columnheader", { name: /Tipo doc\./ })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: /N° documento/ })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: /^Documento/ })).not.toBeInTheDocument();
+    expect(within(table).getByRole("cell", { name: "NIT" })).toBeInTheDocument();
+    expect(within(table).getByRole("cell", { name: "900123456" })).toBeInTheDocument();
+    expect(within(table).queryByText("NIT 900123456")).not.toBeInTheDocument();
+    // A type with no number still shows, and counts as data.
+    expect(within(table).getByRole("cell", { name: "CÉDULA DE EXTRANJERÍA" })).toBeInTheDocument();
     expect(within(table).getAllByText("Sin datos")).toHaveLength(1);
   });
 
@@ -168,7 +176,14 @@ describe("customer panel", () => {
     const { dialog } = await openPanel();
     expect(within(dialog).getByLabelText("Nombre")).toHaveValue("MARIA LOPEZ");
     expect(within(dialog).getByLabelText("Tipo de cliente")).toHaveTextContent("CLIENTE");
+    expect(within(dialog).getByText("CLIENTE, CÉDULA, N° 1020304050")).toBeInTheDocument();
     expect(await within(dialog).findByText("ABC123")).toBeInTheDocument();
+  });
+
+  it("summarizes a customer with a type and no number by its type", async () => {
+    mockApi({ detail: () => json(200, { ...CLIENTE, document_number: null }) });
+    const { dialog } = await openPanel();
+    expect(within(dialog).getByText("CLIENTE, CÉDULA")).toBeInTheDocument();
   });
 
   it("disables and clears the fields a new type excludes", async () => {
@@ -231,6 +246,23 @@ describe("customer panel", () => {
     await waitFor(() => expect(type).toHaveAccessibleDescription("El tipo de cliente no es válido."));
     expect(type).toHaveAttribute("aria-invalid", "true");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the missing document type under Tipo de documento", async () => {
+    const message = "Elige el tipo de documento para este número.";
+    mockApi({
+      patch: () =>
+        json(400, {
+          error: { code: "invalid_fields", message: "Revisa los campos marcados e intenta de nuevo.", fields: { document_type: message } },
+        }),
+    });
+    const { dialog } = await openPanel();
+    fireEvent.change(within(dialog).getByLabelText("Teléfono"), { target: { value: "1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar cambios" }));
+
+    const documentType = within(dialog).getByLabelText("Tipo de documento");
+    await waitFor(() => expect(documentType).toHaveAccessibleDescription(message));
+    expect(documentType).toHaveAttribute("aria-invalid", "true");
   });
 
   it("shows a name conflict under Nombre", async () => {
