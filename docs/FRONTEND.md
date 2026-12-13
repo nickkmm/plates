@@ -482,7 +482,9 @@ answers a 301 to `/prices` in `deploy/nginx/routes/prices.conf`.
   order) with Tipo de placa (a chip in the plate's colours from
   `plateStyle(type)`, with the type as its text and tooltip), Precio
   (`formatCurrency`, right-aligned with tabular numbers, or "Sin tarifa" in
-  muted text), Actualizado (`formatDateTime`) and Actualizado por. Loading is
+  muted text), Actualizado (`formatDateTime`) and Actualizado por; below the
+  `md` breakpoint only Tipo de placa and Precio show (the chip wraps), so the
+  table and the open editor fit 375 px without sideways scroll. Loading is
   7 skeleton rows in the table frame; a load error shows the `ApiError`
   message with "Reintentar" in the frame.
 - **Inline edit:** each row has an icon button "Editar precio de <TIPO>"
