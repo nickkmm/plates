@@ -95,6 +95,16 @@ def test_customers_is_routed_to_next():
         assert match.group(1).split() == ["proxy_pass", "$front;"]
 
 
+def test_prices_is_routed_to_next_and_the_old_url_redirects():
+    conf = _without_comments((ROUTES_DIR / "prices.conf").read_text(encoding="utf-8"))
+    match = re.search(r"\blocation\s*=\s*/prices\s*\{([^}]*)\}", conf)
+    assert match
+    assert match.group(1).split() == ["proxy_pass", "$front;"]
+    match = re.search(r"\blocation\s*=\s*/precios\s*\{([^}]*)\}", conf)
+    assert match
+    assert match.group(1).split() == ["absolute_redirect", "off;", "return", "301", "/prices;"]
+
+
 def test_resolver_body_size_and_routes_include():
     conf = _conf()
     assert "resolver 127.0.0.11" in conf
