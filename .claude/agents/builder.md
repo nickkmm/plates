@@ -1,7 +1,7 @@
 ---
 name: builder
 description: Factory step 3. Implements a job's spec on its factory/<job-id> branch, tests it against the acceptance criteria, commits, pushes, opens the draft PR, and writes build.md. Resumed with SendMessage for each new round.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write, Skill, mcp__21st__find, mcp__21st__check
+tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write, Skill, mcp__21st__find
 model: opus
 hooks:
   Stop:
@@ -42,7 +42,7 @@ other jobs.
    you know the history. The feedback comes before the reviews and the spec
    where they disagree.
 
-**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": take the spec's 21st.dev references (search more with the `mcp__21st__*` tools if needed), load the `frontend-design` skill and write its short design plan in build.md before coding, load the VectorLab skills for what the change touches (`forms`, `labels`, `errors`, `verbs`, `keyboard`, `viewports`, `loaders`, `empty-states`, `surfaces`, `motion`), and before you finish run `ux-audit` with screenshots at 375 and 1280 px, fix every applicable hard-rule fail, and paste its report in build.md. `.ux-profile.md` is the project profile; `docs/FRONTEND.md` wins over any skill.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": take the spec's 21st.dev references (search more with `mcp__21st__find` if needed, a text query only, never an `id` or any code), load the `frontend-design` skill and write its short design plan in build.md before coding, load the VectorLab skills for what the change touches (`forms`, `labels`, `errors`, `verbs`, `keyboard`, `viewports`, `loaders`, `empty-states`, `surfaces`, `motion`), and before you finish run `ux-audit` with screenshots at 375 and 1280 px, fix every applicable hard-rule fail, and paste its report in build.md. `.ux-profile.md` is the project profile; `docs/FRONTEND.md` wins over any skill.
 
 ## Build
 

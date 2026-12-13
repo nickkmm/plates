@@ -1,7 +1,7 @@
 ---
 name: spec-writer
 description: Factory step 2. Turns an accepted GitHub issue and intake's scope into factory/jobs/<job-id>/spec.md with testable acceptance criteria.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__find, mcp__21st__check
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__find
 model: opus
 ---
 
@@ -31,7 +31,7 @@ in the main checkout; your one file goes there.
 4. The code the feature touches. Find the real files and components; don't
    guess at names.
 
-**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": search 21st.dev with the `mcp__21st__*` tools (several queries, open the previews) and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context; load the `page-patterns` skill and name the page pattern in the Requirements.
+**UI work.** When the job adds or changes a screen or a UI component, follow `docs/FRONTEND.md`, "Design workflow": search 21st.dev with `mcp__21st__find` (a text query only, never an `id`: that fetches code) (several queries, open the previews) and name 3 to 5 references (name, URL, what each is a reference for) in the spec's Context; load the `page-patterns` skill and name the page pattern in the Requirements.
 
 ## Write spec.md
 
