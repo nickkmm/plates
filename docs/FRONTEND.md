@@ -564,6 +564,9 @@ The brand panel carries the slogan **"Una buena señal para ti"** in red
   (React Hook Form `mode: "onTouched"`), so an error clears as soon as it
   is fixed. A refused sign-in shows "Usuario o contraseña incorrectos.
   Revísalos e inténtalo de nuevo." and clears and focuses the password.
+- The browser's own reveal button (Edge's `::-ms-reveal`, and its
+  `::-ms-clear`) is hidden in `src/styles/globals.css`, so the password
+  field shows only our toggle.
 - Focus: the password toggle and the primary button draw an ink
   (`foreground`) outline, because a yellow ring disappears against the
   yellow button and the white field.
