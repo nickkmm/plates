@@ -26,8 +26,6 @@ and in app/auth/:
   api.py           -- POST /api/auth/login|refresh|logout, GET /api/auth/me
                       (the JSON auth API: httpOnly token cookies)
 and in each domain package's routes.py:
-  app/customers/   -- GET /customers, GET/POST /customers/<id> (admin-only
-                      customer master-data editor, Fase 6)
   app/pricing/     -- GET /precios, POST /precios/<plate_type> (admin-only
                       tariff editor, Fase 5a)
   app/inventory/   -- GET /inventory, POST /inventory/alistado
@@ -36,6 +34,8 @@ and in each domain package's routes.py:
                       production board and its status steps)
   app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
                       report, Fase 5b)
+and app/customers/api.py serves /api/customers, the JSON API of the customers
+screen, which is the Next.js front end (/customers is no longer a Flask route).
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
@@ -82,7 +82,6 @@ from app.auth.api import bp as auth_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
-from app.customers.routes import bp as customers_bp
 from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.routes import bp as inventory_bp
@@ -97,7 +96,7 @@ from app.shared.auth import authenticated, current_user, has_permission
 from app.shared.timezones import format_bogota, utc_now
 from app.web.csrf import csrf
 from app.web.helpers import format_cop
-from app.web.navigation import NAV_ITEMS, landing_url
+from app.web.navigation import NAV_ITEMS, landing_url, nav_url
 
 # Sentry: only if SENTRY_DSN is set, so dev/local/tests never send anything.
 _SENTRY_DSN = os.environ.get("SENTRY_DSN")
@@ -166,7 +165,6 @@ app.register_api(auth_api_bp)
 app.register_api(customers_api_bp)
 app.register_blueprint(auth_routes_bp)
 app.register_blueprint(cash_summary_bp)
-app.register_blueprint(customers_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(inventory_bp)
@@ -239,7 +237,9 @@ def _inject_permissions() -> dict:
     user = current_user()
     nav_items = [item for item in NAV_ITEMS if has_permission(item[2])]
     seconds_left = max(0, int((user.expires_at - utc_now()).total_seconds())) if user is not None else 0
-    return {"can": has_permission, "nav_items": nav_items, "token_seconds_left": seconds_left}
+    return {
+        "can": has_permission, "nav_items": nav_items, "nav_url": nav_url, "token_seconds_left": seconds_left,
+    }
 
 
 app.jinja_env.filters["cop"] = format_cop

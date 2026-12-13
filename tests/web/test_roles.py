@@ -139,7 +139,6 @@ class TestProduccionRole:
         assert authenticated_client.get("/review").status_code == 200
         assert authenticated_client.get("/inventory").status_code == 200
         assert authenticated_client.get("/records").status_code == 200
-        assert authenticated_client.get("/customers").status_code == 200
 
 
 

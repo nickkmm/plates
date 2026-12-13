@@ -1,6 +1,6 @@
-"""The customers domain: the /customers master-data screen (routes.py), the
-/api/customers JSON API (api.py, its models in schemas.py), the customer rules
-both use (service.py) and the SQL for the customers and ownership_cards tables
+"""The customers domain: the /api/customers JSON API (api.py, its models in
+schemas.py) behind the Next.js /customers screen, the customer rules
+(service.py) and the SQL for the customers and ownership_cards tables
 (app/customers/repository/).
 
 Dependency rule: other code may import app.customers. app.customers imports

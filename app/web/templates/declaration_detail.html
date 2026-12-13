@@ -185,7 +185,7 @@
     {{ person(declarant) }}
     {% if gestor %}
     <p class="muted">Gestor creado o enlazado al aprobar:
-      {% if is_admin %}<a href="{{ url_for('customers.customer_detail', customer_id=gestor.id) }}">{{ gestor.name }}</a>{% else %}{{ gestor.name }}{% endif %}</p>
+      {% if is_admin %}<a href="/customers?customer={{ gestor.id }}">{{ gestor.name }}</a>{% else %}{{ gestor.name }}{% endif %}</p>
     {% endif %}
   </fieldset>
 
@@ -279,7 +279,7 @@
     {% if d.status == 'approved' %}
     <h3 class="sub">Creado o enlazado al aprobar</h3>
     <dl>
-      {% if c.customer %}<dt>Cliente</dt><dd>{% if is_admin %}<a href="{{ url_for('customers.customer_detail', customer_id=c.customer.id) }}">{{ c.customer.name }}</a>{% else %}{{ c.customer.name }}{% endif %}</dd>{% endif %}
+      {% if c.customer %}<dt>Cliente</dt><dd>{% if is_admin %}<a href="/customers?customer={{ c.customer.id }}">{{ c.customer.name }}</a>{% else %}{{ c.customer.name }}{% endif %}</dd>{% endif %}
       {% if c.ownership_card %}<dt>Tarjeta de propiedad</dt><dd>Licencia {{ c.ownership_card.transit_license }}, placa {{ c.ownership_card.plate_number }}</dd>{% endif %}
     </dl>
     {% endif %}
