@@ -174,6 +174,7 @@ class TestPuntoVentaRole:
         resp = punto_venta_client.post("/ingest", data={
             "payment_method": "EFECTIVO",
             "order_number": "7000", "order_date": "2026-01-01", "requested_by": "PEDRO",
+            "customer_document_type": "CÉDULA", "customer_document_number": "1000000001",
             "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
             "plate_number": ["PTV100"], "plate_to": [""], "quantity": ["1"], "city": ["BOGOTA"],
         })

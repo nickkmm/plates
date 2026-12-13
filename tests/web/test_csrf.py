@@ -153,6 +153,7 @@ class TestIngest:
         "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
         "plate_number": ["AAA111"], "plate_to": [""], "quantity": ["1"],
         "city": ["BOGOTA"],
+        "customer_document_type": "CÉDULA", "customer_document_number": "1000000001",
     }
 
     def test_ingest(self, staff):
