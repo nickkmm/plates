@@ -95,7 +95,7 @@ class TestCreateAndAssign:
         user = _fresh_client(PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
         assert user.get("/inventory").status_code == 200
         assert user.get("/records").status_code == 200
-        assert user.get("/precios").status_code == 403
+        assert user.get("/api/plate-type-prices").status_code == 403
 
         html = admin.get(f"/usuarios/{target.id}").get_data(as_text=True)
         assert "Bodega" in html

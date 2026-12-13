@@ -25,7 +25,7 @@ from app.shared.normalize import PLATE_TYPES
 
 @dataclass
 class PriceRow:
-    """One row for the /precios table (Fase 5a): one entry per PLATE_TYPES
+    """One row for the /prices table (Fase 5a): one entry per PLATE_TYPES
     value, even when plate_type_prices has no row for it yet -- unit_price/
     updated_at/updated_by are then all None ("sin tarifa"), never a silent
     0."""
@@ -41,7 +41,7 @@ def current_prices(conn: psycopg.Connection[DictRow]) -> dict[str, Decimal]:
     in plate_type_prices -- a type with no configured tariff yet is simply
     absent from the dict (never a KeyError-prone default, never a 0). Callers
     (ingestion.py's per-batch unit_price snapshot, db/plates.py's re-snapshot
-    rule, /precios) use .get(plate_type) and treat a miss as "no suggested
+    rule, /api/plate-type-prices) use .get(plate_type) and treat a miss as "no suggested
     price yet", same as an explicit NULL.
     """
     with conn.cursor() as cur:
@@ -72,7 +72,7 @@ def set_price(
     conn: psycopg.Connection[DictRow], plate_type: str, unit_price: Decimal, updated_by: str | None
 ) -> None:
     """Create or update the suggested tariff for one plate_type (admin-only,
-    /precios -- Fase 5a).
+    /api/plate-type-prices -- Fase 5a).
 
     Validates `plate_type` against normalize.PLATE_TYPES in Python before it
     reaches the DB -- the real FK (plate_type_prices.plate_type ->

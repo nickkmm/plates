@@ -85,7 +85,7 @@ class TestCustomRole:
         html = resp.get_data(as_text=True)
         assert 'href="/inventory"' in html
         assert "Inventario" in html
-        for href in ("/ingest", "/cuadre", "/declaraciones", "/review", "/precios", "/customers", "/records"):
+        for href in ("/ingest", "/cuadre", "/declaraciones", "/review", "/prices", "/customers", "/records"):
             assert f'href="{href}"' not in html
 
         resp = client.get("/")
@@ -135,8 +135,8 @@ class TestAdminAlwaysHasEveryPermission:
             cur.execute("DELETE FROM role_permissions WHERE role = 'admin'")
         db_conn.commit()
 
-        for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/precios",
-                     "/records"):
+        for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/usuarios",
+                     "/records", "/api/plate-type-prices"):
             assert authenticated_client.get(path).status_code == 200, path
 
 
@@ -152,7 +152,7 @@ class TestSeveralRoles:
         resp = client.get("/inventory")
         assert resp.status_code == 200
         assert client.get("/records").status_code == 200
-        assert client.get("/precios").status_code == 403
+        assert client.get("/api/plate-type-prices").status_code == 403
 
         html = resp.get_data(as_text=True)
         assert "Inventario" in html
@@ -160,17 +160,17 @@ class TestSeveralRoles:
 
     def test_assigning_and_unassigning_admin_applies_on_the_next_request(self, client, db_conn):
         user_id = self._production_plus_stock(client, db_conn)
-        assert client.get("/precios").status_code == 403
+        assert client.get("/usuarios").status_code == 403
 
         assert repository.assign_role(db_conn, user_id, ADMIN_ROLE) is True
         db_conn.commit()
         expire_access_token(client)
-        assert client.get("/precios", follow_redirects=True).status_code == 200
+        assert client.get("/usuarios", follow_redirects=True).status_code == 200
 
         assert repository.unassign_role(db_conn, user_id, ADMIN_ROLE) is True
         db_conn.commit()
         expire_access_token(client)
-        assert client.get("/precios", follow_redirects=True).status_code == 403
+        assert client.get("/usuarios", follow_redirects=True).status_code == 403
 
     def test_user_whose_roles_are_all_removed_gets_the_403_page(self, client, db_conn):
         user_id = _create_and_log_in(client, db_conn, roles=["production"])
@@ -194,7 +194,7 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        for path in ("/records", "/precios"):
+        for path in ("/records", "/usuarios"):
             resp = client.get(path)
             assert resp.status_code == 302
             assert urlparse(resp.headers["Location"]).path == "/login"

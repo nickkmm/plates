@@ -30,7 +30,6 @@ from psycopg.rows import tuple_row
 
 from app.auth import repository
 from app.orders import repository as orders_repository
-from app.pricing import repository as pricing_repository
 from app.shared import db
 from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
@@ -201,21 +200,6 @@ class TestInventory:
         resp = staff.post("/inventory/alistado", data={**data, "csrf_token": _token(staff, "/inventory")})
         assert resp.status_code == 302
         assert preparations() == [("MOTO PARTICULAR", 250)]
-
-
-class TestPricing:
-    def test_update(self, staff, db_conn):
-        url = "/precios/CARRO PARTICULAR"
-
-        def price():
-            return {r.plate_type: r.unit_price for r in pricing_repository.price_list(db_conn)}.get("CARRO PARTICULAR")
-
-        _assert_csrf_rejected(staff.post(url, data={"unit_price": "95000"}))
-        assert price() is None
-
-        resp = staff.post(url, data={"unit_price": "95000", "csrf_token": _token(staff, "/precios")})
-        assert resp.status_code == 302
-        assert price() == 95000
 
 
 class TestRecords:

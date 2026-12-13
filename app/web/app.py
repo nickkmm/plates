@@ -26,8 +26,6 @@ and in app/auth/:
   api.py           -- POST /api/auth/login|refresh|logout, GET /api/auth/me
                       (the JSON auth API: httpOnly token cookies)
 and in each domain package's routes.py:
-  app/pricing/     -- GET /precios, POST /precios/<plate_type> (admin-only
-                      tariff editor, Fase 5a)
   app/inventory/   -- GET /inventory, POST /inventory/alistado
   app/production/  -- GET /produccion, GET /produccion/<id> (+ its declaration
                       photos), POST /produccion/<id>/advance|undo (the
@@ -36,6 +34,8 @@ and in each domain package's routes.py:
                       report, Fase 5b)
 and app/customers/api.py serves /api/customers, the JSON API of the customers
 screen, which is the Next.js front end (/customers is no longer a Flask route).
+Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
+/prices screen (the old Flask tariff editor is gone; nginx redirects its URL).
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
@@ -88,7 +88,7 @@ from app.inventory.routes import bp as inventory_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
-from app.pricing.routes import bp as pricing_bp
+from app.pricing.api import bp as pricing_api_bp
 from app.production.routes import PRODUCTION_STATUS_LABELS
 from app.production.routes import bp as production_bp
 from app.shared.api import http_error_response, init_api, is_api_request
@@ -159,16 +159,17 @@ csrf.init_app(app)
 # The JSON API checks X-Requested-With instead (app/shared/api.py).
 csrf.exempt(auth_api_bp)
 csrf.exempt(customers_api_bp)
+csrf.exempt(pricing_api_bp)
 init_api(app)
 
 app.register_api(auth_api_bp)
 app.register_api(customers_api_bp)
+app.register_api(pricing_api_bp)
 app.register_blueprint(auth_routes_bp)
 app.register_blueprint(cash_summary_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(inventory_bp)
-app.register_blueprint(pricing_bp)
 app.register_blueprint(production_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
