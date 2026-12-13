@@ -20,6 +20,7 @@ from werkzeug.security import generate_password_hash
 
 from app.auth import repository
 from app.auth.permissions import ADMIN_ROLE, PERMISSION_CODES, effective_permissions
+from app.web.navigation import landing_url
 from tests.conftest import _TEST_USERS
 from tests.web._helpers import expire_access_token, log_in
 
@@ -92,6 +93,28 @@ class TestCustomRole:
         assert urlparse(resp.headers["Location"]).path == "/inventory"
 
 
+class TestCustomersScreenIsNext:
+    """/customers is the Next.js screen (deploy/nginx/routes/customers.conf):
+    the nav and the landing still point at it, and Flask no longer serves it."""
+
+    def test_landing_url_of_a_customers_only_user_is_the_next_screen(self):
+        assert landing_url({"customers.manage"}) == "/customers"
+
+    def test_customers_only_role_lands_on_customers(self, client, db_conn):
+        repository.create_role(db_conn, name="customers_clerk", label="Clientes solo",
+                               permissions=["customers.manage"])
+        _create_and_log_in(client, db_conn, roles=["customers_clerk"])
+
+        resp = client.get("/")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/customers"
+
+    def test_flask_answers_404_to_the_old_customers_pages(self, authenticated_client):
+        assert authenticated_client.get("/customers").status_code == 404
+        assert authenticated_client.get("/customers/1").status_code == 404
+        assert authenticated_client.post("/customers/1", data={"name": "X"}).status_code == 404
+
+
 class TestNoPermissions:
     def test_role_with_no_permissions_gets_the_403_page_on_index(self, client, db_conn):
         repository.create_role(db_conn, name="empty_role", label="Sin permisos", permissions=[])
@@ -113,7 +136,7 @@ class TestAdminAlwaysHasEveryPermission:
         db_conn.commit()
 
         for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/precios",
-                     "/customers", "/records"):
+                     "/records"):
             assert authenticated_client.get(path).status_code == 200, path
 
 

@@ -2,7 +2,8 @@
 
 Status: **proposal**, part of [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md).
 The skeleton and tooling exist in `frontend/` (see
-[`frontend/README.md`](../frontend/README.md)); the screens are still pending.
+[`frontend/README.md`](../frontend/README.md)); the first domain screen,
+customers, is built, and the others are pending.
 
 Today every screen is a Jinja template with its own inline `<style>` block,
 so there is no shared component, the same table or notice looks slightly
@@ -401,6 +402,72 @@ Used by customers on their phones.
 
 Same data-table + side-panel pattern; edits inline where the field is
 simple (a price), in the panel otherwise.
+
+### Customers (`/customers`)
+
+The first migrated domain screen (phase 4 pilot), `src/app/(app)/customers/`
+and `src/features/customers/`, for `customers.manage` (a signed-in user
+without it gets "Sin permiso para esta pantalla"). It reads and edits through
+the customers API (`docs/WEB.md`, "Customers endpoints").
+
+- **URL state** (`nuqs`): `q` (the search, written 300 ms after the last
+  keystroke; the API matches the name or the document number), `type`
+  (the type filter, "Todos" or a `CUSTOMER_TYPES` value as stored) and
+  `customer` (the id of the open customer). A reload or a shared link
+  restores the filters and the open panel. `/customers/<id>` permanently
+  redirects to `/customers?customer=<id>` (`frontend/next.config.ts`), so
+  old links keep working.
+- **List:** `DataTable` with Nombre (plus a "Sin datos" warning badge when
+  type, document, phone, email and municipality are all empty), Tipo,
+  Documento ("NIT 900123456"), Teléfono and Municipio, in the API's order
+  and sortable on the client, with no pagination. Its empty states are "Sin
+  clientes todavía" and, with filters, "Sin clientes que coincidan con la
+  búsqueda" with "Limpiar filtros"; an error shows the `ApiError` message
+  and "Reintentar". A muted line under the table counts the rows shown
+  ("12 clientes"), in a polite live region so a search's result is heard.
+- **Panel:** `SidePanel` titled with the customer's name, with the type and
+  document as its description ("CLIENTE, CÉDULA 1032456789"), whose body is
+  the edit form (React Hook Form + Zod, `features/customers/schemas.ts`),
+  validated on blur and on submit. Its fields sit in three fieldsets:
+  Identificación, Contacto and Ubicación. The type rules mirror
+  `apply_type_rules`: Propietario/Poseedor only for `CLIENTE`, Dirección,
+  Barrio and Municipio only for `GESTOR`/`CLIENTE`; a type that excludes a
+  field disables and clears it. Under the form, "Tarjetas de propiedad"
+  (shown for a stored `CLIENTE` or when cards exist) loads on its own. An
+  unknown id shows "No encontramos este cliente" in the panel.
+- **Save:** `PATCH` with only the dirty fields (a blank one as `null`). On
+  success the response is written into `customerKeys.detail(id)`, only
+  `customerKeys.lists()` is invalidated, the form resets to the saved values,
+  "Cliente guardado" is a toast and the panel stays open.
+- **Error placement:** a `400 invalid_fields` puts each `fields` message
+  under its field (`ApiError.fields`, `lib/api/errors.ts`), a
+  `409 customer_name_exists` goes under Nombre, anything else is one banner
+  at the top of the panel, and the typed values are kept.
+
+**Pilot lessons for the next domains.**
+
+- One folder per feature works as described: `api/` (a key factory and one
+  hook per endpoint), `components/` (one connected screen, one connected
+  panel, the rest presentational with stories), `schemas.ts` and
+  `index.ts`. No Context was needed: the URL holds the shared state and
+  TanStack Query the server data.
+- Put the vocabularies and the per-type rules next to the Zod schema, as
+  constants equal to the back end's, and test them; the form, the PATCH body
+  and the stories all read them.
+- Send only the dirty fields. It keeps a save from overwriting a field
+  another person changed meanwhile, and the API's partial update was made
+  for it.
+- Radix `Select` has no empty value: a sentinel stands for "Sin definir"
+  (`features/customers/components/select-field.tsx`).
+- A client screen that reads the URL renders inside `Suspense` in its
+  `page.tsx` (`cacheComponents` is on), with `loading.tsx` as fallback.
+- The e2e spec stubs the domain API with an in-memory store, so a save
+  surviving a reload is tested without a backend; the redirect lives in
+  `next.config.ts` for the same reason (it works under `next dev`).
+- Moving a screen also means: its `nav.ts` entry to `legacy: false`, a
+  literal path in `app/web/navigation.py` (`nav_url()`), an nginx route file,
+  repointing every Jinja `url_for` to the old routes, and deleting the
+  template, the blueprint and their tests.
 
 ## Writing the interface (UX copy)
 

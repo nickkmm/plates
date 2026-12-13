@@ -87,6 +87,14 @@ def test_login_is_routed_to_next():
     assert match.group(1).split() == ["proxy_pass", "$front;"]
 
 
+def test_customers_is_routed_to_next():
+    conf = _without_comments((ROUTES_DIR / "customers.conf").read_text(encoding="utf-8"))
+    for location in (r"=\s*/customers", r"/customers/"):
+        match = re.search(rf"\blocation\s*{location}\s*\{{([^}}]*)\}}", conf)
+        assert match, location
+        assert match.group(1).split() == ["proxy_pass", "$front;"]
+
+
 def test_resolver_body_size_and_routes_include():
     conf = _conf()
     assert "resolver 127.0.0.11" in conf

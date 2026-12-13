@@ -1,8 +1,8 @@
 """/api/customers -- the JSON customers API: search, detail, partial update
 and ownership cards.
 
-Routes stay thin: read the input, call app/customers/service.py (the same
-rules as the Jinja /customers screen), return a schema from
+Routes stay thin: read the input, call app/customers/service.py (the
+customer rules /ingest also uses), return a schema from
 app/customers/schemas.py. Reading needs customers.manage (admin) or
 orders.capture (point of sale, which picks the customer of an order);
 editing needs customers.manage. Every response is `Cache-Control: no-store`.

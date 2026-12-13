@@ -436,11 +436,11 @@ class TestDetail:
         assert "Retenida" not in html
         for number, row in enumerate(rows, start=1):
             section = _section(html, number)
-            assert f"/customers/{row.customer_id}" in section
+            assert f'href="/customers?customer={row.customer_id}"' in section
             assert f"placa {row.plate_number}" in section
         record = declarations_repository.get_declaration(db_conn, declaration_id)
         assert record is not None and record.gestor_id is not None
-        assert f"/customers/{record.gestor_id}" in html
+        assert f'href="/customers?customer={record.gestor_id}"' in html
         assert "/approve" not in html and "/reject" not in html
 
     @pytest.mark.parametrize("client_fixture", ["authenticated_client", "punto_venta_client"])
@@ -498,7 +498,7 @@ class TestDetail:
         declaration_id = _submit_approved(db_conn, _gestor_input(cards=[_gcard("ABC123", "L1")]))
         html = punto_venta_client.get(_detail(declaration_id)).data.decode()
         assert "Resultado de la revisión" in html
-        assert "/customers/" not in html
+        assert 'href="/customers' not in html
 
     def test_point_of_sale_sees_flags_context(self, punto_venta_client, db_conn):
         html = punto_venta_client.get(_detail(_pending_recent(db_conn))).data.decode()

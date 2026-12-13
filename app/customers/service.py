@@ -1,7 +1,7 @@
 """The customer rules: search, per-type fields and the edit.
 
-The one home of these rules: the Jinja `POST /customers/<id>`
-(app/customers/routes.py), the JSON API (app/customers/api.py) and /ingest's
+The one home of these rules: the JSON API (app/customers/api.py), which the
+Next.js /customers screen edits through, and /ingest's
 "cliente" fieldset (app.web.helpers.customer_fields_from_form, through
 apply_type_rules) all use them. Nothing here commits; the caller does (see
 app/shared/db.py).

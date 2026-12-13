@@ -24,6 +24,15 @@ describe("ApiError mapping", () => {
     });
   });
 
+  it("keeps the fields of an invalid_fields error", () => {
+    const error = apiErrorFromBody(400, {
+      error: { code: "invalid_fields", message: "Revisa los campos marcados.", fields: { type: "Elige un tipo de la lista." } },
+    });
+
+    expect(error).toMatchObject({ status: 400, code: "invalid_fields", fields: { type: "Elige un tipo de la lista." } });
+    expect(apiErrorFromBody(404, { error: { code: "not_found", message: "No existe." } }).fields).toBeUndefined();
+  });
+
   it.each([
     ["an HTML body", "<html><body>502 Bad Gateway</body></html>"],
     ["an empty body", ""],

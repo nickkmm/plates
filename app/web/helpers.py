@@ -64,7 +64,7 @@ def customer_fields_from_form(form) -> dict[str, str | None]:
     """Customer attributes typed in /ingest's 'cliente' fieldset (Fase 3),
     keyed to match customers_repository.resolve_or_create_customer's kwargs
     (name is handled separately). An unrecognized vocabulary value becomes
-    None. The /customers edit screen validates through
+    None. The /customers screen (PATCH /api/customers/<id>) validates through
     app.customers.service.update_customer instead.
 
     Per-type applicability is app.customers.service.apply_type_rules: the

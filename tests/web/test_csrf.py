@@ -29,7 +29,6 @@ import pytest
 from psycopg.rows import tuple_row
 
 from app.auth import repository
-from app.customers import repository as customers_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.shared import db
@@ -124,23 +123,6 @@ class TestLogout:
             row = cur.fetchone()
         assert row is not None and row["revoked_at"] is not None
         assert not _logged_in(staff)
-
-
-class TestCustomers:
-    def test_save(self, staff, db_conn):
-        customer_id = customers_repository.resolve_or_create_customer(db_conn, "PTO.V", type="EMPRESA")
-        db_conn.commit()
-        url = f"/customers/{customer_id}"
-        data = {"name": "PTO.V", "customer_type": "CLIENTE", "customer_municipality": "CALI"}
-
-        _assert_csrf_rejected(staff.post(url, data=data))
-        customer = customers_repository.get_customer(db_conn, customer_id)
-        assert customer is not None and customer.type == "EMPRESA"
-
-        resp = staff.post(url, data={**data, "csrf_token": _token(staff, url)})
-        assert resp.status_code == 302
-        customer = customers_repository.get_customer(db_conn, customer_id)
-        assert customer is not None and customer.type == "CLIENTE"
 
 
 class TestDeclarations:

@@ -24,10 +24,15 @@ folder is where that switch lives.
   query string included) to Next, and Flask no longer serves that path.
 - `shell.conf`: it sends exactly `/` to Next, the app shell's landing, which
   sends the user to their first permitted screen (Flask's `index` is no
-  longer reached through the proxy). Every other path stays with Flask.
+  longer reached through the proxy).
+- `customers.conf`, the first migrated domain screen (the phase-4 pilot): it
+  sends `/customers` and everything under `/customers/` to Next, where
+  `/customers/<id>` redirects to `/customers?customer=<id>`
+  (`frontend/next.config.ts`). Flask no longer serves those paths.
 
-A screen with sub-paths needs two blocks, as in this example for a
-hypothetical `customers.conf`:
+Every other path stays with Flask.
+
+A screen with sub-paths needs two blocks, as `customers.conf` does:
 
 ```nginx
 location = /customers {

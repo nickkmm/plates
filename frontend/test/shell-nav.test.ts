@@ -20,7 +20,7 @@ const ALL = new Set([
 const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.manage", "production.deliver"]);
 
 describe("nav config", () => {
-  it("lists every entry with its Flask URL and permission, all legacy", () => {
+  it("lists every entry with its URL and permission, all legacy but Clientes", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
       group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
@@ -32,7 +32,7 @@ describe("nav config", () => {
           ["Punto de venta", "/ingest", "orders.capture", true],
           ["Pedidos", "/records", "records.view", true],
           ["Revisión", "/review", "duplicates.review", true],
-          ["Clientes", "/customers", "customers.manage", true],
+          ["Clientes", "/customers", "customers.manage", false],
         ],
       ],
       [

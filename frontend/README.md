@@ -5,8 +5,9 @@ The Next.js front end that replaces the Jinja screens, one domain at a time
 folder structure and the rules are in [`docs/FRONTEND.md`](../docs/FRONTEND.md).
 It serves the login page, `/login` (`src/app/(auth)/login/` and
 `src/features/auth/`), and `/`, the app shell's landing (`src/app/(app)/` and
-`src/features/shell/`), which sends the user to their first permitted screen;
-every other path is still a Flask page.
+`src/features/shell/`), which sends the user to their first permitted screen,
+and `/customers`, the first migrated domain screen (`src/app/(app)/customers/`
+and `src/features/customers/`); every other path is still a Flask page.
 It ships as the `plates-front` container, built from
 [`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
 `plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
@@ -154,6 +155,11 @@ E2E_BASE_URL=http://localhost:8090 E2E_USERNAME=... E2E_PASSWORD=... npm run e2e
 `/` landing, "Cerrar sesión", the drawer at 375px and the collapsed sidebar.
 With `E2E_BASE_URL` set the config starts no dev server and this spec is
 skipped.
+
+**Customers e2e.** `e2e/customers.spec.ts` runs the same way, with
+`/api/customers*` stubbed by an in-memory store, so a save is seen after a
+reload: search, edit and save, the `/customers/<id>` redirect, a `409`
+under Nombre and `axe` on the list and the open panel in light and dark.
 
 ## Dependency direction (boundaries)
 

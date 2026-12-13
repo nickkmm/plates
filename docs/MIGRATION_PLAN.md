@@ -249,7 +249,9 @@ For each domain: JSON endpoints with Pydantic schemas, API tests, the Next
 screens, nginx switch, then delete the Jinja template and HTML route.
 Suggested order, simplest first:
 
-1. `customers` (pilot: validates the whole pattern before going on)
+1. `customers` (pilot: validates the whole pattern before going on). Done:
+   the API in #130, the screen in #131; the lessons are in `FRONTEND.md`,
+   "Customers (`/customers`)".
 2. `pricing`
 3. `inventory`
 4. `auth` admin screens (users and roles)
