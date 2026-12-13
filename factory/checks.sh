@@ -38,14 +38,31 @@ if ! "$PY" -c 'import ruff, mypy, pytest, xdist' >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "== Lint (ruff)"
-"$PY" -m ruff check app/
+# A branch that only touches the front end, docs, Markdown or agent/skill files
+# can't change what ruff, mypy or pytest see, so those three are skipped there
+# (about 4 of the 5 minutes). CI (.github/workflows/test.yml) still runs the
+# whole suite on every PR. FULL_CHECKS=1 forces them; so does any other path
+# (deploy/ included: tests read the nginx config), uncommitted changes
+# included, and a branch with no changes or no reachable base.
+PY_CHECKS=1
+if [ "${FULL_CHECKS:-0}" != 1 ] && base=$(git merge-base HEAD "${CHECKS_BASE:-origin/main}" 2>/dev/null); then
+  changed=$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+  if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '^(frontend/|docs/|\.claude/)|^[^/]+\.md$'; then
+    PY_CHECKS=0
+    echo "== Python checks skipped: only frontend/, docs/, .claude/ or top-level .md files changed"
+  fi
+fi
 
-echo "== Type-check (mypy)"
-"$PY" -m mypy app/
+if [ "$PY_CHECKS" = 1 ]; then
+  echo "== Lint (ruff)"
+  "$PY" -m ruff check app/
 
-echo "== Tests (pytest)"
-"$PY" -m pytest -q -p no:cacheprovider -n auto
+  echo "== Type-check (mypy)"
+  "$PY" -m mypy app/
+
+  echo "== Tests (pytest)"
+  "$PY" -m pytest -q -p no:cacheprovider -n auto
+fi
 
 echo "== Check shell scripts"
 for f in scripts/*.sh factory/checks.sh; do bash -n "$f"; done
