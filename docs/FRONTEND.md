@@ -656,15 +656,18 @@ the references; `reviewer-ux` checks the interaction and voice rules.
 
 - **Inspiration, not source.** Take layout, hierarchy, spacing and
   interaction ideas from 21st. Don't install its packages or paste its code
-  (`get_component` is not given to the agents): build with this project's
-  tokens and shared components.
+  (agents get only `mcp__21st__find`, and call it with a text query, never
+  with an `id`, which fetches a component's code): build with this
+  project's tokens and shared components.
 - **INGSE identity wins.** Ink panels, `brand-yellow`, the yellow diagonal
   stripes, the red slogan, the logo and Spanish copy stay; drop what doesn't
   fit an internal staff tool (social sign-in, testimonials, "create
   account", pricing). The skills' copy examples are English; the writing
   rules of this document win.
 - Send no business data, customer data or code to 21st: only a
-  description of the UI being looked for.
+  description of the UI being looked for. That rules out the 21st `check`
+  tool (it uploads the files to review) and `create`; no agent is given
+  them.
 - The skills live in this repo, in `.claude/skills/`, so every checkout and
   every factory agent has the same version: `frontend-design` (Anthropic,
   Apache 2.0) and the VectorLab UX skills (MIT); sources, versions and
