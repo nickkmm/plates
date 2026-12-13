@@ -15,13 +15,25 @@ type PriceCellProps = {
   onSave: (value: number | null) => void;
   onCancel: () => void;
   onInput?: () => void;
+  onCheck?: (value: number | null) => void;
   /** The edit button, focused again when the editor closes. */
   triggerRef?: Ref<HTMLButtonElement>;
 };
 
 // The Precio cell: the price (or "Sin tarifa") and its edit button, or the
 // editor in the same 44px box and slot, so the row does not move.
-export function PriceCell({ row, editing, saving, error, onEdit, onSave, onCancel, onInput, triggerRef }: PriceCellProps) {
+export function PriceCell({
+  row,
+  editing,
+  saving,
+  error,
+  onEdit,
+  onSave,
+  onCancel,
+  onInput,
+  onCheck,
+  triggerRef,
+}: PriceCellProps) {
   if (editing) {
     return (
       <PriceEditor
@@ -32,6 +44,7 @@ export function PriceCell({ row, editing, saving, error, onEdit, onSave, onCance
         onSave={onSave}
         onCancel={onCancel}
         onInput={onInput}
+        onCheck={onCheck}
       />
     );
   }

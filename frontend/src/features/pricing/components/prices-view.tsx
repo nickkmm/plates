@@ -34,6 +34,7 @@ export function PricesView() {
   }, []);
 
   const clearError = useCallback(() => setFieldError(null), []);
+  const check = useCallback((value: number | null) => setFieldError(validatePrice(value)), []);
 
   const { mutateAsync } = update;
   const save = useCallback(
@@ -96,6 +97,7 @@ export function PricesView() {
         onSave={save}
         onCancel={cancel}
         onInput={clearError}
+        onCheck={check}
       />
     </div>
   );

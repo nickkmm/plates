@@ -15,12 +15,23 @@ type PriceEditorProps = {
   onCancel: () => void;
   /** The user typed: the screen clears the field's error. */
   onInput?: () => void;
+  /** Focus left the editor: the screen checks the typed value. */
+  onCheck?: (value: number | null) => void;
 };
 
 // The price cell in edit mode: the field in the same box as the shown price,
 // then Guardar and Cancelar in the slot of the edit button. Enter saves and
 // Esc cancels; while saving every control is disabled.
-export function PriceEditor({ plateType, initial, saving = false, error, onSave, onCancel, onInput }: PriceEditorProps) {
+export function PriceEditor({
+  plateType,
+  initial,
+  saving = false,
+  error,
+  onSave,
+  onCancel,
+  onInput,
+  onCheck,
+}: PriceEditorProps) {
   const [value, setValue] = useState(initial);
   const errorId = useId();
 
@@ -37,7 +48,14 @@ export function PriceEditor({ plateType, initial, saving = false, error, onSave,
   };
 
   return (
-    <div className="flex w-60 flex-col gap-1" onKeyDown={handleKeyDown}>
+    <div
+      className="flex w-60 flex-col gap-1"
+      onKeyDown={handleKeyDown}
+      onBlur={(event) => {
+        // Moving to Guardar or Cancelar is still editing.
+        if (!event.currentTarget.contains(event.relatedTarget)) onCheck?.(value);
+      }}
+    >
       <div className="flex items-center gap-1">
         <div className="w-36">
           <MoneyInput

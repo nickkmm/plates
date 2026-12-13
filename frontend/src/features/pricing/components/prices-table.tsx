@@ -24,10 +24,12 @@ type PricesTableProps = {
   onSave: (row: PlateTypePrice, value: number | null) => void;
   onCancel: () => void;
   onInput?: () => void;
+  onCheck?: (value: number | null) => void;
 };
 
 function EditablePriceCell({ row }: { row: PlateTypePrice }) {
-  const { editing, saving, fieldError, onEdit, onSave, onCancel, onInput, registerTrigger } = usePriceEditing();
+  const { editing, saving, fieldError, onEdit, onSave, onCancel, onInput, onCheck, registerTrigger } =
+    usePriceEditing();
   const type = row.plate_type;
   return (
     <PriceCell
@@ -39,6 +41,7 @@ function EditablePriceCell({ row }: { row: PlateTypePrice }) {
       onSave={(value) => onSave(row, value)}
       onCancel={onCancel}
       onInput={onInput}
+      onCheck={onCheck}
       triggerRef={(button) => registerTrigger(type, button)}
     />
   );
@@ -85,6 +88,7 @@ export function PricesTable({
   onSave,
   onCancel,
   onInput,
+  onCheck,
 }: PricesTableProps) {
   const triggers = useRef(new Map<string, HTMLButtonElement>());
   const previous = useRef(editing);
@@ -99,8 +103,8 @@ export function PricesTable({
   }, []);
 
   const editState = useMemo(
-    () => ({ editing, saving, fieldError, onEdit, onSave, onCancel, onInput, registerTrigger }),
-    [editing, saving, fieldError, onEdit, onSave, onCancel, onInput, registerTrigger],
+    () => ({ editing, saving, fieldError, onEdit, onSave, onCancel, onInput, onCheck, registerTrigger }),
+    [editing, saving, fieldError, onEdit, onSave, onCancel, onInput, onCheck, registerTrigger],
   );
 
   return (

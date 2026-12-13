@@ -12,6 +12,7 @@ export type PriceEditing = {
   onSave: (row: PlateTypePrice, value: number | null) => void;
   onCancel: () => void;
   onInput?: () => void;
+  onCheck?: (value: number | null) => void;
   /** Keeps each row's edit button, to focus it again when its editor closes. */
   registerTrigger: (plateType: string, button: HTMLButtonElement | null) => void;
 };

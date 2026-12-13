@@ -209,6 +209,18 @@ describe("inline edit", () => {
     expect(puts).toEqual([]);
   });
 
+  it("checks the price when focus leaves the editor, not while typing", async () => {
+    mockApi();
+    renderScreen();
+    const { input } = await openEditor("CARRO PARTICULAR");
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+    fireEvent.blur(input, { relatedTarget: document.body });
+    expect(input).toHaveAccessibleDescription("El precio no puede estar vacío.");
+    fireEvent.change(input, { target: { value: "5" } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
   it("shows the API's field error under the field and keeps the typed value", async () => {
     const message = "El precio es demasiado alto.";
     mockApi({
