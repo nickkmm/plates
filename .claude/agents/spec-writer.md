@@ -1,7 +1,7 @@
 ---
 name: spec-writer
 description: Factory step 2. Turns an accepted GitHub issue and intake's scope into factory/jobs/<job-id>/spec.md with testable acceptance criteria.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
+tools: REPL, Poll, Read, Grep, Glob, Bash, Write, Skill, mcp__21st__find, mcp__21st__check
 model: opus
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: builder
 description: Factory step 3. Implements a job's spec on its factory/<job-id> branch, tests it against the acceptance criteria, commits, pushes, opens the draft PR, and writes build.md. Resumed with SendMessage for each new round.
-tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write, Skill, mcp__21st__search, mcp__21st__get_inspiration, mcp__21st__get_theme
+tools: REPL, Poll, Read, Grep, Glob, Bash, Edit, Write, Skill, mcp__21st__find, mcp__21st__check
 model: opus
 hooks:
   Stop:
