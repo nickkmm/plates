@@ -348,7 +348,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0016_production_status.sql'),
     ('0017_permissions.sql'),
     ('0018_user_roles.sql'),
-    ('0019_refresh_tokens.sql');
+    ('0019_refresh_tokens.sql'),
+    ('0020_fill_customer_document_type.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this

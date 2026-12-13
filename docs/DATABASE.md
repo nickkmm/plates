@@ -285,7 +285,7 @@ etc.), now with attributes of its own.
 | `id` | SERIAL | PK | |
 | `name` | TEXT | NOT NULL UNIQUE | **Canonical** form: `normalize.normalize_requested_by(value)`. See quirks — it is the first `UNIQUE` in the schema apart from the PKs. Before Phase 1c, this column was called `nombre`. |
 | `type` | TEXT | nullable | Expected value: `normalize.CUSTOMER_TYPES` (`TRÁNSITO`/`EMPRESA`/`GESTOR`/`CLIENTE`). `CLIENTE` is the former `PERSONA NATURAL` (renamed by migration `0005`); `OTROS` no longer exists (those rows became `NULL`). Do not confuse with the *values* of `plates.reason` or with `document_type`. |
-| `document_type` | TEXT | nullable | Expected value: `normalize.DOCUMENT_TYPES` (`NIT`/`CÉDULA`/`CÉDULA DE EXTRANJERÍA`/`OTROS`). |
+| `document_type` | TEXT | nullable | Expected value: `normalize.DOCUMENT_TYPES` (`NIT`/`CÉDULA`/`CÉDULA DE EXTRANJERÍA`/`OTROS`). A `document_number` requires a type: the customer edit (`update_customer`) refuses a number without one, and `POST /ingest` refuses an order until both are filled in. A type without a number is allowed. Missing types were filled by migration `0020`. |
 | `document_number` | TEXT | nullable | Always `TEXT`, even if it is sometimes numeric — a NIT carries a check digit/hyphens. |
 | `document_relation` | TEXT | nullable | Owner/Holder (`DUEÑO`/`POSEEDOR`/`OTROS`). Only meaningful if `type = 'CLIENTE'`; it must stay `NULL` in any other case (enforced on the server, not only in the HTML). |
 | `phone` | TEXT | nullable | |
@@ -302,6 +302,15 @@ adds `address`/`neighborhood`/`municipality`, renames `PERSONA NATURAL` →
 nothing is lost: the license number now identifies the vehicle's ownership
 card, not the customer). Idempotent (`ADD COLUMN IF NOT EXISTS`, `UPDATE ...
 WHERE`, `DROP COLUMN IF EXISTS`).
+
+**Migration `0020` (`app/migrations/0020_fill_customer_document_type.sql`)**:
+sets `document_type` on the customers that have a non-blank `document_number`
+but a `NULL` or blank type (about 10 rows in production). With dots and
+whitespace removed from the number, a check digit after a dash
+(`900123456-7`) or 9 digits starting with 8 or 9 (`900123456`) gives `NIT`;
+anything else gives `CÉDULA`. It never changes `document_number` or any other
+column, and leaves customers with a type and no number as they are.
+Idempotent: a filled row no longer matches the `WHERE`.
 
 **Which fields apply depending on `type`**: `TRÁNSITO` and `EMPRESA` store only
 name, document (type/number), phone and email. `GESTOR` adds address,
