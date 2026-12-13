@@ -548,9 +548,9 @@ def _missing_customer_document(form) -> dict[str, str]:
     there."""
     missing: dict[str, str] = {}
     if normalize_choice(form.get("customer_document_type", ""), DOCUMENT_TYPES) is None:
-        missing["customer_document_type"] = "Elegí el tipo de documento del cliente."
+        missing["customer_document_type"] = "Elige el tipo de documento del cliente."
     if not (form.get("customer_document_number") or "").strip():
-        missing["customer_document_number"] = "Escribí el número de documento del cliente."
+        missing["customer_document_number"] = "Escribe el número de documento del cliente."
     return missing
 
 
@@ -588,7 +588,7 @@ def ingest_post():
         if not error:
             field_errors = _missing_customer_document(request.form)
             if field_errors:
-                error = "Completá el tipo y el número de documento del cliente antes de guardar."
+                error = "Completa el tipo y el número de documento del cliente antes de guardar."
                 header = _sticky_header_from_form(request.form)
                 lines = _sticky_lines_from_form(request.form)
 

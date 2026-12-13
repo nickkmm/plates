@@ -166,7 +166,7 @@
       <legend>Cliente</legend>
       <p class="muted">
         Si "Cliente / Solicitado por" coincide con un cliente ya guardado, estos datos se
-        autocompletan. Si es nuevo, completalos a mano: el tipo y el número de documento (*) son
+        autocompletan. Si es nuevo, complétalos a mano: el tipo y el número de documento (*) son
         obligatorios, el resto es opcional. Un dato que el
         cliente ya tiene guardado queda bloqueado acá -- escribir uno distinto no lo cambiaría
         de todas formas (nunca se reemplaza un dato ya guardado desde una orden).
@@ -184,14 +184,14 @@
         </label>
         {% set fe = field_errors or {} %}
         <label>Tipo de documento *
-          <select name="customer_document_type" id="documentType"{% if fe.customer_document_type %} aria-invalid="true" aria-describedby="documentTypeError"{% endif %}>
+          <select name="customer_document_type" id="documentType"{% if fe.customer_document_type %} aria-invalid="true" aria-describedby="documentTypeError" autofocus{% endif %}>
             <option value="" {% if not (header and header.customer_document_type) %}selected{% endif %}>— sin definir —</option>
             {% for dt in document_types %}<option value="{{ dt }}" {% if header and header.customer_document_type==dt %}selected{% endif %}>{{ dt }}</option>{% endfor %}
           </select>
           <input type="hidden" name="customer_document_type" id="documentTypeLocked" disabled>
           {% if fe.customer_document_type %}<span class="field-error" id="documentTypeError">{{ fe.customer_document_type }}</span>{% endif %}
         </label>
-        <label>N° de documento *<input type="text" name="customer_document_number" id="documentNumber" value="{{ header.customer_document_number if header else '' }}"{% if fe.customer_document_number %} aria-invalid="true" aria-describedby="documentNumberError"{% endif %}>
+        <label>N° de documento *<input type="text" name="customer_document_number" id="documentNumber" value="{{ header.customer_document_number if header else '' }}"{% if fe.customer_document_number %} aria-invalid="true" aria-describedby="documentNumberError"{% if not fe.customer_document_type %} autofocus{% endif %}{% endif %}>
           <input type="hidden" name="customer_document_number" id="documentNumberLocked" disabled>
           {% if fe.customer_document_number %}<span class="field-error" id="documentNumberError">{{ fe.customer_document_number }}</span>{% endif %}
         </label>

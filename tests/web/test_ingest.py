@@ -1265,8 +1265,8 @@ def _counts() -> tuple[int, int, int]:
     return row
 
 
-_TYPE_MSG = "Elegí el tipo de documento del cliente."
-_NUMBER_MSG = "Escribí el número de documento del cliente."
+_TYPE_MSG = "Elige el tipo de documento del cliente."
+_NUMBER_MSG = "Escribe el número de documento del cliente."
 
 
 class TestIngestCustomerDocumentRequired:
@@ -1296,7 +1296,7 @@ class TestIngestCustomerDocumentRequired:
         resp = authenticated_client.post("/ingest", data=self._form(**document))
         assert resp.status_code == 200
         html = resp.data.decode()
-        assert "Completá el tipo y el número de documento del cliente antes de guardar." in html
+        assert "Completa el tipo y el número de documento del cliente antes de guardar." in html
         for message in shown:
             assert message in html
         for message in hidden:
@@ -1312,7 +1312,17 @@ class TestIngestCustomerDocumentRequired:
             assert expected in html
         assert '<option value="NIT" selected>' in html
         assert 'id="documentNumberError"' in html
+        # The first invalid control takes the focus, so the error under it is seen.
+        assert 'aria-describedby="documentNumberError" autofocus' in html
+        assert "autofocus" not in html.split('id="documentType"')[1].split(">")[0]
         assert _counts() == (0, 0, 0)
+
+    def test_messages_use_tu_not_voseo(self, authenticated_client, clean_db):
+        html = authenticated_client.post("/ingest", data=self._form()).data.decode()
+        for message in (_TYPE_MSG, _NUMBER_MSG, "Completa el tipo y el número de documento del cliente antes de guardar."):
+            assert message in html
+        for voseo in ("Elegí el tipo", "Escribí el número", "Completá el tipo", "completalos"):
+            assert voseo not in html
 
     def test_replace_order_with_a_missing_field_leaves_the_existing_order(self, authenticated_client, clean_db):
         authenticated_client.post("/ingest", data=self._form(**_DOC))
