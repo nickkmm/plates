@@ -434,12 +434,18 @@ def drop_with_psycopg(numbers):
         raise CleanupFailed(f"can't connect to Postgres: {oneline(e)}")
     results = {}
     with conn:
+        # A DROP must never hang the factory: without FORCE, Postgres waits about 5 s per
+        # database for other sessions (a pytest worker or a dev server a builder left
+        # running) and then fails, so 12 xdist databases took the whole 60 s budget.
+        # FORCE ends those sessions; the timeouts cap anything else that blocks.
+        conn.execute("SET lock_timeout = '5s'")
+        conn.execute("SET statement_timeout = '20s'")
         existing = [row[0] for row in conn.execute("SELECT datname FROM pg_database")]
         for n in numbers:
             dropped, failed = [], []
             for name in job_db_names(n, existing):
                 try:
-                    conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name)))
+                    conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
                     dropped.append(name)
                 except psycopg.Error as e:
                     failed.append([name, oneline(e)])
@@ -864,12 +870,17 @@ def cmd_cleanup_dbs():
     except Exception as e:
         die(f"the test databases weren't cleaned up: {oneline(e)}")
     failed = False
+    dropped = 0
     for j in finished:
         r = results[job_number(j["id"])]
-        print(f"{j['id']}: dropped {', '.join(r['dropped'])}" if r["dropped"] else f"{j['id']}: nothing to drop")
+        if r["dropped"]:
+            print(f"{j['id']}: dropped {', '.join(r['dropped'])}")
+            dropped += 1
         for name, err in r["failed"]:
             print(f"job: couldn't drop {name}: {err}", file=sys.stderr)
             failed = True
+    if not dropped:
+        print("cleanup-dbs: no finished job has test databases left")
     if failed:
         sys.exit(1)
 

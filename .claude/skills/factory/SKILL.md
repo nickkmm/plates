@@ -185,6 +185,8 @@ run `factory/bin/local-env main` so the local stack has the merged code.
 0. Run `factory/bin/local-env main`, so the local stack starts on everything
    merged so far. Then run `factory/bin/plan release`. It labels `factory` every open issue whose
    `Depends on` issues are done, so the next tasks of a plan join the queue.
+   Then `factory/bin/job cleanup-dbs`: it drops the test databases a finished
+   job left behind (a cleanup that failed when the job ended).
 1. Run `factory/bin/job queue`. Each line is `action  issue  job  stage  note`:
    `resume` (pick it up from its stage), `new` (no job yet), `hold` (no free
    slot), `wait` (needs the author or you) or `skip`. The script enforces
