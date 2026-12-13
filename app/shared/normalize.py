@@ -83,7 +83,7 @@ def _strip_accents(text: str) -> str:
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     """Uppercase, accent-stripped, single-spaced — for token matching only."""
     return _WHITESPACE.sub(" ", _strip_accents(text).upper()).strip()
 
@@ -202,7 +202,7 @@ def normalize_plate_type(value: str | None) -> str | None:
     """
     if not value:
         return value
-    f = _fold(value)  # uppercase, accent-stripped, single-spaced
+    f = fold(value)  # uppercase, accent-stripped, single-spaced
     if "ORNAMENTAL" in f:
         return "ORNAMENTAL"
     if "REMOLQUE" in f:
@@ -250,9 +250,9 @@ def normalize_choice(value: str | None, allowed: tuple[str, ...]) -> str | None:
     """
     if not value:
         return None
-    folded = _fold(value)
+    folded = fold(value)
     for option in allowed:
-        if _fold(option) == folded:
+        if fold(option) == folded:
             return option
     return None
 
@@ -353,10 +353,10 @@ def normalize_row(row: ExtractedRow) -> ExtractedRow:
     data["requested_by"] = normalize_requested_by(row.requested_by)
     data["plate_type"] = normalize_plate_type(row.plate_type)  # merge público variants
     data["city"] = normalize_city(row.city)
-    data["plate_to"] = _fold(row.plate_to) if row.plate_to else None  # range end, uppercased
+    data["plate_to"] = fold(row.plate_to) if row.plate_to else None  # range end, uppercased
 
-    plate_folded = _fold(row.plate_number) if row.plate_number else ""
-    city_folded = _fold(row.city) if row.city else ""
+    plate_folded = fold(row.plate_number) if row.plate_number else ""
+    city_folded = fold(row.city) if row.city else ""
 
     kind = annulment_kind(data["requested_by"], plate_folded, city_folded)
 

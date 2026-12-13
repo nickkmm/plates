@@ -1,0 +1,177 @@
+"""The customer rules: search, per-type fields and the edit.
+
+The one home of these rules: the Jinja `POST /customers/<id>`
+(app/customers/routes.py), the JSON API (app/customers/api.py) and /ingest's
+"cliente" fieldset (app.web.helpers.customer_fields_from_form, through
+apply_type_rules) all use them. Nothing here commits; the caller does (see
+app/shared/db.py).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+import psycopg
+from psycopg.rows import DictRow
+
+from app.customers import repository
+from app.customers.repository import CustomerRecord
+from app.shared.normalize import (
+    CUSTOMER_TYPES,
+    DOCUMENT_RELATIONS,
+    DOCUMENT_TYPES,
+    fold,
+    normalize_choice,
+    normalize_requested_by,
+)
+
+MSG_NAME_REQUIRED = "El nombre no puede quedar vacío."
+MSG_INVALID_TYPE = "El tipo de cliente no es válido. Elige uno de la lista."
+MSG_INVALID_DOCUMENT_TYPE = "El tipo de documento no es válido. Elige uno de la lista."
+MSG_INVALID_DOCUMENT_RELATION = "La relación con el documento no es válida. Elige una de la lista."
+
+# The columns an edit may change (every customers column but id).
+EDITABLE_FIELDS = (
+    "name", "type", "document_type", "document_number", "document_relation",
+    "phone", "email", "address", "neighborhood", "municipality",
+)
+# Closed vocabularies: column -> (allowed values, message for anything else).
+_CHOICE_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
+    "type": (CUSTOMER_TYPES, MSG_INVALID_TYPE),
+    "document_type": (DOCUMENT_TYPES, MSG_INVALID_DOCUMENT_TYPE),
+    "document_relation": (DOCUMENT_RELATIONS, MSG_INVALID_DOCUMENT_RELATION),
+}
+# Customer types that keep address/neighborhood/municipality.
+PERSON_FIELD_TYPES = ("GESTOR", "CLIENTE")
+PERSON_FIELDS = ("address", "neighborhood", "municipality")
+
+
+class CustomerNotFoundError(LookupError):
+    """No customer has that id."""
+
+
+class InvalidFilterError(ValueError):
+    """The `type` filter of search_customers is not a CUSTOMER_TYPES value."""
+
+
+class CustomerValidationError(ValueError):
+    """The edit has bad fields; `fields` maps each to its Spanish message."""
+
+    def __init__(self, fields: dict[str, str]) -> None:
+        super().__init__(", ".join(sorted(fields)))
+        self.fields = fields
+
+
+class CustomerNameExistsError(ValueError):
+    """Another customer already has the canonical `name`."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.name = name
+
+    @property
+    def message(self) -> str:
+        return f"Ya existe otro cliente con el nombre '{self.name}'."
+
+
+def search_customers(
+    conn: psycopg.Connection[DictRow], q: str | None, type: str | None,
+) -> list[CustomerRecord]:
+    """Every customer, ordered by name, of `type` (any CUSTOMER_TYPES spelling,
+    case- and accent-insensitive; blank means every type) whose name or
+    document number contains `q`, also case- and accent-insensitively
+    (blank means every customer). Filtered in Python over list_customers: a
+    few hundred rows, and Postgres has no unaccent here. An unknown `type`
+    raises InvalidFilterError."""
+    customer_type = None
+    if type and type.strip():
+        customer_type = normalize_choice(type, CUSTOMER_TYPES)
+        if customer_type is None:
+            raise InvalidFilterError(type)
+    needle = fold(q or "")
+    rows = repository.list_customers(conn)
+    return [
+        c for c in rows
+        if (customer_type is None or c.type == customer_type)
+        and (not needle or needle in fold(c.name) or needle in fold(c.document_number or ""))
+    ]
+
+
+def apply_type_rules(fields: Mapping[str, str | None]) -> dict[str, str | None]:
+    """The per-type rule: TRÁNSITO, EMPRESA and an unclassified customer keep
+    only name, document type/number, phone and email; document_relation
+    (Propietario/Poseedor) is kept only for CLIENTE and
+    address/neighborhood/municipality only for GESTOR or CLIENTE. Returns a
+    copy of `fields` (which must hold `type`) with the others set to None."""
+    customer_type = fields["type"]
+    cleared = dict(fields)
+    if customer_type != "CLIENTE" and "document_relation" in cleared:
+        cleared["document_relation"] = None
+    if customer_type not in PERSON_FIELD_TYPES:
+        for key in PERSON_FIELDS:
+            if key in cleared:
+                cleared[key] = None
+    return cleared
+
+
+def _clean(value: str | None) -> str | None:
+    """Strip; None or blank -> None."""
+    if value is None:
+        return None
+    return value.strip() or None
+
+
+def _validate(fields: dict[str, str | None]) -> dict[str, str]:
+    """One Spanish message per bad field of a merged customer: a missing name
+    or a closed-vocabulary value that doesn't match its list. Rewrites every
+    vocabulary value it accepts to its canonical spelling, in place."""
+    errors: dict[str, str] = {}
+    if not fields["name"]:
+        errors["name"] = MSG_NAME_REQUIRED
+    for key, (allowed, message) in _CHOICE_FIELDS.items():
+        value = fields[key]
+        if value is None:
+            continue
+        canonical = normalize_choice(value, allowed)
+        if canonical is None:
+            errors[key] = message
+        else:
+            fields[key] = canonical
+    return errors
+
+
+def update_customer(
+    conn: psycopg.Connection[DictRow], customer_id: int, changes: Mapping[str, str | None],
+) -> CustomerRecord:
+    """Apply `changes` (EDITABLE_FIELDS keys) to a customer and return it as
+    stored. An omitted key keeps the stored value; None or a blank string
+    clears it; other strings are stripped. The merged customer is validated
+    (CustomerValidationError with every bad field), the type rules are
+    applied and the name is canonicalized with normalize_requested_by before
+    repository.update_customer overwrites the row. Raises
+    CustomerNotFoundError for an unknown id and CustomerNameExistsError when
+    another customer has the canonical name (the connection is then in a
+    failed transaction: leave the `with db.get_conn()` block). Never commits."""
+    existing = repository.get_customer(conn, customer_id)
+    if existing is None:
+        raise CustomerNotFoundError(customer_id)
+    merged: dict[str, str | None] = {key: getattr(existing, key) for key in EDITABLE_FIELDS}
+    for key, value in changes.items():
+        if key not in EDITABLE_FIELDS:
+            raise ValueError(f"not an editable customer field: {key}")
+        merged[key] = _clean(value)
+
+    errors = _validate(merged)
+    if errors:
+        raise CustomerValidationError(errors)
+    merged = apply_type_rules(merged)
+    name = merged.pop("name")
+    assert name is not None, "_validate rejects a missing name"
+    canonical = normalize_requested_by(name)
+    try:
+        repository.update_customer(conn, customer_id, name=canonical, **merged)
+    except psycopg.errors.UniqueViolation as exc:
+        raise CustomerNameExistsError(canonical) from exc
+    updated = repository.get_customer(conn, customer_id)
+    assert updated is not None, "the row was just updated"
+    return updated

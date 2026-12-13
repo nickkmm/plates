@@ -160,8 +160,9 @@ def update_customer(
     record_save) only ever resolves/creates by name, never rewrites
     attributes (including the person fields address/neighborhood/
     municipality, which only apply to GESTOR/CLIENTE -- the caller, see
-    app.web.helpers.customer_fields_from_form, already passes None for the
-    other types). Used by the /customers admin screen (Fase 6).
+    app.customers.service.update_customer, already passes None for the
+    other types). Used by the /customers admin screen (Fase 6) and
+    PATCH /api/customers/<id>, both through that service.
 
     `name` is expected already-canonical (normalize_requested_by applied by
     the caller, same as resolve_or_create_customer) -- passed through

@@ -13,6 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from app.customers.service import apply_type_rules
 from app.orders import repository as orders_repository
 from app.shared.normalize import (
     CUSTOMER_TYPES,
@@ -60,45 +61,32 @@ def _validate_order_header(*, requested_by: str, order_date: str) -> None:
 
 
 def customer_fields_from_form(form) -> dict[str, str | None]:
-    """Customer attributes typed in a 'cliente' fieldset, keyed to match
-    customers_repository.resolve_or_create_customer's/update_customer's kwargs (name is
-    handled separately by each caller). Shared by /ingest (Fase 3's
-    "cliente" fieldset) and /customers (the admin edit screen, Fase 6) --
-    moved here rather than living in either blueprint once a second one
-    needed it.
+    """Customer attributes typed in /ingest's 'cliente' fieldset (Fase 3),
+    keyed to match customers_repository.resolve_or_create_customer's kwargs
+    (name is handled separately). An unrecognized vocabulary value becomes
+    None. The /customers edit screen validates through
+    app.customers.service.update_customer instead.
 
-    Per-type applicability: TRÁNSITO and EMPRESA keep only name, document
-    type/number, phone and email. document_relation (Propietario/Poseedor)
-    is kept only for CLIENTE; address/neighborhood/municipality only for
-    GESTOR or CLIENTE. Everything else is forced back to None here -- the
-    HTML already disables those inputs client-side so a browser never sends
-    them, but a raw POST (curl, a modified request) could still carry a
-    stale value, so this is enforced again here rather than trusted from
-    the client alone.
+    Per-type applicability is app.customers.service.apply_type_rules: the
+    HTML already disables the inputs that don't apply client-side so a
+    browser never sends them, but a raw POST (curl, a modified request)
+    could still carry a stale value, so it is enforced again here rather
+    than trusted from the client alone.
     """
-    customer_type = normalize_choice(form.get("customer_type"), CUSTOMER_TYPES)
-    document_type = normalize_choice(form.get("customer_document_type"), DOCUMENT_TYPES)
-    document_relation = normalize_choice(form.get("customer_document_relation"), DOCUMENT_RELATIONS)
-    if customer_type != "CLIENTE":
-        document_relation = None
-    has_person_fields = customer_type in ("GESTOR", "CLIENTE")
-
-    def _person_field(key: str) -> str | None:
-        if not has_person_fields:
-            return None
+    def _text(key: str) -> str | None:
         return (form.get(key) or "").strip() or None
 
-    return {
-        "type": customer_type,
-        "document_type": document_type,
-        "document_number": (form.get("customer_document_number") or "").strip() or None,
-        "document_relation": document_relation,
-        "phone": (form.get("customer_phone") or "").strip() or None,
-        "email": (form.get("customer_email") or "").strip() or None,
-        "address": _person_field("customer_address"),
-        "neighborhood": _person_field("customer_neighborhood"),
-        "municipality": _person_field("customer_municipality"),
-    }
+    return apply_type_rules({
+        "type": normalize_choice(form.get("customer_type"), CUSTOMER_TYPES),
+        "document_type": normalize_choice(form.get("customer_document_type"), DOCUMENT_TYPES),
+        "document_number": _text("customer_document_number"),
+        "document_relation": normalize_choice(form.get("customer_document_relation"), DOCUMENT_RELATIONS),
+        "phone": _text("customer_phone"),
+        "email": _text("customer_email"),
+        "address": _text("customer_address"),
+        "neighborhood": _text("customer_neighborhood"),
+        "municipality": _text("customer_municipality"),
+    })
 
 
 def format_cop(value: Decimal | None) -> str:

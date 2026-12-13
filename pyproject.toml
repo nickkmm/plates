@@ -63,6 +63,7 @@ module = [
     "app.auth.repository.*",
     "app.customers.repository",
     "app.customers.repository.*",
+    "app.customers.service",
     "app.pricing.repository",
     "app.inventory.repository",
     "app.production.service",
