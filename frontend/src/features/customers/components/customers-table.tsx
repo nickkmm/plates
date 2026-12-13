@@ -49,41 +49,49 @@ export function CustomersTable({
     [],
   );
 
+  const showCount = !loading && !error && customers.length > 0;
+
   return (
-    <DataTable
-      label="Clientes"
-      columns={columns}
-      data={customers}
-      getRowId={(row) => String(row.id)}
-      onRowClick={onOpen}
-      loading={loading}
-      loadingLabel="Cargando clientes"
-      error={
-        error && (
-          <EmptyState
-            message={`No pudimos cargar los clientes. ${error}`}
-            action={
-              <Button variant="ghost" onClick={onRetry}>
-                Reintentar
-              </Button>
-            }
-          />
-        )
-      }
-      empty={
-        filtered ? (
-          <EmptyState
-            message="Sin clientes que coincidan con la búsqueda"
-            action={
-              <Button variant="ghost" onClick={onClearFilters}>
-                Limpiar filtros
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState message="Sin clientes todavía" />
-        )
-      }
-    />
+    <div className="flex flex-col gap-3">
+      <DataTable
+        label="Clientes"
+        columns={columns}
+        data={customers}
+        getRowId={(row) => String(row.id)}
+        onRowClick={onOpen}
+        loading={loading}
+        loadingLabel="Cargando clientes"
+        error={
+          error && (
+            <EmptyState
+              message={`No pudimos cargar los clientes. ${error}`}
+              action={
+                <Button variant="ghost" onClick={onRetry}>
+                  Reintentar
+                </Button>
+              }
+            />
+          )
+        }
+        empty={
+          filtered ? (
+            <EmptyState
+              message="Sin clientes que coincidan con la búsqueda"
+              action={
+                <Button variant="ghost" onClick={onClearFilters}>
+                  Limpiar filtros
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState message="Sin clientes todavía" />
+          )
+        }
+      />
+      {/* Mounted while empty, so a screen reader hears the count change. */}
+      <p aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
+        {showCount && (customers.length === 1 ? "1 cliente" : `${customers.length} clientes`)}
+      </p>
+    </div>
   );
 }

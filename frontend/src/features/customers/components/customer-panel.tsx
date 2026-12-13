@@ -12,7 +12,7 @@ import { useUpdateCustomer } from "@/features/customers/api/use-update-customer"
 import { CustomerForm } from "@/features/customers/components/customer-form";
 import { CustomerFormFooter } from "@/features/customers/components/customer-form-footer";
 import { OwnershipCards } from "@/features/customers/components/ownership-cards";
-import type { CustomerChanges } from "@/features/customers/schemas";
+import { type CustomerChanges, formatDocument } from "@/features/customers/schemas";
 import { ApiError } from "@/lib/api/errors";
 
 type CustomerPanelProps = { customerId: number; open: boolean; onClose: () => void };
@@ -27,6 +27,8 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
 
   const data = customer.data;
   const notFound = customer.error instanceof ApiError && customer.error.status === 404;
+  // Who this is at a glance, under the name: "CLIENTE, CÉDULA 1032456789".
+  const summary = data ? [data.type, formatDocument(data)].filter(Boolean).join(", ") : "";
   const showCards = data?.type === "CLIENTE" || (cards.data?.length ?? 0) > 0 || cards.isError;
 
   function save(changes: CustomerChanges) {
@@ -84,6 +86,7 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={data?.name ?? "Cliente"}
+      description={summary || undefined}
       footer={data && <CustomerFormFooter formId={formId} pending={update.isPending} onCancel={onClose} />}
     >
       {body}

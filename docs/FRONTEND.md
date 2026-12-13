@@ -423,10 +423,13 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   and sortable on the client, with no pagination. Its empty states are "Sin
   clientes todavía" and, with filters, "Sin clientes que coincidan con la
   búsqueda" with "Limpiar filtros"; an error shows the `ApiError` message
-  and "Reintentar".
-- **Panel:** `SidePanel` titled with the customer's name, whose body is the
-  edit form (React Hook Form + Zod, `features/customers/schemas.ts`),
-  validated on blur and on submit. The type rules mirror
+  and "Reintentar". A muted line under the table counts the rows shown
+  ("12 clientes"), in a polite live region so a search's result is heard.
+- **Panel:** `SidePanel` titled with the customer's name, with the type and
+  document as its description ("CLIENTE, CÉDULA 1032456789"), whose body is
+  the edit form (React Hook Form + Zod, `features/customers/schemas.ts`),
+  validated on blur and on submit. Its fields sit in three fieldsets:
+  Identificación, Contacto and Ubicación. The type rules mirror
   `apply_type_rules`: Propietario/Poseedor only for `CLIENTE`, Dirección,
   Barrio and Municipio only for `GESTOR`/`CLIENTE`; a type that excludes a
   field disables and clears it. Under the form, "Tarjetas de propiedad"

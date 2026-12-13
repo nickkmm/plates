@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Controller, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { SelectField } from "@/features/customers/components/select-field";
 import { TextField } from "@/features/customers/components/text-field";
@@ -20,97 +21,113 @@ type CustomerFormFieldsProps = {
   onTypeChange: (type: string) => void;
 };
 
-// The fields of CustomerForm, with the labels of today's screen.
+// The fields of CustomerForm, with the labels of today's screen, in three
+// groups: who the customer is, how to reach them and where they are.
 export function CustomerFormFields({ register, control, errors, type, onTypeChange }: CustomerFormFieldsProps) {
   const address = allowsAddress(type);
 
   return (
     <>
-      <TextField label="Nombre" autoComplete="off" error={errors.name?.message} {...register("name")} />
-      <Controller
-        control={control}
-        name="type"
-        render={({ field }) => (
-          <SelectField
-            label="Tipo de cliente"
-            options={CUSTOMER_TYPES}
-            value={field.value}
-            onChange={(next) => {
-              field.onChange(next);
-              onTypeChange(next);
-            }}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            error={errors.type?.message}
-          />
-        )}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <FieldGroup legend="Identificación">
+        <TextField label="Nombre" autoComplete="off" error={errors.name?.message} {...register("name")} />
         <Controller
           control={control}
-          name="document_type"
+          name="type"
           render={({ field }) => (
             <SelectField
-              label="Tipo de documento"
-              options={DOCUMENT_TYPES}
+              label="Tipo de cliente"
+              options={CUSTOMER_TYPES}
+              value={field.value}
+              onChange={(next) => {
+                field.onChange(next);
+                onTypeChange(next);
+              }}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              error={errors.type?.message}
+            />
+          )}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            control={control}
+            name="document_type"
+            render={({ field }) => (
+              <SelectField
+                label="Tipo de documento"
+                options={DOCUMENT_TYPES}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                ref={field.ref}
+                error={errors.document_type?.message}
+              />
+            )}
+          />
+          <TextField
+            label="N.º de documento"
+            autoComplete="off"
+            error={errors.document_number?.message}
+            {...register("document_number")}
+          />
+        </div>
+        <Controller
+          control={control}
+          name="document_relation"
+          render={({ field }) => (
+            <SelectField
+              label="Propietario/Poseedor"
+              options={DOCUMENT_RELATIONS}
               value={field.value}
               onChange={field.onChange}
               onBlur={field.onBlur}
               ref={field.ref}
-              error={errors.document_type?.message}
+              disabled={!allowsDocumentRelation(type)}
+              error={errors.document_relation?.message}
             />
           )}
         />
+      </FieldGroup>
+      <FieldGroup legend="Contacto">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label="Teléfono" type="tel" autoComplete="off" error={errors.phone?.message} {...register("phone")} />
+          <TextField label="Correo" type="email" autoComplete="off" error={errors.email?.message} {...register("email")} />
+        </div>
+      </FieldGroup>
+      <FieldGroup legend="Ubicación">
         <TextField
-          label="N.º de documento"
+          label="Dirección"
           autoComplete="off"
-          error={errors.document_number?.message}
-          {...register("document_number")}
+          disabled={!address}
+          error={errors.address?.message}
+          {...register("address")}
         />
-      </div>
-      <Controller
-        control={control}
-        name="document_relation"
-        render={({ field }) => (
-          <SelectField
-            label="Propietario/Poseedor"
-            options={DOCUMENT_RELATIONS}
-            value={field.value}
-            onChange={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            disabled={!allowsDocumentRelation(type)}
-            error={errors.document_relation?.message}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Barrio"
+            autoComplete="off"
+            disabled={!address}
+            error={errors.neighborhood?.message}
+            {...register("neighborhood")}
           />
-        )}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Teléfono" type="tel" autoComplete="off" error={errors.phone?.message} {...register("phone")} />
-        <TextField label="Correo" type="email" autoComplete="off" error={errors.email?.message} {...register("email")} />
-      </div>
-      <TextField
-        label="Dirección"
-        autoComplete="off"
-        disabled={!address}
-        error={errors.address?.message}
-        {...register("address")}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          label="Barrio"
-          autoComplete="off"
-          disabled={!address}
-          error={errors.neighborhood?.message}
-          {...register("neighborhood")}
-        />
-        <TextField
-          label="Municipio"
-          autoComplete="off"
-          disabled={!address}
-          error={errors.municipality?.message}
-          {...register("municipality")}
-        />
-      </div>
+          <TextField
+            label="Municipio"
+            autoComplete="off"
+            disabled={!address}
+            error={errors.municipality?.message}
+            {...register("municipality")}
+          />
+        </div>
+      </FieldGroup>
     </>
+  );
+}
+
+function FieldGroup({ legend, children }: { legend: string; children: ReactNode }) {
+  return (
+    <fieldset className="flex flex-col gap-4 border-t pt-4 first:border-t-0 first:pt-0">
+      <legend className="float-left w-full text-base font-semibold text-foreground">{legend}</legend>
+      {children}
+    </fieldset>
   );
 }
