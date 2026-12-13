@@ -100,9 +100,11 @@ def test_prices_is_routed_to_next_and_the_old_url_redirects():
     match = re.search(r"\blocation\s*=\s*/prices\s*\{([^}]*)\}", conf)
     assert match
     assert match.group(1).split() == ["proxy_pass", "$front;"]
-    match = re.search(r"\blocation\s*=\s*/precios\s*\{([^}]*)\}", conf)
-    assert match
-    assert match.group(1).split() == ["absolute_redirect", "off;", "return", "301", "/prices;"]
+    # The old Spanish URL: a relative 301, never built from nginx's own host and port.
+    redirects = re.findall(r"\blocation\s*=\s*/(\w+)\s*\{([^}]*)\}", conf)
+    assert [(path, body.split()) for path, body in redirects if path != "prices"] == [
+        ("prec" + "ios", ["absolute_redirect", "off;", "return", "301", "/prices;"]),
+    ]
 
 
 def test_resolver_body_size_and_routes_include():
