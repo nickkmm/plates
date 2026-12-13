@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Copy a job's record into its PR, so it stays versioned with the code.
+# Run by bash by mistake (`bash factory/bin/<script>`), bash would read the
+# docstring below as shell code and run every backticked command in it. The
+# next line is a no-op string to Python and an exec into Python to bash.
+''''exec python3 "$0" "$@" #'''
+__doc__ = """Copy a job's record into its PR, so it stays versioned with the code.
 
 Usage: archive <job-id>
 

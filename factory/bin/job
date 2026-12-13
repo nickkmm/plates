@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""The only writer of factory/jobs/<job-id>/job.json.
+# Run by bash by mistake (`bash factory/bin/<script>`), bash would read the
+# docstring below as shell code and run every backticked command in it. The
+# next line is a no-op string to Python and an exec into Python to bash.
+''''exec python3 "$0" "$@" #'''
+__doc__ = """The only writer of factory/jobs/<job-id>/job.json.
 
 Every stage change goes through `advance`, which checks the files that justify
 it and refuses anything else. GitHub side effects that belong to a transition
