@@ -201,6 +201,8 @@ def hook():
     worktree = job["worktree"]
     round_dir = FACTORY / "jobs" / job_id / f"round-{job['round']}"
     record = round_dir / "hook-checks.json"
+    if reusable_hook_run(round_dir, worktree):
+        sys.exit(0)  # this exact commit and checks.sh already passed (e.g. a resume with no new commit)
     record.unlink(missing_ok=True)
     before = tree_state(worktree)
     sha = checks_sha256()
