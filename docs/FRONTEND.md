@@ -60,7 +60,7 @@ frontend/src/
                                 Skeleton variants, KeyboardHint, Toaster and
                                 toast helpers, Plate, ThemeToggle,
                                 MoneyInput, PlateInput, Combobox,
-                                DateRangePicker, FileDropzone
+                                DateRangePicker, FileDropzone, SignaturePad
   lib/
     api/
       schema.d.ts               generated types (never edited by hand)
@@ -235,6 +235,19 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   props. Accepted files go to `onFile` (or `onFiles` with `multiple`). It
   uploads nothing: the screen uploads and passes `progress` (0 to 100),
   shown as a progress bar with the file name.
+- **SignaturePad**: a handwritten signature drawn with a finger, a stylus
+  or the mouse on a canvas (pointer events, `touch-none`, backing store
+  scaled by `devicePixelRatio`). The screen passes every string, with no
+  defaults: `label` (above the pad), `clearLabel` (the clear button,
+  *Borrar firma*) and `description` (the help line under it and the
+  canvas's text alternative). `onChange(isEmpty)` fires only when the pad
+  turns empty or not; `disabled` blocks drawing and the clear button. The
+  `ref` handle has `toPng()` (a `Blob` of type `image/png`), `clear()`
+  (works even while disabled) and `isEmpty()`. On screen the ink is the
+  `foreground` token, repainted when the theme changes; the PNG is always
+  dark ink `#141414` on white, whatever the theme. A resize keeps the
+  drawing: the strokes are stored as points and repainted with one scale on
+  both axes, so the signature is never distorted.
 
 ## UX principles
 
