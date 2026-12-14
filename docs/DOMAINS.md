@@ -654,12 +654,21 @@ order as the board lists it: `plate_count` sums `quantity` of the
 non-annulled plates, `plates` is built the same as `OrderSummary.plates`,
 `declaration_ids` are the declarations served by the order and
 `status_changed_at` is the last event or, if there is none, the order's
-`created_at`) and `ProductionEvent` (`from_status`, `to_status`, `username`,
-`created_at`).
+`created_at`), `ProductionEvent` (`from_status`, `to_status`, `username`,
+`created_at`), `ProductionOrderCard` (an order as the JSON API lists it:
+`plates` is the list of its non-voided plates by id, each
+`{"plate_number", "plate_type"}`, and `has_declaration` whether any
+declaration is linked to it), `ProductionOrderRecord` (an order's header for
+the API detail, with `production_status`, `status_changed_at` and
+`declaration_ids`, without prices, payment or receipt) and `ProductionPlate`
+(one plate of the detail, without price; the flags `COALESCE`d to `false`).
 
 | Function | What it does |
 |---|---|
 | `list_production_orders(conn, *, status, query=None, limit=200)` | Orders for the board, excluding those whose plates are **all** `is_voided` (an order with no plates does appear). `status=None` = all. `query` (if not blank) searches partially, case-insensitive, in `order_number` or in any plate of the order, cleaned with `normalize.clean_plate` (`"abc 123"` finds `ABC123`). Active statuses come out oldest to newest (`order_date`, `id`); `delivered` and "all", newest to oldest. |
+| `search_production_orders(conn, *, statuses, customer, delivery_from, delivery_to, query, delivered_since, limit=200)` | `ProductionOrderCard`s for the JSON API, with the same fully-voided exclusion and `query` search as `list_production_orders`. `statuses=None` = all, otherwise `production_status = ANY(...)`; `customer` (if not blank) a case-insensitive part of `requested_by`; `delivery_from` / `delivery_to` inclusive bounds on `delivery_date` (either one leaves out orders without one); a `delivered` order is kept only when its `status_changed_at` is at or after `delivered_since` (naive UTC). Oldest first when `statuses` holds only active statuses, newest first otherwise. |
+| `get_production_order(conn, order_id)` | The `ProductionOrderRecord`, or `None` if the order does not exist (a fully voided order is returned). |
+| `list_production_plates(conn, order_id)` | Every plate of the order as `ProductionPlate`, by id, voided ones included. |
 | `count_by_production_status(conn)` | `{status: count}` with all four keys always (0 if none), with the same exclusion of fully annulled orders. |
 | `get_production_status(conn, order_id)` | The status, or `None` if the order does not exist. |
 | `set_production_status(conn, order_id, *, from_status, to_status, user_id)` | `UPDATE ... WHERE id = %s AND production_status = from_status`: only if exactly one row changed it inserts the event and returns `True`; otherwise it writes nothing and returns `False`. |
@@ -691,9 +700,29 @@ saw on screen. The change only happens if the order is still in that status (it 
 checked on read and enforced again in the conditional `UPDATE` of
 `set_production_status`), so two people clicking at the same time never
 move the order two steps: the second one gets the "cambió mientras
-tanto" (changed in the meantime) message. **No roles**: these functions take no role or permission; who can
-make each transition (production moves all steps, the point of sale
-can also mark `ready` → `delivered`) is decided by the web layer.
+tanto" (changed in the meantime) message. The transition functions take no
+role or permission.
+
+**Step permissions**: `may_advance(status, permissions)` /
+`may_undo(status, permissions)` decide who may make each step from a
+collection of permission codes (the access token's `perms`), and are shared
+by the Jinja board (`routes.py`) and the JSON API (`api.py`):
+`production.manage` allows every step; otherwise `production.deliver` allows
+only advancing from `ready` and undoing from `delivered`; anything else is
+denied. Both callers judge the posted `expected_status`, before the
+transition runs.
+
+**JSON API helpers**: `event_type(from_status, to_status)` is `"advance"` when
+`to_status == next_status(from_status)` and `"undo"` otherwise;
+`timeline(conn, order_id)` is `list_production_events` with that type on
+each event (`TimelineEvent`). `search_orders(conn, *, status, customer,
+delivery_from, delivery_to, q, delivered_since)` parses the list's raw query
+parameters (blank = absent; `status` comma-separated, each in
+`PRODUCTION_STATUSES`; the dates `YYYY-MM-DD`), defaults `delivered_since` to
+today in Colombia, turns it into 00:00 Colombia time as naive UTC
+(`bogota_day_start`) and calls `search_production_orders`. An unknown status
+or an invalid date raises `InvalidFilterError` with the Spanish message
+(`MSG_INVALID_STATUS_FILTER`, `MSG_INVALID_DATE_FILTER`).
 
 ### `app/pricing/repository.py` (Phase 2)
 

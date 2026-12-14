@@ -495,6 +495,26 @@ without the permission.
 
 There is no way to edit or delete an Alistamiento through the API.
 
+**Production endpoints** (`app/production/api.py`, rules in
+`app/production/service.py`; the future Next.js board will be built on
+them). Reads need `production.view`; the POST needs `production.manage` or
+`production.deliver`, and then `may_advance` / `may_undo` decide from the
+posted `expected_status` whether this user may make that step (the same rule
+as the Jinja `/produccion` board, see `PRODUCTION.md`, "Who can do each
+step"). Every answer carries `Cache-Control: no-store`; every endpoint also
+answers **401** `not_authenticated` without a valid access token and **403**
+`forbidden` without the permission. No answer carries prices, payment,
+receipt, the signature or the notarized PDF.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/production-orders?status=&customer=&delivery_from=&delivery_to=&q=&delivered_since=` | — | **200** `{"items": [{"id", "order_number", "customer", "plates": [{"plate_number", "plate_type"}], "delivery_date", "has_declaration", "status", "status_changed_at"}]}`, at most 200, fully voided orders left out; `customer` is `requested_by`, `plates` the non-voided plates by id. Every filter is optional (blank: absent): `status` one status or several separated by commas (`pending,ready`); `customer` a case-insensitive part of `requested_by`; `delivery_from` / `delivery_to` inclusive `YYYY-MM-DD` bounds on `delivery_date` (with either one, orders without a delivery date are left out); `q` part of the order number or of a plate (`abc 123` finds `ABC123`); `delivered_since` a `YYYY-MM-DD` Colombia day: a `delivered` order is listed only when `status_changed_at` is at or after 00:00 of that day (default: today in Colombia), other statuses are never affected. Oldest first (`order_date`, `id`) when `status` holds only active statuses, newest first otherwise; **400** `invalid_filter` for an unknown status or an invalid date |
+| GET | `/api/production-orders/{order_id}` | — | **200** `{"id", "order_number", "order_date", "customer", "delivery_date", "client_order_number", "tracking_number", "notes", "status", "status_changed_at", "plates": [{"id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand", "is_voided", "is_plate_annulled", "is_batch_replacement"}], "events": [{"type", "from_status", "to_status", "username", "created_at"}], "declaration_ids"}`: every plate by id (voided ones included), the status history oldest first (`type` `advance` or `undo`) and the ids of the linked declarations, ascending; a fully voided order still answers; **404** `not_found` |
+| POST | `/api/production-orders/{order_id}/events` | `{"type": "advance" \| "undo", "expected_status"}` | **200** the order as the GET detail answers it, with the new status and the new event last; **400** `invalid_body` (not a JSON object, a missing or wrong-typed key, an unknown key, a `type` other than the two); **403** `missing_requested_with`; **404** `not_found`; **403** `forbidden` when this user may not make that step from `expected_status` (nothing written); **409** `status_changed` `{"error": {"code", "message", "current_status"}}` (`StatusConflictResponse`) when the service refuses the step (stale `expected_status`, advancing `delivered`, undoing `pending`, an unknown status), with its Spanish message and the order's status now; nothing written |
+
+The checks run in this order: `X-Requested-With`, the token, the
+permission, the body, the order, the step permission, the service.
+
 **Users endpoints** (`app/auth/users_api.py`, rules and messages in
 `app/auth/service.py`; the Next.js `/users` screen is built on them). Every endpoint needs
 `users.manage`. Every answer carries `Cache-Control: no-store`; every

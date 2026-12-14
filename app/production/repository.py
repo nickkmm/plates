@@ -66,12 +66,82 @@ class ProductionEvent:
     created_at: datetime
 
 
+@dataclass
+class ProductionOrderCard:
+    """One order as the production orders API lists it. `plates` holds the
+    non-voided plates by id, each {"plate_number", "plate_type"} ([] when there
+    are none); `status_changed_at` as in ProductionOrderSummary."""
+
+    id: int
+    order_number: str
+    order_date: date
+    requested_by: str
+    delivery_date: date | None
+    production_status: str
+    plates: list[dict[str, Any]]
+    has_declaration: bool
+    status_changed_at: datetime | None
+
+
+@dataclass
+class ProductionOrderRecord:
+    """One order's header as the production detail shows it: no prices,
+    payment or receipt."""
+
+    id: int
+    order_number: str
+    order_date: date
+    requested_by: str
+    delivery_date: date | None
+    client_order_number: str | None
+    tracking_number: str | None
+    notes: str | None
+    production_status: str
+    status_changed_at: datetime | None
+    declaration_ids: list[int]
+
+
+@dataclass
+class ProductionPlate:
+    """One plate of an order as the production detail shows it (no price)."""
+
+    id: int
+    plate_type: str
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    reason: str | None
+    vehicle_brand: str | None
+    is_voided: bool
+    is_plate_annulled: bool
+    is_batch_replacement: bool
+
+
 # An order whose plates are ALL voided (an annulled order) is left off the
 # board; an order with no plates at all is kept.
 _NOT_FULLY_VOIDED = """(
     NOT EXISTS (SELECT 1 FROM plates vp WHERE vp.order_id = o.id)
     OR EXISTS (SELECT 1 FROM plates vp WHERE vp.order_id = o.id AND NOT COALESCE(vp.is_voided, false))
 )"""
+
+
+# The latest event's time, or the order's created_at while it has no events.
+_STATUS_CHANGED_AT = """COALESCE(
+    (SELECT max(e.created_at) FROM production_order_events e WHERE e.order_id = o.id),
+    o.created_at
+)"""
+
+
+def _query_condition(query: str) -> tuple[str, list[Any]]:
+    """The WHERE condition (and its params) of a non-blank board search: the
+    order_number contains it, or any plate number contains it cleaned like
+    normalize.clean_plate."""
+    return (
+        "(o.order_number ILIKE %s OR EXISTS ("
+        "SELECT 1 FROM plates qp WHERE qp.order_id = o.id AND qp.plate_number ILIKE %s))",
+        [f"%{query.strip()}%", f"%{clean_plate(query)}%"],
+    )
 
 
 def list_production_orders(
@@ -92,11 +162,9 @@ def list_production_orders(
         where.append("o.production_status = %s")
         params.append(status)
     if query and query.strip():
-        where.append(
-            "(o.order_number ILIKE %s OR EXISTS ("
-            "SELECT 1 FROM plates qp WHERE qp.order_id = o.id AND qp.plate_number ILIKE %s))"
-        )
-        params.extend([f"%{query.strip()}%", f"%{clean_plate(query)}%"])
+        condition, condition_params = _query_condition(query)
+        where.append(condition)
+        params.extend(condition_params)
     direction = "ASC" if status in ACTIVE_STATUSES else "DESC"
     with conn.cursor(row_factory=class_row(ProductionOrderSummary)) as cur:
         cur.execute(
@@ -118,10 +186,7 @@ def list_production_orders(
                         WHERE d.production_order_id = o.id),
                        '{{}}'
                    ) AS declaration_ids,
-                   COALESCE(
-                       (SELECT max(e.created_at) FROM production_order_events e WHERE e.order_id = o.id),
-                       o.created_at
-                   ) AS status_changed_at
+                   {_STATUS_CHANGED_AT} AS status_changed_at
             FROM production_orders o
             LEFT JOIN plates p ON p.order_id = o.id
             WHERE {' AND '.join(where)}
@@ -130,6 +195,105 @@ def list_production_orders(
             LIMIT %s
             """,
             (*params, limit),
+        )
+        return cur.fetchall()
+
+
+def search_production_orders(
+    conn: psycopg.Connection[DictRow], *, statuses: Collection[str] | None, customer: str | None,
+    delivery_from: date | None, delivery_to: date | None, query: str | None,
+    delivered_since: datetime, limit: int = 200,
+) -> list[ProductionOrderCard]:
+    """Orders for the production orders API, fully voided orders excluded.
+
+    `statuses` keeps those production_status values (None = every status).
+    `customer` keeps the orders whose requested_by contains it (stripped,
+    case-insensitive). `delivery_from` / `delivery_to` are inclusive bounds on
+    delivery_date; with either one, orders without a delivery_date are left
+    out. `query` searches like list_production_orders. A delivered order is
+    kept only when its status_changed_at is at or after `delivered_since`
+    (naive UTC). Oldest first when `statuses` holds only active statuses,
+    newest first otherwise.
+    """
+    where = [_NOT_FULLY_VOIDED, f"(o.production_status <> %s OR {_STATUS_CHANGED_AT} >= %s)"]
+    params: list[Any] = [STATUS_DELIVERED, delivered_since]
+    if statuses is not None:
+        where.append("o.production_status = ANY(%s)")
+        params.append(list(statuses))
+    if customer and customer.strip():
+        where.append("o.requested_by ILIKE %s")
+        params.append(f"%{customer.strip()}%")
+    if delivery_from is not None:
+        where.append("o.delivery_date >= %s")
+        params.append(delivery_from)
+    if delivery_to is not None:
+        where.append("o.delivery_date <= %s")
+        params.append(delivery_to)
+    if query and query.strip():
+        condition, condition_params = _query_condition(query)
+        where.append(condition)
+        params.extend(condition_params)
+    active_only = statuses is not None and all(s in ACTIVE_STATUSES for s in statuses)
+    direction = "ASC" if active_only else "DESC"
+    with conn.cursor(row_factory=class_row(ProductionOrderCard)) as cur:
+        cur.execute(
+            f"""
+            SELECT o.id, o.order_number, o.order_date, o.requested_by, o.delivery_date,
+                   o.production_status,
+                   COALESCE(
+                       (SELECT json_agg(json_build_object(
+                                'plate_number', p.plate_number, 'plate_type', p.plate_type) ORDER BY p.id)
+                        FROM plates p WHERE p.order_id = o.id AND NOT COALESCE(p.is_voided, false)),
+                       '[]'::json
+                   ) AS plates,
+                   EXISTS (SELECT 1 FROM declarations d WHERE d.production_order_id = o.id) AS has_declaration,
+                   {_STATUS_CHANGED_AT} AS status_changed_at
+            FROM production_orders o
+            WHERE {' AND '.join(where)}
+            ORDER BY o.order_date {direction}, o.id {direction}
+            LIMIT %s
+            """,
+            (*params, limit),
+        )
+        return cur.fetchall()
+
+
+def get_production_order(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionOrderRecord | None:
+    """The order's header for the production detail, or None when it does not
+    exist (a fully voided order is still returned)."""
+    with conn.cursor(row_factory=class_row(ProductionOrderRecord)) as cur:
+        cur.execute(
+            f"""
+            SELECT o.id, o.order_number, o.order_date, o.requested_by, o.delivery_date,
+                   o.client_order_number, o.tracking_number, o.notes, o.production_status,
+                   {_STATUS_CHANGED_AT} AS status_changed_at,
+                   COALESCE(
+                       (SELECT array_agg(d.id ORDER BY d.id) FROM declarations d
+                        WHERE d.production_order_id = o.id),
+                       '{{}}'
+                   ) AS declaration_ids
+            FROM production_orders o
+            WHERE o.id = %s
+            """,
+            (order_id,),
+        )
+        return cur.fetchone()
+
+
+def list_production_plates(conn: psycopg.Connection[DictRow], order_id: int) -> list[ProductionPlate]:
+    """Every plate of the order by id, voided ones included."""
+    with conn.cursor(row_factory=class_row(ProductionPlate)) as cur:
+        cur.execute(
+            """
+            SELECT id, plate_type, plate_number, plate_to, quantity, city, reason, vehicle_brand,
+                   COALESCE(is_voided, false) AS is_voided,
+                   COALESCE(is_plate_annulled, false) AS is_plate_annulled,
+                   COALESCE(is_batch_replacement, false) AS is_batch_replacement
+            FROM plates
+            WHERE order_id = %s
+            ORDER BY id
+            """,
+            (order_id,),
         )
         return cur.fetchall()
 

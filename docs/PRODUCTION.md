@@ -78,6 +78,12 @@ orden cambió mientras tanto. Revisa el estado actual e inténtalo de nuevo.»
 (400) and nothing is saved. This way two people clicking at the same time
 never move the order two steps.
 
+The JSON API (`POST /api/production-orders/<order_id>/events`) applies the same
+check and answers **409** `status_changed` with the service's message and the
+order's `current_status`, so the screen can show the state it really is in.
+Advancing a delivered order, undoing a pending one and an unknown
+`expected_status` answer the same 409.
+
 ## Routes
 
 | Method | Route | Permission | What it does |
@@ -88,3 +94,11 @@ never move the order two steps.
 | GET | `/produccion/<order_id>/declarations/<declaration_id>/cards/<card_id>/photo/<side>` | `production.view` | Photo of an ownership card (`front`, `back`, `used_plates`) of a declaration linked to the order |
 | POST | `/produccion/<order_id>/advance` | `production.manage` or `production.deliver` | Advances the order one step (with `expected_status`) |
 | POST | `/produccion/<order_id>/undo` | `production.manage` or `production.deliver` | Undoes the last step (with `expected_status`) |
+| GET | `/api/production-orders` | `production.view` | JSON list of the board: filters `status` (one or several, comma-separated), `customer`, `delivery_from` / `delivery_to`, `q` and `delivered_since` (delivered orders only from today in Colombia by default) |
+| GET | `/api/production-orders/<order_id>` | `production.view` | JSON detail: header, every plate, the history (`advance` / `undo` events) and the linked declaration ids, without prices |
+| POST | `/api/production-orders/<order_id>/events` | `production.manage` or `production.deliver` | JSON step: `{"type": "advance" \| "undo", "expected_status"}`, the same step rules as the board's buttons; 409 `status_changed` on a stale state |
+
+The JSON API (`app/production/api.py`) is described in full in
+[`WEB.md`](WEB.md), "Production endpoints". Both the board and the API decide
+who may make each step with `may_advance` / `may_undo` in
+`app/production/service.py`.

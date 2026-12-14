@@ -1,5 +1,6 @@
 """The production domain: the /produccion board, order detail and status steps
-(routes.py), the transition rules (service.py) and the SQL for
+(routes.py), the /api/production-orders JSON API (api.py, models in
+schemas.py), the transition rules and step permissions (service.py) and the SQL for
 production_orders.production_status and production_order_events
 (repository.py).
 

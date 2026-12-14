@@ -263,7 +263,10 @@ Suggested order, simplest first:
    `/api/permissions`) is done in #136 (see `WEB.md`, "Roles endpoints"),
    and the `/users/roles` screen in #137 (see `FRONTEND.md`, "Roles
    (`/users/roles`)"). Done.
-5. `production`, including the delivery signature (see "Delivery signature")
+5. `production`, including the delivery signature (see "Delivery signature").
+   The production orders API (`/api/production-orders`: list, detail and
+   status steps) is done in #138 (see `WEB.md`, "Production endpoints"); the
+   delivery signature and the board screen remain.
 6. `orders` (point of sale, records, review): the largest and most critical.
    Same behavior as today; the Siigo changes come in phase 8.
 7. `cash_summary` (including the PDF download)

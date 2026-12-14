@@ -209,6 +209,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/production-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The production board: orders filtered by status, customer, delivery date or search */
+        get: operations["production_api_list_production_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/production-orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One production order with its plates, status history and declarations */
+        get: operations["production_api_get_production_order__int_order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/production-orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a production order one step forward or back */
+        post: operations["production_api_create_production_event__int_order_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/roles": {
         parameters: {
             query?: never;
@@ -634,6 +685,134 @@ export interface components {
             /** Unit Price */
             unit_price: number;
         };
+        /**
+         * ProductionEventCreate
+         * @description One step forward ("advance") or back ("undo") from the status the
+         *     person saw (`expected_status`).
+         */
+        ProductionEventCreate: {
+            /** Expected Status */
+            expected_status: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "advance" | "undo";
+        };
+        /**
+         * ProductionEventOut
+         * @description One status change: `type` is "advance" or "undo".
+         */
+        ProductionEventOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** From Status */
+            from_status: string;
+            /** To Status */
+            to_status: string;
+            /** Type */
+            type: string;
+            /** Username */
+            username: string | null;
+        };
+        /** ProductionOrderList */
+        ProductionOrderList: {
+            /** Items */
+            items: components["schemas"]["ProductionOrderSummary"][];
+        };
+        /**
+         * ProductionOrderOut
+         * @description One order with every plate (voided ones included), its status history
+         *     oldest first and its linked declarations. No prices, payment or receipt.
+         */
+        ProductionOrderOut: {
+            /** Client Order Number */
+            client_order_number: string | null;
+            /** Customer */
+            customer: string;
+            /** Declaration Ids */
+            declaration_ids: number[];
+            /** Delivery Date */
+            delivery_date: string | null;
+            /** Events */
+            events: components["schemas"]["ProductionEventOut"][];
+            /** Id */
+            id: number;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Plates */
+            plates: components["schemas"]["ProductionPlateOut"][];
+            /** Status */
+            status: string;
+            /** Status Changed At */
+            status_changed_at: string | null;
+            /** Tracking Number */
+            tracking_number: string | null;
+        };
+        /**
+         * ProductionOrderSummary
+         * @description One order on the board: `plates` holds its non-voided plates.
+         */
+        ProductionOrderSummary: {
+            /** Customer */
+            customer: string;
+            /** Delivery Date */
+            delivery_date: string | null;
+            /** Has Declaration */
+            has_declaration: boolean;
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+            /** Plates */
+            plates: components["schemas"]["ProductionPlateSummary"][];
+            /** Status */
+            status: string;
+            /** Status Changed At */
+            status_changed_at: string | null;
+        };
+        /** ProductionPlateOut */
+        ProductionPlateOut: {
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Is Batch Replacement */
+            is_batch_replacement: boolean;
+            /** Is Plate Annulled */
+            is_plate_annulled: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+        };
+        /** ProductionPlateSummary */
+        ProductionPlateSummary: {
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate Type */
+            plate_type: string;
+        };
         /** RoleCreate */
         RoleCreate: {
             /** Label */
@@ -697,6 +876,22 @@ export interface components {
              * @default null
              */
             permissions: string[] | null;
+        };
+        /** StatusConflictDetail */
+        StatusConflictDetail: {
+            /** Code */
+            code: string;
+            /** Current Status */
+            current_status: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * StatusConflictResponse
+         * @description 409 status_changed: the step can't be made from the order's status now.
+         */
+        StatusConflictResponse: {
+            error: components["schemas"]["StatusConflictDetail"];
         };
         /** UserCreate */
         UserCreate: {
@@ -1331,6 +1526,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    production_api_list_production_orders_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                customer?: string | null;
+                delivery_from?: string | null;
+                delivery_to?: string | null;
+                q?: string | null;
+                delivered_since?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    production_api_get_production_order__int_order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    production_api_create_production_event__int_order_id__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionEventCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusConflictResponse"];
                 };
             };
         };
