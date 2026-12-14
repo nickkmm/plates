@@ -396,6 +396,10 @@ EXPORT_HEADERS = (
 )
 
 
+# The 1-based columns of EXPORT_HEADERS that hold text.
+_EXPORT_TEXT_COLUMNS = (2, 3, 4, 7, 8, 9)
+
+
 class InvalidFilterError(ValueError):
     """A filter of the orders API is not valid; the message is the Spanish
     one for the staff."""
@@ -563,6 +567,12 @@ def _workbook(rows: list[orders_repository.OrderListRow]) -> bytes:
             "Sí" if row.is_possible_duplicate else "No",
         ])
         sheet.cell(row=sheet.max_row, column=1).number_format = "yyyy-mm-dd"
+        # Free text (a customer's name, an order number) is kept literal:
+        # openpyxl would store a value starting with "=" as a live formula.
+        for column in _EXPORT_TEXT_COLUMNS:
+            cell = sheet.cell(row=sheet.max_row, column=column)
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()

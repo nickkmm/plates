@@ -360,6 +360,14 @@ class TestExport:
         assert sorted(oldest[3].split(", ")) == ["BOGOTA", "CALI"]
         assert oldest[4:] == (3, 2000, "EFECTIVO", "Lista para entregar", "Sí")
 
+    def test_text_is_never_a_formula(self, admin, db_conn):
+        _order(db_conn, "=2+2", requested_by="=1+1", plates=({"plate_number": "ABC123", "city": "=HYPERLINK(1)"},))
+        sheet = _workbook(admin.get(EXPORT_URL))
+        for column, value in ((2, "=2+2"), (3, "=1+1"), (4, "=HYPERLINK(1)")):
+            cell = sheet.cell(row=2, column=column)
+            assert cell.data_type == "s"
+            assert cell.value == value
+
     def test_limit_is_ignored(self, admin, db_conn):
         for n in range(3):
             _order(db_conn, str(n), plates=())
