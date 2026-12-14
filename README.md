@@ -46,12 +46,14 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 
 ### Production
 
-- «Producción» (`/produccion`): a status board where each order moves
-  *Por realizar* → *En realización* → *Lista para entregar* → *Entregada*,
-  with an undo for the last change.
-- The order detail (`/produccion/<order_id>`) shows the plates, the linked
-  declarations with their photos, and the order's status history, without
-  prices or payment data.
+- «Producción» (`/production`, the Next.js front end): a kanban board where
+  each order moves *Por realizar* → *En realización* → *Lista para entregar*
+  → *Entregada* with a button or by dragging its card, with Undo, a list
+  view, filters and a wall-display mode. Delivering asks for the recipient's
+  signature.
+- The read-only order detail (`/produccion/<order_id>`) shows the plates,
+  the linked declarations with their photos, and the order's status history,
+  without prices or payment data.
 
 ### Admin
 

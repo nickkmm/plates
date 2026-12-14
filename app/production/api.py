@@ -3,7 +3,7 @@ one order's detail, the status steps (advance or undo) and the signed
 delivery with its signature download.
 
 Routes stay thin: read the input, call app/production/service.py (the
-transition rules and the step permissions the Jinja board also uses), return a
+transition rules and the step permissions the Next.js board mirrors), return a
 schema from app/production/schemas.py. Reading needs production.view; a step
 needs production.manage or production.deliver, and then may_advance /
 may_undo decide, from the posted expected_status, whether this user may make

@@ -1,11 +1,15 @@
 # Production
 
-The **Producción** screen (`/produccion`) is where the production team sees
+The **Producción** board (`/production`) is where the production team sees
 all the orders created by the point of sale and takes them through to
-delivery. The business rules are in `app/production/service.py` (no Flask) and
-the data layer in `app/production/repository.py`; the screen is in
-`app/production/routes.py` with the templates `production.html` and
-`production_detail.html`.
+delivery. The board is the Next.js screen `frontend/src/app/(app)/production`
+(see [`FRONTEND.md`](FRONTEND.md), "Production (`/production`)"), which
+moves orders through the JSON API `app/production/api.py`; the old URL
+`/produccion` answers a 301 to `/production` (`deploy/nginx/routes/production.conf`).
+The business rules are in `app/production/service.py` (no Flask) and the data
+layer in `app/production/repository.py`. The read-only order detail
+`/produccion/<order_id>` is still Flask's: `app/production/routes.py` with
+the template `production_detail.html`.
 
 ## The full flow
 
@@ -17,16 +21,17 @@ the data layer in `app/production/repository.py`; the screen is in
 3. **Order.** With the declaration approved, the point of sale creates the
    order in `/ingest` («Crear pedido»). The order starts in the state *Por realizar* (to be made) and
    the declaration becomes *Atendida* (handled).
-4. **Production.** Production opens the order at `/produccion/<order_id>`, sees
-   the order data, the plates and the linked declarations (with the photos of
-   the ID card and of the ownership cards) and advances it: *En realización* (in progress) and then
-   *Lista para entregar* (ready for delivery).
+4. **Production.** Production advances the order on the board, with the
+   card's button or by dragging the card: *En realización* (in progress) and
+   then *Lista para entregar* (ready for delivery). The order's number opens
+   its read-only detail at `/produccion/<order_id>`: the order data, the
+   plates and the linked declarations (with the photos of the ID card and of
+   the ownership cards), with no state buttons.
 5. **Delivery.** When the customer picks up the plates, production or the
-   point of sale marks it *Entregada* (delivered). Through the JSON API this
-   needs the recipient's name and signature (`POST
-   /api/production-orders/<order_id>/delivery`, stored in `order_deliveries`);
-   the Jinja board's «Marcar entregada» still delivers without a signature
-   until the Next board replaces it.
+   point of sale delivers it from the board («Entregar», or a drag to
+   *Entregada*), which opens the delivery panel: the recipient's name and
+   signature (`POST /api/production-orders/<order_id>/delivery`, stored in
+   `order_deliveries`). Every delivery is signed.
 
 The production screen **does not show** prices, payment method, payment date,
 receipt, the declarant's signature or the notarized PDF.
@@ -38,10 +43,10 @@ stateDiagram-v2
     [*] --> pending: the point of sale creates the order
     pending --> in_progress: Empezar realización
     in_progress --> ready: Marcar lista para entregar
-    ready --> delivered: Marcar entregada
-    delivered --> ready: Deshacer último cambio
-    ready --> in_progress: Deshacer último cambio
-    in_progress --> pending: Deshacer último cambio
+    ready --> delivered: Entregar (signed)
+    delivered --> ready: Devolver a Lista para entregar (voids the delivery)
+    ready --> in_progress: Devolver a En realización
+    in_progress --> pending: Devolver a Por realizar
 ```
 
 | Stored value | Label on screen |
@@ -68,11 +73,13 @@ The state is also shown, as a badge, in the list and detail of
 | `production.deliver` | admin, production, point_of_sale | Mark a ready order as delivered and undo that delivery |
 
 The point of sale only has `production.deliver`: on an order that is *Lista para
-entregar* it sees «Marcar entregada», and on an *Entregada* order it sees «Deshacer último
-cambio» (goes back to *Lista para entregar*). Any other step returns 403 and
-changes nothing.
+entregar* it sees «Entregar», and on an *Entregada* order the card's menu offers
+«Devolver a Lista para entregar» (after a confirmation, since it voids the
+signed delivery). Any other step returns 403 and changes nothing. The board
+mirrors these rules (`mayAdvance` / `mayUndo` in
+`frontend/src/features/production/steps.ts`) to hide what a user can't do.
 
-Undoing a delivery (on the board or through the API) voids its signed
+Undoing a delivery (through the API, which the board uses) voids its signed
 delivery row, if it has one, and keeps the signature file; the order can then
 be delivered again. An order that was ever delivered with a signature (an
 active or voided row) can't be deleted in `/records` nor replaced in
@@ -81,12 +88,12 @@ eliminar.» and change nothing.
 
 ## Stale state
 
-Each button sends the state the person was looking at (`expected_status`).
+Each step sends the state the person was looking at (`expected_status`).
 The change is only made if the order is still in that state; if someone moved
-it in the meantime, the page is shown again with the message «El estado de la
-orden cambió mientras tanto. Revisa el estado actual e inténtalo de nuevo.»
-(the order's state changed in the meantime; check the current state and try again)
-(400) and nothing is saved. This way two people clicking at the same time
+it in the meantime, nothing is saved and the board puts the card back,
+shows the message «El estado de la orden cambió mientras tanto. Revisa el
+estado actual e inténtalo de nuevo.» (the order's state changed in the
+meantime; check the current state and try again) and reloads the orders. This way two people clicking at the same time
 never move the order two steps.
 
 The JSON API (`POST /api/production-orders/<order_id>/events`) applies the same
@@ -99,15 +106,13 @@ Advancing a delivered order, undoing a pending one and an unknown
 
 | Method | Route | Permission | What it does |
 |---|---|---|---|
-| GET | `/produccion` | `production.view` | Board: tabs by state (`?status=`), search by order number or plate (`?q=`) |
-| GET | `/produccion/<order_id>` | `production.view` | Order detail: data, plates, linked declarations, history and actions |
+| GET | `/production` | `production.view` | The Next.js board (nginx); `/produccion` answers a 301 to it |
+| GET | `/produccion/<order_id>` | `production.view` | Read-only order detail: data, plates, linked declarations and history |
 | GET | `/produccion/<order_id>/declarations/<declaration_id>/file/<kind>` | `production.view` | ID card photo (`id_front`, `id_back`) of a declaration linked to the order |
 | GET | `/produccion/<order_id>/declarations/<declaration_id>/cards/<card_id>/photo/<side>` | `production.view` | Photo of an ownership card (`front`, `back`, `used_plates`) of a declaration linked to the order |
-| POST | `/produccion/<order_id>/advance` | `production.manage` or `production.deliver` | Advances the order one step (with `expected_status`) |
-| POST | `/produccion/<order_id>/undo` | `production.manage` or `production.deliver` | Undoes the last step (with `expected_status`) |
 | GET | `/api/production-orders` | `production.view` | JSON list of the board: filters `status` (one or several, comma-separated), `customer`, `delivery_from` / `delivery_to`, `q` and `delivered_since` (delivered orders only from today in Colombia by default) |
 | GET | `/api/production-orders/<order_id>` | `production.view` | JSON detail: header, every plate, the history (`advance` / `undo` events) and the linked declaration ids, without prices |
-| POST | `/api/production-orders/<order_id>/events` | `production.manage` or `production.deliver` | JSON step: `{"type": "advance" \| "undo", "expected_status"}`, the same step rules as the board's buttons; 409 `status_changed` on a stale state; 409 `signature_required` for an advance from `ready` |
+| POST | `/api/production-orders/<order_id>/events` | `production.manage` or `production.deliver` | JSON step: `{"type": "advance" \| "undo", "expected_status"}`, the step rules of `may_advance` / `may_undo`; 409 `status_changed` on a stale state; 409 `signature_required` for an advance from `ready` |
 | POST | `/api/production-orders/<order_id>/delivery` | `production.manage` or `production.deliver` | Signed delivery (multipart): recipient name, optional document, signature PNG and `expected_status` |
 | GET | `/api/production-orders/<order_id>/delivery/signature` | `production.view` or `records.view` | The active delivery's signature PNG |
 | GET | `/api/declarations/<declaration_id>/files/<kind>` | `production.view` (or `declarations.review`) | ID card photo (`id_front`, `id_back`) of a declaration linked to an order; any other kind, or a declaration without an order, answers 404 `not_found` to production staff |
@@ -117,6 +122,6 @@ The JSON API (`app/production/api.py`) is described in full in
 [`WEB.md`](WEB.md), "Production endpoints"; the declaration photo endpoints
 (`app/declarations/api.py`, shared with the declarations staff, who also get
 the signature, the PDFs and the photos ZIP there) in "Declaration file
-endpoints". Both the board and the API decide
-who may make each step with `may_advance` / `may_undo` in
-`app/production/service.py`.
+endpoints". The API decides who may make each step with `may_advance` /
+`may_undo` in `app/production/service.py`; the board mirrors them only to
+hide the steps a user can't make.

@@ -15,7 +15,7 @@ serving uploaded files (`resolve_upload_path`, `send_stored_file`,
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
-`/produccion` and `/cuadre` routes live in their domain packages,
+`/produccion/<id>` order detail and the `/cuadre` routes live in their domain packages,
 `app/production/routes.py` (see [`PRODUCTION.md`](PRODUCTION.md)) and
 `app/cash_summary/routes.py`; their
 templates stay in `app/web/templates/`. The `/ingest`, `/records` and
@@ -496,12 +496,12 @@ without the permission.
 There is no way to edit or delete an Alistamiento through the API.
 
 **Production endpoints** (`app/production/api.py`, rules in
-`app/production/service.py`; the future Next.js board will be built on
+`app/production/service.py`; the Next.js `/production` board is built on
 them). Reads need `production.view`; the POST needs `production.manage` or
 `production.deliver`, and then `may_advance` / `may_undo` decide from the
-posted `expected_status` whether this user may make that step (the same rule
-as the Jinja `/produccion` board, see `PRODUCTION.md`, "Who can do each
-step"). Every answer carries `Cache-Control: no-store`; every endpoint also
+posted `expected_status` whether this user may make that step (see
+`PRODUCTION.md`, "Who can do each step"; the board mirrors the rule to hide
+the steps a user can't make). Every answer carries `Cache-Control: no-store`; every endpoint also
 answers **401** `not_authenticated` without a valid access token and **403**
 `forbidden` without the permission. No answer carries prices, payment,
 receipt, the declarant's signature or the notarized PDF. Delivering

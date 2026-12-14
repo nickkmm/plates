@@ -12,8 +12,8 @@ people clicking at once never move an order two steps: the second gets the
 "cambió mientras tanto" ValueError and nothing changes.
 
 **Who may make each step** is decided from permission codes by may_advance /
-may_undo, shared by the Jinja board (app/production/routes.py) and the JSON
-API (app/production/api.py): production.manage makes every step;
+may_undo, used by the JSON API (app/production/api.py) and mirrored by the
+Next.js board (frontend/src/features/production/steps.ts): production.manage makes every step;
 production.deliver only marks a ready order delivered and undoes that
 delivery. The transition functions themselves take no role.
 

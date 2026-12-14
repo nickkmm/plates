@@ -710,11 +710,12 @@ role or permission.
 
 **Step permissions**: `may_advance(status, permissions)` /
 `may_undo(status, permissions)` decide who may make each step from a
-collection of permission codes (the access token's `perms`), and are shared
-by the Jinja board (`routes.py`) and the JSON API (`api.py`):
+collection of permission codes (the access token's `perms`), and are used by
+the JSON API (`api.py`) and mirrored by the Next.js board
+(`frontend/src/features/production/steps.ts`):
 `production.manage` allows every step; otherwise `production.deliver` allows
 only advancing from `ready` and undoing from `delivered`; anything else is
-denied. Both callers judge the posted `expected_status`, before the
+denied. The API judges the posted `expected_status`, before the
 transition runs.
 
 **JSON API helpers**: `event_type(from_status, to_status)` is `"advance"` when
@@ -742,8 +743,9 @@ decoded with the stdlib to refuse a blank one: every pixel transparent or the
 same colour; `UploadError` with a Spanish message otherwise).
 `revert_order` from `delivered` voids the active delivery
 (`void_active_delivery`, `voided_by` = the user) and keeps the file;
-`advance_order` is unchanged, so the Jinja board still delivers without a
-signature. `has_delivery(conn, order_id)` (any row, active or voided) is
+`advance_order` is unchanged; it no longer reaches `delivered` from any
+screen, since the Jinja board that delivered unsigned is retired and the API's
+`/events` answers `signature_required` for an advance from `ready`. `has_delivery(conn, order_id)` (any row, active or voided) is
 what `app/orders` calls before deleting an order: `records_delete` and
 `replace_order` (which raises `OrderDeliveredError`) refuse such an order
 with `MSG_DELIVERED_WITH_SIGNATURE` («Este pedido ya se entregó con firma; no
