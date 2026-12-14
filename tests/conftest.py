@@ -148,7 +148,7 @@ from app.shared.normalize import INVENTORY_CATEGORIES  # noqa: E402
 
 TABLES = (
     "plates", "production_orders", "blank_preparations", "inventory_categories",
-    "customers", "users", "user_roles", "plate_type_prices", "refresh_tokens",
+    "customers", "users", "user_roles", "plate_type_prices", "refresh_tokens", "order_deliveries",
 )
 _SCHEMA_PATH = os.path.join(_REPO_ROOT, "init.sql")
 

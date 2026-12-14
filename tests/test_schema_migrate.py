@@ -50,6 +50,7 @@ _0017_SQL = (_MIGRATIONS_DIR / "0017_permissions.sql").read_text(encoding="utf-8
 _0018_SQL = (_MIGRATIONS_DIR / "0018_user_roles.sql").read_text(encoding="utf-8")
 _0019_SQL = (_MIGRATIONS_DIR / "0019_refresh_tokens.sql").read_text(encoding="utf-8")
 _0020_SQL = (_MIGRATIONS_DIR / "0020_fill_customer_document_type.sql").read_text(encoding="utf-8")
+_0021_SQL = (_MIGRATIONS_DIR / "0021_order_deliveries.sql").read_text(encoding="utf-8")
 _0004_SQL = (_MIGRATIONS_DIR / "0004_translate_role_values_to_english.sql").read_text(encoding="utf-8")
 
 # Snapshot of init.sql exactly as it was immediately BEFORE the Fase 1
@@ -106,7 +107,7 @@ _APP_TABLES = (
     "production_orders", "plates", "blank_preparations", "inventory_categories",
     "customers", "users", "plate_type_prices", "schema_migrations", "plate_types",
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
-    "production_order_events", "permissions", "user_roles", "refresh_tokens",
+    "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
 )
 
 
@@ -1495,6 +1496,54 @@ class TestFillCustomerDocumentType:
             ("J", None, "   "),
         ]
         assert second == first
+
+
+class TestOrderDeliveries:
+    """app/migrations/0021_order_deliveries.sql: the signed deliveries, at most
+    one non-voided row per order."""
+
+    @staticmethod
+    def _deliver(cur, order_id: int) -> None:
+        cur.execute(
+            "INSERT INTO order_deliveries (production_order_id, received_by_name, signature_key) "
+            "VALUES (%s, 'ANA', 'k.png')",
+            (order_id,),
+        )
+
+    def test_0021_order_deliveries_sql_is_safe_to_apply_twice_directly(self, db_conn):
+        order_id = _insert_order(db_conn, "PEDRO", "9100")
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            self._deliver(cur, order_id)
+            cur.execute(_0021_SQL)
+            cur.execute(_0021_SQL)
+            cur.execute("SELECT count(*) FROM order_deliveries")
+            assert cur.fetchone() == (1,)
+
+    def test_a_second_active_row_for_one_order_is_rejected_until_the_first_is_voided(self, db_conn):
+        order_id = _insert_order(db_conn, "PEDRO", "9101")
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            self._deliver(cur, order_id)
+            cur.execute("SAVEPOINT second_active")
+            with pytest.raises(psycopg.errors.UniqueViolation):
+                self._deliver(cur, order_id)
+            cur.execute("ROLLBACK TO SAVEPOINT second_active")
+            cur.execute("UPDATE order_deliveries SET voided_at = now() WHERE production_order_id = %s", (order_id,))
+            self._deliver(cur, order_id)
+            cur.execute(
+                "SELECT count(*), count(*) FILTER (WHERE voided_at IS NULL) FROM order_deliveries "
+                "WHERE production_order_id = %s",
+                (order_id,),
+            )
+            assert cur.fetchone() == (2, 1)
+
+    def test_an_order_with_a_delivery_row_can_not_be_deleted(self, db_conn):
+        order_id = _insert_order(db_conn, "PEDRO", "9102")
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            self._deliver(cur, order_id)
+            cur.execute("SAVEPOINT delete_order")
+            with pytest.raises(psycopg.errors.ForeignKeyViolation):
+                cur.execute("DELETE FROM production_orders WHERE id = %s", (order_id,))
+            cur.execute("ROLLBACK TO SAVEPOINT delete_order")
 
 
 # --------------------------------------------------------------------------
