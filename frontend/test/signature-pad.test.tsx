@@ -1,11 +1,12 @@
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { SignaturePad, type SignaturePadHandle } from "@/components/signature-pad";
 
 // jsdom has no 2D canvas and no ResizeObserver: a fake context records the
 // fill color at each fillRect, and toBlob hands back a PNG blob.
 let fills: string[];
+let contexts: { strokeStyle: string; arc: Mock; lineTo: Mock }[];
 
 function fakeContext() {
   const context = {
@@ -25,11 +26,13 @@ function fakeContext() {
     stroke: vi.fn(),
     fillRect: vi.fn(() => fills.push(context.fillStyle)),
   };
+  contexts.push(context);
   return context;
 }
 
 beforeEach(() => {
   fills = [];
+  contexts = [];
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     () => fakeContext() as unknown as CanvasRenderingContext2D,
   );
@@ -53,19 +56,24 @@ afterEach(() => {
 function setup(disabled = false) {
   const ref = createRef<SignaturePadHandle>();
   const onChange = vi.fn();
-  render(
+  const pad = (locked: boolean) => (
     <SignaturePad
       ref={ref}
       label="Firma de quien recibe"
       clearLabel="Borrar firma"
       description="Firma a mano en el recuadro."
       onChange={onChange}
-      disabled={disabled}
-    />,
+      disabled={locked}
+    />
   );
-  const pad = screen.getByRole("img", { name: "Firma de quien recibe" });
-  const clearButton = screen.getByRole("button", { name: "Borrar firma" });
-  return { ref, onChange, pad, clearButton };
+  const { rerender } = render(pad(disabled));
+  return {
+    ref,
+    onChange,
+    lock: () => rerender(pad(true)),
+    pad: screen.getByRole("img", { name: "Firma de quien recibe" }),
+    clearButton: screen.getByRole("button", { name: "Borrar firma" }),
+  };
 }
 
 function stroke(pad: HTMLElement) {
@@ -122,6 +130,7 @@ describe("SignaturePad", () => {
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("image/png");
     expect(fills).toEqual(["#ffffff"]);
+    expect(contexts.at(-1)!.strokeStyle).toBe("#141414");
   });
 
   it("rejects when the canvas yields no blob", async () => {
@@ -141,5 +150,21 @@ describe("SignaturePad", () => {
     expect(ref.current!.isEmpty()).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
     expect(clearButton).toBeDisabled();
+  });
+
+  it("stops a stroke in progress when it becomes disabled", async () => {
+    const { ref, pad, lock } = setup();
+    const pointer = { isPrimary: true, pointerId: 1 };
+
+    fireEvent.pointerDown(pad, { ...pointer, clientX: 10, clientY: 20 });
+    lock();
+    fireEvent.pointerMove(pad, { ...pointer, clientX: 30, clientY: 40 });
+    fireEvent.pointerUp(pad, { ...pointer, clientX: 30, clientY: 40 });
+    await ref.current!.toPng();
+
+    // Only the first point was kept: the export paints a dot, no line.
+    const exported = contexts.at(-1)!;
+    expect(exported.arc).toHaveBeenCalledTimes(1);
+    expect(exported.lineTo).not.toHaveBeenCalled();
   });
 });

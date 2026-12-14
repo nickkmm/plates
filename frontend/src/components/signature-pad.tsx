@@ -62,13 +62,13 @@ export function SignaturePad({ label, clearLabel, description, onChange, disable
 
   useEffect(() => {
     repaint();
-    const theme = new MutationObserver(repaint);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(repaint);
-    if (canvas.current) resize?.observe(canvas.current);
+    const themeObserver = new MutationObserver(repaint);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(repaint);
+    if (canvas.current) resizeObserver?.observe(canvas.current);
     return () => {
-      theme.disconnect();
-      resize?.disconnect();
+      themeObserver.disconnect();
+      resizeObserver?.disconnect();
     };
   }, [repaint]);
 
@@ -123,7 +123,7 @@ export function SignaturePad({ label, clearLabel, description, onChange, disable
   };
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!current.current || !event.isPrimary) return;
+    if (disabled || !current.current || !event.isPrimary) return;
     current.current.points.push(pointOf(event));
     repaint();
   };
