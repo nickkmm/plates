@@ -39,7 +39,7 @@ describe("nav config", () => {
         "Producción",
         [
           ["Tablero", "/produccion", "production.view", true],
-          ["Inventario", "/inventory", "inventory.manage", true],
+          ["Inventario", "/inventory", "inventory.manage", false],
         ],
       ],
       ["Declaraciones", [["Declaraciones", "/declaraciones", "declarations.review", true]]],

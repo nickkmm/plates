@@ -43,7 +43,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Producción",
     items: [
       { id: "produccion", label: "Tablero", href: "/produccion", permission: "production.view", icon: SquareKanbanIcon, legacy: true },
-      { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon, legacy: true },
+      { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon, legacy: false },
     ],
   },
   {

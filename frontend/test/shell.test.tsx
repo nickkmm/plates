@@ -93,7 +93,7 @@ describe("app shell", () => {
   });
 
   it("opens the palette with Ctrl+K and goes to an entry with a full page load", async () => {
-    mockApi(["inventory.manage", "orders.capture"]);
+    mockApi(["production.view", "orders.capture"]);
     renderShell();
     await screen.findByRole("navigation", { name: "Principal" });
 
@@ -103,11 +103,11 @@ describe("app shell", () => {
     expect(within(dialog).getByRole("option", { name: "Nuevo pedido" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Cuadre de hoy" })).not.toBeInTheDocument();
 
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "invent" } });
-    expect(within(dialog).getAllByRole("option").map((option) => option.textContent)).toEqual(["Inventario"]);
-    fireEvent.click(within(dialog).getByRole("option", { name: "Inventario" }));
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "tabl" } });
+    expect(within(dialog).getAllByRole("option").map((option) => option.textContent)).toEqual(["Tablero"]);
+    fireEvent.click(within(dialog).getByRole("option", { name: "Tablero" }));
 
-    expect(assign).toHaveBeenCalledWith("/inventory");
+    expect(assign).toHaveBeenCalledWith("/produccion");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
