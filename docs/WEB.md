@@ -346,8 +346,12 @@ user's set of roles, deactivating them or resetting their password revokes
 all their refresh tokens in the same transaction as the change, so their next
 `/api/auth/refresh` answers 401; their access token lasts at most 5 more
 minutes. Saving the form unchanged, or reactivating a user, revokes nothing.
-Editing a role's permissions doesn't revoke either: holders get the new
-permissions at their next refresh. The users API (`app/auth/users_api.py`)
+In the roles API (`app/auth/roles_api.py`), `PATCH /api/roles/{name}` that
+changes a role's set of permissions revokes the refresh tokens of every user
+holding that role, active or not, in the same transaction; a PATCH that only
+changes the label, or changes nothing, revokes nothing. Editing a role's
+permissions on the Flask `/usuarios/roles` screen doesn't revoke: holders
+get the new permissions at their next refresh. The users API (`app/auth/users_api.py`)
 revokes the same way: `PATCH /api/users/{user_id}` when the set of roles
 changes or the user is deactivated, and `PUT /api/users/{user_id}/password`
 always; a PATCH that leaves both unchanged revokes nothing.
@@ -516,20 +520,44 @@ internal role names, sorted; no answer ever carries the password hash.
 There is no way to delete a user, rename one or change one's own password
 through the API.
 
-**Roles endpoints** (`app/auth/roles_api.py`): only the read-only list, which
-the `/users` screen needs for its role checkboxes, its role filter and its
-role labels. It needs `users.manage`, answers **401** `not_authenticated`
-without a valid access token and **403** `forbidden` without the permission,
-and every answer carries `Cache-Control: no-store`. A role is
+**Roles endpoints** (`app/auth/roles_api.py`): the roles and the permission
+catalog. The `/users` screen reads the list for its role checkboxes, its
+role filter and its role labels; the rest is for the roles admin (the Flask
+`/usuarios/roles` screen until the Next.js one replaces it). The rules and
+messages are `app/auth/service.py`'s, the same as that screen's, except that
+an unknown permission code is refused instead of dropped. Every endpoint
+needs `users.manage`, answers **401** `not_authenticated` without a valid
+access token and **403** `forbidden` without the permission; the writes
+answer **403** `missing_requested_with` without `X-Requested-With`; every
+answer carries `Cache-Control: no-store`. In the list a role is
 `{"name", "label"}`: the internal name (used as the value of a user's
-`roles`) and the Spanish label to show.
+`roles`) and the Spanish label to show. A role detail is
+`{"name", "label", "is_system", "user_count", "permissions"}`: `user_count`
+counts its users, active or not, and `permissions` its codes sorted
+alphabetically (for `admin`, every catalog code, whatever
+`role_permissions` stores). A body that is not a JSON object, misses a
+required key, has a wrong type or an unknown key answers **400**
+`invalid_body` "No pudimos leer los datos del rol. Recarga la página e
+intenta de nuevo.". The body rules run in this order, first failure only: an
+unknown permission code (**400** `invalid_fields`, `fields.permissions`
+"Elige un permiso válido."), a blank label or one over 60 characters after
+trimming (`fields.label` "Escribe el nombre del rol."), a label equal to
+another role's ignoring case and accents (**409** `role_label_exists` "Ya
+existe un rol con ese nombre."), no permission (`fields.permissions` "Marca
+al menos un permiso."). Repeated codes are kept once.
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
+| GET | `/api/permissions` | — | **200** `{"items": [{"code", "label"}]}`: every permission in the catalog, in display order (`repository.list_permissions`) |
 | GET | `/api/roles` | — | **200** `{"items": [role]}`: every role, system roles first, then by label (`repository.list_roles`) |
+| POST | `/api/roles` | `{"label", "permissions"}` | **201** the new role detail: a custom role, its name `custom_` plus 8 hex digits, the label trimmed; **400** `invalid_body`; **400** `invalid_fields` with `fields.label` or `fields.permissions` (the messages above); **409** `role_label_exists` |
+| GET | `/api/roles/{name}` | — | **200** the role detail; **404** `not_found` |
+| PATCH | `/api/roles/{name}` | `{"label"?, "permissions"?}` | **200** the stored role detail: an omitted key keeps its value, `{}` changes nothing; revokes the holders' refresh tokens when the set of permissions changes (see "Revocation"); **400** `invalid_body` (also for an explicit `null`); **400** `invalid_fields` with `fields.label` "No se puede cambiar el nombre de un rol del sistema." (a system role other than `admin` sent with a label different from its stored one) or the messages above; **404** `not_found` (checked first); **409** `admin_role_read_only` "El rol de administrador siempre tiene todos los permisos y no se puede cambiar." (any PATCH on `admin`) or `role_label_exists` |
+| DELETE | `/api/roles/{name}` | — | **204** empty, the role and its permission rows deleted; **404** `not_found`; **409** `system_role` "No se puede eliminar un rol del sistema." or `role_in_use` "No se puede eliminar un rol con usuarios asignados." (some user, active or not, holds it) |
 
-Creating, editing and deleting roles has no API yet: that is still the Flask
-`/usuarios/roles` screen.
+The permission catalog itself can't be changed through the API: it is
+`app/auth/permissions.py` plus migrations. A role's internal name never
+changes.
 
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the
