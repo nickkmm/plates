@@ -49,8 +49,8 @@ SUMMARY_KEYS = {
 }
 DETAIL_KEYS = {
     "id", "order_number", "order_date", "customer", "delivery_date", "client_order_number",
-    "tracking_number", "notes", "status", "status_changed_at", "plates", "events", "declaration_ids",
-    "delivery",
+    "tracking_number", "notes", "received_by", "status", "status_changed_at", "plates", "events",
+    "declaration_ids", "delivery",
 }
 DELIVERY_KEYS = {
     "legacy", "received_by_name", "received_by_document", "delivered_at", "delivered_by", "has_signature",
@@ -389,6 +389,11 @@ class TestDetail:
             ("undo", "ready", "in_progress", PRODUCCION_USERNAME),
         ]
         assert body["declaration_ids"] == sorted([first, second])
+
+    def test_received_by_is_the_stored_name_or_null(self, admin, db_conn):
+        named, unnamed = _order(db_conn, "8001", received_by="JUAN PEREZ"), _order(db_conn, "8002", received_by=None)
+        assert admin.get(_url(named)).get_json()["received_by"] == "JUAN PEREZ"
+        assert admin.get(_url(unnamed)).get_json()["received_by"] is None
 
     def test_fully_voided_order_still_answers(self, admin, db_conn):
         order_id = _order(db_conn, plates=({"plate_number": "VVV111", "is_voided": True},))

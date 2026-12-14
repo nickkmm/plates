@@ -97,6 +97,7 @@ class ProductionOrderRecord:
     client_order_number: str | None
     tracking_number: str | None
     notes: str | None
+    received_by: str | None
     production_status: str
     status_changed_at: datetime | None
     declaration_ids: list[int]
@@ -279,7 +280,7 @@ def get_production_order(conn: psycopg.Connection[DictRow], order_id: int) -> Pr
         cur.execute(
             f"""
             SELECT o.id, o.order_number, o.order_date, o.requested_by, o.delivery_date,
-                   o.client_order_number, o.tracking_number, o.notes, o.production_status,
+                   o.client_order_number, o.tracking_number, o.notes, o.received_by, o.production_status,
                    {_STATUS_CHANGED_AT} AS status_changed_at,
                    COALESCE(
                        (SELECT array_agg(d.id ORDER BY d.id) FROM declarations d

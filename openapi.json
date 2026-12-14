@@ -1161,7 +1161,7 @@
         "type": "object"
       },
       "ProductionOrderOut": {
-        "description": "One order with every plate (voided ones included), its status history\noldest first, its linked declarations and, once delivered, its delivery\n(null before). No prices, payment or receipt.",
+        "description": "One order with every plate (voided ones included), its status history\noldest first, its linked declarations and, once delivered, its delivery\n(null before). No prices, payment or receipt. `received_by` is the name\ntyped at the point of sale for who will pick the order up (read-only).",
         "properties": {
           "client_order_number": {
             "anyOf": [
@@ -1245,6 +1245,17 @@
             "title": "Plates",
             "type": "array"
           },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -1282,6 +1293,7 @@
           "client_order_number",
           "tracking_number",
           "notes",
+          "received_by",
           "status",
           "status_changed_at",
           "plates",
