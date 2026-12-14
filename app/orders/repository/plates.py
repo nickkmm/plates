@@ -13,12 +13,13 @@ contract that applies to every function here.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 import psycopg
-from psycopg.rows import DictRow
+from psycopg.rows import DictRow, class_row
 
 from app.customers.repository.ownership_cards import card_id_for_order_plate
 from app.pricing.repository import current_prices
@@ -61,6 +62,38 @@ def find_orders_for_plate(conn: psycopg.Connection[DictRow], plate_number: str) 
             ORDER BY o.order_date
             """,
             (plate_number,),
+        )
+        return cur.fetchall()
+
+
+@dataclass
+class MatchedPlate:
+    """A plate an exact plate_number lookup of the orders API matched."""
+
+    order_id: int
+    id: int
+    plate_number: str
+    plate_type: str
+    quantity: int
+    city: str | None
+
+
+def plates_with_number(
+    conn: psycopg.Connection[DictRow], order_ids: Collection[int], plate_number: str,
+) -> list[MatchedPlate]:
+    """The non-voided plates of those orders with exactly this plate_number
+    (find_orders_for_plate's rule), by id; [] without querying for no order."""
+    if not order_ids:
+        return []
+    with conn.cursor(row_factory=class_row(MatchedPlate)) as cur:
+        cur.execute(
+            """
+            SELECT p.order_id, p.id, p.plate_number, p.plate_type, p.quantity, p.city
+            FROM plates p
+            WHERE p.order_id = ANY(%s) AND p.plate_number = %s AND p.is_voided = false
+            ORDER BY p.id
+            """,
+            (list(order_ids), plate_number),
         )
         return cur.fetchall()
 
