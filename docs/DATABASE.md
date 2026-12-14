@@ -548,7 +548,7 @@ The recipient's signature of a delivered order: one row for each signed
 delivery, written by `POST /api/production-orders/{id}/delivery` (see
 [`WEB.md`](WEB.md), "Production endpoints") in the same transaction as the
 `ready → delivered` event. Undoing the delivery (`revert_order` from
-`delivered`, through the API or the Jinja board) voids the row instead of
+`delivered`, through the API) voids the row instead of
 deleting it and keeps the PNG, so every signature stays auditable.
 
 | Column | Type | Constraint/Default | Note |
@@ -829,8 +829,9 @@ That is why a `delivered` order with no history does not mean someone marked
 it as delivered: it predates the production board.
 
 Likewise, a `delivered` order with no active `order_deliveries` row was
-delivered without a signature: before `0021`, or through the Jinja
-`/produccion/<id>/advance` (unsigned until the Next board replaces it). The
+delivered without a signature: before `0021`, or through the retired Jinja
+board's `/produccion/<id>/advance`, which delivered unsigned until the Next
+`/production` board replaced it. The
 API detail reports it as `delivery: {"legacy": true, ...}`.
 
 ### `order_number` without `UNIQUE`

@@ -350,19 +350,68 @@ Reference: Shopify POS and Square checkout.
   credit; the receipt-type and receipt-number fields go away because
   the receipt or invoice is created in Siigo from the order.
 
-### Production (`/produccion` today)
+### Production (`/production`)
 
 Reference: Odoo Manufacturing kanban and Shop Floor, Square's order views.
+The board is `src/app/(app)/production/` and `src/features/production/`,
+for `production.view` (a signed-in user without it gets "Sin permiso para
+esta pantalla"). nginx sends `/production` to Next and answers the old
+`/produccion` with a 301; the order detail `/produccion/<id>` is still the
+read-only Flask page, which the card's number links to with a full page load.
 
+- **Pattern:** Kanban / Board, with the list as a view mode of the same page.
+  `PageHeader` "Producción" with the view switch (*Tablero* / *Lista*) and
+  *Pantalla grande*.
 - **Board** with one column per state (*Por realizar*, *En realización*,
-  *Lista para entregar*, *Entregada* limited to today), with a count in each
-  column header.
-- **Card:** order number, customer, plate numbers, delivery date badge
-  (red overdue, amber today), declaration indicator.
-- Advance with one button on the card or by dragging it; a toast offers
-  **Undo** (today: open the detail page, then advance).
-- Toggle to a **list view** for searching; filters by customer and
-  delivery date; large-screen mode for a wall display in the workshop.
+  *Lista para entregar*, *Entregada* limited to today, the API's default),
+  each with the number of cards it holds after filtering. Columns stay when
+  empty, with one line ("Sin pedidos en realización"; "Ningún pedido coincide
+  con los filtros" while a filter is on). Below `lg` they scroll sideways
+  with snap inside their own container; the page never does.
+- **Card:** the N.º de pedido (a link to the detail; the card itself is not a
+  link), the customer (truncated, full text as tooltip), up to three plates
+  through `<Plate>` and "y N placas más" (a plate without a number shows its
+  type), a delivery-date badge (`danger` "Vencida, dd/mm/yyyy" before today
+  in Bogotá, `warning` "Hoy, dd/mm/yyyy", neutral later, none without a
+  date) and "Con declaración" when a declaration is linked.
+- **Steps:** the card's button makes the next step ("Empezar realización",
+  "Marcar lista para entregar"); on a ready order "Entregar" opens the
+  `DeliveryPanel` and never posts an `advance`. Dragging (`@dnd-kit/core`,
+  a mouse from anywhere on the card, touch and keyboard from its grip handle
+  "Mover pedido <n.º>", Spanish screen-reader announcements, arrows move one
+  column) to the next column makes the same step, to the previous column the
+  step back; any other drop puts the card back. The card's menu ("Más
+  acciones del pedido <n.º>") holds "Devolver a <estado anterior>", the
+  keyboard path for a step back. Undoing a delivery first asks with
+  `ConfirmDialog` ("Anular entrega"), since it voids the signed delivery,
+  and its toast has no *Deshacer*. Buttons, menu and drag show only for the
+  steps `mayAdvance` / `mayUndo` allow (`features/production/steps.ts`, equal
+  to `may_advance` / `may_undo`); a `production.view`-only user sees the
+  board read-only.
+- **Moves:** `useMoveOrder()` posts `events` with the status the user saw.
+  The card moves at once in every cached list and moves back on an error,
+  whose message is a toast; a `409` also refetches the lists. On success
+  "Pedido <n.º> pasó a <estado>" offers *Deshacer* (the opposite step).
+- **Freshness:** `useProductionOrders(filters)` refetches every 30 s and on
+  window focus.
+- **URL state** (`nuqs`): `view` (`board` by default, or `list`), `q`
+  (the always-visible search by order number or plate), `customer`, `from`
+  and `to` (the delivery-date range) and `display=wall`. The filters apply
+  to both views. "Filtros" shows the customer field and the
+  `DateRangePicker`; it starts open when the URL holds one of them.
+- **Client state:** `ProductionBoardProvider`
+  (`features/production/context/`) holds what is not server data nor URL
+  state: whether the filters are shown, the selected order (the one whose
+  `DeliveryPanel` is open, or the delivery waiting for its confirmation)
+  and the card being dragged, as three contexts (state, setters, drag).
+- **List view:** `DataTable` with N.º de pedido, Cliente, Placas, Entrega
+  (the card's badge), Declaración and Estado (`StatusBadge`); a click or
+  `Enter` on a row opens the detail (a full page load).
+- **Wall display** (`?display=wall`, a bookmarkable URL): the board in a
+  full-viewport layer over the shell (no sidebar, no top bar), with larger
+  type and plates (`<Plate size="lg">`), read-only, refreshing every 30 s
+  even while the tab is in the background; "Salir de pantalla grande" (or
+  `Esc`) returns.
 - **Delivering requires the recipient's signature** (see
   [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Delivery signature").
   *Entregar* opens a panel with the plates, *Nombre de quien recibe*,

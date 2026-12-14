@@ -3,8 +3,22 @@ import type { components } from "@/lib/api/schema";
 
 export type ProductionOrder = components["schemas"]["ProductionOrderOut"];
 export type ProductionPlate = components["schemas"]["ProductionPlateOut"];
+/** One order on the board: its non-voided plates, no order date. */
+export type ProductionOrderSummary = components["schemas"]["ProductionOrderSummary"];
+export type ProductionPlateSummary = components["schemas"]["ProductionPlateSummary"];
 
-export type ProductionOrderFilters = { status?: string; customer?: string; q?: string };
+/** GET /api/production-orders filters; delivery_from and delivery_to are YYYY-MM-DD. */
+export type ProductionOrderFilters = {
+  status?: string;
+  customer?: string;
+  delivery_from?: string;
+  delivery_to?: string;
+  q?: string;
+};
+
+/** The four steps in order: PRODUCTION_STATUSES in app/production/repository.py. */
+export const PRODUCTION_STATUSES = ["pending", "in_progress", "ready", "delivered"] as const;
+export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number];
 
 // The same labels as PRODUCTION_STATUS_LABELS in app/production/routes.py.
 export const PRODUCTION_STATUS_LABELS: Record<string, string> = {
@@ -12,6 +26,14 @@ export const PRODUCTION_STATUS_LABELS: Record<string, string> = {
   in_progress: "En realización",
   ready: "Lista para entregar",
   delivered: "Entregada",
+};
+
+// The forward button of each status. Ready opens the delivery panel instead
+// of posting an advance: a delivery needs the recipient's signature.
+export const ADVANCE_LABELS: Record<string, string> = {
+  pending: "Empezar realización",
+  in_progress: "Marcar lista para entregar",
+  ready: "Entregar",
 };
 
 /** The banner of an order that is no longer ready (a 409, or loaded in another status). */

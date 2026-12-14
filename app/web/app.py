@@ -29,9 +29,10 @@ and /users/roles):
                       GET /api/permissions (the JSON roles and
                       permissions API)
 and in each domain package's routes.py:
-  app/production/  -- GET /produccion, GET /produccion/<id> (+ its declaration
-                      photos), POST /produccion/<id>/advance|undo (the
-                      production board and its status steps)
+  app/production/  -- GET /produccion/<id> (+ its declaration photos), the
+                      read-only order detail; the board is the Next.js
+                      /production screen, and app/production/api.py
+                      serves /api/production-orders for it
   app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
                       report, Fase 5b)
 and app/customers/api.py serves /api/customers, the JSON API of the customers

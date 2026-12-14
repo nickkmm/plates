@@ -414,7 +414,7 @@ class TestDetail:
 
 class TestEvents:
     @pytest.mark.parametrize(("start", "after"), [("pending", "in_progress"), ("in_progress", "ready")])
-    def test_production_advances_from_every_status(self, production, db_conn, start, after):
+    def test_a_production_user_advances_from_every_status(self, production, db_conn, start, after):
         order_id = _order(db_conn)
         _set_status(db_conn, order_id, start)
         resp = _step(production, order_id, "advance", start)
@@ -432,7 +432,7 @@ class TestEvents:
     @pytest.mark.parametrize(("start", "after"), [
         ("delivered", "ready"), ("ready", "in_progress"), ("in_progress", "pending"),
     ])
-    def test_production_undoes_from_every_status(self, production, db_conn, start, after):
+    def test_a_production_user_undoes_from_every_status(self, production, db_conn, start, after):
         order_id = _order(db_conn)
         _set_status(db_conn, order_id, start)
         resp = _step(production, order_id, "undo", start)

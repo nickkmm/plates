@@ -12,7 +12,6 @@
     .tabs a { padding:.55rem 1rem; text-decoration:none; color:#555; font-weight:600; border-radius:8px 8px 0 0; }
     .tabs a:hover { background:#f3f6fb; }
     .tabs a.on { color:#0b6bcb; border-bottom:3px solid #0b6bcb; margin-bottom:-2px; }
-    .error { background:#fdecec; border:1px solid #d33; border-radius:8px; padding:1rem; color:#900; margin-bottom:1rem; }
     fieldset { border:1px solid #ddd; border-radius:10px; margin:0 0 1.2rem; padding:1rem; min-width:0; }
     legend { font-weight:600; padding:0 .4rem; }
     h3.sub { font-size:.95rem; margin:1rem 0 .5rem; color:#444; }
@@ -36,13 +35,7 @@
     .photos img { max-width:100%; width:240px; border:1px solid #ddd; background:#fff; display:block; }
     .photos figcaption { font-size:.8rem; color:#555; margin-top:.2rem; }
     .history { margin:0; padding-left:1.2rem; font-size:.9rem; }
-    .actions { display:flex; gap:.7rem; flex-wrap:wrap; align-items:center; background:#f7f7f7; border:1px solid #e3e3e3; border-radius:10px; padding:.9rem 1rem; margin-bottom:1.2rem; }
-    .actions form { margin:0; }
-    .actions p { margin:0; font-weight:600; }
-    button, a.back { border:0; border-radius:7px; padding:.5rem .9rem; font-size:.95rem; cursor:pointer; display:inline-block; text-decoration:none; }
-    .advance { background:#1a7a45; color:#fff; font-size:1.05rem; font-weight:600; padding:.65rem 1.3rem; }
-    .undo { background:#eee; color:#444; }
-    a.back { background:#0b6bcb; color:#fff; font-size:.9rem; }
+    a.back { border:0; border-radius:7px; padding:.5rem .9rem; display:inline-block; text-decoration:none; background:#0b6bcb; color:#fff; font-size:.9rem; }
     @media (max-width:700px) {
       dl { grid-template-columns:1fr; gap:0; }
       dt { margin-top:.4rem; font-size:.8rem; }
@@ -56,29 +49,6 @@
   {% include "_nav.html" %}
 
   <h1>Orden {{ order.order_number }} {{ production.badge(status) }}</h1>
-  {% if error %}<div class="error">{{ error }}</div>{% endif %}
-
-  {% if advance_label and can_advance or status == 'delivered' or can_undo %}
-  <div class="actions" id="actions">
-    {% if status == 'delivered' %}
-    <p>Orden entregada.</p>
-    {% elif advance_label and can_advance %}
-    <form method="post" action="{{ url_for('production.advance', order_id=order.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="expected_status" value="{{ status }}">
-      <button type="submit" class="advance">{{ advance_label }}</button>
-    </form>
-    {% endif %}
-    {% if can_undo %}
-    <form method="post" action="{{ url_for('production.undo', order_id=order.id) }}" onsubmit="return confirm('¿Deshacer el último cambio de estado?')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="expected_status" value="{{ status }}">
-      <button type="submit" class="undo">Deshacer último cambio</button>
-    </form>
-    {% endif %}
-  </div>
-  {% endif %}
-
   <fieldset>
     <legend>Datos de la orden</legend>
     {% if order_voided %}<p class="voided">Orden anulada</p>{% endif %}
@@ -188,6 +158,6 @@
     {% endif %}
   </fieldset>
 
-  <p><a class="back" href="{{ url_for('production.production') }}">← Volver a Producción</a></p>
+  <p><a class="back" href="/production">← Volver a Producción</a></p>
 </body>
 </html>

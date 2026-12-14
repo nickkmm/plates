@@ -1,6 +1,7 @@
-"""The production domain: the /produccion board, order detail and status steps
-(routes.py), the /api/production-orders JSON API (api.py, models in
-schemas.py), the transition rules and step permissions (service.py) and the SQL for
+"""The production domain: the read-only /produccion/<id> order detail
+(routes.py), the /api/production-orders JSON API the Next.js /production
+board uses (api.py, models in schemas.py), the transition rules and step
+permissions (service.py) and the SQL for
 production_orders.production_status and production_order_events
 (repository.py).
 

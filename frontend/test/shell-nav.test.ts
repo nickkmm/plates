@@ -38,7 +38,7 @@ describe("nav config", () => {
       [
         "Producción",
         [
-          ["Tablero", "/produccion", "production.view", true],
+          ["Tablero", "/production", "production.view", false],
           ["Inventario", "/inventory", "inventory.manage", false],
         ],
       ],
@@ -59,7 +59,7 @@ describe("nav config", () => {
       "ingest",
       "cuadre",
       "declaraciones",
-      "produccion",
+      "production",
       "review",
       "inventory",
       "prices",
@@ -97,7 +97,7 @@ describe("visibleNavGroups", () => {
 describe("landingHref", () => {
   it("follows the NAV_ITEMS order", () => {
     expect(landingHref(ALL)).toBe("/ingest");
-    expect(landingHref(PRODUCTION_ROLE)).toBe("/produccion");
+    expect(landingHref(PRODUCTION_ROLE)).toBe("/production");
     expect(landingHref(new Set(["records.view"]))).toBe("/records");
     expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cuadre");
   });

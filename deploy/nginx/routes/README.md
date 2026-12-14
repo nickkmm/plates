@@ -32,6 +32,10 @@ folder is where that switch lives.
 - `prices.conf`: it sends exactly `/prices` to Next and answers the old
   Spanish URL `/precios` with a 301 to `/prices`. Flask no longer serves
   either path.
+- `production.conf`: it sends exactly `/production` (the board) to Next and
+  answers the old Spanish URL `/produccion` with a 301 to `/production`.
+  Nothing under `/produccion/` is routed, so the order detail
+  `/produccion/<id>` and its declaration photos stay on Flask.
 - `inventory.conf`: it sends exactly `/inventory` to Next. Flask no longer
   serves `/inventory` or `/inventory/alistado`, and neither gets a redirect.
 - `users.conf`: it sends exactly `/users` to Next and answers the old

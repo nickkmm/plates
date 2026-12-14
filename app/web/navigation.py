@@ -30,12 +30,9 @@ NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
         "declarations.review",
         ("declarations.declarations", "declarations.declaration_detail"),
     ),
-    (
-        "production.production",
-        "Producción",
-        "production.view",
-        ("production.production", "production.order_detail"),
-    ),
+    # The Next.js production board (frontend/src/app/(app)/production); the
+    # Flask order detail still highlights it.
+    ("/production", "Producción", "production.view", ("production.order_detail",)),
     ("review.review", "Revisión", "duplicates.review", ("review.review",)),
     # The Next.js inventory, prices, customers and users screens
     # (frontend/src/app/(app)/inventory, prices, customers and users).

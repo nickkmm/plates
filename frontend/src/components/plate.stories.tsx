@@ -28,6 +28,9 @@ export const Ornamental: Story = { args: { number: "INGSE", type: "ORNAMENTAL" }
 
 export const UnknownType: Story = { args: { number: "XYZ789", type: "BICICLETA" } };
 
+/** The wall display's size. */
+export const Large: Story = { args: { size: "lg" } };
+
 export const AllTypes: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">
