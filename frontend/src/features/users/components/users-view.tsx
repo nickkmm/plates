@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useCallback, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -59,9 +60,7 @@ export function UsersView() {
         actions={
           <>
             <Button variant="ghost" asChild>
-              {/* The roles screen is Flask: a full page load, never next/link. */}
-              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-              <a href="/usuarios/roles">Roles y permisos</a>
+              <Link href="/users/roles">Roles y permisos</Link>
             </Button>
             <Button variant="primary" onClick={openCreate}>
               Nuevo usuario
