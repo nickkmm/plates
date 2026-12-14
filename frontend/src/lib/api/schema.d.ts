@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cash-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range: totals per day and payment method, and the plates without price */
+        get: operations["cash_summary_api_get_cash_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-summary/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range as a PDF, the same file as /cuadre/pdf */
+        get: operations["cash_summary_api_get_cash_summary_pdf_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -498,6 +532,55 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /** CashSummaryDayOut */
+        CashSummaryDayOut: {
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Rows */
+            rows: components["schemas"]["CashSummaryRowOut"][];
+            /** Subtotal */
+            subtotal: number;
+        };
+        /**
+         * CashSummaryOut
+         * @description The cash summary of [from, to]; every money value is whole pesos.
+         */
+        CashSummaryOut: {
+            /** Days */
+            days: components["schemas"]["CashSummaryDayOut"][];
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            missing_price: components["schemas"]["MissingPriceOut"];
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /** Total */
+            total: number;
+            /** Totals By Payment Method */
+            totals_by_payment_method: components["schemas"]["PaymentMethodTotalOut"][];
+        };
+        /**
+         * CashSummaryRowOut
+         * @description One (order_date, payment_method) bucket; `total` is whole pesos.
+         */
+        CashSummaryRowOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Plate Count */
+            plate_count: number;
+            /** Quantity */
+            quantity: number;
+            /** Total */
+            total: number;
+        };
         /** CustomerList */
         CustomerList: {
             /** Items */
@@ -713,6 +796,23 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MissingPriceOrderOut */
+        MissingPriceOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+        };
+        /**
+         * MissingPriceOut
+         * @description The plates with no unit_price, left out of every total, and their orders.
+         */
+        MissingPriceOut: {
+            /** Orders */
+            orders: components["schemas"]["MissingPriceOrderOut"][];
+            /** Plate Count */
+            plate_count: number;
+        };
         /** OwnershipCardList */
         OwnershipCardList: {
             /** Items */
@@ -743,6 +843,13 @@ export interface components {
             password: string;
             /** Password Confirm */
             password_confirm: string;
+        };
+        /** PaymentMethodTotalOut */
+        PaymentMethodTotalOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Total */
+            total: number;
         };
         /** PermissionList */
         PermissionList: {
@@ -1264,6 +1371,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cash_summary_api_get_cash_summary_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSummaryOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cash_summary_api_get_cash_summary_pdf_pdf_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Unauthorized */

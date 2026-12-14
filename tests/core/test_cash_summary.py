@@ -19,7 +19,7 @@ cash_summary.py's aggregation, not at ingestion or normalization.
 from __future__ import annotations
 
 import io
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pdfplumber
@@ -27,11 +27,23 @@ import pytest
 
 from app.cash_summary.service import (
     MISSING_PAYMENT_METHOD_LABEL,
+    MSG_FROM_AFTER_TO,
+    MSG_INVALID_FROM,
+    MSG_INVALID_TO,
+    CashSummary,
+    CashSummaryDay,
+    CashSummaryRow,
+    InvalidDateRangeError,
+    MissingPriceWarning,
     build_cash_summary,
+    missing_price_orders,
+    parse_date_range,
     render_cash_summary_pdf,
+    totals_by_payment_method,
 )
 from app.orders import repository as orders_repository
 from app.shared.models import ExtractedRow
+from app.shared.timezones import BOGOTA_TZ
 
 
 def _make_row(**overrides: object) -> ExtractedRow:
@@ -290,3 +302,77 @@ class TestRenderCashSummaryPdf:
         with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
             text = "\n".join(page.extract_text() or "" for page in pdf.pages)
         assert "sin precio" not in text.lower()
+
+
+class TestParseDateRange:
+    def test_parses_both_ends(self):
+        assert parse_date_range("2026-01-01", "2026-01-02") == (date(2026, 1, 1), date(2026, 1, 2))
+
+    def test_same_day_is_a_valid_range(self):
+        assert parse_date_range("2026-01-01", "2026-01-01") == (date(2026, 1, 1), date(2026, 1, 1))
+
+    @pytest.mark.parametrize("raw", [None, "", "   "])
+    def test_blank_end_is_today_in_bogota(self, raw):
+        today = datetime.now(BOGOTA_TZ).date()
+        assert parse_date_range(raw, raw) == (today, today)
+
+    @pytest.mark.parametrize("raw", ["not-a-date", "2026-13-01", "2026-02-30", "20260101", "2026-1-01", "2026-W01-1"])
+    def test_bad_from_names_the_initial_date(self, raw):
+        with pytest.raises(InvalidDateRangeError) as exc:
+            parse_date_range(raw, "2026-01-01")
+        assert str(exc.value) == MSG_INVALID_FROM
+
+    def test_bad_to_names_the_final_date(self):
+        with pytest.raises(InvalidDateRangeError) as exc:
+            parse_date_range("2026-01-01", "2026-13-01")
+        assert str(exc.value) == MSG_INVALID_TO
+
+    def test_from_after_to_is_rejected(self):
+        with pytest.raises(InvalidDateRangeError) as exc:
+            parse_date_range("2026-01-05", "2026-01-01")
+        assert str(exc.value) == MSG_FROM_AFTER_TO
+
+    def test_error_is_a_value_error(self):
+        assert issubclass(InvalidDateRangeError, ValueError)
+
+
+def _summary(days: list[CashSummaryDay], missing: list[MissingPriceWarning] | None = None) -> CashSummary:
+    return CashSummary(days=days, missing_price=missing or [], grand_total=sum((d.subtotal for d in days), Decimal("0")))
+
+
+def _day(day: date, *rows: tuple[str, str]) -> CashSummaryDay:
+    built = [CashSummaryRow(payment_method=m, n_plates=1, total_qty=1, total=Decimal(t)) for m, t in rows]
+    return CashSummaryDay(order_date=day, rows=built, subtotal=sum((r.total for r in built), Decimal("0")))
+
+
+class TestTotalsByPaymentMethod:
+    def test_sums_each_method_across_days_ordered_by_name(self):
+        summary = _summary([
+            _day(date(2026, 1, 1), ("EFECTIVO", "1000.50"), ("TRANSFERENCIA", "2000")),
+            _day(date(2026, 1, 2), (MISSING_PAYMENT_METHOD_LABEL, "300"), ("EFECTIVO", "500.25")),
+        ])
+        assert totals_by_payment_method(summary) == [
+            ("EFECTIVO", Decimal("1500.75")),
+            (MISSING_PAYMENT_METHOD_LABEL, Decimal("300")),
+            ("TRANSFERENCIA", Decimal("2000")),
+        ]
+
+    def test_totals_stay_decimal(self):
+        summary = _summary([_day(date(2026, 1, 1), ("EFECTIVO", "1000"))])
+        assert all(isinstance(total, Decimal) for _, total in totals_by_payment_method(summary))
+
+    def test_empty_summary_has_no_totals(self):
+        assert totals_by_payment_method(_summary([])) == []
+
+
+class TestMissingPriceOrders:
+    def test_distinct_orders_in_first_appearance_order(self):
+        summary = _summary([], [
+            MissingPriceWarning(order_id=7, order_number="20", plate_type="CARRO PARTICULAR"),
+            MissingPriceWarning(order_id=3, order_number="10", plate_type="MOTO PARTICULAR"),
+            MissingPriceWarning(order_id=7, order_number="20", plate_type="MOTO PARTICULAR"),
+        ])
+        assert missing_price_orders(summary) == [(7, "20"), (3, "10")]
+
+    def test_no_missing_price_has_no_orders(self):
+        assert missing_price_orders(_summary([])) == []

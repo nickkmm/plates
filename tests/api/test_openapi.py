@@ -13,6 +13,8 @@ EXPECTED_OPERATIONS = {
     "/api/auth/logout": {"post"},
     "/api/auth/me": {"get"},
     "/api/auth/refresh": {"post"},
+    "/api/cash-summary": {"get"},
+    "/api/cash-summary/pdf": {"get"},
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
