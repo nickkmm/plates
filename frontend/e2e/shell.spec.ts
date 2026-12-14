@@ -57,7 +57,7 @@ test("a Producción-only user sees only the Producción group", async ({ page })
   await page.goto("/no-existe");
 
   await expect(sidebar(page).getByRole("heading", { name: "Producción" })).toBeVisible();
-  await expect(sidebar(page).getByRole("link", { name: "Tablero" })).toHaveAttribute("href", "/produccion");
+  await expect(sidebar(page).getByRole("link", { name: "Tablero" })).toHaveAttribute("href", "/production");
   for (const group of ["Ventas", "Declaraciones", "Administración"]) {
     await expect(sidebar(page).getByRole("heading", { name: group })).toHaveCount(0);
   }
@@ -120,11 +120,11 @@ test("/ lands an admin on /ingest", async ({ page }) => {
   await expect(page).toHaveURL(/\/ingest$/);
 });
 
-test("/ lands a Producción-only user on /produccion", async ({ page }) => {
+test("/ lands a Producción-only user on /production", async ({ page }) => {
   await signIn(page, PRODUCTION_ONLY);
   await page.goto("/");
 
-  await expect(page).toHaveURL(/\/produccion$/);
+  await expect(page).toHaveURL(/\/production$/);
 });
 
 test("/ says Sin permisos to a user without permissions", async ({ page }) => {

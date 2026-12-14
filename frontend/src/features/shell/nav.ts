@@ -42,7 +42,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: "production",
     label: "Producción",
     items: [
-      { id: "produccion", label: "Tablero", href: "/produccion", permission: "production.view", icon: SquareKanbanIcon, legacy: true },
+      { id: "production", label: "Tablero", href: "/production", permission: "production.view", icon: SquareKanbanIcon, legacy: false },
       { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon, legacy: false },
     ],
   },
@@ -70,7 +70,7 @@ export const LANDING_ORDER: readonly string[] = [
   "ingest",
   "cuadre",
   "declaraciones",
-  "produccion",
+  "production",
   "review",
   "inventory",
   "prices",

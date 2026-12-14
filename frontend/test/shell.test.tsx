@@ -87,7 +87,7 @@ describe("app shell", () => {
 
     const nav = await screen.findByRole("navigation", { name: "Principal" });
     expect(within(nav).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Producción"]);
-    expect(within(nav).getByRole("link", { name: "Tablero" })).toHaveAttribute("href", "/produccion");
+    expect(within(nav).getByRole("link", { name: "Tablero" })).toHaveAttribute("href", "/production");
     expect(screen.getByText("Contenido")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ana" })).toBeInTheDocument();
   });
@@ -103,12 +103,26 @@ describe("app shell", () => {
     expect(within(dialog).getByRole("option", { name: "Nuevo pedido" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Cuadre de hoy" })).not.toBeInTheDocument();
 
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "punto de" } });
+    fireEvent.click(within(dialog).getByRole("option", { name: "Punto de venta" }));
+
+    expect(assign).toHaveBeenCalledWith("/ingest");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("goes to a Next entry through the router", async () => {
+    mockApi(["production.view"]);
+    renderShell();
+    await screen.findByRole("navigation", { name: "Principal" });
+
+    pressCtrlK();
+    const dialog = await screen.findByRole("dialog", { name: "Buscar" });
     fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "tabl" } });
     expect(within(dialog).getAllByRole("option").map((option) => option.textContent)).toEqual(["Tablero"]);
     fireEvent.click(within(dialog).getByRole("option", { name: "Tablero" }));
 
-    expect(assign).toHaveBeenCalledWith("/produccion");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.push).toHaveBeenCalledWith("/production");
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it("says Sin resultados when nothing matches", async () => {
@@ -204,7 +218,7 @@ describe("/ landing", () => {
     mockApi(["records.view", "production.view"]);
     renderShell(<HomePage />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/produccion"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/production"));
   });
 
   it("says Sin permisos to a user with none", async () => {
