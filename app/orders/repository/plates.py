@@ -351,3 +351,56 @@ def delete_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:
                     "UPDATE plates SET is_possible_duplicate = false WHERE id = %s",
                     (remaining[0]["id"],),
                 )
+
+
+
+def cash_summary_buckets(
+    conn: psycopg.Connection[DictRow], *, desde: date, hasta: date, missing_label: str
+) -> list[DictRow]:
+    """The cuadre de caja buckets of [desde, hasta]: one row per (order_date,
+    payment_method) with n_plates, total_qty and total (NULL when none of its
+    plates has a unit_price), ordered by order_date then payment_method.
+
+    A NULL payment_method falls into `missing_label`; voided and annulled
+    plates are left out, and SUM() skips the plates with no unit_price. See
+    app/cash_summary/service.py for the rules.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT o.order_date,
+                   COALESCE(o.payment_method, %(missing_label)s) AS payment_method,
+                   count(*) AS n_plates,
+                   COALESCE(SUM(p.quantity), 0) AS total_qty,
+                   SUM(p.unit_price * p.quantity) AS total
+            FROM plates p
+            JOIN production_orders o ON o.id = p.order_id
+            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
+              AND p.is_voided = false
+              AND p.is_plate_annulled = false
+            GROUP BY o.order_date, COALESCE(o.payment_method, %(missing_label)s)
+            ORDER BY o.order_date, 2
+            """,
+            {"missing_label": missing_label, "desde": desde, "hasta": hasta},
+        )
+        return cur.fetchall()
+
+
+def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:
+    """The live plates of [desde, hasta] with no unit_price, as order_id,
+    order_number and plate_type, ordered by order_date, order_number, id."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT o.id AS order_id, o.order_number, p.plate_type
+            FROM plates p
+            JOIN production_orders o ON o.id = p.order_id
+            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
+              AND p.is_voided = false
+              AND p.is_plate_annulled = false
+              AND p.unit_price IS NULL
+            ORDER BY o.order_date, o.order_number, p.id
+            """,
+            {"desde": desde, "hasta": hasta},
+        )
+        return cur.fetchall()

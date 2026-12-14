@@ -23,8 +23,9 @@ the aggregation and in the PDF export below.
 from __future__ import annotations
 
 import io
+import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from itertools import groupby
 
@@ -35,12 +36,27 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.orders import service as orders_service
+from app.shared.timezones import BOGOTA_TZ
+
 # The bucket a NULL production_orders.payment_method falls into. Every
 # historical order has payment_method IS NULL today (Fase 3 only started
 # requiring it going forward) -- without this explicit bucket, a plain
 # GROUP BY would silently hide or drop every one of them. Text is Spanish
 # on purpose: it's a label the (Colombian, Spanish-speaking) user reads.
 MISSING_PAYMENT_METHOD_LABEL = "SIN FORMA DE PAGO"
+
+MSG_INVALID_FROM = "La fecha inicial no es válida. Usa el formato AAAA-MM-DD."
+MSG_INVALID_TO = "La fecha final no es válida. Usa el formato AAAA-MM-DD."
+MSG_FROM_AFTER_TO = "La fecha inicial no puede ser posterior a la final. Cambia una de las dos e intenta de nuevo."
+
+# date.fromisoformat also takes 20260101 and 2026-W01-1: the API asks for
+# exactly YYYY-MM-DD.
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+class InvalidDateRangeError(ValueError):
+    """A bad /api/cash-summary range; the message is the Spanish one for the staff."""
 
 
 @dataclass
@@ -104,43 +120,10 @@ def build_cash_summary(conn: psycopg.Connection[DictRow], *, desde: date, hasta:
     if desde > hasta:
         raise ValueError("La fecha 'desde' no puede ser posterior a la fecha 'hasta'.")
 
-    # TODO(phase 4): both queries below read the orders domain's plates and
-    # production_orders tables directly; they should go through the orders
-    # domain once it exists.
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT o.order_date,
-                   COALESCE(o.payment_method, %(missing_label)s) AS payment_method,
-                   count(*) AS n_plates,
-                   COALESCE(SUM(p.quantity), 0) AS total_qty,
-                   SUM(p.unit_price * p.quantity) AS total
-            FROM plates p
-            JOIN production_orders o ON o.id = p.order_id
-            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
-              AND p.is_voided = false
-              AND p.is_plate_annulled = false
-            GROUP BY o.order_date, COALESCE(o.payment_method, %(missing_label)s)
-            ORDER BY o.order_date, 2
-            """,
-            {"missing_label": MISSING_PAYMENT_METHOD_LABEL, "desde": desde, "hasta": hasta},
-        )
-        grouped = cur.fetchall()
-
-        cur.execute(
-            """
-            SELECT o.id AS order_id, o.order_number, p.plate_type
-            FROM plates p
-            JOIN production_orders o ON o.id = p.order_id
-            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
-              AND p.is_voided = false
-              AND p.is_plate_annulled = false
-              AND p.unit_price IS NULL
-            ORDER BY o.order_date, o.order_number, p.id
-            """,
-            {"desde": desde, "hasta": hasta},
-        )
-        missing_rows = cur.fetchall()
+    grouped = orders_service.cash_summary_buckets(
+        conn, desde=desde, hasta=hasta, missing_label=MISSING_PAYMENT_METHOD_LABEL
+    )
+    missing_rows = orders_service.unpriced_plates(conn, desde=desde, hasta=hasta)
 
     days: list[CashSummaryDay] = []
     grand_total = Decimal("0")
@@ -167,6 +150,46 @@ def build_cash_summary(conn: psycopg.Connection[DictRow], *, desde: date, hasta:
     ]
 
     return CashSummary(days=days, missing_price=missing_price, grand_total=grand_total)
+
+
+def _parse_day(raw: str | None, message: str) -> date:
+    """One end of the range: today in Bogota when blank, else exactly YYYY-MM-DD."""
+    value = (raw or "").strip()
+    if not value:
+        return datetime.now(BOGOTA_TZ).date()
+    if not _ISO_DATE.fullmatch(value):
+        raise InvalidDateRangeError(message)
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise InvalidDateRangeError(message) from None
+
+
+def parse_date_range(raw_from: str | None, raw_to: str | None) -> tuple[date, date]:
+    """The (from, to) dates of the API's `from`/`to` query params, each
+    defaulting to today in Bogota. Raises InvalidDateRangeError on a bad date
+    or when from is after to."""
+    start = _parse_day(raw_from, MSG_INVALID_FROM)
+    end = _parse_day(raw_to, MSG_INVALID_TO)
+    if start > end:
+        raise InvalidDateRangeError(MSG_FROM_AFTER_TO)
+    return start, end
+
+
+def totals_by_payment_method(summary: CashSummary) -> list[tuple[str, Decimal]]:
+    """The total of each payment method across every day of `summary`
+    (SIN FORMA DE PAGO included), ordered by payment method name."""
+    totals: dict[str, Decimal] = {}
+    for day in summary.days:
+        for row in day.rows:
+            totals[row.payment_method] = totals.get(row.payment_method, Decimal("0")) + row.total
+    return sorted(totals.items())
+
+
+def missing_price_orders(summary: CashSummary) -> list[tuple[int, str]]:
+    """The distinct (order_id, order_number) behind `summary.missing_price`,
+    in the order they first appear."""
+    return list(dict.fromkeys((w.order_id, w.order_number) for w in summary.missing_price))
 
 
 def _cop(value: Decimal) -> str:

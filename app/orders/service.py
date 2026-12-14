@@ -20,6 +20,7 @@ failure mode this closes.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from datetime import date
 from decimal import Decimal
 
 import psycopg
@@ -355,3 +356,17 @@ def replace_order(
     inventory_repository.recalc_inventory(conn)
 
     return summary
+
+
+def cash_summary_buckets(
+    conn: psycopg.Connection[DictRow], *, desde: date, hasta: date, missing_label: str
+) -> list[DictRow]:
+    """The cuadre de caja buckets of [desde, hasta], for app/cash_summary/service.py
+    (orders_repository.cash_summary_buckets)."""
+    return orders_repository.cash_summary_buckets(conn, desde=desde, hasta=hasta, missing_label=missing_label)
+
+
+def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:
+    """The live plates of [desde, hasta] with no unit_price, for
+    app/cash_summary/service.py (orders_repository.unpriced_plates)."""
+    return orders_repository.unpriced_plates(conn, desde=desde, hasta=hasta)
