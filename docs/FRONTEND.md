@@ -519,6 +519,60 @@ answers a 301 to `/prices` in `deploy/nginx/routes/prices.conf`.
 - An old Spanish URL keeps working with a 301 in the screen's nginx route
   file (`absolute_redirect off`, see `deploy/nginx/routes/README.md`).
 
+### Inventory (`/inventory`)
+
+The third migrated domain screen, `src/app/(app)/inventory/` and
+`src/features/inventory/`, for `inventory.manage` (a signed-in user without
+it gets "Sin permiso para esta pantalla"). It reads and writes through the
+inventory API (`docs/WEB.md`, "Inventory endpoints"). The old Flask form URL
+`/inventory/alistado` has no redirect: it was only a form target.
+
+- **Pattern:** Dashboard / Overview. `PageHeader` "Inventario" with one line
+  of help ("Disponible es lo alistado menos lo consumido.") and the primary
+  button "Registrar alistamiento", the stock cards, then the supporting table
+  "Alistamientos recientes".
+- **Stock cards:** one per material in the API's order, then ORNAMENTAL (a
+  dashed frame, the count and "placa hecha" / "placas hechas"). A card shows
+  `available` as its large number with "disponible" under it (in the danger
+  colour and with "Faltan alistamientos por registrar" when negative, so
+  colour is never the only cue), a native `<progress>` of consumed over
+  prepared capped at 100 % (danger past 100 %) with "N % consumido" (0 when
+  nothing was prepared), and Alistado, Consumido and Desperdicio as a list;
+  Desperdicio's info button has the tooltip and accessible name "Placas
+  anuladas, incluidas en el consumido". Numbers use tabular figures. One
+  column at 375 px, two from `sm`, four from `xl`.
+- **Table:** `DataTable` with Fecha (`formatDate`, or "Sin fecha" muted),
+  Categoría, Cantidad (right-aligned), Alistado por ("Sin nombre" muted) and
+  Registrado (`formatDateTime`). Empty: "Sin alistamientos todavía" with
+  "Registrar alistamiento"; a load error shows the `ApiError` message with
+  "Reintentar" (the cards are hidden then).
+- **Panel:** "Registrar alistamiento" opens a `SidePanel`; `?registrar=1`
+  (`nuqs`) holds it open, so a reload keeps it. React Hook Form + Zod
+  (`features/inventory/schemas.ts`, the API's messages as constants),
+  validated on blur and on submit: Categoría (`Select`, nothing chosen at
+  first), Cantidad (a number input, whole and from 1 to 100 000), Fecha
+  (prefilled with `todayInBogota()`, clearable; blank stores NULL) and
+  Alistado por (optional). A `400 invalid_fields` puts each message under its
+  field; anything else is one banner at the top of the panel; the typed
+  values stay.
+- **Save:** on 201 "Alistamiento registrado" is a toast (no Undo: the API has
+  no delete), the panel closes, the next form starts empty and
+  `inventoryKeys.all` is invalidated, so the cards and the table refresh
+  together without a reload. Focus returns to "Registrar alistamiento".
+
+**Lessons.**
+
+- A four-card row leaves each card about 230 px at 1280 px with the sidebar
+  open: three stats side by side collide there, so the stats are a list of
+  label and value rows.
+- A bar whose width comes from data needs no inline style: a native
+  `<progress>` styled through its `::-webkit-progress-*` and
+  `::-moz-progress-bar` pseudo-elements keeps the "no inline styles" rule
+  and is a progressbar for assistive tech.
+- The form fields of one feature can't be imported by another, so this
+  feature has its own small `FormField` (label, control, error); a third
+  copy should move to `src/components/`.
+
 ## Writing the interface (UX copy)
 
 Today's screens explain too much, in the wrong place, in the voice of

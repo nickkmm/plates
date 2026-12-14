@@ -15,9 +15,9 @@ serving uploaded files (`resolve_upload_path`, `send_stored_file`,
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `admin_routes.py`, `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
-`/inventory`, `/produccion` and `/cuadre` routes live in their
-domain packages, `app/inventory/routes.py`, `app/production/routes.py` (see
-[`PRODUCTION.md`](PRODUCTION.md)) and `app/cash_summary/routes.py`; their
+`/produccion` and `/cuadre` routes live in their domain packages,
+`app/production/routes.py` (see [`PRODUCTION.md`](PRODUCTION.md)) and
+`app/cash_summary/routes.py`; their
 templates stay in `app/web/templates/`. The `/ingest`, `/records` and
 `/review` routes live in the orders domain, `app/orders/routes/`
 (`ingest.py`, `records.py`, `review.py`), which also holds the ingestion
@@ -51,8 +51,7 @@ in `app/web/templates/` as well.
 | POST | `/ingest/pdf` | `ingest.py` | Parses the order (PDF or `.xlsx`, told apart by **content**, not by extension; also accepts the old field name `pdf`) including footer fields, and re-renders `ingest.html` pre-filled (**saves nothing**). An old `.xls`, a zip that is not Excel or any other file gives a Spanish error (400) | `pedido_upload.parse_uploaded_pedido`, `orders_repository.find_orders_by_number` | `ingest.html` | `@permission_required("orders.capture")` |
 | GET | `/review` | `review.py` | Queue of plates with `is_possible_duplicate` | `orders_repository.review_rows` | `review.html` | `@permission_required("duplicates.review")` |
 | POST | `/review/update` \| `/resolve` \| `/delete` | `review.py` | Edits/marks as reviewed/deletes a flagged row | `orders_repository.update_plate`, `resolve_plate`, `delete_plate`, `recalc_inventory` | (redirect) | `@permission_required("duplicates.review")` |
-| GET | `/inventory` | `app/inventory/routes.py` | Inventory cards by category | `repository.inventory_view`, `ornamental_count` | `inventory.html` | `@permission_required("inventory.manage")` |
-| POST | `/inventory/alistado` | `app/inventory/routes.py` | Records a preparation (alistamiento) | `repository.insert_blank_preparation`, `recalc_inventory` | (redirect) | `@permission_required("inventory.manage")` |
+| GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
 | GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
 | GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
 | GET | `/usuarios` | `app/auth/admin_routes.py` | User list: user, roles (the labels from `repository.list_roles`, sorted, or "Sin roles" ("No roles")), Activo/Inactivo (Active/Inactive) status and creation date, with the "Nuevo usuario" ("New user") button, an "Editar" ("Edit") per row and the last-action notice (`flash`). It never shows the password hash or the internal name of a role | `repository.list_users`, `repository.list_roles` | `users.html` | `@permission_required("users.manage")` (seeded for admin only) |
@@ -481,6 +480,19 @@ without the permission.
 
 There is no way to clear a price back to "sin tarifa" through the API.
 
+**Inventory endpoints** (`app/inventory/api.py`, rules in
+`app/inventory/service.py`). Both need `inventory.manage`. Every answer
+carries `Cache-Control: no-store`; both also answer **401**
+`not_authenticated` without a valid access token and **403** `forbidden`
+without the permission.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/inventory` | — | **200** `{"items": [{"category", "prepared", "consumed", "available", "wasted"}], "ornamental_count", "categories", "recent_blank_preparations": [{"id", "prep_date", "category", "quantity", "prepared_by", "created_at"}]}`: `items` is `inventory_view` as is (one item per material, ordered by category; `available` can be negative), `ornamental_count` the live ORNAMENTAL plates made, `categories` the `INVENTORY_CATEGORIES` an Alistamiento may take, and `recent_blank_preparations` the 20 newest Alistamientos, `created_at DESC, id DESC`, those of /ingest's ALISTAMIENTO lines included |
+| POST | `/api/blank-preparations` | `{"category", "quantity", "prep_date"?, "prepared_by"?}` | **201** the stored Alistamiento (the `recent_blank_preparations` item), after `recalc_inventory` in the same transaction; **400** `invalid_body` (not a JSON object, a key outside those four, or a `prepared_by` that is neither a string nor `null`); **400** `invalid_fields` with every bad field at once: `category` "Elige la categoría." (missing or blank) or "Elige una categoría de la lista." (anything but an exact `INVENTORY_CATEGORIES` value); `quantity` "Escribe la cantidad." (missing or `null`), "La cantidad tiene que ser un número entero." (anything but a JSON integer, a bool or a numeric string included), "La cantidad tiene que ser mayor que cero." (below 1) or "La cantidad es demasiado alta." (above 100 000); `prep_date` "Escribe una fecha válida." (anything but `null`, blank or a real `YYYY-MM-DD` date; `null` and blank store NULL); `prepared_by` "El nombre es demasiado largo." (above 100 characters once stripped; blank stores NULL); **403** `missing_requested_with` |
+
+There is no way to edit or delete an Alistamiento through the API.
+
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the
 `/api` JSON 404. To browse the API locally, start the app with
@@ -611,7 +623,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `records.html` | Text search (plate or order) + PDF search (never saves). |
 | `record_detail.html` | Order detail — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as `ingest.html`), read-only summary for everyone else. Both branches preserve `back_query` for the "Volver a Registros" ("Back to Records") link. If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
 | `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
-| `inventory.html` | Disponible/Consumido (Available/Consumed) cards by category + preparation form. |
 | `cash_summary.html` (Phase 5b) | `desde`/`hasta` range form (default today) + tables by date/payment method with subtotals and grand total, "SIN FORMA DE PAGO" ("NO PAYMENT METHOD") bucket as a normal row, and a notice section listing every plate with a missing `unit_price`. Export button to `/cuadre/pdf`. |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order

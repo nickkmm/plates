@@ -83,10 +83,14 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/auth/`: login (`login.py`, shared by the Jinja `/login` and
   `/api/auth`), the users and roles admin, the permission catalog and their
   repository (`app/auth/repository/`).
-- `app/pricing/`, `app/inventory/`, `app/production/`, `app/cash_summary/`:
+- `app/production/`, `app/cash_summary/`:
   each domain's routes (`routes.py`) and SQL (`repository`);
   `app/production/` and `app/cash_summary/` also hold a `service.py` for the
   business rules. Their templates stay in `app/web/templates/`.
+- `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
+  `/inventory` screens are the Next.js front end): each domain's JSON API
+  (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
+  (`repository.py`; the inventory one also records /ingest's ALISTAMIENTO lines).
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).

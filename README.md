@@ -61,7 +61,8 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   assigned to it.
 - «Precios» (`/prices`): suggested price per plate type.
 - «Clientes» (`/customers`): customer records with their ownership cards.
-- «Inventario» (`/inventory`): stock per material and blank preparation.
+- «Inventario» (`/inventory`): stock per material and the record of each
+  Alistamiento (blank preparation).
 - «Revisión» (`/review`): review of flagged possible duplicate plates.
 
 ## How it works
