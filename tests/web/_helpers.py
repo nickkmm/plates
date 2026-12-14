@@ -1,8 +1,8 @@
 """Shared setup helpers for tests/web/test_*.py route-integration tests --
 moved out of the old tests/web/test_app.py (Fase 1d step 10 test-file
-split) so test_login.py, test_review.py, test_inventory.py,
-test_records.py, test_ingest.py and test_roles.py can all import them
-without duplicating. Plain functions, not fixtures -- import them
+split) so test_login.py, test_review.py, test_records.py,
+test_ingest.py and test_roles.py can all import them without
+duplicating. Plain functions, not fixtures -- import them
 explicitly, e.g. `from tests.web._helpers import make_row, _insert_order`."""
 
 from __future__ import annotations

@@ -19,15 +19,12 @@ from app.shared.normalize import (
     CUSTOMER_TYPES,
     DOCUMENT_RELATIONS,
     DOCUMENT_TYPES,
-    INVENTORY_CATEGORIES,
     PLATE_TYPES,
     normalize_choice,
 )
 
-# Plate TYPES are what the user picks per plate (granular, 5). Inventory
-# CATEGORIES are the 3 materials those types discount from (público merged).
+# Plate TYPES are what the user picks per plate (granular, 5).
 FORM_PLATE_TYPES = list(PLATE_TYPES)
-INVENTORY_CATS = list(INVENTORY_CATEGORIES)
 
 # The container runs in UTC; compute "today" in Colombia so the date default
 # and the future-date validation use local time, not UTC.

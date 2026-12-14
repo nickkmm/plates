@@ -73,24 +73,31 @@ class TestRoleChange:
 
 
 class TestCustomRole:
-    def test_inventory_only_role_sees_only_inventory(self, client, db_conn):
+    def test_inventory_only_role_reaches_only_inventory(self, client, db_conn):
         repository.create_role(db_conn, name="inventory_clerk", label="Inventario solo",
                        permissions=["inventory.manage"])
         _create_and_log_in(client, db_conn, roles=["inventory_clerk"])
 
-        resp = client.get("/inventory")
-        assert resp.status_code == 200
+        assert client.get("/api/inventory").status_code == 200
         assert client.get("/records").status_code == 403
-
-        html = resp.get_data(as_text=True)
-        assert 'href="/inventory"' in html
-        assert "Inventario" in html
-        for href in ("/ingest", "/cuadre", "/declaraciones", "/review", "/prices", "/customers", "/records"):
-            assert f'href="{href}"' not in html
+        assert client.get("/api/plate-type-prices").status_code == 403
 
         resp = client.get("/")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/inventory"
+
+
+class TestInventoryScreenIsNext:
+    """/inventory is the Next.js screen (deploy/nginx/routes/inventory.conf):
+    the nav and the landing still point at it, and Flask no longer serves it."""
+
+    def test_landing_url_of_an_inventory_only_user_is_the_next_screen(self):
+        assert landing_url({"inventory.manage"}) == "/inventory"
+
+    def test_flask_answers_404_to_the_old_inventory_pages(self, authenticated_client):
+        assert authenticated_client.get("/inventory").status_code == 404
+        data = {"category": "MOTO PARTICULAR", "quantity": "250"}
+        assert authenticated_client.post("/inventory/alistado", data=data).status_code == 404
 
 
 class TestCustomersScreenIsNext:
@@ -135,8 +142,8 @@ class TestAdminAlwaysHasEveryPermission:
             cur.execute("DELETE FROM role_permissions WHERE role = 'admin'")
         db_conn.commit()
 
-        for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/usuarios",
-                     "/records", "/api/plate-type-prices"):
+        for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/usuarios",
+                     "/records", "/api/plate-type-prices", "/api/inventory"):
             assert authenticated_client.get(path).status_code == 200, path
 
 
@@ -149,12 +156,13 @@ class TestSeveralRoles:
     def test_permissions_are_the_union_of_the_roles(self, client, db_conn):
         self._production_plus_stock(client, db_conn)
 
-        resp = client.get("/inventory")
+        assert client.get("/api/inventory").status_code == 200
+        resp = client.get("/records")
         assert resp.status_code == 200
-        assert client.get("/records").status_code == 200
         assert client.get("/api/plate-type-prices").status_code == 403
 
         html = resp.get_data(as_text=True)
+        assert 'href="/inventory"' in html
         assert "Inventario" in html
         assert "Registros" in html
 
