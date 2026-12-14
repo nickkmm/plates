@@ -20,6 +20,9 @@ EXPECTED_OPERATIONS = {
     "/api/blank-preparations": {"post"},
     "/api/plate-type-prices": {"get"},
     "/api/plate-type-prices/{plate_type}": {"put"},
+    "/api/users": {"get", "post"},
+    "/api/users/{user_id}": {"get", "patch"},
+    "/api/users/{user_id}/password": {"put"},
 }
 ERROR_REF = "#/components/schemas/ErrorResponse"
 FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
@@ -28,6 +31,9 @@ FIELD_ERROR_RESPONSES = {
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/plate-type-prices/{plate_type}", "put", "400"),
     ("/api/blank-preparations", "post", "400"),
+    ("/api/users", "post", "400"),
+    ("/api/users/{user_id}", "patch", "400"),
+    ("/api/users/{user_id}/password", "put", "400"),
 }
 
 
