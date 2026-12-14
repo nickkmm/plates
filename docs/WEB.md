@@ -325,7 +325,9 @@ codes map to `bad_request` (400), `not_authenticated` (401), `forbidden`
 exception logging and Sentry still see the error). The endpoints add
 `invalid_body`, `invalid_credentials`, `missing_requested_with`,
 `invalid_filter` (an unknown list filter), `invalid_fields` (400 with a
-`fields` object, see "Domain API pattern") and `customer_name_exists` (409). Outside
+`fields` object, see "Domain API pattern"), `customer_name_exists` (409), and
+the users API's 409s: `username_exists`, `cannot_deactivate_self`,
+`cannot_remove_own_admin` and `last_active_admin`. Outside
 `/api/` every error keeps its usual response (the 404 page, the CSRF page,
 Werkzeug's defaults).
 
@@ -347,7 +349,10 @@ all their refresh tokens in the same transaction as the change, so their next
 `/api/auth/refresh` answers 401; their access token lasts at most 5 more
 minutes. Saving the form unchanged, or reactivating a user, revokes nothing.
 Editing a role's permissions doesn't revoke either: holders get the new
-permissions at their next refresh.
+permissions at their next refresh. The users API (`app/auth/users_api.py`)
+revokes the same way: `PATCH /api/users/{user_id}` when the set of roles
+changes or the user is deactivated, and `PUT /api/users/{user_id}/password`
+always; a PATCH that leaves both unchanged revokes nothing.
 
 Tests: `tests/api/` (its `client` fixture keeps CSRF on, to prove the
 exemption).
@@ -492,6 +497,26 @@ without the permission.
 | POST | `/api/blank-preparations` | `{"category", "quantity", "prep_date"?, "prepared_by"?}` | **201** the stored Alistamiento (the `recent_blank_preparations` item), after `recalc_inventory` in the same transaction; **400** `invalid_body` (not a JSON object, a key outside those four, or a `prepared_by` that is neither a string nor `null`); **400** `invalid_fields` with every bad field at once: `category` "Elige la categoría." (missing or blank) or "Elige una categoría de la lista." (anything but an exact `INVENTORY_CATEGORIES` value); `quantity` "Escribe la cantidad." (missing or `null`), "La cantidad tiene que ser un número entero." (anything but a JSON integer, a bool or a numeric string included), "La cantidad tiene que ser mayor que cero." (below 1) or "La cantidad es demasiado alta." (above 100 000); `prep_date` "Escribe una fecha válida." (anything but `null`, blank or a real `YYYY-MM-DD` date; `null` and blank store NULL); `prepared_by` "El nombre es demasiado largo." (above 100 characters once stripped; blank stores NULL); **403** `missing_requested_with` |
 
 There is no way to edit or delete an Alistamiento through the API.
+
+**Users endpoints** (`app/auth/users_api.py`, rules and messages in
+`app/auth/service.py`, the same as `/usuarios`). Every endpoint needs
+`users.manage`. Every answer carries `Cache-Control: no-store`; every
+endpoint also answers **401** `not_authenticated` without a valid access
+token and **403** `forbidden` without the permission, and the writes answer
+**403** `missing_requested_with` without the header. A user is
+`{"id", "username", "roles", "active", "created_at"}`: `roles` are the
+internal role names, sorted; no answer ever carries the password hash.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/users` | — | **200** `{"items": [user]}`: every user, active or not, by id |
+| POST | `/api/users` | `{"username", "password", "password_confirm", "roles"}` | **201** the created user (active; the username is stripped; `roles` assigned by the signed-in user); **400** `invalid_body` (not a JSON object, a missing key, a wrong type, an unknown key); **400** `invalid_fields` with the first failing rule only: `username` "El usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo.", `roles` "Elige al menos un rol." or "Elige un rol válido.", `password` "La contraseña debe tener al menos 10 caracteres.", `password_confirm` "Las contraseñas no coinciden."; **409** `username_exists` "Ese usuario ya existe." |
+| GET | `/api/users/{user_id}` | — | **200** the user; **404** `not_found` |
+| PATCH | `/api/users/{user_id}` | `{"roles"?, "active"?}` | **200** the stored user: an omitted key keeps its value, `{}` changes nothing; revokes the user's refresh tokens when the set of roles changes or the user is deactivated (see "Revocation"); **400** `invalid_body` (not a JSON object, an unknown key, a wrong type, an explicit `null`); **400** `invalid_fields` with `fields.roles` "Elige al menos un rol." or "Elige un rol válido."; **404** `not_found`; **409** `cannot_deactivate_self` "No puedes desactivar tu propio usuario.", `cannot_remove_own_admin` "No puedes quitarte el rol de administrador." or `last_active_admin` "Debe quedar al menos un administrador activo." |
+| PUT | `/api/users/{user_id}/password` | `{"password", "password_confirm"}` | **204** empty, the password replaced and the user's refresh tokens revoked; **400** `invalid_body`; **400** `invalid_fields` with `fields.password` or `fields.password_confirm` (the messages above); **404** `not_found` |
+
+There is no way to delete a user, rename one or change one's own password
+through the API; roles and permissions have no API yet.
 
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the

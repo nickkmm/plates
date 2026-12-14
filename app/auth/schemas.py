@@ -1,6 +1,9 @@
-"""The request and response bodies of the JSON auth API (app/auth/api.py)."""
+"""The request and response bodies of the JSON auth API (app/auth/api.py)
+and of the users API (app/auth/users_api.py)."""
 
 from __future__ import annotations
+
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -32,3 +35,49 @@ class MeUser(BaseModel):
 class MeResponse(BaseModel):
     user: MeUser
     permissions: list[str]
+
+
+class ManagedUserOut(BaseModel):
+    """A user as the users API returns it: never the password hash."""
+
+    id: int
+    username: str
+    # internal role names, sorted
+    roles: list[str]
+    active: bool
+    created_at: datetime | None
+
+
+class ManagedUserList(BaseModel):
+    items: list[ManagedUserOut]
+
+
+class UserPath(BaseModel):
+    user_id: int
+
+
+class UserCreate(BaseModel):
+    # strict: a number is not a username; forbid: a typo is not a no-op
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    username: str
+    password: str
+    password_confirm: str
+    roles: list[str]
+
+
+class UserUpdate(BaseModel):
+    """A partial update: an omitted key keeps the stored value. An explicit
+    null is refused by the view (neither field can be cleared)."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    roles: list[str] | None = None
+    active: bool | None = None
+
+
+class PasswordSet(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    password: str
+    password_confirm: str
