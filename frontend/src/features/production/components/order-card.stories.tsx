@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { fn } from "storybook/test";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OrderCard } from "./order-card";
@@ -13,7 +14,17 @@ const meta = {
   title: "Features/Production/OrderCard",
   component: OrderCard,
   args: { order: storyOrder(1), today: TODAY },
-  decorators: [(Story) => <TooltipProvider><div className="max-w-72"><Story /></div></TooltipProvider>],
+  decorators: [
+    (Story) => (
+      <NuqsTestingAdapter>
+        <TooltipProvider>
+          <div className="max-w-72">
+            <Story />
+          </div>
+        </TooltipProvider>
+      </NuqsTestingAdapter>
+    ),
+  ],
 } satisfies Meta<typeof OrderCard>;
 
 export default meta;

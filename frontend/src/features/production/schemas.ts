@@ -3,6 +3,9 @@ import type { components } from "@/lib/api/schema";
 
 export type ProductionOrder = components["schemas"]["ProductionOrderOut"];
 export type ProductionPlate = components["schemas"]["ProductionPlateOut"];
+export type ProductionDeclaration = components["schemas"]["ProductionDeclarationOut"];
+export type ProductionDeclarationCard = components["schemas"]["ProductionDeclarationCardOut"];
+export type ProductionDelivery = components["schemas"]["ProductionDeliveryOut"];
 /** One order on the board: its non-voided plates, no order date. */
 export type ProductionOrderSummary = components["schemas"]["ProductionOrderSummary"];
 export type ProductionPlateSummary = components["schemas"]["ProductionPlateSummary"];
@@ -20,7 +23,7 @@ export type ProductionOrderFilters = {
 export const PRODUCTION_STATUSES = ["pending", "in_progress", "ready", "delivered"] as const;
 export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number];
 
-// The same labels as PRODUCTION_STATUS_LABELS in app/production/routes.py.
+// The same labels as PRODUCTION_STATUS_LABELS in app/production/service.py.
 export const PRODUCTION_STATUS_LABELS: Record<string, string> = {
   pending: "Por realizar",
   in_progress: "En realización",
