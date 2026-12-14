@@ -4,8 +4,8 @@ moves it one step pending -> in_progress -> ready -> delivered (or undoes the
 last step).
 
 The transition rules (and the optimistic-concurrency check on
-`expected_status`) live in app/production/service.py; this module only decides
-WHO may make each step, from permissions:
+`expected_status`) live in app/production/service.py, and so does WHO may make
+each step (may_advance / may_undo, shared with the JSON API), from permissions:
 - `production.view` opens the board, the detail and the photos;
 - `production.manage` makes every step, forward and back;
 - `production.deliver` (the point of sale) only marks a ready order delivered
@@ -39,9 +39,9 @@ from app.production.repository import (
     STATUS_PENDING,
     STATUS_READY,
 )
-from app.production.service import advance_order, revert_order
+from app.production.service import advance_order, may_advance, may_undo, revert_order
 from app.shared import db
-from app.shared.auth import has_permission, permission_required, signed_in_user
+from app.shared.auth import permission_required, signed_in_user
 from app.shared.normalize import inventory_category
 from app.shared.uploads import send_stored_file
 
@@ -74,18 +74,6 @@ ADVANCE_LABELS = {
 ID_PHOTO_KINDS = ("id_front", "id_back")
 
 
-def _may_advance(status: str) -> bool:
-    if has_permission("production.manage"):
-        return True
-    return status == STATUS_READY and has_permission("production.deliver")
-
-
-def _may_undo(status: str) -> bool:
-    if has_permission("production.manage"):
-        return True
-    return status == STATUS_DELIVERED and has_permission("production.deliver")
-
-
 def _render_detail(order_id: int, *, error: str | None = None):
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
@@ -106,8 +94,8 @@ def _render_detail(order_id: int, *, error: str | None = None):
         plates=[{**p, "material": inventory_category(p["plate_type"])} for p in plates],
         order_voided=any(p["is_voided"] for p in plates), declarations=declarations,
         advance_label=ADVANCE_LABELS.get(status),
-        can_advance=status in ADVANCE_LABELS and _may_advance(status),
-        can_undo=status != STATUS_PENDING and _may_undo(status),
+        can_advance=status in ADVANCE_LABELS and may_advance(status, signed_in_user().perms),
+        can_undo=status != STATUS_PENDING and may_undo(status, signed_in_user().perms),
         loss_reason=REASON_LOSS, error=error,
     )
     return (page, 400) if error else page
@@ -183,7 +171,8 @@ def _move(order_id: int, *, forward: bool):
     with db.get_conn() as conn:
         if repository.get_production_status(conn, order_id) is None:
             abort(404)
-    allowed = _may_advance(expected_status) if forward else _may_undo(expected_status)
+    perms = signed_in_user().perms
+    allowed = may_advance(expected_status, perms) if forward else may_undo(expected_status, perms)
     if not allowed:
         abort(403)
     move = advance_order if forward else revert_order

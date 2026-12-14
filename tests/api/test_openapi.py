@@ -18,6 +18,9 @@ EXPECTED_OPERATIONS = {
     "/api/customers/{customer_id}/ownership-cards": {"get"},
     "/api/inventory": {"get"},
     "/api/blank-preparations": {"post"},
+    "/api/production-orders": {"get"},
+    "/api/production-orders/{order_id}": {"get"},
+    "/api/production-orders/{order_id}/events": {"post"},
     "/api/plate-type-prices": {"get"},
     "/api/plate-type-prices/{plate_type}": {"put"},
     "/api/users": {"get", "post"},
@@ -39,6 +42,11 @@ FIELD_ERROR_RESPONSES = {
     ("/api/users/{user_id}/password", "put", "400"),
     ("/api/roles", "post", "400"),
     ("/api/roles/{name}", "patch", "400"),
+}
+STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
+# The 4xx documented with StatusConflictResponse: (path, method, status).
+STATUS_CONFLICT_RESPONSES = {
+    ("/api/production-orders/{order_id}/events", "post", "409"),
 }
 
 
@@ -77,10 +85,16 @@ def test_contract_error_responses_use_error_response():
             for status, response in operation["responses"].items():
                 if status.startswith("4"):
                     statuses.add(status)
-                    expected = FIELD_ERROR_REF if (path, method, status) in FIELD_ERROR_RESPONSES else ERROR_REF
+                    key = (path, method, status)
+                    if key in FIELD_ERROR_RESPONSES:
+                        expected = FIELD_ERROR_REF
+                    elif key in STATUS_CONFLICT_RESPONSES:
+                        expected = STATUS_CONFLICT_REF
+                    else:
+                        expected = ERROR_REF
                     assert response["content"]["application/json"]["schema"]["$ref"] == expected
     assert statuses == {"400", "401", "403", "404", "409"}
-    assert {"ErrorResponse", "FieldErrorResponse"} <= set(contract["components"]["schemas"])
+    assert {"ErrorResponse", "FieldErrorResponse", "StatusConflictResponse"} <= set(contract["components"]["schemas"])
 
 
 def test_docs_are_off_by_default(client):

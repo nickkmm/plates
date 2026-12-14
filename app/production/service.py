@@ -11,18 +11,28 @@ enforced again by repository.set_production_status's conditional UPDATE -- so tw
 people clicking at once never move an order two steps: the second gets the
 "cambió mientras tanto" ValueError and nothing changes.
 
-**No roles here**: who may make which transition (production staff move every
-step; the point of sale may also mark ready -> delivered) is decided by the
-web layer from permissions. These functions take no role.
+**Who may make each step** is decided from permission codes by may_advance /
+may_undo, shared by the Jinja board (app/production/routes.py) and the JSON
+API (app/production/api.py): production.manage makes every step;
+production.deliver only marks a ready order delivered and undoes that
+delivery. The transition functions themselves take no role.
+
+The API's list filters are parsed here too (search_orders), as is the
+advance/undo type of each recorded event (event_type).
 """
 
 from __future__ import annotations
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time
 
 import psycopg
 from psycopg.rows import DictRow
 
 from app.production import repository
-from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED, STATUS_PENDING
+from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED, STATUS_PENDING, STATUS_READY
+from app.shared.timezones import BOGOTA_TZ
 
 MSG_ORDER_NOT_FOUND = "La orden no existe."
 MSG_ALREADY_DELIVERED = "La orden ya fue entregada."
@@ -30,6 +40,49 @@ MSG_NOT_STARTED = "La orden todavía no ha empezado."
 MSG_STATUS_CHANGED = (
     "El estado de la orden cambió mientras tanto. Revisa el estado actual e inténtalo de nuevo."
 )
+MSG_INVALID_STATUS_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
+MSG_INVALID_DATE_FILTER = "La fecha del filtro no es válida. Usa el formato AAAA-MM-DD."
+
+MANAGE_PERMISSION = "production.manage"
+DELIVER_PERMISSION = "production.deliver"
+
+EVENT_ADVANCE = "advance"
+EVENT_UNDO = "undo"
+
+
+class InvalidFilterError(ValueError):
+    """A filter of search_orders is not valid; the message is the Spanish one
+    for the staff."""
+
+
+@dataclass
+class TimelineEvent:
+    """One recorded status change with its direction (EVENT_ADVANCE or
+    EVENT_UNDO)."""
+
+    type: str
+    from_status: str
+    to_status: str
+    username: str | None
+    created_at: datetime
+
+
+def may_advance(status: str, permissions: Collection[str]) -> bool:
+    """Whether someone holding `permissions` may move an order forward from
+    `status`: production.manage makes every step, production.deliver only
+    ready -> delivered."""
+    if MANAGE_PERMISSION in permissions:
+        return True
+    return status == STATUS_READY and DELIVER_PERMISSION in permissions
+
+
+def may_undo(status: str, permissions: Collection[str]) -> bool:
+    """Whether someone holding `permissions` may undo the step that left an
+    order in `status`: production.manage undoes every step,
+    production.deliver only a delivery."""
+    if MANAGE_PERMISSION in permissions:
+        return True
+    return status == STATUS_DELIVERED and DELIVER_PERMISSION in permissions
 
 
 def next_status(status: str) -> str | None:
@@ -102,4 +155,64 @@ def revert_order(
     return _move_order(
         conn, order_id, user_id, current=current, expected_status=expected_status,
         target=previous_status(expected_status),
+    )
+
+
+def event_type(from_status: str, to_status: str) -> str:
+    """EVENT_ADVANCE when the event moved the order one step forward,
+    EVENT_UNDO otherwise."""
+    return EVENT_ADVANCE if to_status == next_status(from_status) else EVENT_UNDO
+
+
+def timeline(conn: psycopg.Connection[DictRow], order_id: int) -> list[TimelineEvent]:
+    """The order's status history, oldest first, each event with its type."""
+    return [
+        TimelineEvent(
+            type=event_type(e.from_status, e.to_status), from_status=e.from_status,
+            to_status=e.to_status, username=e.username, created_at=e.created_at,
+        )
+        for e in repository.list_production_events(conn, order_id)
+    ]
+
+
+def _parse_date(value: str | None) -> date | None:
+    """A YYYY-MM-DD filter (None when blank); InvalidFilterError otherwise."""
+    if value is None or not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise InvalidFilterError(MSG_INVALID_DATE_FILTER) from None
+
+
+def _parse_statuses(value: str | None) -> list[str] | None:
+    """A comma-separated status filter (None when blank); InvalidFilterError
+    when any value is not in PRODUCTION_STATUSES."""
+    if value is None or not value.strip():
+        return None
+    statuses = [part.strip() for part in value.split(",")]
+    if any(status not in PRODUCTION_STATUSES for status in statuses):
+        raise InvalidFilterError(MSG_INVALID_STATUS_FILTER)
+    return statuses
+
+
+def bogota_day_start(day: date) -> datetime:
+    """00:00 of `day` in Colombia, as a stored (naive UTC) timestamp."""
+    return datetime.combine(day, time.min, tzinfo=BOGOTA_TZ).astimezone(UTC).replace(tzinfo=None)
+
+
+def search_orders(
+    conn: psycopg.Connection[DictRow], *, status: str | None, customer: str | None,
+    delivery_from: str | None, delivery_to: str | None, q: str | None, delivered_since: str | None,
+) -> list[repository.ProductionOrderCard]:
+    """The production orders API list, from its raw query parameters (blank =
+    absent). `status` is one status or several separated by commas; the
+    dates are YYYY-MM-DD. A delivered order is listed only when it changed
+    status on or after `delivered_since` (a Colombia day, today by default).
+    Raises InvalidFilterError on an unknown status or a bad date."""
+    statuses = _parse_statuses(status)
+    since = _parse_date(delivered_since) or datetime.now(BOGOTA_TZ).date()
+    return repository.search_production_orders(
+        conn, statuses=statuses, customer=customer, delivery_from=_parse_date(delivery_from),
+        delivery_to=_parse_date(delivery_to), query=q, delivered_since=bogota_day_start(since),
     )

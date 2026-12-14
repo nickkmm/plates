@@ -4,7 +4,7 @@ tests/conftest.py's `db_conn`/`clean_db`)."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from psycopg.rows import tuple_row
@@ -12,7 +12,16 @@ from psycopg.rows import tuple_row
 from app.auth import repository
 from app.orders import repository as orders_repository
 from app.production import repository as production_repository
-from app.production.service import advance_order, next_status, previous_status, revert_order
+from app.production.service import (
+    advance_order,
+    bogota_day_start,
+    event_type,
+    may_advance,
+    may_undo,
+    next_status,
+    previous_status,
+    revert_order,
+)
 from app.shared.models import ExtractedRow
 from tests.conftest import PRODUCCION_USERNAME, TEST_USERNAME
 
@@ -43,6 +52,49 @@ def _event_user_ids(db_conn, order_id: int) -> list[int | None]:
     with db_conn.cursor(row_factory=tuple_row) as cur:
         cur.execute("SELECT user_id FROM production_order_events WHERE order_id = %s ORDER BY id", (order_id,))
         return [row[0] for row in cur.fetchall()]
+
+
+MANAGE = {"production.view", "production.manage", "production.deliver"}
+DELIVER = {"production.view", "production.deliver"}
+VIEW = {"production.view"}
+
+
+class TestStepPermissions:
+    @pytest.mark.parametrize("status", ["pending", "in_progress", "ready", "delivered", "bogus"])
+    def test_manage_makes_every_step(self, status):
+        assert may_advance(status, MANAGE)
+        assert may_undo(status, MANAGE)
+        assert may_advance(status, ["production.manage"])
+
+    def test_deliver_only_marks_ready_delivered(self):
+        assert [s for s in ("pending", "in_progress", "ready", "delivered") if may_advance(s, DELIVER)] == ["ready"]
+
+    def test_deliver_only_undoes_a_delivery(self):
+        assert [s for s in ("pending", "in_progress", "ready", "delivered") if may_undo(s, DELIVER)] == ["delivered"]
+
+    @pytest.mark.parametrize("status", ["pending", "in_progress", "ready", "delivered"])
+    def test_anything_else_is_denied(self, status):
+        assert not may_advance(status, VIEW)
+        assert not may_undo(status, VIEW)
+        assert not may_advance(status, ())
+
+
+class TestEventType:
+    @pytest.mark.parametrize(("from_status", "to_status"), [
+        ("pending", "in_progress"), ("in_progress", "ready"), ("ready", "delivered"),
+    ])
+    def test_one_step_forward_is_an_advance(self, from_status, to_status):
+        assert event_type(from_status, to_status) == "advance"
+
+    @pytest.mark.parametrize(("from_status", "to_status"), [
+        ("delivered", "ready"), ("ready", "in_progress"), ("in_progress", "pending"),
+    ])
+    def test_one_step_back_is_an_undo(self, from_status, to_status):
+        assert event_type(from_status, to_status) == "undo"
+
+
+def test_bogota_day_start_is_five_in_the_morning_utc():
+    assert bogota_day_start(date(2026, 3, 9)) == datetime(2026, 3, 9, 5, 0)
 
 
 class TestNextAndPreviousStatus:

@@ -95,6 +95,7 @@ from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
+from app.production.api import bp as production_api_bp
 from app.production.routes import PRODUCTION_STATUS_LABELS
 from app.production.routes import bp as production_bp
 from app.shared.api import http_error_response, init_api, is_api_request
@@ -167,6 +168,7 @@ csrf.exempt(auth_api_bp)
 csrf.exempt(customers_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
+csrf.exempt(production_api_bp)
 csrf.exempt(users_api_bp)
 csrf.exempt(roles_api_bp)
 csrf.exempt(permissions_api_bp)
@@ -176,6 +178,7 @@ app.register_api(auth_api_bp)
 app.register_api(customers_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
+app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
