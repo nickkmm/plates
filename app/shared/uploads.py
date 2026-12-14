@@ -1,4 +1,5 @@
-"""Storage helpers for files uploaded through the public declaration form.
+"""Storage helpers for files uploaded through the public declaration form
+and for the recipient's signature of a delivery (save_signature_file).
 
 Files live in `uploads_dir()` (a Docker volume), are named with a random
 uuid4 (never the client's filename) and are never served by a public URL: the
@@ -13,7 +14,9 @@ import base64
 import binascii
 import os
 import re
+import struct
 import uuid
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +85,112 @@ def save_signature_png(data_url: str) -> str:
         raise UploadError("La firma no es una imagen PNG válida.")
     # Blank-canvas detection is intentionally skipped: it would require
     # decoding the PNG (no imaging dependency); the form enforces "signed" in JS.
+    return _store(content, "png")
+
+
+# The PNGs save_signature_file decodes: 8-bit, non-interlaced, channels per
+# colour type (0 grey, 2 RGB, 4 grey + alpha, 6 RGBA). A browser canvas always
+# writes one of these; the size cap bounds the decompression.
+_PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
+_MAX_SIGNATURE_SIDE = 2000
+MSG_SIGNATURE_MISSING = "Falta la firma de quien recibe."
+MSG_SIGNATURE_TOO_LARGE = "La firma supera el tamaño máximo de 200 KB. Pide que firme de nuevo."
+MSG_SIGNATURE_INVALID = "La firma no es una imagen PNG válida. Pide que firme de nuevo."
+MSG_SIGNATURE_BLANK = "La firma está en blanco. Pide a quien recibe que firme de nuevo."
+
+
+def _png_rows(content: bytes) -> tuple[list[bytes], int] | None:
+    """The unfiltered scanlines of a PNG save_signature_file accepts, and its
+    channel count; None when it is not one (bad header, chunk or data)."""
+    if not content.startswith(PNG_MAGIC):
+        return None
+    position, header, idat = len(PNG_MAGIC), None, bytearray()
+    while position + 8 <= len(content):
+        length, kind = struct.unpack(">I4s", content[position:position + 8])
+        data = content[position + 8:position + 8 + length]
+        if len(data) != length:
+            return None
+        if kind == b"IHDR":
+            header = data
+        elif kind == b"IDAT":
+            idat += data
+        elif kind == b"IEND":
+            break
+        position += 12 + length
+    if header is None or len(header) != 13:
+        return None
+    width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", header)
+    channels = _PNG_CHANNELS.get(colour)
+    if channels is None or depth != 8 or interlace != 0:
+        return None
+    if not (1 <= width <= _MAX_SIGNATURE_SIDE and 1 <= height <= _MAX_SIGNATURE_SIDE):
+        return None
+    stride = width * channels
+    expected = height * (stride + 1)
+    try:
+        decompressor = zlib.decompressobj()
+        raw = decompressor.decompress(bytes(idat), expected + 1)
+    except zlib.error:
+        return None
+    if len(raw) != expected or decompressor.unconsumed_tail:
+        return None
+    rows: list[bytes] = []
+    previous = bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        if kind > 4:
+            return None
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up, up_left = previous[i], previous[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 0xFF
+            elif kind == 2:
+                line[i] = (line[i] + up) & 0xFF
+            elif kind == 3:
+                line[i] = (line[i] + ((left + up) >> 1)) & 0xFF
+            elif kind == 4:
+                estimate = left + up - up_left
+                pa, pb, pc = abs(estimate - left), abs(estimate - up), abs(estimate - up_left)
+                predictor = left if pa <= pb and pa <= pc else up if pb <= pc else up_left
+                line[i] = (line[i] + predictor) & 0xFF
+        rows.append(bytes(line))
+        previous = line
+    return rows, channels
+
+
+def _is_blank(rows: list[bytes], channels: int) -> bool:
+    """Every pixel fully transparent, or every pixel the same value."""
+    has_alpha = channels in (2, 4)
+    first = rows[0][:channels]
+    differs = visible = False
+    for row in rows:
+        for i in range(0, len(row), channels):
+            pixel = row[i:i + channels]
+            differs = differs or pixel != first
+            visible = visible or not has_alpha or pixel[-1] != 0
+            if differs and visible:
+                return False
+    return True
+
+
+def save_signature_file(file_storage: Any) -> str:
+    """Store the recipient's signature of a delivery, uploaded as a PNG file
+    (multipart). Unlike save_signature_png, it decodes the image with the
+    stdlib to refuse a blank one (UploadError, Spanish)."""
+    if file_storage is None:
+        raise UploadError(MSG_SIGNATURE_MISSING)
+    content = file_storage.stream.read(MAX_SIGNATURE_BYTES + 1)
+    if not content:
+        raise UploadError(MSG_SIGNATURE_MISSING)
+    if len(content) > MAX_SIGNATURE_BYTES:
+        raise UploadError(MSG_SIGNATURE_TOO_LARGE)
+    decoded = _png_rows(content)
+    if decoded is None:
+        raise UploadError(MSG_SIGNATURE_INVALID)
+    if _is_blank(*decoded):
+        raise UploadError(MSG_SIGNATURE_BLANK)
     return _store(content, "png")
 
 
