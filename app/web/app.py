@@ -41,8 +41,9 @@ Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 /prices screen (the old Flask tariff editor is gone; nginx redirects its URL),
 and app/inventory/api.py serves /api/inventory and /api/blank-preparations
 for the Next.js /inventory screen (/inventory is no longer a Flask route).
-app/declarations/api.py serves the declaration file downloads under
-/api/declarations/<id>/ (files, card photos, PDF and photos ZIP).
+app/declarations/api.py serves /api/declarations: the staff review list,
+detail and update (approve, reject, notarized) and the declaration file
+downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP).
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue

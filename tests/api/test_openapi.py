@@ -16,6 +16,8 @@ EXPECTED_OPERATIONS = {
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
+    "/api/declarations": {"get"},
+    "/api/declarations/{declaration_id}": {"get", "patch"},
     "/api/declarations/{declaration_id}/files/{kind}": {"get"},
     "/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}": {"get"},
     "/api/declarations/{declaration_id}/pdf": {"get"},
@@ -41,6 +43,7 @@ FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 # The 4xx documented with FieldErrorResponse: (path, method, status).
 FIELD_ERROR_RESPONSES = {
     ("/api/customers/{customer_id}", "patch", "400"),
+    ("/api/declarations/{declaration_id}", "patch", "400"),
     ("/api/plate-type-prices/{plate_type}", "put", "400"),
     ("/api/blank-preparations", "post", "400"),
     ("/api/users", "post", "400"),
