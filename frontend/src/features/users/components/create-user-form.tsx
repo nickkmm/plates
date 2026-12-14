@@ -5,7 +5,7 @@ import { useEffect, useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { describedByOf, FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
-import { FormBanner } from "@/features/users/components/form-banner";
+import { FormBanner } from "@/components/form-banner";
 import { RoleCheckboxes } from "@/features/users/components/role-checkboxes";
 import {
   type CreateUserFormInput,
