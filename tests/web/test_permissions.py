@@ -100,6 +100,15 @@ class TestInventoryScreenIsNext:
         assert authenticated_client.post("/inventory/alistado", data=data).status_code == 404
 
 
+class TestProductionBoardIsNext:
+    """/production is the Next.js board (deploy/nginx/routes/production.conf):
+    the nav and the landing point at it."""
+
+    def test_landing_url_of_a_production_only_user_is_the_next_board(self):
+        assert landing_url({"production.view"}) == "/production"
+        assert landing_url({"production.view", "records.view"}) == "/production"
+
+
 class TestCustomersScreenIsNext:
     """/customers is the Next.js screen (deploy/nginx/routes/customers.conf):
     the nav and the landing still point at it, and Flask no longer serves it."""

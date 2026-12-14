@@ -113,6 +113,16 @@ def test_prices_is_routed_to_next_and_the_old_url_redirects():
     ]
 
 
+def test_production_is_routed_to_next_and_the_old_board_url_redirects():
+    conf = _without_comments((ROUTES_DIR / "production.conf").read_text(encoding="utf-8"))
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/production"], ["proxy_pass", "$front;"]),
+        # The old Spanish URL: a relative 301, never built from nginx's own host and port.
+        (["=", "/produc" + "cion"], ["absolute_redirect", "off;", "return", "301", "/production;"]),
+    ]
+
+
 def test_users_is_routed_to_next_and_the_old_urls_redirect():
     conf = _without_comments((ROUTES_DIR / "users.conf").read_text(encoding="utf-8"))
     old = "/usu" + "arios"

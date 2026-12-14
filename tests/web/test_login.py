@@ -117,17 +117,18 @@ class TestLogin:
         of role -- for 'production' that route 403s, so the person landed
         straight on an error page right after logging in. The login page
         sends a user without ?next= to '/', so the landing must be role-aware:
-        production's first nav entry is the Producción board."""
+        production's first nav entry is the Producción board (the Next.js
+        /production screen)."""
         username, password = produccion_credentials
         log_in(client, username, password)
         resp = client.get("/")
-        assert urlparse(resp.headers["Location"]).path == "/produccion"
+        assert urlparse(resp.headers["Location"]).path == "/production"
 
     def test_production_role_nav_shows_only_production_and_records(self, client, produccion_credentials):
         username, password = produccion_credentials
         log_in(client, username, password)
-        html = client.get("/produccion").data.decode()
-        assert ">Producción</a>" in html and ">Registros</a>" in html
+        html = client.get("/records").data.decode()
+        assert '<a href="/production" class="">Producción</a>' in html and ">Registros</a>" in html
         for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/prices",
                      "/customers", "/users"):
             assert f'href="{path}' not in html

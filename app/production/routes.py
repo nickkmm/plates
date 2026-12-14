@@ -1,21 +1,13 @@
-"""/produccion -- the production board: every order the point of sale created,
-filtered by its production status, and the order detail where production
-moves it one step pending -> in_progress -> ready -> delivered (or undoes the
-last step).
+"""/produccion/<id> -- the read-only order detail: the order, its plates, its
+status history and the declarations linked to it, without prices, payment,
+receipt, the signature or the notarized PDF. The production board is the
+Next.js /production screen (frontend/src/features/production), which moves
+orders through the /api/production-orders JSON API (api.py); this page has no
+state buttons.
 
-The transition rules (and the optimistic-concurrency check on
-`expected_status`) live in app/production/service.py, and so does WHO may make
-each step (may_advance / may_undo, shared with the JSON API), from permissions:
-- `production.view` opens the board, the detail and the photos;
-- `production.manage` makes every step, forward and back;
-- `production.deliver` (the point of sale) only marks a ready order delivered
-  and undoes that delivery.
-
-The detail shows the order, its plates and the declarations linked to it,
-without prices, payment, receipt, the signature or the notarized PDF. The
-photos are served by routes of their own that check the declaration is
-linked to the order (and the card to the declaration); no route here serves
-the signature or the PDF.
+`production.view` opens the detail and the photos. The photos are served by
+routes of their own that check the declaration is linked to the order (and
+the card to the declaration); no route here serves the signature or the PDF.
 
 The Spanish status labels (PRODUCTION_STATUS_LABELS) are the ones every
 screen shows: app.py exposes them to templates, where
@@ -26,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, abort, render_template
 
 from app.declarations import repository as declarations_repository
 from app.declarations.repository import REASON_LOSS
@@ -39,9 +31,8 @@ from app.production.repository import (
     STATUS_PENDING,
     STATUS_READY,
 )
-from app.production.service import advance_order, may_advance, may_undo, revert_order
 from app.shared import db
-from app.shared.auth import permission_required, signed_in_user
+from app.shared.auth import permission_required
 from app.shared.normalize import inventory_category
 from app.shared.uploads import send_stored_file
 
@@ -53,26 +44,9 @@ PRODUCTION_STATUS_LABELS = {
     STATUS_READY: "Lista para entregar",
     STATUS_DELIVERED: "Entregada",
 }
-# Status tabs: (query value, label, list_production_orders(status=...)). "all"
-# = no status filter; the default tab is the first one (the work queue).
-STATUS_FILTERS = (
-    (STATUS_PENDING, "Por realizar", STATUS_PENDING),
-    (STATUS_IN_PROGRESS, "En realización", STATUS_IN_PROGRESS),
-    (STATUS_READY, "Listas para entregar", STATUS_READY),
-    (STATUS_DELIVERED, "Entregadas", STATUS_DELIVERED),
-    ("all", "Todas", None),
-)
-# The tabs that show how many orders they hold.
-COUNTED_STATUSES = (STATUS_PENDING, STATUS_IN_PROGRESS, STATUS_READY)
-# The forward button of each status (none once delivered).
-ADVANCE_LABELS = {
-    STATUS_PENDING: "Empezar realización",
-    STATUS_IN_PROGRESS: "Marcar lista para entregar",
-    STATUS_READY: "Marcar entregada",
-}
 
 
-def _render_detail(order_id: int, *, error: str | None = None):
+def _render_detail(order_id: int):
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
         status = repository.get_production_status(conn, order_id)
@@ -87,34 +61,11 @@ def _render_detail(order_id: int, *, error: str | None = None):
             }
             for declaration in declarations_repository.list_declarations_by_production_order(conn, order_id)
         ]
-    page = render_template(
+    return render_template(
         "production_detail.html", order=order, status=status, events=events,
         plates=[{**p, "material": inventory_category(p["plate_type"])} for p in plates],
         order_voided=any(p["is_voided"] for p in plates), declarations=declarations,
-        advance_label=ADVANCE_LABELS.get(status),
-        can_advance=status in ADVANCE_LABELS and may_advance(status, signed_in_user().perms),
-        can_undo=status != STATUS_PENDING and may_undo(status, signed_in_user().perms),
-        loss_reason=REASON_LOSS, error=error,
-    )
-    return (page, 400) if error else page
-
-
-@bp.get("/produccion")
-@permission_required("production.view")
-def production():
-    status_values = {value: status for value, _, status in STATUS_FILTERS}
-    status_filter = request.args.get("status") or STATUS_PENDING
-    if status_filter not in status_values:
-        status_filter = STATUS_PENDING
-    query = (request.args.get("q") or "").strip()
-    with db.get_conn() as conn:
-        orders = repository.list_production_orders(
-            conn, status=status_values[status_filter], query=query or None,
-        )
-        counts = repository.count_by_production_status(conn)
-    return render_template(
-        "production.html", orders=orders, query=query, status_filter=status_filter,
-        status_filters=STATUS_FILTERS, counts=counts, counted_statuses=COUNTED_STATUSES,
+        loss_reason=REASON_LOSS,
     )
 
 
@@ -159,41 +110,3 @@ def declaration_card_photo(order_id: int, declaration_id: int, card_id: int, sid
     if card is None:
         abort(404)
     return send_stored_file(getattr(card, attribute), None)
-
-
-def _move(order_id: int, *, forward: bool):
-    """Shared advance/undo flow: unknown order -> 404; a step the user may not
-    make (judged on the posted expected_status) -> 403; ValueError -> detail
-    with the message (400, nothing committed); success -> commit + redirect."""
-    expected_status = request.form.get("expected_status") or ""
-    with db.get_conn() as conn:
-        if repository.get_production_status(conn, order_id) is None:
-            abort(404)
-    perms = signed_in_user().perms
-    allowed = may_advance(expected_status, perms) if forward else may_undo(expected_status, perms)
-    if not allowed:
-        abort(403)
-    move = advance_order if forward else revert_order
-    try:
-        with db.get_conn() as conn:
-            new_status = move(conn, order_id, signed_in_user().user_id, expected_status=expected_status)
-            conn.commit()
-    except ValueError as exc:
-        return _render_detail(order_id, error=str(exc))
-    current_app.logger.info(
-        "production status: user=%s order_id=%s %s -> %s",
-        signed_in_user().username, order_id, expected_status, new_status,
-    )
-    return redirect(url_for("production.order_detail", order_id=order_id))
-
-
-@bp.post("/produccion/<int:order_id>/advance")
-@permission_required("production.manage", "production.deliver")
-def advance(order_id: int):
-    return _move(order_id, forward=True)
-
-
-@bp.post("/produccion/<int:order_id>/undo")
-@permission_required("production.manage", "production.deliver")
-def undo(order_id: int):
-    return _move(order_id, forward=False)
