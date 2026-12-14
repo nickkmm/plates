@@ -48,7 +48,7 @@ describe("nav config", () => {
         [
           ["Precios", "/prices", "pricing.manage", false],
           ["Cuadre de caja", "/cuadre", "cash_summary.view", true],
-          ["Usuarios", "/usuarios", "users.manage", true],
+          ["Usuarios", "/users", "users.manage", false],
         ],
       ],
     ]);
@@ -64,7 +64,7 @@ describe("nav config", () => {
       "inventory",
       "prices",
       "customers",
-      "usuarios",
+      "users",
       "records",
     ]);
   });

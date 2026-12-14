@@ -59,7 +59,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "prices", label: "Precios", href: "/prices", permission: "pricing.manage", icon: TagsIcon, legacy: false },
       { id: "cuadre", label: "Cuadre de caja", href: "/cuadre", permission: "cash_summary.view", icon: CalculatorIcon, legacy: true },
-      { id: "usuarios", label: "Usuarios", href: "/usuarios", permission: "users.manage", icon: UserCogIcon, legacy: true },
+      { id: "users", label: "Usuarios", href: "/users", permission: "users.manage", icon: UserCogIcon, legacy: false },
     ],
   },
 ];
@@ -75,7 +75,7 @@ export const LANDING_ORDER: readonly string[] = [
   "inventory",
   "prices",
   "customers",
-  "usuarios",
+  "users",
   "records",
 ];
 
