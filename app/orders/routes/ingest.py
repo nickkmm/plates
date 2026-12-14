@@ -15,7 +15,7 @@ from app.declarations.service import ACTING_AS_GESTOR
 from app.orders import repository as orders_repository
 from app.orders.pdf_extract import ParsedPedido, PdfExtractError
 from app.orders.pedido_upload import parse_uploaded_pedido
-from app.orders.service import find_duplicate_plate_numbers, process_rows, replace_order
+from app.orders.service import OrderDeliveredError, find_duplicate_plate_numbers, process_rows, replace_order
 from app.pricing import repository as pricing_repository
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
@@ -659,6 +659,14 @@ def ingest_post():
                             "order created: user=%s order_number=%s plates=%d",
                             signed_in_user().username, rows[0].order_number, len(rows),
                         )
+    except OrderDeliveredError as e:
+        # replace_order refused before deleting anything; the transaction
+        # rolled back (no customer, no declaration attended). Keep the form.
+        error = str(e)
+        summary = None
+        attended_declaration_id = None
+        header = _sticky_header_from_form(request.form)
+        lines = _sticky_lines_from_form(request.form)
     except Exception as e:  # surface validation/DB errors without crashing
         error = f"Error: {e}"
         summary = None  # the transaction rolled back, nothing was saved

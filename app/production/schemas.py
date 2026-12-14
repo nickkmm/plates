@@ -54,9 +54,24 @@ class ProductionEventOut(BaseModel):
     created_at: datetime
 
 
+class ProductionDeliveryOut(BaseModel):
+    """The delivery of a delivered order. `legacy` is true when it was
+    delivered without a signature (before the signature, or through the Jinja
+    board): then every other field is null and `has_signature` false.
+    `delivered_by` is the deliverer's username."""
+
+    legacy: bool
+    received_by_name: str | None
+    received_by_document: str | None
+    delivered_at: datetime | None
+    delivered_by: str | None
+    has_signature: bool
+
+
 class ProductionOrderOut(BaseModel):
     """One order with every plate (voided ones included), its status history
-    oldest first and its linked declarations. No prices, payment or receipt."""
+    oldest first, its linked declarations and, once delivered, its delivery
+    (null before). No prices, payment or receipt."""
 
     id: int
     order_number: str
@@ -71,6 +86,7 @@ class ProductionOrderOut(BaseModel):
     plates: list[ProductionPlateOut]
     events: list[ProductionEventOut]
     declaration_ids: list[int]
+    delivery: ProductionDeliveryOut | None
 
 
 class ProductionEventCreate(BaseModel):
@@ -84,6 +100,17 @@ class ProductionEventCreate(BaseModel):
     expected_status: str
 
 
+class ProductionDeliveryCreate(BaseModel):
+    """The multipart body of a signed delivery: who received the order, the
+    signature as a PNG file and the status the person saw. Declared for the
+    contract only: the view reads and checks the form by hand."""
+
+    received_by_name: str
+    received_by_document: str | None = None
+    signature: bytes
+    expected_status: str
+
+
 class StatusConflictDetail(BaseModel):
     code: str
     message: str
@@ -91,7 +118,8 @@ class StatusConflictDetail(BaseModel):
 
 
 class StatusConflictResponse(BaseModel):
-    """409 status_changed: the step can't be made from the order's status now."""
+    """409 status_changed: the step can't be made from the order's status now;
+    409 signature_required: delivering needs the delivery endpoint."""
 
     error: StatusConflictDetail
 

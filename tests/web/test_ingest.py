@@ -23,6 +23,7 @@ from app.declarations import repository as declarations_repository
 from app.declarations import service as decl
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
+from app.production import repository as production_repository
 from app.shared import db
 from tests.core.test_declarations import (
     TODAY,
@@ -619,6 +620,48 @@ class TestIngestOrderDuplicateWarning:
             assert cur.fetchall() == [("NEW100",), ("NEW101",)]
             cur.execute("SELECT count(*) FROM plates WHERE plate_number = 'OLD999'")
             assert cur.fetchone()[0] == 0  # the old plate from the second fused order is gone too
+
+    def test_replace_order_refuses_an_order_delivered_with_a_signature(self, authenticated_client, db_conn):
+        """The guard runs before anything is deleted and the whole request
+        rolls back: no new customer, the old order and plate still there,
+        and the form comes back as typed."""
+        old_id = _insert_order(db_conn, order_number="5005", order_date=date(2026, 1, 1),
+                                  requested_by="PEDRO")
+        orders_repository.insert_plate(db_conn, order_id=old_id,
+                         row=make_row(order_number="5005", plate_type="CARRO PARTICULAR",
+                                      plate_number="OLD500"),
+                         is_possible_duplicate=False)
+        production_repository.insert_delivery(
+            db_conn, old_id, received_by_name="ANA", received_by_document=None,
+            signature_key="firma.png", user_id=None,
+        )
+        db_conn.commit()
+
+        resp = authenticated_client.post("/ingest", data={
+            **_DOC,
+            "payment_method": "OTROS",
+            "order_number": "5005", "order_date": "2026-01-01",
+            "requested_by": "CLIENTE NUEVO SAS", "city": "BOGOTA",
+            "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
+            "plate_number": ["NEW500"], "plate_to": [""], "quantity": ["1"],
+            "replace_order": "1",
+        })
+        assert resp.status_code == 200
+        html = resp.data.decode()
+        assert "Este pedido ya se entregó con firma; no se puede eliminar." in html
+        assert "Error:" not in html
+        assert "Registrado" not in html
+        assert "NEW500" in html and "CLIENTE NUEVO SAS" in html  # the form is kept
+
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute("SELECT id FROM production_orders WHERE order_number = '5005'")
+            assert cur.fetchall() == [(old_id,)]
+            cur.execute("SELECT plate_number FROM plates WHERE order_id = %s", (old_id,))
+            assert cur.fetchall() == [("OLD500",)]
+            cur.execute("SELECT count(*) FROM plates WHERE plate_number = 'NEW500'")
+            assert cur.fetchone()[0] == 0
+            cur.execute("SELECT count(*) FROM customers WHERE name ILIKE 'CLIENTE NUEVO%'")
+            assert cur.fetchone()[0] == 0
 
     def test_no_collision_path_is_completely_unaffected(self, authenticated_client, clean_db):
         """Regression coverage: an ordinary, no-collision /ingest submission

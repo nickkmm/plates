@@ -22,7 +22,11 @@ the data layer in `app/production/repository.py`; the screen is in
    the ID card and of the ownership cards) and advances it: *En realización* (in progress) and then
    *Lista para entregar* (ready for delivery).
 5. **Delivery.** When the customer picks up the plates, production or the
-   point of sale marks it *Entregada* (delivered).
+   point of sale marks it *Entregada* (delivered). Through the JSON API this
+   needs the recipient's name and signature (`POST
+   /api/production-orders/<order_id>/delivery`, stored in `order_deliveries`);
+   the Jinja board's «Marcar entregada» still delivers without a signature
+   until the Next board replaces it.
 
 The production screen **does not show** prices, payment method, payment date,
 receipt, the declarant's signature or the notarized PDF.
@@ -68,6 +72,13 @@ entregar* it sees «Marcar entregada», and on an *Entregada* order it sees «De
 cambio» (goes back to *Lista para entregar*). Any other step returns 403 and
 changes nothing.
 
+Undoing a delivery (on the board or through the API) voids its signed
+delivery row, if it has one, and keeps the signature file; the order can then
+be delivered again. An order that was ever delivered with a signature (an
+active or voided row) can't be deleted in `/records` nor replaced in
+`/ingest`: both answer «Este pedido ya se entregó con firma; no se puede
+eliminar.» and change nothing.
+
 ## Stale state
 
 Each button sends the state the person was looking at (`expected_status`).
@@ -96,7 +107,9 @@ Advancing a delivered order, undoing a pending one and an unknown
 | POST | `/produccion/<order_id>/undo` | `production.manage` or `production.deliver` | Undoes the last step (with `expected_status`) |
 | GET | `/api/production-orders` | `production.view` | JSON list of the board: filters `status` (one or several, comma-separated), `customer`, `delivery_from` / `delivery_to`, `q` and `delivered_since` (delivered orders only from today in Colombia by default) |
 | GET | `/api/production-orders/<order_id>` | `production.view` | JSON detail: header, every plate, the history (`advance` / `undo` events) and the linked declaration ids, without prices |
-| POST | `/api/production-orders/<order_id>/events` | `production.manage` or `production.deliver` | JSON step: `{"type": "advance" \| "undo", "expected_status"}`, the same step rules as the board's buttons; 409 `status_changed` on a stale state |
+| POST | `/api/production-orders/<order_id>/events` | `production.manage` or `production.deliver` | JSON step: `{"type": "advance" \| "undo", "expected_status"}`, the same step rules as the board's buttons; 409 `status_changed` on a stale state; 409 `signature_required` for an advance from `ready` |
+| POST | `/api/production-orders/<order_id>/delivery` | `production.manage` or `production.deliver` | Signed delivery (multipart): recipient name, optional document, signature PNG and `expected_status` |
+| GET | `/api/production-orders/<order_id>/delivery/signature` | `production.view` or `records.view` | The active delivery's signature PNG |
 | GET | `/api/declarations/<declaration_id>/files/<kind>` | `production.view` (or `declarations.review`) | ID card photo (`id_front`, `id_back`) of a declaration linked to an order; any other kind, or a declaration without an order, answers 404 `not_found` to production staff |
 | GET | `/api/declarations/<declaration_id>/cards/<card_id>/photos/<side>` | `production.view` (or `declarations.review`) | Photo of an ownership card (`front`, `back`, `used_plates`) of a declaration linked to an order; 404 `not_found` for an unlinked one |
 

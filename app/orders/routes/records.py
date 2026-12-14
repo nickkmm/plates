@@ -13,6 +13,7 @@ from app.orders.pedido_upload import parse_uploaded_pedido
 from app.orders.service import find_duplicate_plate_numbers
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
+from app.production import service as production_service
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
 from app.shared.models import ExtractedRow
@@ -305,8 +306,14 @@ def records_search_pdf():
 @bp.post("/records/delete")
 @permission_required("records.delete")
 def records_delete():
+    order_id = int(request.form["order_id"])
     with db.get_conn() as conn:
-        orders_repository.delete_order(conn, int(request.form["order_id"]))
+        delivered = production_service.has_delivery(conn, order_id)
+    if delivered:
+        # order_deliveries keeps the signed delivery (ON DELETE RESTRICT).
+        return _record_detail_error(order_id, production_service.MSG_DELIVERED_WITH_SIGNATURE)
+    with db.get_conn() as conn:
+        orders_repository.delete_order(conn, order_id)
         inventory_repository.recalc_inventory(conn)  # removing plates changes consumed/waste
         conn.commit()
     return redirect(url_for("records.records"))

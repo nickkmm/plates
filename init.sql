@@ -349,7 +349,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0017_permissions.sql'),
     ('0018_user_roles.sql'),
     ('0019_refresh_tokens.sql'),
-    ('0020_fill_customer_document_type.sql');
+    ('0020_fill_customer_document_type.sql'),
+    ('0021_order_deliveries.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this
@@ -413,3 +414,21 @@ CREATE TABLE production_order_events (
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 CREATE INDEX production_order_events_order_id_idx ON production_order_events (order_id);
+
+-- The recipient's signature of each signed delivery (see
+-- app/migrations/0021_order_deliveries.sql and docs/DATABASE.md). Undoing the
+-- delivery voids the row and keeps the file; at most one non-voided row per
+-- order. RESTRICT: an order with a delivery row can't be deleted.
+CREATE TABLE order_deliveries (
+    id SERIAL PRIMARY KEY,
+    production_order_id INTEGER NOT NULL REFERENCES production_orders(id) ON DELETE RESTRICT,
+    received_by_name TEXT NOT NULL,
+    received_by_document TEXT,
+    signature_key TEXT NOT NULL,
+    delivered_by INTEGER REFERENCES users(id),
+    delivered_at TIMESTAMP NOT NULL DEFAULT now(),
+    voided_at TIMESTAMP,
+    voided_by INTEGER REFERENCES users(id)
+);
+CREATE UNIQUE INDEX order_deliveries_active_order_idx
+    ON order_deliveries (production_order_id) WHERE voided_at IS NULL;

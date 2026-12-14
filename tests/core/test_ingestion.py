@@ -21,7 +21,7 @@ from app.auth import repository
 from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
-from app.orders.service import find_duplicate_plate_numbers, process_rows, replace_order
+from app.orders.service import OrderDeliveredError, find_duplicate_plate_numbers, process_rows, replace_order
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.shared import db
@@ -559,6 +559,23 @@ class TestReplaceOrder:
     def test_rejects_an_empty_row_list(self, db_conn):
         with pytest.raises(ValueError):
             replace_order(db_conn, "1000", [])
+
+    @pytest.mark.parametrize("voided", [False, True])
+    def test_refuses_an_order_delivered_with_a_signature_before_deleting_anything(self, db_conn, voided):
+        plain_id = _insert_order(db_conn, order_number="1005", order_date=date(2026, 1, 1), requested_by="PEDRO")
+        signed_id = _insert_order(db_conn, order_number="1005", order_date=date(2026, 1, 2), requested_by="PEDRO")
+        production_repository.insert_delivery(
+            db_conn, signed_id, received_by_name="ANA", received_by_document=None,
+            signature_key="firma.png", user_id=None,
+        )
+        if voided:
+            production_repository.void_active_delivery(db_conn, signed_id, user_id=None)
+
+        with pytest.raises(OrderDeliveredError, match="Este pedido ya se entregó con firma; no se puede eliminar."):
+            replace_order(db_conn, "1005", [make_row(order_number="1005", plate_number="AAA111")])
+        assert sorted(o.id for o in orders_repository.find_orders_by_number(db_conn, "1005")) == sorted(
+            [plain_id, signed_id]
+        )
 
     def test_replaces_a_single_existing_order_leaving_only_the_new_one(self, db_conn):
         old_id = _insert_order(db_conn, order_number="1010", order_date=date(2026, 1, 1),

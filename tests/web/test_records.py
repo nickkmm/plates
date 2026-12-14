@@ -16,12 +16,14 @@ from datetime import date
 from decimal import Decimal
 from urllib.parse import urlparse
 
+import pytest
 from psycopg.rows import tuple_row
 
 from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
+from app.production import repository as production_repository
 from app.shared import db
 from tests.web._helpers import _insert_order, make_row
 
@@ -688,6 +690,31 @@ class TestRecordSavePosFields:
 
 
 class TestRecordsDeleteRoute:
+    @pytest.mark.parametrize("voided", [False, True])
+    def test_an_order_delivered_with_a_signature_is_not_deleted(self, authenticated_client, db_conn, voided):
+        order_id = _insert_order(db_conn, order_number="2803", order_date=date(2026, 1, 1),
+                                    requested_by="PEDRO")
+        orders_repository.insert_plate(db_conn, order_id=order_id,
+                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="RD300", quantity=1),
+                         is_possible_duplicate=False)
+        production_repository.insert_delivery(
+            db_conn, order_id, received_by_name="ANA", received_by_document=None,
+            signature_key="firma.png", user_id=None,
+        )
+        if voided:
+            production_repository.void_active_delivery(db_conn, order_id, user_id=None)
+        db_conn.commit()
+
+        resp = authenticated_client.post("/records/delete", data={"order_id": str(order_id)})
+        assert resp.status_code == 400
+        assert "Este pedido ya se entregó con firma; no se puede eliminar." in resp.data.decode()
+
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute("SELECT count(*) FROM production_orders WHERE id = %s", (order_id,))
+            assert cur.fetchone()[0] == 1
+            cur.execute("SELECT count(*) FROM plates WHERE order_id = %s", (order_id,))
+            assert cur.fetchone()[0] == 1
+
     def test_deletes_order_and_its_plates_and_redirects(self, authenticated_client, db_conn):
         order_id = _insert_order(db_conn, order_number="2800", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")

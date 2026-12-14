@@ -66,6 +66,8 @@ erDiagram
     inventory_categories ||--o{ blank_preparations : "category"
     production_orders ||--o{ production_order_events : "order_id (ON DELETE CASCADE)"
     users ||--o{ production_order_events : "user_id (nullable)"
+    production_orders ||--o{ order_deliveries : "production_order_id (ON DELETE RESTRICT)"
+    users ||--o{ order_deliveries : "delivered_by, voided_by (nullable)"
 
     production_orders {
         int id PK
@@ -86,6 +88,17 @@ erDiagram
         int created_by FK "nullable"
         text production_status "pending/in_progress/ready/delivered (0016)"
         timestamp created_at
+    }
+    order_deliveries {
+        int id PK
+        int production_order_id FK
+        text received_by_name
+        text received_by_document "nullable"
+        text signature_key "stored PNG name"
+        int delivered_by FK "nullable"
+        timestamp delivered_at
+        timestamp voided_at "nullable — one non-voided row per order"
+        int voided_by FK "nullable"
     }
     production_order_events {
         int id PK
@@ -525,7 +538,34 @@ change actually happened.
 
 `replace_order` deletes the old order (and with it its history, through the
 cascade) and inserts a new one: the replaced order goes back to `pending` with
-no history.
+no history. An order with an `order_deliveries` row is never replaced (see
+below).
+
+### `order_deliveries`
+
+*Added in migration `0021` (`app/migrations/0021_order_deliveries.sql`).*
+The recipient's signature of a delivered order: one row for each signed
+delivery, written by `POST /api/production-orders/{id}/delivery` (see
+[`WEB.md`](WEB.md), "Production endpoints") in the same transaction as the
+`ready → delivered` event. Undoing the delivery (`revert_order` from
+`delivered`, through the API or the Jinja board) voids the row instead of
+deleting it and keeps the PNG, so every signature stays auditable.
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `production_order_id` | INTEGER | NOT NULL, FK → `production_orders(id)` `ON DELETE RESTRICT` | An order with a delivery row, active or voided, can't be deleted: `records_delete` and `replace_order` refuse it first with «Este pedido ya se entregó con firma; no se puede eliminar.» |
+| `received_by_name` | TEXT | NOT NULL | Who received the plates, trimmed, at most 120 characters (checked by the API). |
+| `received_by_document` | TEXT | nullable | Their document, trimmed, at most 30 characters; blank is stored as `NULL`. |
+| `signature_key` | TEXT | NOT NULL | The stored PNG's random name in the uploads volume (`save_signature_file`); the object key in phase 5. |
+| `delivered_by` | INTEGER | FK → `users(id)`, nullable | Who delivered it. |
+| `delivered_at` | TIMESTAMP | NOT NULL DEFAULT now() | When. |
+| `voided_at` | TIMESTAMP | nullable | Set when the delivery is undone; `NULL` = the active delivery. |
+| `voided_by` | INTEGER | FK → `users(id)`, nullable | Who undid it. |
+
+The partial unique index `order_deliveries_active_order_idx` on
+`(production_order_id) WHERE voided_at IS NULL` allows at most one active
+delivery per order; voided rows are unlimited.
 
 ### `schema_migrations`
 
@@ -787,6 +827,11 @@ every order that already existed when it ran was left as `delivered` (they
 were history, already delivered), with no event in `production_order_events`.
 That is why a `delivered` order with no history does not mean someone marked
 it as delivered: it predates the production board.
+
+Likewise, a `delivered` order with no active `order_deliveries` row was
+delivered without a signature: before `0021`, or through the Jinja
+`/produccion/<id>/advance` (unsigned until the Next board replaces it). The
+API detail reports it as `delivery: {"legacy": true, ...}`.
 
 ### `order_number` without `UNIQUE`
 

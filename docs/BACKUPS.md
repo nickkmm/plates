@@ -7,7 +7,7 @@
 | File | Contents |
 |---|---|
 | `plates_db_<fecha>_<hora>.dump` | Full Postgres database (`pg_dump -Fc`). Restore with `pg_restore`. |
-| `plates_uploads_<fecha>_<hora>.tar.gz` | The `plates_plates_uploads` volume: declaration signatures and any other uploaded file. |
+| `plates_uploads_<fecha>_<hora>.tar.gz` | The `plates_plates_uploads` volume: declaration signatures, delivery signatures (`order_deliveries.signature_key`) and any other uploaded file. |
 
 - Each backup is validated before it is kept (the dump must be listable with `pg_restore -l`; the `.tar.gz` must pass `gzip -t`). A failed backup is not kept as valid.
 - Backups are kept for **30 days**; older ones are deleted automatically.

@@ -644,7 +644,8 @@ locked `FOR UPDATE`), `revoke_refresh_token` (one row by id),
 ### `app/production/repository.py` (production status)
 
 Data layer only for the production status of orders
-(`production_orders.production_status` and `production_order_events`, see
+(`production_orders.production_status`, `production_order_events` and
+`order_deliveries`, see
 [`DATABASE.md`](DATABASE.md)); the transition rules are in
 `app/production/service.py` (below). It never commits. Constants: `STATUS_PENDING`,
 `STATUS_IN_PROGRESS`, `STATUS_READY`, `STATUS_DELIVERED`,
@@ -674,6 +675,10 @@ the API detail, with `production_status`, `status_changed_at` and
 | `set_production_status(conn, order_id, *, from_status, to_status, user_id)` | `UPDATE ... WHERE id = %s AND production_status = from_status`: only if exactly one row changed it inserts the event and returns `True`; otherwise it writes nothing and returns `False`. |
 | `list_production_events(conn, order_id)` | The order's history, oldest to newest; `username` is `None` if the event has no user. |
 | `production_statuses_for_orders(conn, order_ids)` | `{order_id: status}` in a single query; `{}` without querying if the list is empty. |
+| `insert_delivery(conn, order_id, *, received_by_name, received_by_document, signature_key, user_id)` | Inserts the `order_deliveries` row of a signed delivery; raises `UniqueViolation` when the order already has an active one (`order_deliveries_active_order_idx`). |
+| `get_active_delivery(conn, order_id)` | The non-voided delivery as `OrderDelivery` (`received_by_name`, `received_by_document`, `signature_key`, `delivered_by` the username from `users`, `delivered_at`), or `None`. |
+| `void_active_delivery(conn, order_id, *, user_id)` | Sets `voided_at = now()` and `voided_by` on the active delivery; `False` when there was none. Never touches the file. |
+| `has_any_delivery(conn, order_id)` | Whether the order has any delivery row, active or voided. |
 
 ### `app/production/service.py` (production status rules)
 
@@ -723,6 +728,26 @@ today in Colombia, turns it into 00:00 Colombia time as naive UTC
 (`bogota_day_start`) and calls `search_production_orders`. An unknown status
 or an invalid date raises `InvalidFilterError` with the Spanish message
 (`MSG_INVALID_STATUS_FILTER`, `MSG_INVALID_DATE_FILTER`).
+
+**Signed delivery**: `deliver_order(conn, order_id, user_id, *,
+expected_status, received_by_name, received_by_document, signature_key)`
+moves a `ready` order to `delivered` through `_move_order` and then inserts
+its `order_deliveries` row (`insert_delivery`) on the same `conn`, so both
+land in one transaction. `expected_status` must be `ready`: otherwise, or
+when the order moved, it raises `ValueError` (`MSG_ALREADY_DELIVERED` /
+`MSG_STATUS_CHANGED`); a second active row raises `UniqueViolation`. The
+signature PNG is stored before it by `app/shared/uploads.py::save_signature_file`
+(multipart file, at most 200 KB, an 8-bit non-interlaced PNG up to 2000×2000
+decoded with the stdlib to refuse a blank one: every pixel transparent or the
+same colour; `UploadError` with a Spanish message otherwise).
+`revert_order` from `delivered` voids the active delivery
+(`void_active_delivery`, `voided_by` = the user) and keeps the file;
+`advance_order` is unchanged, so the Jinja board still delivers without a
+signature. `has_delivery(conn, order_id)` (any row, active or voided) is
+what `app/orders` calls before deleting an order: `records_delete` and
+`replace_order` (which raises `OrderDeliveredError`) refuse such an order
+with `MSG_DELIVERED_WITH_SIGNATURE` («Este pedido ya se entregó con firma; no
+se puede eliminar.»).
 
 ### `app/pricing/repository.py` (Phase 2)
 

@@ -42,6 +42,7 @@ MSG_STATUS_CHANGED = (
 )
 MSG_INVALID_STATUS_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
 MSG_INVALID_DATE_FILTER = "La fecha del filtro no es válida. Usa el formato AAAA-MM-DD."
+MSG_DELIVERED_WITH_SIGNATURE = "Este pedido ya se entregó con firma; no se puede eliminar."
 
 MANAGE_PERMISSION = "production.manage"
 DELIVER_PERMISSION = "production.deliver"
@@ -145,17 +146,57 @@ def revert_order(
 
     Same checks as advance_order, except that pending (nothing to undo)
     raises "todavía no ha empezado"; reverting delivered -> ready is allowed,
-    to undo a delivery marked by mistake.
+    to undo a delivery marked by mistake, and voids its signed delivery row
+    (the signature file is kept).
     """
     current = repository.get_production_status(conn, order_id)
     if current is None:
         raise ValueError(MSG_ORDER_NOT_FOUND)
     if expected_status == STATUS_PENDING:
         raise ValueError(MSG_NOT_STARTED)
-    return _move_order(
+    target = _move_order(
         conn, order_id, user_id, current=current, expected_status=expected_status,
         target=previous_status(expected_status),
     )
+    if expected_status == STATUS_DELIVERED:
+        repository.void_active_delivery(conn, order_id, user_id=user_id)
+    return target
+
+
+def deliver_order(
+    conn: psycopg.Connection[DictRow], order_id: int, user_id: int | None, *, expected_status: str,
+    received_by_name: str, received_by_document: str | None, signature_key: str,
+) -> str:
+    """Move a ready order to delivered and record who received it and their
+    signature (`signature_key`, an already stored PNG), both through `conn`
+    so they share one transaction. Returns the new status.
+
+    Raises ValueError (Spanish message) when `expected_status` is not ready
+    or the order is no longer in it; psycopg's UniqueViolation when the order
+    already has an active delivery. Either way the caller rolls back.
+    """
+    current = repository.get_production_status(conn, order_id)
+    if current is None:
+        raise ValueError(MSG_ORDER_NOT_FOUND)
+    if expected_status == STATUS_DELIVERED:
+        raise ValueError(MSG_ALREADY_DELIVERED)
+    if expected_status != STATUS_READY:
+        raise ValueError(MSG_STATUS_CHANGED)
+    target = _move_order(
+        conn, order_id, user_id, current=current, expected_status=expected_status, target=STATUS_DELIVERED,
+    )
+    repository.insert_delivery(
+        conn, order_id, received_by_name=received_by_name, received_by_document=received_by_document,
+        signature_key=signature_key, user_id=user_id,
+    )
+    return target
+
+
+def has_delivery(conn: psycopg.Connection[DictRow], order_id: int) -> bool:
+    """Whether the order was ever delivered with a signature (an active or a
+    voided order_deliveries row): such an order can't be deleted or
+    replaced (MSG_DELIVERED_WITH_SIGNATURE)."""
+    return repository.has_any_delivery(conn, order_id)
 
 
 def event_type(from_status: str, to_status: str) -> str:

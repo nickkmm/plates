@@ -1,4 +1,5 @@
-"""production_orders.production_status / production_order_events reads/writes.
+"""production_orders.production_status / production_order_events /
+order_deliveries reads/writes.
 
 Every order moves pending -> in_progress -> ready -> delivered (English
 identifiers; the Spanish labels belong to the web layer), and every change
@@ -99,6 +100,19 @@ class ProductionOrderRecord:
     production_status: str
     status_changed_at: datetime | None
     declaration_ids: list[int]
+
+
+@dataclass
+class OrderDelivery:
+    """The active (non-voided) `order_deliveries` row of an order, with the
+    username of who delivered it (None when delivered_by is NULL)."""
+
+    id: int
+    received_by_name: str
+    received_by_document: str | None
+    signature_key: str
+    delivered_by: str | None
+    delivered_at: datetime
 
 
 @dataclass
@@ -379,3 +393,57 @@ def production_statuses_for_orders(
             (list(order_ids),),
         )
         return {row["id"]: row["production_status"] for row in cur.fetchall()}
+
+
+def insert_delivery(
+    conn: psycopg.Connection[DictRow], order_id: int, *, received_by_name: str,
+    received_by_document: str | None, signature_key: str, user_id: int | None,
+) -> None:
+    """Record a signed delivery of the order. Raises UniqueViolation when the
+    order already has an active one (order_deliveries_active_order_idx)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO order_deliveries "
+            "(production_order_id, received_by_name, received_by_document, signature_key, delivered_by) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (order_id, received_by_name, received_by_document, signature_key, user_id),
+        )
+
+
+def get_active_delivery(conn: psycopg.Connection[DictRow], order_id: int) -> OrderDelivery | None:
+    """The order's non-voided delivery, or None when it has none."""
+    with conn.cursor(row_factory=class_row(OrderDelivery)) as cur:
+        cur.execute(
+            """
+            SELECT d.id, d.received_by_name, d.received_by_document, d.signature_key,
+                   u.username AS delivered_by, d.delivered_at
+            FROM order_deliveries d
+            LEFT JOIN users u ON u.id = d.delivered_by
+            WHERE d.production_order_id = %s AND d.voided_at IS NULL
+            """,
+            (order_id,),
+        )
+        return cur.fetchone()
+
+
+def void_active_delivery(conn: psycopg.Connection[DictRow], order_id: int, *, user_id: int | None) -> bool:
+    """Void the order's non-voided delivery (the stored file is kept); False
+    when it had none."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE order_deliveries SET voided_at = now(), voided_by = %s "
+            "WHERE production_order_id = %s AND voided_at IS NULL",
+            (user_id, order_id),
+        )
+        return cur.rowcount > 0
+
+
+def has_any_delivery(conn: psycopg.Connection[DictRow], order_id: int) -> bool:
+    """Whether the order has any order_deliveries row, active or voided."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM order_deliveries WHERE production_order_id = %s) AS found",
+            (order_id,),
+        )
+        row = cur.fetchone()
+        return bool(row and row["found"])
