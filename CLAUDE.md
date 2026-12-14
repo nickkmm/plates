@@ -81,7 +81,8 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/web/`: Flask app, one blueprint per domain in `app/web/blueprints/`,
   Jinja templates.
 - `app/auth/`: login (`login.py`, shared by the Jinja `/login` and
-  `/api/auth`), the users and roles admin, the permission catalog and their
+  `/api/auth`), the users and roles admin, the users JSON API
+  (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
 - `app/production/`, `app/cash_summary/`:
   each domain's routes (`routes.py`) and SQL (`repository`);
