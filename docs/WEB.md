@@ -15,9 +15,8 @@ serving uploaded files (`resolve_upload_path`, `send_stored_file`,
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `admin_routes.py`, `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
-`/precios`, `/inventory`, `/produccion` and `/cuadre` routes live in their
-domain packages, `app/pricing/routes.py`,
-`app/inventory/routes.py`, `app/production/routes.py` (see
+`/inventory`, `/produccion` and `/cuadre` routes live in their
+domain packages, `app/inventory/routes.py`, `app/production/routes.py` (see
 [`PRODUCTION.md`](PRODUCTION.md)) and `app/cash_summary/routes.py`; their
 templates stay in `app/web/templates/`. The `/ingest`, `/records` and
 `/review` routes live in the orders domain, `app/orders/routes/`
@@ -54,8 +53,7 @@ in `app/web/templates/` as well.
 | POST | `/review/update` \| `/resolve` \| `/delete` | `review.py` | Edits/marks as reviewed/deletes a flagged row | `orders_repository.update_plate`, `resolve_plate`, `delete_plate`, `recalc_inventory` | (redirect) | `@permission_required("duplicates.review")` |
 | GET | `/inventory` | `app/inventory/routes.py` | Inventory cards by category | `repository.inventory_view`, `ornamental_count` | `inventory.html` | `@permission_required("inventory.manage")` |
 | POST | `/inventory/alistado` | `app/inventory/routes.py` | Records a preparation (alistamiento) | `repository.insert_blank_preparation`, `recalc_inventory` | (redirect) | `@permission_required("inventory.manage")` |
-| GET | `/precios` | `app/pricing/routes.py` | Editable rate table by plate type (Phase 5a) | `repository.price_list` | `pricing.html` | `@permission_required("pricing.manage")` (seeded for admin only) |
-| POST | `/precios/<plate_type>` | `app/pricing/routes.py` | Sets/updates the rate of a type | `repository.set_price` | (redirect) | `@permission_required("pricing.manage")` |
+| GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
 | GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
 | GET | `/usuarios` | `app/auth/admin_routes.py` | User list: user, roles (the labels from `repository.list_roles`, sorted, or "Sin roles" ("No roles")), Activo/Inactivo (Active/Inactive) status and creation date, with the "Nuevo usuario" ("New user") button, an "Editar" ("Edit") per row and the last-action notice (`flash`). It never shows the password hash or the internal name of a role | `repository.list_users`, `repository.list_roles` | `users.html` | `@permission_required("users.manage")` (seeded for admin only) |
 | GET/POST | `/usuarios/nuevo` | `app/auth/admin_routes.py` | Creates a user: username (leading/trailing spaces are stripped; 3 to 50 characters: letters, digits, dot, hyphen or underscore), one or more roles and a password of at least 10 characters, repeated. An error re-renders the form with 400 (keeps username and roles, never the password) without writing anything; a duplicate username answers "Ese usuario ya existe." ("That user already exists.") through the UNIQUE constraint. On success, redirects to `/usuarios` with "Usuario creado." | `service.validate_new_user`, `repository.create_user` | `user_form.html` | `@permission_required("users.manage")` |
@@ -469,6 +467,20 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null` | **200** the stored customer: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list, a `document_number` with no `document_type` on the merged customer: `document_type` "Elige el tipo de documento para este número."; a type with no number is fine; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
+**Pricing endpoints** (`app/pricing/api.py`, rules in `app/pricing/service.py`).
+GET needs `pricing.manage` or `orders.capture` (the point of sale suggests
+the price of each plate); PUT needs `pricing.manage`. Every answer carries
+`Cache-Control: no-store`; every endpoint also answers **401**
+`not_authenticated` without a valid access token and **403** `forbidden`
+without the permission.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/plate-type-prices` | — | **200** `{"items": [{"plate_type", "unit_price", "updated_at", "updated_by"}]}`, one item per `PLATE_TYPES` value in that order; `unit_price` is whole pesos (the stored `NUMERIC(12,2)` rounded half up); a type with no price ("sin tarifa") has all three fields `null`, never 0 |
+| PUT | `/api/plate-type-prices/{plate_type}` | `{"unit_price": <int>}`, whole pesos | **200** the stored item, `updated_at` moved to now and `updated_by` the signed-in user; **400** `invalid_body` (not a JSON object, or a key other than `unit_price`); **400** `invalid_fields` with `fields.unit_price`: "El precio no puede estar vacío." (missing, `null` or blank), "'<value>' no es un precio válido." (anything but a JSON integer, a numeric string included), "El precio tiene que ser mayor que cero." (<= 0) or "El precio es demasiado alto." (above 9 999 999 999, what the column holds); **403** `missing_requested_with`; **404** `not_found` for a type outside `PLATE_TYPES` |
+
+There is no way to clear a price back to "sin tarifa" through the API.
+
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the
 `/api` JSON 404. To browse the API locally, start the app with
@@ -600,7 +612,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `record_detail.html` | Order detail — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as `ingest.html`), read-only summary for everyone else. Both branches preserve `back_query` for the "Volver a Registros" ("Back to Records") link. If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
 | `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
 | `inventory.html` | Disponible/Consumido (Available/Consumed) cards by category + preparation form. |
-| `pricing.html` (Phase 5a) | One row per plate type (`price_list`) with its current rate ("sin tarifa" ("no rate") if it has none) + inline form to set it. Admin-only. |
 | `cash_summary.html` (Phase 5b) | `desde`/`hasta` range form (default today) + tables by date/payment method with subtotals and grand total, "SIN FORMA DE PAGO" ("NO PAYMENT METHOD") bucket as a normal row, and a notice section listing every plate with a missing `unit_price`. Export button to `/cuadre/pdf`. |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order

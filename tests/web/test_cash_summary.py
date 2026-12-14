@@ -3,7 +3,7 @@
 The contract under test:
 - @pos_allowed on BOTH routes -- admin and point_of_sale get 200, production
   403 (the plan is explicit both the HTML view and the PDF export need
-  this, unlike /precios which is admin-only).
+  this, unlike /prices which is admin-only).
 - Both params default to today when omitted.
 - The SIN FORMA DE PAGO bucket renders as a normal row, not hidden.
 - A NULL unit_price plate shows up in the visible warning section, linked to

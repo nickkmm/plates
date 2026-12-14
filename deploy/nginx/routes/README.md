@@ -29,6 +29,9 @@ folder is where that switch lives.
   sends `/customers` and everything under `/customers/` to Next, where
   `/customers/<id>` redirects to `/customers?customer=<id>`
   (`frontend/next.config.ts`). Flask no longer serves those paths.
+- `prices.conf`: it sends exactly `/prices` to Next and answers the old
+  Spanish URL `/precios` with a 301 to `/prices`. Flask no longer serves
+  either path.
 
 Every other path stays with Flask.
 
@@ -46,3 +49,17 @@ location /customers/ {
 
 `proxy_pass` takes the variable with no URI part, so the original request URI
 reaches Next unchanged.
+
+A screen whose old URL was Spanish keeps that URL working with a permanent
+redirect in the same file, as `prices.conf` does:
+
+```nginx
+location = /precios {
+    absolute_redirect off;
+    return 301 /prices;
+}
+```
+
+`absolute_redirect off` makes the `Location` header the bare path. Without
+it nginx writes `http://<host>:8000/prices` from its own listen port, which
+is wrong behind the edge proxy that serves the site over HTTPS.

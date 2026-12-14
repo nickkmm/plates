@@ -469,6 +469,56 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   repointing every Jinja `url_for` to the old routes, and deleting the
   template, the blueprint and their tests.
 
+### Prices (`/prices`)
+
+The second migrated domain screen, `src/app/(app)/prices/` and
+`src/features/pricing/`, for `pricing.manage` (a signed-in user without it
+gets "Sin permiso para esta pantalla"). It reads and edits through the
+pricing API (`docs/WEB.md`, "Pricing endpoints"). The old URL `/precios`
+answers a 301 to `/prices` in `deploy/nginx/routes/prices.conf`.
+
+- **List:** `DataTable` (List / Index pattern with no search, filters,
+  sorting or pagination: the list is always the 7 plate types, in the API's
+  order) with Tipo de placa (a chip in the plate's colours from
+  `plateStyle(type)`, with the type as its text and tooltip), Precio
+  (`formatCurrency`, right-aligned with tabular numbers, or "Sin tarifa" in
+  muted text), Actualizado (`formatDateTime`) and Actualizado por; below the
+  `md` breakpoint only Tipo de placa and Precio show (the chip wraps), so the
+  table and the open editor fit 375 px without sideways scroll. Loading is
+  7 skeleton rows in the table frame; a load error shows the `ApiError`
+  message with "Reintentar" in the frame.
+- **Inline edit:** each row has an icon button "Editar precio de <TIPO>"
+  (tooltip "Editar precio"), and a click on the price does the same. The
+  price swaps for a `MoneyInput` labelled "Precio de <TIPO>" in the same
+  44 px box, focused and selected, with Guardar and Cancelar icon buttons in
+  the slot of the edit button, so the row does not move. **Enter** saves,
+  **Esc** cancels and restores the price; both return focus to the edit
+  button. One row edits at a time; while saving every control is disabled.
+  An unchanged price closes the editor without a request.
+- **Undo:** a save shows "Precio de <TIPO> guardado" with "Deshacer", which
+  PUTs the previous price back and shows "Precio de <TIPO> restaurado". A
+  type that had no price gets no "Deshacer": the API can't clear a price.
+- **Error placement:** an empty price or 0 is checked on the client with the
+  API's messages, when focus leaves the editor and on save; a
+  `400 invalid_fields` puts `fields.unit_price` under the field. Either keeps
+  the editor open with the typed value, and a keystroke clears the message.
+  Any other error (403, 404, network) is a toast and the editor stays open.
+- **Cache:** the PUT's answer replaces its row in `priceKeys.list()`; the
+  list is not fetched again.
+
+**Lessons.**
+
+- A cell that holds state (a typed value) must not be rendered by a column
+  definition rebuilt on every change: `FlexRender` treats the `cell`
+  function as a component, so a new function remounts the cell. Build the
+  columns once and pass the changing state through a feature-scoped context
+  (`features/pricing/context/price-editing-context.tsx`).
+- Query helpers every feature needs live in `src/lib/api/`
+  (`retryUnlessClientError` in `retry.ts`), since one feature may not import
+  another's internals.
+- An old Spanish URL keeps working with a 301 in the screen's nginx route
+  file (`absolute_redirect off`, see `deploy/nginx/routes/README.md`).
+
 ## Writing the interface (UX copy)
 
 Today's screens explain too much, in the wrong place, in the voice of

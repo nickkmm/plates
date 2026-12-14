@@ -16,11 +16,16 @@ EXPECTED_OPERATIONS = {
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
+    "/api/plate-type-prices": {"get"},
+    "/api/plate-type-prices/{plate_type}": {"put"},
 }
 ERROR_REF = "#/components/schemas/ErrorResponse"
 FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
-# The one 4xx documented with FieldErrorResponse: (path, method, status).
-FIELD_ERROR_RESPONSES = {("/api/customers/{customer_id}", "patch", "400")}
+# The 4xx documented with FieldErrorResponse: (path, method, status).
+FIELD_ERROR_RESPONSES = {
+    ("/api/customers/{customer_id}", "patch", "400"),
+    ("/api/plate-type-prices/{plate_type}", "put", "400"),
+}
 
 
 def _contract() -> dict:

@@ -604,6 +604,88 @@
         "title": "OwnershipCardOut",
         "type": "object"
       },
+      "PlateTypePriceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlateTypePriceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlateTypePriceList",
+        "type": "object"
+      },
+      "PlateTypePriceOut": {
+        "description": "One plate type's suggested price, in whole pesos. A type with no price\nyet (\"sin tarifa\") has unit_price, updated_at and updated_by all null.",
+        "properties": {
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          }
+        },
+        "required": [
+          "plate_type",
+          "unit_price",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "PlateTypePriceOut",
+        "type": "object"
+      },
+      "PlateTypePriceUpdate": {
+        "additionalProperties": false,
+        "description": "The new price, in whole pesos greater than zero.",
+        "properties": {
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unit_price"
+        ],
+        "title": "PlateTypePriceUpdate",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "id": {
@@ -1096,6 +1178,129 @@
           "customers"
         ]
       }
+    },
+    "/api/plate-type-prices": {
+      "get": {
+        "operationId": "pricing_api_list_prices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateTypePriceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The suggested price of every plate type",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/plate-type-prices/{plate_type}": {
+      "put": {
+        "operationId": "pricing_api_update_price__plate_type__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plate_type",
+            "required": true,
+            "schema": {
+              "title": "Plate Type",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlateTypePriceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateTypePriceOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Set the suggested price of one plate type",
+        "tags": [
+          "pricing"
+        ]
+      }
     }
   },
   "tags": [
@@ -1104,6 +1309,9 @@
     },
     {
       "name": "customers"
+    },
+    {
+      "name": "pricing"
     }
   ]
 }

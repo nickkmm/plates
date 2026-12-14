@@ -59,7 +59,7 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   define roles (`/usuarios/roles`) with their permissions. `admin` always
   holds every permission; every other role gets exactly the permissions
   assigned to it.
-- «Precios» (`/precios`): suggested price per plate type.
+- «Precios» (`/prices`): suggested price per plate type.
 - «Clientes» (`/customers`): customer records with their ownership cards.
 - «Inventario» (`/inventory`): stock per material and blank preparation.
 - «Revisión» (`/review`): review of flagged possible duplicate plates.

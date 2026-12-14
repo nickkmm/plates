@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { customerKeys } from "@/features/customers/api/customer-keys";
-import { retryUnlessClientError } from "@/features/customers/api/retry";
 import type { Customer } from "@/features/customers/schemas";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { retryUnlessClientError } from "@/lib/api/retry";
 
 // GET /api/customers/{id}; a 404 is the panel's "not found" state.
 export function useCustomer(id: number) {

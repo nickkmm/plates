@@ -38,8 +38,9 @@ NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ),
     ("review.review", "Revisión", "duplicates.review", ("review.review",)),
     ("inventory.inventory", "Inventario", "inventory.manage", ("inventory.inventory",)),
-    ("pricing.precios", "Precios", "pricing.manage", ("pricing.precios",)),
-    # The Next.js customers screen (frontend/src/app/(app)/customers).
+    # The Next.js prices and customers screens (frontend/src/app/(app)/prices
+    # and customers).
+    ("/prices", "Precios", "pricing.manage", ()),
     ("/customers", "Clientes", "customers.manage", ()),
     ("users.users", "Usuarios", "users.manage", ("users.users", "users.user_new", "users.user_edit")),
     ("records.records", "Registros", "records.view", ("records.records", "records.record_detail")),

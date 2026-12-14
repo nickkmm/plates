@@ -127,7 +127,7 @@ class TestProduccionRole:
         assert 'href="/ingest"' not in html
         assert 'href="/review"' not in html
         assert 'href="/inventory"' not in html
-        assert 'href="/precios"' not in html
+        assert 'href="/prices"' not in html
         assert 'href="/customers"' not in html
 
     def test_admin_client_is_unaffected_full_access_regression_guard(
@@ -161,7 +161,7 @@ class TestPuntoVentaRole:
         assert 'href="/ingest"' in html
         assert 'href="/review"' not in html
         assert 'href="/inventory"' not in html
-        assert 'href="/precios"' not in html
+        assert 'href="/prices"' not in html
         assert 'href="/customers"' not in html
 
     def test_ingest_get_returns_200(self, punto_venta_client, clean_db):
