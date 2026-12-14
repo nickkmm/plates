@@ -374,6 +374,19 @@ Reference: Odoo Manufacturing kanban and Shop Floor, Square's order views.
   `<SignaturePad>` component (in `components/`, presentational, exports a
   PNG) is shared by the board, the order panel and the point of sale. The
   toast after delivering offers *Deshacer*, which voids the delivery.
+- **Delivery panel.** `features/production` exports
+  `DeliveryPanel({ orderId, open, onClose })`, a `SidePanel` that loads the
+  order (`useProductionOrder`), shows its number, customer and non-voided
+  plates, prefills *Nombre de quien recibe* from the order's `received_by`,
+  and holds *Documento* and the `<SignaturePad>`; *Confirmar entrega* sits in
+  the footer. `useDeliverOrder()` posts the multipart `/delivery` request,
+  writes the delivered order into the cache, refetches the production and
+  order queries, and shows "Pedido <n.º> entregado" with *Deshacer* (an
+  `undo` event from `delivered`). A `409` refetches the order and the panel
+  shows "Este pedido ya no está listo para entregar. Estado actual:
+  <estado>." with *Confirmar entrega* disabled; a `400` puts each message
+  under its field. The panel closes once delivered. The board, the order
+  panel and the point of sale mount it.
 
 ### Orders (`/records` today)
 

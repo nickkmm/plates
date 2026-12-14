@@ -71,7 +71,8 @@ class ProductionDeliveryOut(BaseModel):
 class ProductionOrderOut(BaseModel):
     """One order with every plate (voided ones included), its status history
     oldest first, its linked declarations and, once delivered, its delivery
-    (null before). No prices, payment or receipt."""
+    (null before). No prices, payment or receipt. `received_by` is the name
+    typed at the point of sale for who will pick the order up (read-only)."""
 
     id: int
     order_number: str
@@ -81,6 +82,7 @@ class ProductionOrderOut(BaseModel):
     client_order_number: str | None
     tracking_number: str | None
     notes: str | None
+    received_by: str | None
     status: str
     status_changed_at: datetime | None
     plates: list[ProductionPlateOut]

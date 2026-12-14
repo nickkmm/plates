@@ -105,7 +105,7 @@ def _order_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionOr
         id=order.id, order_number=order.order_number, order_date=order.order_date,
         customer=order.requested_by, delivery_date=order.delivery_date,
         client_order_number=order.client_order_number, tracking_number=order.tracking_number,
-        notes=order.notes, status=order.production_status, status_changed_at=order.status_changed_at,
+        notes=order.notes, received_by=order.received_by, status=order.production_status, status_changed_at=order.status_changed_at,
         plates=[ProductionPlateOut(**asdict(p)) for p in repository.list_production_plates(conn, order_id)],
         events=[ProductionEventOut(**asdict(e)) for e in service.timeline(conn, order_id)],
         declaration_ids=order.declaration_ids,

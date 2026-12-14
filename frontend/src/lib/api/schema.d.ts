@@ -872,7 +872,8 @@ export interface components {
          * ProductionOrderOut
          * @description One order with every plate (voided ones included), its status history
          *     oldest first, its linked declarations and, once delivered, its delivery
-         *     (null before). No prices, payment or receipt.
+         *     (null before). No prices, payment or receipt. `received_by` is the name
+         *     typed at the point of sale for who will pick the order up (read-only).
          */
         ProductionOrderOut: {
             /** Client Order Number */
@@ -899,6 +900,8 @@ export interface components {
             order_number: string;
             /** Plates */
             plates: components["schemas"]["ProductionPlateOut"][];
+            /** Received By */
+            received_by: string | null;
             /** Status */
             status: string;
             /** Status Changed At */

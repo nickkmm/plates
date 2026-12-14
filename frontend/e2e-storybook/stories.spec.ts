@@ -34,9 +34,20 @@ for (const theme of ["light", "dark"] as const) {
         await page.goto(`/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`);
         await expect(page.locator("#storybook-root > :not(script)").first()).toBeVisible();
         const html = page.locator("html");
-        await (theme === "dark"
+        // A "...Dark" story pins globals: { theme: "dark" }, which wins over the URL.
+        await (theme === "dark" || /Dark$/.test(story.name)
           ? expect(html).toHaveClass(/\bdark\b/)
           : expect(html).not.toHaveClass(/\bdark\b/));
+        // Let the colour transitions of the theme switch end (or be cancelled)
+        // before the contrast check.
+        await page.evaluate(() =>
+          Promise.allSettled(
+            document
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSTransition)
+              .map((animation) => animation.finished),
+          ),
+        );
 
         const results = await analyze(page);
         expect(results.violations).toEqual([]);
