@@ -266,7 +266,10 @@ Suggested order, simplest first:
 5. `production`, including the delivery signature (see "Delivery signature").
    The production orders API (`/api/production-orders`: list, detail and
    status steps) is done in #138 (see `WEB.md`, "Production endpoints"); the
-   delivery signature and the board screen remain.
+   delivery signature API (`order_deliveries`, `POST .../delivery`, the
+   signature download and `signature_required` on events) is done in #140.
+   The delivery screens (signature pad, delivery panel) and the board screen
+   remain.
 6. `orders` (point of sale, records, review): the largest and most critical.
    Same behavior as today; the Siigo changes come in phase 8.
 7. `cash_summary` (including the PDF download)
@@ -294,7 +297,9 @@ different set of files.
 - Stored file names (already random, see `uploads.py`) become the object
   keys, so no database row changes.
 - A one-off script copies the existing `/srv/uploads` files to the bucket
-  and verifies every key referenced in the database exists there.
+  and verifies every key referenced in the database exists there, the
+  delivery signatures' `order_deliveries.signature_key` (voided rows
+  included) among them.
 - MinIO runs as a `plates-minio` container on the `internal` network only
   (never exposed to the internet), with its data in a Docker volume.
 - `scripts/backup_plates.sh` and `docs/BACKUPS.md` are updated for the new
