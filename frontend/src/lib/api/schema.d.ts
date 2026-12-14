@@ -311,6 +311,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/production-orders/{order_id}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deliver a ready order with the recipient's name and signature */
+        post: operations["production_api_create_production_delivery__int_order_id__delivery_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/production-orders/{order_id}/delivery/signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The recipient's signature of an order's active delivery, as a PNG */
+        get: operations["production_api_get_production_delivery_signature__int_order_id__delivery_signature_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/production-orders/{order_id}/events": {
         parameters: {
             query?: never;
@@ -754,6 +788,49 @@ export interface components {
             unit_price: number;
         };
         /**
+         * ProductionDeliveryCreate
+         * @description The multipart body of a signed delivery: who received the order, the
+         *     signature as a PNG file and the status the person saw. Declared for the
+         *     contract only: the view reads and checks the form by hand.
+         */
+        ProductionDeliveryCreate: {
+            /** Expected Status */
+            expected_status: string;
+            /**
+             * Received By Document
+             * @default null
+             */
+            received_by_document: string | null;
+            /** Received By Name */
+            received_by_name: string;
+            /**
+             * Signature
+             * Format: binary
+             */
+            signature: string;
+        };
+        /**
+         * ProductionDeliveryOut
+         * @description The delivery of a delivered order. `legacy` is true when it was
+         *     delivered without a signature (before the signature, or through the Jinja
+         *     board): then every other field is null and `has_signature` false.
+         *     `delivered_by` is the deliverer's username.
+         */
+        ProductionDeliveryOut: {
+            /** Delivered At */
+            delivered_at: string | null;
+            /** Delivered By */
+            delivered_by: string | null;
+            /** Has Signature */
+            has_signature: boolean;
+            /** Legacy */
+            legacy: boolean;
+            /** Received By Document */
+            received_by_document: string | null;
+            /** Received By Name */
+            received_by_name: string | null;
+        };
+        /**
          * ProductionEventCreate
          * @description One step forward ("advance") or back ("undo") from the status the
          *     person saw (`expected_status`).
@@ -794,7 +871,8 @@ export interface components {
         /**
          * ProductionOrderOut
          * @description One order with every plate (voided ones included), its status history
-         *     oldest first and its linked declarations. No prices, payment or receipt.
+         *     oldest first, its linked declarations and, once delivered, its delivery
+         *     (null before). No prices, payment or receipt.
          */
         ProductionOrderOut: {
             /** Client Order Number */
@@ -803,6 +881,7 @@ export interface components {
             customer: string;
             /** Declaration Ids */
             declaration_ids: number[];
+            delivery: components["schemas"]["ProductionDeliveryOut"] | null;
             /** Delivery Date */
             delivery_date: string | null;
             /** Events */
@@ -956,7 +1035,8 @@ export interface components {
         };
         /**
          * StatusConflictResponse
-         * @description 409 status_changed: the step can't be made from the order's status now.
+         * @description 409 status_changed: the step can't be made from the order's status now;
+         *     409 signature_required: delivering needs the delivery endpoint.
          */
         StatusConflictResponse: {
             error: components["schemas"]["StatusConflictDetail"];
@@ -1874,6 +1954,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    production_api_create_production_delivery__int_order_id__delivery_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ProductionDeliveryCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusConflictResponse"];
+                };
+            };
+        };
+    };
+    production_api_get_production_delivery_signature__int_order_id__delivery_signature_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signature */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             /** @description Unauthorized */

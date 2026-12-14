@@ -1,12 +1,16 @@
 """/api/production-orders -- the JSON production orders API: the board list,
-one order's detail and the status steps (advance or undo).
+one order's detail, the status steps (advance or undo) and the signed
+delivery with its signature download.
 
 Routes stay thin: read the input, call app/production/service.py (the
 transition rules and the step permissions the Jinja board also uses), return a
 schema from app/production/schemas.py. Reading needs production.view; a step
 needs production.manage or production.deliver, and then may_advance /
 may_undo decide, from the posted expected_status, whether this user may make
-it. Every response is `Cache-Control: no-store`.
+it. Delivering (ready -> delivered) needs the recipient's signature, so it goes
+through the multipart /delivery endpoint; an advance from ready through
+/events answers 409 signature_required. Every response is
+`Cache-Control: no-store`.
 
 The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): the POST must
 send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). See
@@ -24,7 +28,10 @@ from psycopg.rows import DictRow
 from pydantic import ValidationError
 
 from app.production import repository, service
+from app.production.repository import STATUS_DELIVERED, STATUS_READY
 from app.production.schemas import (
+    ProductionDeliveryCreate,
+    ProductionDeliveryOut,
     ProductionEventCreate,
     ProductionEventOut,
     ProductionOrderList,
@@ -37,8 +44,15 @@ from app.production.schemas import (
     StatusConflictResponse,
 )
 from app.shared import db
-from app.shared.api import ErrorResponse, error_response, http_error_response
+from app.shared.api import (
+    ErrorResponse,
+    FieldErrorResponse,
+    error_response,
+    field_error_response,
+    http_error_response,
+)
 from app.shared.auth import permission_required, signed_in_user
+from app.shared.uploads import UploadError, resolve_upload_path, save_signature_file, send_stored_file
 
 bp = APIBlueprint(
     "production_api", __name__, url_prefix="/api/production-orders", abp_tags=[Tag(name="production")],
@@ -52,11 +66,28 @@ _EVENT_BODY = {
     "required": True,
     "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProductionEventCreate"}}},
 }
+# Same for the multipart body of a signed delivery.
+bp.components_schemas["ProductionDeliveryCreate"] = Schema(**ProductionDeliveryCreate.model_json_schema())
+_DELIVERY_BODY = {
+    "required": True,
+    "content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/ProductionDeliveryCreate"}}},
+}
+_SIGNATURE_FILE = {
+    "description": "The signature",
+    "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}},
+}
 
 READ_PERMISSION = "production.view"
 STEP_PERMISSIONS = (service.MANAGE_PERMISSION, service.DELIVER_PERMISSION)
+SIGNATURE_PERMISSIONS = (READ_PERMISSION, "records.view")
+MAX_RECEIVED_BY_NAME = 120
+MAX_RECEIVED_BY_DOCUMENT = 30
 
 MSG_INVALID_BODY = "No pudimos leer el cambio de estado. Recarga la página e intenta de nuevo."
+MSG_SIGNATURE_REQUIRED = "Para entregar el pedido se necesita la firma de quien recibe."
+MSG_NAME_REQUIRED = "Escribe el nombre de quien recibe."
+MSG_NAME_TOO_LONG = f"El nombre de quien recibe puede tener hasta {MAX_RECEIVED_BY_NAME} caracteres."
+MSG_DOCUMENT_TOO_LONG = f"El documento de quien recibe puede tener hasta {MAX_RECEIVED_BY_DOCUMENT} caracteres."
 
 
 @bp.after_request
@@ -78,7 +109,37 @@ def _order_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionOr
         plates=[ProductionPlateOut(**asdict(p)) for p in repository.list_production_plates(conn, order_id)],
         events=[ProductionEventOut(**asdict(e)) for e in service.timeline(conn, order_id)],
         declaration_ids=order.declaration_ids,
+        delivery=_delivery_out(conn, order_id) if order.production_status == STATUS_DELIVERED else None,
     )
+
+
+def _delivery_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionDeliveryOut:
+    """The delivery block of a delivered order: its active signed delivery, or
+    the legacy block when it was delivered without one."""
+    delivery = repository.get_active_delivery(conn, order_id)
+    if delivery is None:
+        return ProductionDeliveryOut(
+            legacy=True, received_by_name=None, received_by_document=None, delivered_at=None,
+            delivered_by=None, has_signature=False,
+        )
+    return ProductionDeliveryOut(
+        legacy=False, received_by_name=delivery.received_by_name,
+        received_by_document=delivery.received_by_document, delivered_at=delivery.delivered_at,
+        delivered_by=delivery.delivered_by, has_signature=True,
+    )
+
+
+def _conflict(order_id: int, code: str, message: str) -> Response:
+    """409 StatusConflictResponse with the order's status now (404 when it is
+    gone)."""
+    with db.get_conn() as conn:
+        current = repository.get_production_status(conn, order_id)
+    if current is None:
+        return http_error_response(404)
+    conflict = StatusConflictResponse(error=StatusConflictDetail(code=code, message=message, current_status=current))
+    response = jsonify(conflict.model_dump())
+    response.status_code = 409
+    return response
 
 
 def _json(body: ProductionOrderOut | ProductionOrderList) -> Response:
@@ -154,6 +215,9 @@ def create_production_event(path: ProductionOrderPath) -> Response:
     allowed = service.may_advance if forward else service.may_undo
     if not allowed(body.expected_status, user.perms):
         return http_error_response(403)
+    if forward and body.expected_status == STATUS_READY:
+        # Delivering needs the recipient's signature: POST .../delivery.
+        return _conflict(path.order_id, "signature_required", MSG_SIGNATURE_REQUIRED)
 
     move = service.advance_order if forward else service.revert_order
     try:
@@ -161,16 +225,7 @@ def create_production_event(path: ProductionOrderPath) -> Response:
             new_status = move(conn, path.order_id, user.user_id, expected_status=body.expected_status)
             conn.commit()
     except ValueError as exc:
-        with db.get_conn() as conn:
-            current = repository.get_production_status(conn, path.order_id)
-        if current is None:
-            return http_error_response(404)
-        conflict = StatusConflictResponse(
-            error=StatusConflictDetail(code="status_changed", message=str(exc), current_status=current),
-        )
-        response = jsonify(conflict.model_dump())
-        response.status_code = 409
-        return response
+        return _conflict(path.order_id, "status_changed", str(exc))
     current_app.logger.info(
         "production status: user=%s order_id=%s %s -> %s",
         user.username, path.order_id, body.expected_status, new_status,
@@ -180,3 +235,88 @@ def create_production_event(path: ProductionOrderPath) -> Response:
     if order is None:
         return http_error_response(404)
     return _json(order)
+
+
+def _delivery_field_errors() -> dict[str, str]:
+    """The Spanish message of each bad text field of the delivery form."""
+    errors = {}
+    name = (request.form.get("received_by_name") or "").strip()
+    document = (request.form.get("received_by_document") or "").strip()
+    if not name:
+        errors["received_by_name"] = MSG_NAME_REQUIRED
+    elif len(name) > MAX_RECEIVED_BY_NAME:
+        errors["received_by_name"] = MSG_NAME_TOO_LONG
+    if len(document) > MAX_RECEIVED_BY_DOCUMENT:
+        errors["received_by_document"] = MSG_DOCUMENT_TOO_LONG
+    if not (request.form.get("expected_status") or "").strip():
+        errors["expected_status"] = MSG_INVALID_BODY
+    return errors
+
+
+@bp.post(
+    "/<int:order_id>/delivery",
+    summary="Deliver a ready order with the recipient's name and signature",
+    responses={
+        201: ProductionOrderOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse,
+        404: ErrorResponse, 409: StatusConflictResponse,
+    },
+    openapi_extensions={"requestBody": _DELIVERY_BODY},
+)
+@permission_required(*STEP_PERMISSIONS)
+def create_production_delivery(path: ProductionOrderPath) -> Response:
+    user = signed_in_user()
+    if not service.may_advance(STATUS_READY, user.perms):
+        return http_error_response(403)
+    with db.get_conn() as conn:
+        if repository.get_production_status(conn, path.order_id) is None:
+            return http_error_response(404)
+
+    # The file is stored only once every text field passed.
+    errors = _delivery_field_errors()
+    if errors:
+        return field_error_response(errors)
+    try:
+        signature_key = save_signature_file(request.files.get("signature"))
+    except UploadError as exc:
+        return field_error_response({"signature": str(exc)})
+
+    expected_status = request.form["expected_status"].strip()
+    try:
+        with db.get_conn() as conn:
+            new_status = service.deliver_order(
+                conn, path.order_id, user.user_id, expected_status=expected_status,
+                received_by_name=request.form["received_by_name"].strip(),
+                received_by_document=(request.form.get("received_by_document") or "").strip() or None,
+                signature_key=signature_key,
+            )
+            conn.commit()
+    except (ValueError, psycopg.errors.UniqueViolation) as exc:
+        # Nothing was committed: the file has no row pointing at it.
+        resolve_upload_path(signature_key).unlink(missing_ok=True)
+        message = str(exc) if isinstance(exc, ValueError) else service.MSG_STATUS_CHANGED
+        return _conflict(path.order_id, "status_changed", message)
+    current_app.logger.info(
+        "production status: user=%s order_id=%s %s -> %s (signed delivery)",
+        user.username, path.order_id, expected_status, new_status,
+    )
+    with db.get_conn() as conn:
+        order = _order_out(conn, path.order_id)
+    if order is None:
+        return http_error_response(404)
+    response = _json(order)
+    response.status_code = 201
+    return response
+
+
+@bp.get(
+    "/<int:order_id>/delivery/signature",
+    summary="The recipient's signature of an order's active delivery, as a PNG",
+    responses={200: _SIGNATURE_FILE, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+)
+@permission_required(*SIGNATURE_PERMISSIONS)
+def get_production_delivery_signature(path: ProductionOrderPath) -> Response:
+    with db.get_conn() as conn:
+        delivery = repository.get_active_delivery(conn, path.order_id)
+    if delivery is None:
+        return http_error_response(404)
+    return send_stored_file(delivery.signature_key, "image/png")

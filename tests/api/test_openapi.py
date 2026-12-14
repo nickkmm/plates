@@ -25,6 +25,8 @@ EXPECTED_OPERATIONS = {
     "/api/production-orders": {"get"},
     "/api/production-orders/{order_id}": {"get"},
     "/api/production-orders/{order_id}/events": {"post"},
+    "/api/production-orders/{order_id}/delivery": {"post"},
+    "/api/production-orders/{order_id}/delivery/signature": {"get"},
     "/api/plate-type-prices": {"get"},
     "/api/plate-type-prices/{plate_type}": {"put"},
     "/api/users": {"get", "post"},
@@ -46,11 +48,13 @@ FIELD_ERROR_RESPONSES = {
     ("/api/users/{user_id}/password", "put", "400"),
     ("/api/roles", "post", "400"),
     ("/api/roles/{name}", "patch", "400"),
+    ("/api/production-orders/{order_id}/delivery", "post", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
 STATUS_CONFLICT_RESPONSES = {
     ("/api/production-orders/{order_id}/events", "post", "409"),
+    ("/api/production-orders/{order_id}/delivery", "post", "409"),
 }
 
 
@@ -99,6 +103,15 @@ def test_contract_error_responses_use_error_response():
                     assert response["content"]["application/json"]["schema"]["$ref"] == expected
     assert statuses == {"400", "401", "403", "404", "409"}
     assert {"ErrorResponse", "FieldErrorResponse", "StatusConflictResponse"} <= set(contract["components"]["schemas"])
+
+
+def test_delivery_takes_a_multipart_body_and_the_detail_has_the_delivery():
+    contract = _contract()
+    body = contract["paths"]["/api/production-orders/{order_id}/delivery"]["post"]["requestBody"]
+    assert body["content"]["multipart/form-data"]["schema"]["$ref"] == "#/components/schemas/ProductionDeliveryCreate"
+    signature = contract["paths"]["/api/production-orders/{order_id}/delivery/signature"]["get"]
+    assert signature["responses"]["200"]["content"]["image/png"]["schema"]["format"] == "binary"
+    assert "delivery" in contract["components"]["schemas"]["ProductionOrderOut"]["properties"]
 
 
 def test_docs_are_off_by_default(client):

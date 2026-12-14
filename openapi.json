@@ -973,6 +973,111 @@
         "title": "PlateTypePriceUpdate",
         "type": "object"
       },
+      "ProductionDeliveryCreate": {
+        "description": "The multipart body of a signed delivery: who received the order, the\nsignature as a PNG file and the status the person saw. Declared for the\ncontract only: the view reads and checks the form by hand.",
+        "properties": {
+          "expected_status": {
+            "title": "Expected Status",
+            "type": "string"
+          },
+          "received_by_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received By Document"
+          },
+          "received_by_name": {
+            "title": "Received By Name",
+            "type": "string"
+          },
+          "signature": {
+            "format": "binary",
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "received_by_name",
+          "signature",
+          "expected_status"
+        ],
+        "title": "ProductionDeliveryCreate",
+        "type": "object"
+      },
+      "ProductionDeliveryOut": {
+        "description": "The delivery of a delivered order. `legacy` is true when it was\ndelivered without a signature (before the signature, or through the Jinja\nboard): then every other field is null and `has_signature` false.\n`delivered_by` is the deliverer's username.",
+        "properties": {
+          "delivered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "delivered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered By"
+          },
+          "has_signature": {
+            "title": "Has Signature",
+            "type": "boolean"
+          },
+          "legacy": {
+            "title": "Legacy",
+            "type": "boolean"
+          },
+          "received_by_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By Document"
+          },
+          "received_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By Name"
+          }
+        },
+        "required": [
+          "legacy",
+          "received_by_name",
+          "received_by_document",
+          "delivered_at",
+          "delivered_by",
+          "has_signature"
+        ],
+        "title": "ProductionDeliveryOut",
+        "type": "object"
+      },
       "ProductionEventCreate": {
         "additionalProperties": false,
         "description": "One step forward (\"advance\") or back (\"undo\") from the status the\nperson saw (`expected_status`).",
@@ -1056,7 +1161,7 @@
         "type": "object"
       },
       "ProductionOrderOut": {
-        "description": "One order with every plate (voided ones included), its status history\noldest first and its linked declarations. No prices, payment or receipt.",
+        "description": "One order with every plate (voided ones included), its status history\noldest first, its linked declarations and, once delivered, its delivery\n(null before). No prices, payment or receipt.",
         "properties": {
           "client_order_number": {
             "anyOf": [
@@ -1079,6 +1184,16 @@
             },
             "title": "Declaration Ids",
             "type": "array"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionDeliveryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "delivery_date": {
             "anyOf": [
@@ -1171,7 +1286,8 @@
           "status_changed_at",
           "plates",
           "events",
-          "declaration_ids"
+          "declaration_ids",
+          "delivery"
         ],
         "title": "ProductionOrderOut",
         "type": "object"
@@ -1535,7 +1651,7 @@
         "type": "object"
       },
       "StatusConflictResponse": {
-        "description": "409 status_changed: the step can't be made from the order's status now.",
+        "description": "409 status_changed: the step can't be made from the order's status now;\n409 signature_required: delivering needs the delivery endpoint.",
         "properties": {
           "error": {
             "$ref": "#/components/schemas/StatusConflictDetail"
@@ -2894,6 +3010,161 @@
           }
         },
         "summary": "One production order with its plates, status history and declarations",
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/production-orders/{order_id}/delivery": {
+      "post": {
+        "operationId": "production_api_create_production_delivery__int_order_id__delivery_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductionDeliveryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionOrderOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusConflictResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Deliver a ready order with the recipient's name and signature",
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/production-orders/{order_id}/delivery/signature": {
+      "get": {
+        "operationId": "production_api_get_production_delivery_signature__int_order_id__delivery_signature_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The signature"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "The recipient's signature of an order's active delivery, as a PNG",
         "tags": [
           "production"
         ]

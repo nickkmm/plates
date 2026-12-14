@@ -24,6 +24,7 @@ import pytest
 from app.declarations import repository as declarations_repository
 from app.orders import repository as orders_repository
 from app.production import repository as production_repository
+from tests.conftest import PRODUCCION_USERNAME
 from tests.core.test_declarations import _count
 from tests.web._helpers import make_row
 from tests.web.test_declarations import JPEG, _approved, _attend, _with_photos
@@ -171,6 +172,43 @@ class TestPointOfSale:
         assert production_repository.get_production_status(db_conn, order_id) == "ready"
         assert _post(punto_venta_client, order_id, "undo", "ready").status_code == 403
         assert production_repository.get_production_status(db_conn, order_id) == "ready"
+
+
+class TestSignedDelivery:
+    """The Jinja board stays unsigned until the board task; its undo goes
+    through service.revert_order, so it voids a signed delivery too."""
+
+    def test_advance_from_ready_still_delivers_without_a_signature(self, produccion_client, db_conn):
+        order_id = _order(db_conn)
+        _set_status(db_conn, order_id, "ready")
+        assert _post(produccion_client, order_id, "advance", "ready").status_code == 302
+        assert production_repository.get_production_status(db_conn, order_id) == "delivered"
+        assert production_repository.get_active_delivery(db_conn, order_id) is None
+
+    def test_undo_voids_the_signed_delivery_and_keeps_the_file(self, produccion_client, db_conn, uploads):
+        order_id = _order(db_conn)
+        _set_status(db_conn, order_id, "ready")
+        (uploads / "firma.png").write_bytes(b"png")
+        production_repository.set_production_status(
+            db_conn, order_id, from_status="ready", to_status="delivered", user_id=None,
+        )
+        production_repository.insert_delivery(
+            db_conn, order_id, received_by_name="ANA", received_by_document=None,
+            signature_key="firma.png", user_id=None,
+        )
+        assert _post(produccion_client, order_id, "undo", "delivered").status_code == 302
+        assert production_repository.get_production_status(db_conn, order_id) == "ready"
+        assert production_repository.get_active_delivery(db_conn, order_id) is None
+        with db_conn.cursor() as cur:
+            cur.execute(
+                "SELECT d.voided_at, u.username FROM order_deliveries d JOIN users u ON u.id = d.voided_by "
+                "WHERE d.production_order_id = %s",
+                (order_id,),
+            )
+            row = cur.fetchone()
+        assert row is not None and row["voided_at"] is not None
+        assert row["username"] == PRODUCCION_USERNAME
+        assert (uploads / "firma.png").is_file()
 
 
 class TestStaleStatus:
