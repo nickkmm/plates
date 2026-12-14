@@ -1031,3 +1031,101 @@ class TestReject:
 def test_submit_result_is_a_plain_dataclass_replace_friendly():
     result = decl.SubmitResult(1, "pending_review", [])
     assert replace(result, status="rejected").status == "rejected"
+
+
+def _card_record(position: int, reason: str = "DETERIORO", plate: str = "ABC123", quantity: int = 1,
+                 flags: list[str] | None = None) -> declarations_repository.DeclarationCardRecord:
+    return declarations_repository.DeclarationCardRecord(
+        id=position + 1, declaration_id=1, position=position, reason=reason, plate_quantity=quantity,
+        plate_number=plate, transit_license=f"L{position}", engine_number=None, chassis_number=None,
+        vehicle_type=None, registered_in=None, vehicle_brand=None, owner_relation=None, owner_data={},
+        customer_id=None, ownership_card_id=None, review_flags=flags or [],
+    )
+
+
+class TestSummarizeCards:
+    def test_counts_plates_reasons_with_loss_first_and_flagged_numbers(self):
+        summary = decl.summarize_cards([
+            _card_record(0, plate="ABC123"),
+            _card_record(1, reason="PÉRDIDA", plate="DEF456", quantity=2, flags=["card_other_owner"]),
+            _card_record(2, plate="GHI789"),
+        ])
+        assert summary == decl.CardSummary(
+            card_count=3, plate_total=4, plates=["ABC123", "DEF456", "GHI789"],
+            reasons=[decl.ReasonCount("PÉRDIDA", 1), decl.ReasonCount("DETERIORO", 2)],
+            has_loss=True, flagged_numbers=[2],
+        )
+
+    def test_no_cards(self):
+        assert decl.summarize_cards([]) == decl.CardSummary(
+            card_count=0, plate_total=0, plates=[], reasons=[], has_loss=False, flagged_numbers=[],
+        )
+
+
+class TestParseReasonFilter:
+    @pytest.mark.parametrize("raw,expected", [
+        (None, "all"), ("", "all"), ("  ", "all"), ("all", "all"), ("loss", "loss"),
+        ("deterioration", "deterioration"), ("perdida", "loss"), ("PÉRDIDA", "loss"),
+        ("Deterioro", "deterioration"), ("bogus", None),
+    ])
+    def test_values_and_aliases(self, raw, expected):
+        assert decl.parse_reason_filter(raw) == expected
+
+
+class TestSetNotarized:
+    @staticmethod
+    def _loss_approved(db_conn) -> int:
+        declaration_id = _submit_pending(db_conn, _input(cards=[_card(reason="PÉRDIDA")]))
+        _approve(db_conn, declaration_id)
+        return declaration_id
+
+    @staticmethod
+    def _record(db_conn, declaration_id: int) -> declarations_repository.DeclarationRecord:
+        record = declarations_repository.get_declaration(db_conn, declaration_id)
+        assert record is not None
+        return record
+
+    def test_marks_and_a_second_mark_keeps_the_first_stamp(self, db_conn):
+        declaration_id = self._loss_approved(db_conn)
+        reviewer = _reviewer_id(db_conn)
+        assert decl.set_notarized(db_conn, declaration_id, reviewer, received=True) is True
+        first = self._record(db_conn, declaration_id)
+        assert first.notarized_received_at is not None and first.notarized_received_by == reviewer
+        assert decl.set_notarized(db_conn, declaration_id, None, received=True) is False
+        second = self._record(db_conn, declaration_id)
+        assert (second.notarized_received_at, second.notarized_received_by) == (
+            first.notarized_received_at, first.notarized_received_by,
+        )
+
+    def test_undo_clears_and_an_undo_of_an_unmarked_one_changes_nothing(self, db_conn):
+        declaration_id = self._loss_approved(db_conn)
+        assert decl.set_notarized(db_conn, declaration_id, None, received=False) is False
+        decl.set_notarized(db_conn, declaration_id, _reviewer_id(db_conn), received=True)
+        assert decl.set_notarized(db_conn, declaration_id, None, received=False) is True
+        record = self._record(db_conn, declaration_id)
+        assert record.notarized_received_at is None and record.notarized_received_by is None
+
+    def test_undo_is_refused_once_an_order_attended_it(self, db_conn):
+        declaration_id = self._loss_approved(db_conn)
+        decl.set_notarized(db_conn, declaration_id, _reviewer_id(db_conn), received=True)
+        order_id = _insert_order(db_conn, order_number="N-1", order_date=TODAY, requested_by="MARIA LOPEZ")
+        declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
+        with pytest.raises(ValueError, match="ya fue atendida"):
+            decl.set_notarized(db_conn, declaration_id, None, received=False)
+        assert self._record(db_conn, declaration_id).notarized_received_at is not None
+
+    @pytest.mark.parametrize("received", [True, False])
+    def test_pending_or_deterioration_only_is_refused(self, db_conn, received):
+        pending_id = _submit_pending(db_conn, _input(cards=[_card(reason="PÉRDIDA")]))
+        deterioration_id = _submit_pending(db_conn, _input(
+            declarant=_owner(name="ANA DETERIORO"), cards=[_card(plate_number="DDD111", transit_license="L-D")],
+        ))
+        _approve(db_conn, deterioration_id)
+        for declaration_id in (pending_id, deterioration_id):
+            with pytest.raises(ValueError, match="requieren autenticación notarial"):
+                decl.set_notarized(db_conn, declaration_id, None, received=received)
+            assert self._record(db_conn, declaration_id).notarized_received_at is None
+
+    def test_unknown_declaration_is_refused(self, db_conn):
+        with pytest.raises(ValueError, match="no existe"):
+            decl.set_notarized(db_conn, 999999, None, received=True)

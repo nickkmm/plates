@@ -381,6 +381,30 @@ def list_production_events(conn: psycopg.Connection[DictRow], order_id: int) -> 
         return cur.fetchall()
 
 
+@dataclass
+class ProductionOrderRef:
+    """An order's number and production status, for a screen that links to it."""
+
+    id: int
+    order_number: str
+    production_status: str
+
+
+def production_order_refs(
+    conn: psycopg.Connection[DictRow], order_ids: Collection[int],
+) -> dict[int, ProductionOrderRef]:
+    """{order_id: ProductionOrderRef} for several orders in one query (missing
+    ids are simply absent); {} without querying for an empty input."""
+    if not order_ids:
+        return {}
+    with conn.cursor(row_factory=class_row(ProductionOrderRef)) as cur:
+        cur.execute(
+            "SELECT id, order_number, production_status FROM production_orders WHERE id = ANY(%s)",
+            (list(order_ids),),
+        )
+        return {ref.id: ref for ref in cur.fetchall()}
+
+
 def production_statuses_for_orders(
     conn: psycopg.Connection[DictRow], order_ids: Collection[int],
 ) -> dict[int, str]:
