@@ -17,12 +17,8 @@ and in app/orders/routes/:
                       POST /records/<id>/save, POST /records/search-pdf,
                       POST /records/delete
   review.py        -- GET /review, POST /review/update|resolve|delete
-and in app/auth/:
-  admin_routes.py  -- GET /usuarios/roles, GET/POST /usuarios/roles/nuevo,
-                      GET/POST /usuarios/roles/<name>,
-                      POST /usuarios/roles/<name>/delete (the "Roles y
-                      permisos" admin screen; the users screen is the
-                      Next.js /users)
+and in app/auth/ (the users and roles screens are the Next.js /users
+and /users/roles):
   routes.py        -- POST /logout (the login page /login is the Next.js
                       screen behind the proxy)
   api.py           -- POST /api/auth/login|refresh|logout, GET /api/auth/me
@@ -85,7 +81,6 @@ from flask_openapi3 import Info, OpenAPI
 from flask_wtf.csrf import CSRFError
 from sentry_sdk.integrations.flask import FlaskIntegration
 
-from app.auth.admin_routes import bp as users_bp
 from app.auth.api import bp as auth_api_bp
 from app.auth.roles_api import bp as roles_api_bp
 from app.auth.roles_api import permissions_bp as permissions_api_bp
@@ -192,7 +187,6 @@ app.register_blueprint(production_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 app.register_blueprint(review_bp)
-app.register_blueprint(users_bp)
 
 # Mark the session cookie Secure only behind HTTPS (set COOKIE_SECURE=1 in
 # production). Off by default so local plain-HTTP dev still works. The API's

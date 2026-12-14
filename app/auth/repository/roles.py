@@ -1,15 +1,15 @@
 """roles / role_permissions / permissions reads/writes. get_role_permissions
 reads one role's stored codes (app/auth/login.py reads a user's, the union over
 all their roles, through users.get_user_permissions); the writes and
-list_permissions are the data layer for the "Roles y permisos" screen
-(/usuarios/roles, app/auth/admin_routes.py) and of the roles and permissions
-API (/api/roles, /api/permissions, app/auth/roles_api.py).
+list_permissions are the data layer of the roles and permissions API
+(/api/roles, /api/permissions, app/auth/roles_api.py), behind the Next.js
+"Roles y permisos" screen (/users/roles).
 
 Permission codes are validated against app/auth/permissions.py's
 PERMISSION_CODES in Python before anything is written, which gives a clean
 ValueError; role_permissions_permission_fkey (a FK to permissions(code)) also
 enforces them in the DB. These functions don't protect system roles; that
-guard belongs to the screen (app/auth/service.py and the users blueprint).
+guard belongs to the API (app/auth/service.py and app/auth/roles_api.py).
 
 See app/shared/db.py for the module-wide connection/transaction
 contract that applies to every function here.
