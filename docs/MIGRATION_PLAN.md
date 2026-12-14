@@ -259,8 +259,9 @@ Suggested order, simplest first:
 4. `auth` admin screens (users and roles). The users API
    (`/api/users`) is done in #134; the `/users` screen and the read-only
    `GET /api/roles` are done in #135 (see `FRONTEND.md`, "Users
-   (`/users`)"). The rest of the roles API and the roles screen
-   (`/usuarios/roles`) are still to come.
+   (`/users`)"); the rest of the roles API (`/api/roles`,
+   `/api/permissions`) is done in #136 (see `WEB.md`, "Roles endpoints").
+   Only the roles screen (`/usuarios/roles`) is still to come.
 5. `production`, including the delivery signature (see "Delivery signature")
 6. `orders` (point of sale, records, review): the largest and most critical.
    Same behavior as today; the Siigo changes come in phase 8.

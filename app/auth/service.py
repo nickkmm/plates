@@ -1,5 +1,6 @@
 """Validation rules for the users API (/api/users, app/auth/users_api.py,
-behind the Next.js /users screen) and the roles screen (/usuarios/roles).
+behind the Next.js /users screen), the roles API (/api/roles,
+app/auth/roles_api.py) and the roles screen (/usuarios/roles).
 No Flask.
 
 Each function returns None when the input is valid, or the first failing
@@ -53,6 +54,7 @@ MSG_BAD_ROLE_LABEL = "Escribe el nombre del rol."
 # Also returned by the web layer when create_role/update_role raise UniqueViolation.
 MSG_DUPLICATE_ROLE_LABEL = "Ya existe un rol con ese nombre."
 MSG_NO_PERMISSION = "Marca al menos un permiso."
+MSG_INVALID_PERMISSION = "Elige un permiso válido."
 MSG_DELETE_SYSTEM_ROLE = "No se puede eliminar un rol del sistema."
 # Also returned by the web layer when delete_role raises ForeignKeyViolation.
 MSG_DELETE_ROLE_IN_USE = "No se puede eliminar un rol con usuarios asignados."
@@ -138,6 +140,16 @@ def clean_permissions(conn: psycopg.Connection[DictRow], permissions: list[str])
     catalog order. Unknown codes are dropped silently."""
     wanted = set(permissions)
     return [p.code for p in repository.list_permissions(conn) if p.code in wanted]
+
+
+def validate_permission_codes(conn: psycopg.Connection[DictRow], permissions: list[str]) -> str | None:
+    """Every submitted code is in the catalog. The roles API checks this
+    before clean_permissions, so an unknown code is an error there instead of
+    being dropped."""
+    known = {p.code for p in repository.list_permissions(conn)}
+    if any(code not in known for code in permissions):
+        return MSG_INVALID_PERMISSION
+    return None
 
 
 def validate_role(

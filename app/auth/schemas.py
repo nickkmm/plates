@@ -1,5 +1,5 @@
 """The request and response bodies of the JSON auth API (app/auth/api.py),
-of the users API (app/auth/users_api.py) and of the roles API
+of the users API (app/auth/users_api.py) and of the roles and permissions API
 (app/auth/roles_api.py)."""
 
 from __future__ import annotations
@@ -86,6 +86,50 @@ class RoleOut(BaseModel):
 
 class RoleList(BaseModel):
     items: list[RoleOut]
+
+
+class RoleDetail(BaseModel):
+    """One role with what the roles admin needs: whether it is a system role,
+    how many users (active or not) hold it, and its permission codes."""
+
+    name: str
+    label: str
+    is_system: bool
+    user_count: int
+    # sorted alphabetically; every catalog code for admin
+    permissions: list[str]
+
+
+class RolePath(BaseModel):
+    name: str
+
+
+class RoleCreate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    label: str
+    permissions: list[str]
+
+
+class RoleUpdate(BaseModel):
+    """A partial update: an omitted key keeps the stored value. An explicit
+    null is refused by the view."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    label: str | None = None
+    permissions: list[str] | None = None
+
+
+class PermissionOut(BaseModel):
+    """A catalog permission: its code and its Spanish label."""
+
+    code: str
+    label: str
+
+
+class PermissionList(BaseModel):
+    items: list[PermissionOut]
 
 
 class PasswordSet(BaseModel):
