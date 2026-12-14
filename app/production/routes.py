@@ -30,7 +30,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from app.declarations import repository as declarations_repository
 from app.declarations.repository import REASON_LOSS
-from app.declarations.routes import CARD_PHOTO_SIDES, FILE_KINDS
+from app.declarations.service import CARD_PHOTO_SIDES, FILE_KINDS, ID_PHOTO_KINDS
 from app.orders import repository as orders_repository
 from app.production import repository
 from app.production.repository import (
@@ -70,8 +70,6 @@ ADVANCE_LABELS = {
     STATUS_IN_PROGRESS: "Marcar lista para entregar",
     STATUS_READY: "Marcar entregada",
 }
-# Only the cédula photos: the signature and the notarized PDF are never served here.
-ID_PHOTO_KINDS = ("id_front", "id_back")
 
 
 def _render_detail(order_id: int, *, error: str | None = None):

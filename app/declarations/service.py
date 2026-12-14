@@ -59,8 +59,10 @@ date) to the anonymous submitter -- only "Recibimos tu declaración".
 
 from __future__ import annotations
 
+import io
 import re
-from collections.abc import Collection
+import zipfile
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -97,6 +99,7 @@ from app.shared.normalize import (
     validate_plate,
 )
 from app.shared.timezones import utc_now
+from app.shared.uploads import UploadError, resolve_upload_path
 
 # Re-exported so callers of the logic layer need only this module.
 PLATE_MADE_RECENTLY = FLAG_PLATE_MADE_RECENTLY
@@ -742,4 +745,108 @@ def reject_declaration(
     _load_pending(conn, declaration_id)
     declarations_repository.set_declaration_review(
         conn, declaration_id, status=STATUS_REJECTED, reviewed_by=reviewer_user_id, note=note.strip(),
+    )
+
+
+# --- file downloads ---------------------------------------------------------
+# Shared by the staff screen (routes.py), the production detail
+# (app/production/routes.py) and the JSON API (api.py).
+
+REVIEW_PERMISSION = "declarations.review"
+PRODUCTION_VIEW_PERMISSION = "production.view"
+# kind -> (DeclarationRecord attribute holding the stored name, mimetype)
+# A None mimetype means "a photo": taken from the stored file's extension.
+FILE_KINDS = {
+    "signature": ("declarant_signature_path", "image/png"),
+    "notarized_pdf": ("notarized_pdf_path", "application/pdf"),
+    "id_front": ("declarant_id_front_path", None),
+    "id_back": ("declarant_id_back_path", None),
+}
+# side -> DeclarationCardRecord attribute holding the stored name of the card photo
+CARD_PHOTO_SIDES = {
+    "front": "card_front_path", "back": "card_back_path", "used_plates": "used_plates_photo_path",
+}
+# The FILE_KINDS production staff may open: only the cédula photos, never the
+# signature or the notarized PDF.
+ID_PHOTO_KINDS = ("id_front", "id_back")
+# The downloads that are not a FILE_KINDS key (see may_download).
+DOWNLOAD_CARD_PHOTO = "card_photo"
+DOWNLOAD_PDF = "pdf"
+DOWNLOAD_PHOTOS_ZIP = "photos_zip"
+
+
+def may_download(*, can_review: bool, can_view_production: bool, linked: bool, download: str) -> bool:
+    """Whether a user may open one download of a declaration. `download` is a
+    FILE_KINDS key, DOWNLOAD_CARD_PHOTO, DOWNLOAD_PDF or DOWNLOAD_PHOTOS_ZIP;
+    `linked` is whether the declaration has a production order.
+    declarations.review opens everything; production.view alone opens only
+    the cédula and card photos of a linked declaration."""
+    if can_review:
+        return True
+    if not can_view_production or not linked:
+        return False
+    return download in ID_PHOTO_KINDS or download == DOWNLOAD_CARD_PHOTO
+
+
+def _photo_entries(
+    declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
+) -> list[tuple[str, str]]:
+    """(file name inside the ZIP, stored name) of every photo of a declaration,
+    in reading order: the cédula, then each card (front, back, used plates)."""
+    entries: list[tuple[str, str]] = []
+    for label, stored in (("cedula-frente", declaration.declarant_id_front_path),
+                          ("cedula-atras", declaration.declarant_id_back_path)):
+        if stored:
+            entries.append((label, stored))
+    for card in cards:
+        plate = clean_plate(card.plate_number) or "sin-placa"
+        for label, stored in (("frente", card.card_front_path), ("atras", card.card_back_path),
+                              ("placas-usadas", card.used_plates_photo_path)):
+            if stored:
+                entries.append((f"tarjeta-{card.position + 1}-{plate}-{label}", stored))
+    return entries
+
+
+def build_photos_zip(
+    declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
+) -> bytes | None:
+    """Every photo of the declaration (cédula and ownership cards) in one ZIP.
+    Stored names are resolved with resolve_upload_path; a photo whose file is
+    gone is skipped; None when there is nothing to download."""
+    buffer = io.BytesIO()
+    added = 0
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:   # JPEG/PNG: no gain from deflate
+        for entry_name, stored in _photo_entries(declaration, cards):
+            try:
+                path = resolve_upload_path(stored)
+            except UploadError:
+                continue
+            if path.is_file():
+                archive.write(path, f"{entry_name}{path.suffix}")
+                added += 1
+    return buffer.getvalue() if added else None
+
+
+def _read_signature(declaration: declarations_repository.DeclarationRecord) -> bytes | None:
+    """The declarant's signature PNG, read the same safe way as the file
+    download (stored name -> resolve_upload_path); None when there is none or
+    the file is missing/unreadable."""
+    if not declaration.declarant_signature_path:
+        return None
+    try:
+        path = resolve_upload_path(declaration.declarant_signature_path)
+        return path.read_bytes() if path.is_file() else None
+    except (UploadError, OSError):
+        return None
+
+
+def build_pdf(
+    declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
+    build_declaration_pdf: Callable[..., bytes],
+) -> bytes:
+    """The sworn declaration as a PDF, with the declarant's signature and
+    issued now. The caller hands in pdf.build_declaration_pdf: pdf.py reads
+    this module's legal text, so this module can't import it."""
+    return build_declaration_pdf(
+        declaration=declaration, cards=cards, signature_png=_read_signature(declaration), issued_at=utc_now(),
     )
