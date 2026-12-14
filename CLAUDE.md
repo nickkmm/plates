@@ -101,8 +101,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
 - `app/orders/`: the point of sale, records and duplicates review
-  (`routes/`: `ingest.py`, `records.py`, `review.py`), the ingestion pipeline
-  (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  (`routes/`: `ingest.py`, `records.py`, `review.py`), the read-only orders
+  JSON API (`api.py`, `/api/orders`, models in `schemas.py`), the ingestion
+  pipeline and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`) and the orders and plates SQL (`repository/`).
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);

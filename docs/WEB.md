@@ -523,6 +523,49 @@ the permission, the body, the order, the step permission, the
 `X-Requested-With`, the token, the permission (`may_advance` from `ready`),
 the order, the fields, then the service.
 
+**Orders endpoints** (`app/orders/api.py`, models in `app/orders/schemas.py`,
+rules in `app/orders/service.py`). Read-only. Reads need `records.view`;
+the list also accepts `orders.capture`, but a user without `records.view`
+gets **403** `forbidden` unless `plate_number` or `order_number` is
+non-blank (the point of sale's exact lookups). Every answer, errors and the
+workbook included, carries `Cache-Control: no-store`; every endpoint also
+answers **401** `not_authenticated` without a valid access token and **403**
+`forbidden` without the permission. Money is whole pesos (rounded half up).
+An order's `total` is `SUM(unit_price * quantity)` over its plates that are
+neither `is_voided` nor `is_plate_annulled`, an unpriced plate left out (the
+cash summary rule), 0 when nothing counts; `plate_count` is the sum of every
+plate's `quantity` (the /records "Placas" column). Production and
+declarations data come through those domains' services.
+
+The list and the export take the same filters, every one optional (blank:
+absent) and combined with AND:
+
+| Parameter | Filter |
+|---|---|
+| `from`, `to` | inclusive `YYYY-MM-DD` bounds on `order_date` |
+| `customer` | a case-insensitive part of `requested_by` |
+| `payment_method` | any spelling of a payment method (`credito` finds `CRÉDITO`), matched exactly once canonicalized |
+| `production_status` | one of `pending`, `in_progress`, `ready`, `delivered` |
+| `q` | like /records: part of the order number, or part of a plate's `plate_number` or `plate_to` (`abc 1` finds `ABC123`) |
+| `plate_number` | exact: the order holds a non-voided plate with that number (cleaned: `abc 123` is `ABC123`), `find_orders_for_plate`'s rule |
+| `order_number` | exact (stripped): `100` does not find `1001` |
+| `limit` | list only: 1 to 500, default 50 |
+
+A bad filter answers **400** `invalid_filter` with its message: a bad date
+«La fecha del filtro no es válida. Usa el formato AAAA-MM-DD.», `from` after
+`to` «La fecha inicial no puede ser posterior a la fecha final.», an unknown
+payment method «La forma de pago del filtro no es válida. Elige una de la
+lista.», an unknown status «El estado del filtro no es válido. Elige uno de la
+lista.», a bad `limit` «El límite tiene que ser un número entre 1 y 500.».
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=` | — | **200** `{"items": [{"id", "order_number", "order_date", "customer", "cities", "plate_count", "total", "payment_method", "production_status", "is_possible_duplicate", "matched_plates"}]}`, newest first (`order_date`, `created_at`, `id`, as /records); `customer` is `requested_by`, `cities` the distinct cities of its plates, `is_possible_duplicate` true when any plate is flagged; with `plate_number`, `matched_plates` lists the plates the lookup matched, each `{"id", "plate_number", "plate_type", "quantity", "city"}`, otherwise `[]`; **400** `invalid_filter` |
+| GET | `/api/orders/{order_id}` | — | **200** `{"id", "order_number", "order_date", "requested_by", "receipt_type", "receipt_number", "payment_method", "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by", "received_by", "notes", "is_voided", "customer", "plates", "plate_count", "total", "production_status", "events", "delivery", "declarations"}`: the point-of-sale header; `is_voided` true when any plate is voided; `customer` `null` without `customer_id`, otherwise `{"id", "name", "type", "document_type", "document_number", "document_relation", "phone", "email", "address", "neighborhood", "municipality"}`; every plate by id, voided ones included, `{"id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand", "unit_price", "is_voided", "is_plate_annulled", "is_batch_replacement", "is_possible_duplicate", "ownership_card_id", "card_transit_license"}` (`unit_price` whole pesos or `null`); `events` and `delivery` as `GET /api/production-orders/{order_id}` answers them; `declarations` the linked ones by id, `[{"id", "status"}]`. Needs `records.view`; **404** `not_found` |
+| GET | `/api/orders/export.xlsx?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=` | — | Needs `records.view` (`orders.capture` alone gets **403**, even with a lookup). **200** every matching order (no limit; `limit` is ignored), `attachment` `pedidos_<from>_<to>.xlsx` (a missing `from` is `inicio`, a missing `to` today in Colombia), `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`: one sheet, a header row `Fecha`, `Orden`, `Cliente`, `Ciudad`, `Placas`, `Total`, `Forma de pago`, `Estado de producción`, `Posible duplicado`, then one row per order in list order: the date as a date, the cities joined with `, `, plates and total as numbers, a blank payment method when there is none, the status's Spanish label, `Sí`/`No`; **400** `invalid_filter` |
+
+`/export.xlsx` never reaches the detail: `{order_id}` only takes an integer.
+
 **Declaration file endpoints** (`app/declarations/api.py`, path models in
 `app/declarations/schemas.py`). The downloads of a declaration, answered
 like the Jinja `/declaraciones/<id>/...` downloads: both share
