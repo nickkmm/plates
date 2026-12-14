@@ -93,7 +93,7 @@ class TestCreateAndAssign:
         assert resp.status_code == 302
 
         user = _fresh_client(PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
-        assert user.get("/inventory").status_code == 200
+        assert user.get("/api/inventory").status_code == 200
         assert user.get("/records").status_code == 200
         assert user.get("/api/plate-type-prices").status_code == 403
 

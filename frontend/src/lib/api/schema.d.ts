@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/blank-preparations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an Alistamiento and recalculate the stock */
+        post: operations["inventory_api_create_blank_preparation_blank_preparations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -124,6 +141,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The stock of each material and the newest Alistamientos */
+        get: operations["inventory_api_get_inventory_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plate-type-prices": {
         parameters: {
             query?: never;
@@ -162,6 +196,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * BlankPreparationCreate
+         * @description A new Alistamiento: a quantity of one material, with an optional
+         *     YYYY-MM-DD date and who prepared it.
+         */
+        BlankPreparationCreate: {
+            /** Category */
+            category: string;
+            /**
+             * Prep Date
+             * @default null
+             */
+            prep_date: string | null;
+            /**
+             * Prepared By
+             * @default null
+             */
+            prepared_by: string | null;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
+         * BlankPreparationOut
+         * @description One Alistamiento (a `blank_preparations` row).
+         */
+        BlankPreparationOut: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Prep Date */
+            prep_date: string | null;
+            /** Prepared By */
+            prepared_by: string | null;
+            /** Quantity */
+            quantity: number;
+        };
         /** CustomerList */
         CustomerList: {
             /** Items */
@@ -296,6 +372,39 @@ export interface components {
         /** FieldErrorResponse */
         FieldErrorResponse: {
             error: components["schemas"]["FieldErrorDetail"];
+        };
+        /**
+         * InventoryMaterialOut
+         * @description One material's stock. available = prepared - consumed, negative when
+         *     Alistamientos are missing; wasted counts annulled plates, which are part
+         *     of consumed.
+         */
+        InventoryMaterialOut: {
+            /** Available */
+            available: number;
+            /** Category */
+            category: string;
+            /** Consumed */
+            consumed: number;
+            /** Prepared */
+            prepared: number;
+            /** Wasted */
+            wasted: number;
+        };
+        /**
+         * InventoryOut
+         * @description The stock of each material, the ORNAMENTAL plates made, the categories
+         *     an Alistamiento may take and the newest Alistamientos.
+         */
+        InventoryOut: {
+            /** Categories */
+            categories: string[];
+            /** Items */
+            items: components["schemas"]["InventoryMaterialOut"][];
+            /** Ornamental Count */
+            ornamental_count: number;
+            /** Recent Blank Preparations */
+            recent_blank_preparations: components["schemas"]["BlankPreparationOut"][];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -538,6 +647,57 @@ export interface operations {
             };
         };
     };
+    inventory_api_create_blank_preparation_blank_preparations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlankPreparationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlankPreparationOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     customers_api_list_customers_get: {
         parameters: {
             query?: {
@@ -748,6 +908,44 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    inventory_api_get_inventory_inventory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

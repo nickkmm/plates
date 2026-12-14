@@ -15,6 +15,7 @@ from datetime import date
 from urllib.parse import urlparse
 
 from app.orders import repository as orders_repository
+from tests.api._helpers import XHR
 from tests.web._helpers import _insert_order, log_in, make_row
 
 
@@ -103,11 +104,11 @@ class TestProduccionRole:
         assert resp.status_code == 403
 
     def test_inventory_is_forbidden(self, produccion_client):
-        resp = produccion_client.get("/inventory")
+        resp = produccion_client.get("/api/inventory")
         assert resp.status_code == 403
 
-    def test_inventory_alistado_is_forbidden(self, produccion_client):
-        resp = produccion_client.post("/inventory/alistado", data={})
+    def test_blank_preparation_is_forbidden(self, produccion_client):
+        resp = produccion_client.post("/api/blank-preparations", json={}, headers=XHR)
         assert resp.status_code == 403
 
     def test_records_delete_is_forbidden(self, produccion_client):
@@ -137,7 +138,7 @@ class TestProduccionRole:
         -- the role gate must not accidentally narrow full access."""
         assert authenticated_client.get("/ingest").status_code == 200
         assert authenticated_client.get("/review").status_code == 200
-        assert authenticated_client.get("/inventory").status_code == 200
+        assert authenticated_client.get("/api/inventory").status_code == 200
         assert authenticated_client.get("/records").status_code == 200
 
 
@@ -200,10 +201,10 @@ class TestPuntoVentaRole:
         assert punto_venta_client.get("/review").status_code == 403
 
     def test_inventory_is_forbidden(self, punto_venta_client):
-        assert punto_venta_client.get("/inventory").status_code == 403
+        assert punto_venta_client.get("/api/inventory").status_code == 403
 
-    def test_inventory_alistado_is_forbidden(self, punto_venta_client):
-        assert punto_venta_client.post("/inventory/alistado", data={}).status_code == 403
+    def test_blank_preparation_is_forbidden(self, punto_venta_client):
+        assert punto_venta_client.post("/api/blank-preparations", json={}, headers=XHR).status_code == 403
 
     def test_records_delete_is_forbidden(self, punto_venta_client):
         assert punto_venta_client.post("/records/delete", data={}).status_code == 403

@@ -186,23 +186,6 @@ class TestIngest:
         assert self._upload(staff, data={"csrf_token": token}).status_code == 200
 
 
-class TestInventory:
-    def test_alistado(self, staff):
-        data = {"category": "MOTO PARTICULAR", "quantity": "250", "prep_date": "2026-01-01", "prepared_by": "GILMER"}
-
-        def preparations():
-            with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
-                cur.execute("SELECT category, quantity FROM blank_preparations")
-                return cur.fetchall()
-
-        _assert_csrf_rejected(staff.post("/inventory/alistado", data=data))
-        assert preparations() == []
-
-        resp = staff.post("/inventory/alistado", data={**data, "csrf_token": _token(staff, "/inventory")})
-        assert resp.status_code == 302
-        assert preparations() == [("MOTO PARTICULAR", 250)]
-
-
 class TestRecords:
     def test_delete(self, staff, db_conn):
         order_id = _insert_order(db_conn, order_number="2800", order_date=date(2026, 1, 1), requested_by="PEDRO")

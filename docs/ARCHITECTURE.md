@@ -46,14 +46,12 @@ database read; `app/auth/` imports no other domain
 package, only `app/shared/` (and `app.web.navigation` for the landing page).
 
 The customers, pricing and inventory domains follow the same layout:
-`app/pricing/` and `app/inventory/` each hold their `routes.py` (the
-blueprint), `app/customers/` its JSON API (`api.py`; its screen is the
-Next.js front end), and each its SQL (`app/customers/repository/`, a
-package with `customers.py` and `ownership_cards.py`;
-`app/pricing/repository.py`; `app/inventory/repository.py`). Other code may
-import them; they import `app/shared/`, `app/auth/` and, until phase 6,
-`app.web.helpers` (routes). Their
-templates stay in `app/web/templates/`.
+each holds its JSON API (`api.py`, models in `schemas.py` and rules in
+`service.py`; their screens are the Next.js front end) and its SQL
+(`app/customers/repository/`, a package with `customers.py` and
+`ownership_cards.py`; `app/pricing/repository.py`;
+`app/inventory/repository.py`). Other code may import them; they import
+`app/shared/` and `app/auth/`.
 
 The production and cash summary domains add a `service.py` for their
 business rules: `app/production/` holds `routes.py`, `service.py` (the

@@ -1,6 +1,106 @@
 {
   "components": {
     "schemas": {
+      "BlankPreparationCreate": {
+        "additionalProperties": false,
+        "description": "A new Alistamiento: a quantity of one material, with an optional\nYYYY-MM-DD date and who prepared it.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "prep_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prep Date"
+          },
+          "prepared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prepared By"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "quantity"
+        ],
+        "title": "BlankPreparationCreate",
+        "type": "object"
+      },
+      "BlankPreparationOut": {
+        "description": "One Alistamiento (a `blank_preparations` row).",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prep_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prep Date"
+          },
+          "prepared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared By"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "prep_date",
+          "category",
+          "quantity",
+          "prepared_by",
+          "created_at"
+        ],
+        "title": "BlankPreparationOut",
+        "type": "object"
+      },
       "CustomerList": {
         "properties": {
           "items": {
@@ -427,6 +527,78 @@
           "error"
         ],
         "title": "FieldErrorResponse",
+        "type": "object"
+      },
+      "InventoryMaterialOut": {
+        "description": "One material's stock. available = prepared - consumed, negative when\nAlistamientos are missing; wasted counts annulled plates, which are part\nof consumed.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "consumed": {
+            "title": "Consumed",
+            "type": "integer"
+          },
+          "prepared": {
+            "title": "Prepared",
+            "type": "integer"
+          },
+          "wasted": {
+            "title": "Wasted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "prepared",
+          "consumed",
+          "available",
+          "wasted"
+        ],
+        "title": "InventoryMaterialOut",
+        "type": "object"
+      },
+      "InventoryOut": {
+        "description": "The stock of each material, the ORNAMENTAL plates made, the categories\nan Alistamiento may take and the newest Alistamientos.",
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryMaterialOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "ornamental_count": {
+            "title": "Ornamental Count",
+            "type": "integer"
+          },
+          "recent_blank_preparations": {
+            "items": {
+              "$ref": "#/components/schemas/BlankPreparationOut"
+            },
+            "title": "Recent Blank Preparations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "ornamental_count",
+          "categories",
+          "recent_blank_preparations"
+        ],
+        "title": "InventoryOut",
         "type": "object"
       },
       "LoginRequest": {
@@ -878,6 +1050,67 @@
         ]
       }
     },
+    "/api/blank-preparations": {
+      "post": {
+        "operationId": "inventory_api_create_blank_preparation_blank_preparations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlankPreparationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlankPreparationOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Record an Alistamiento and recalculate the stock",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/customers": {
       "get": {
         "operationId": "customers_api_list_customers_get",
@@ -1179,6 +1412,47 @@
         ]
       }
     },
+    "/api/inventory": {
+      "get": {
+        "operationId": "inventory_api_get_inventory_inventory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The stock of each material and the newest Alistamientos",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/plate-type-prices": {
       "get": {
         "operationId": "pricing_api_list_prices_get",
@@ -1312,6 +1586,9 @@
     },
     {
       "name": "pricing"
+    },
+    {
+      "name": "inventory"
     }
   ]
 }

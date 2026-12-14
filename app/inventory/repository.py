@@ -21,25 +21,40 @@ from psycopg.rows import DictRow
 
 from app.shared.normalize import INVENTORY_CATEGORIES, inventory_category
 
+_BLANK_PREPARATION_COLUMNS = "id, prep_date, category, quantity, prepared_by, created_at"
 
-def insert_blank_preparation(conn: psycopg.Connection[DictRow], *, prep_date: date | str | None, category: str,
-                             quantity: int, prepared_by: str | None) -> None:
-    """Record one ALISTAMIENTO event (blanks prepared / material intake).
 
-    prep_date is a real `date` when called from process_rows (via the pydantic-
-    coerced ExtractedRow), but the standalone /inventory/alistado form route
-    passes the raw form string (or None) directly; the column is nullable and
-    psycopg/Postgres accept an ISO date string for a DATE column, so both are
-    valid as-is.
+def insert_blank_preparation(conn: psycopg.Connection[DictRow], *, prep_date: date | None, category: str,
+                             quantity: int, prepared_by: str | None) -> DictRow:
+    """Record one ALISTAMIENTO event (blanks prepared / material intake) and
+    return the stored row (_BLANK_PREPARATION_COLUMNS).
+
+    Called from process_rows (/ingest's ALISTAMIENTO lines, which ignores the
+    row) and from app/inventory/service.py (POST /api/blank-preparations).
     """
     with conn.cursor() as cur:
         cur.execute(
-            """
+            f"""
             INSERT INTO blank_preparations (prep_date, category, quantity, prepared_by)
             VALUES (%s, %s, %s, %s)
+            RETURNING {_BLANK_PREPARATION_COLUMNS}
             """,
             (prep_date, category, quantity, prepared_by),
         )
+        row = cur.fetchone()
+        assert row is not None, "INSERT ... RETURNING always yields the inserted row"
+        return row
+
+
+def recent_blank_preparations(conn: psycopg.Connection[DictRow], limit: int) -> list[DictRow]:
+    """The `limit` newest ALISTAMIENTO rows, whoever recorded them (the API or
+    /ingest), newest first."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT {_BLANK_PREPARATION_COLUMNS} FROM blank_preparations ORDER BY created_at DESC, id DESC LIMIT %s",
+            (limit,),
+        )
+        return cur.fetchall()
 
 
 _CONSUMED_BY_MATERIAL_SELECT = sql.SQL(

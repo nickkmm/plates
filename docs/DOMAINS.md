@@ -252,8 +252,9 @@ concrete case this closes.
   within the batch → inserts each preparation row (mapping
   `plate_type` to material via `normalize.inventory_category()` — before
   Phase 2 it passed `plate_type` directly as `category`, a real bug,
-  dead code in practice because the real `/inventory/alistado` flow
-  did not go through here, fixed while at it), computes which plates already exist
+  dead code in practice because the Alistamiento form (then
+  `/inventory/alistado`, now `POST /api/blank-preparations`) does not go
+  through here, fixed while at it), computes which plates already exist
   live, takes a single snapshot of `pricing_repository.current_prices(conn)` for the whole
   batch, groups the plates by `order_number` (resolves/creates the group's
   customer via `customers_repository.resolve_or_create_customer` and does one
@@ -346,7 +347,7 @@ packages, each re-exported by its `__init__.py`.
 | `app/customers/repository/customers.py` (Phase 2) | CRUD of `customers` — see details below. |
 | `app/customers/repository/ownership_cards.py` (Phase 2 declarations) | CRUD of `ownership_cards` (ownership card) and `find_card_conflicts` — see details below. |
 | `app/pricing/repository.py` (Phase 2) | CRUD of `plate_type_prices` — see details below. |
-| `app/inventory/repository.py` | `blank_preparations`/`inventory_categories`: `insert_blank_preparation`, `recalc_inventory`, `inventory_view`, `ornamental_count`. |
+| `app/inventory/repository.py` | `blank_preparations`/`inventory_categories`: `insert_blank_preparation`, `recent_blank_preparations`, `recalc_inventory`, `inventory_view`, `ornamental_count`. Its rules (the stock overview and what a valid Alistamiento is) are in `app/inventory/service.py`, which the JSON API (`app/inventory/api.py`, see [`WEB.md`](WEB.md), "Inventory endpoints") calls. |
 | `app/production/repository.py` | `production_orders.production_status`/`production_order_events` — see details below. |
 | `app/declarations/repository.py` (Phase 3 declarations) | Read/write of `declarations` and `declaration_cards` — see details below. |
 
@@ -402,7 +403,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 
 | Function | What it does |
 |---|---|
-| `insert_blank_preparation` | Records an ALISTAMIENTO event. |
+| `insert_blank_preparation` | Records an ALISTAMIENTO event and returns the stored row (`RETURNING id, prep_date, category, quantity, prepared_by, created_at`). Called by `process_rows` (which ignores the row) and by `app/inventory/service.py::create_blank_preparation` (`POST /api/blank-preparations`, which runs `recalc_inventory` in the same transaction). |
 | `recalc_inventory(conn)` | Recomputes `prepared` (sum of `blank_preparations` per category) and `consumed` (sum of non-annulled plates, mapped from `plate_type` to material via `inventory_category`) — **explicitly iterates over the fixed list of categories**, not only over those returned by the `GROUP BY`, so that a category that ran out of live plates also has its `consumed` set to 0 instead of keeping the last value (a real bug, already fixed). |
 
 **Reads (selection — see the file for the full list)**
@@ -411,6 +412,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 |---|---|
 | `existing_plate_numbers` | Subset of candidate numbers already live (`is_voided=false`) — base primitive of duplicate detection. |
 | `find_orders_for_plate` | Live orders that already used a given plate number. |
+| `recent_blank_preparations(conn, limit)` | The `limit` newest `blank_preparations` rows, `ORDER BY created_at DESC, id DESC`, whoever recorded them (the API or /ingest). `GET /api/inventory` asks for 20. |
 | `inventory_view` | `prepared`, `consumed`, `available = prepared - consumed` (**does not add `initial_stock`**, see [`DATABASE.md`](DATABASE.md#initial_stock-is-a-dead-column)) and `wasted` (recomputed live from `is_plate_annulled`). |
 | `recent_orders(limit=50)` | Ordered by `order_date DESC`, not by `created_at` — deliberate, so that a correction to an old order does not bury today's real activity. |
 | `find_orders_by_number(order_number)` | **Exact** match (not `ILIKE`), no limit — can return 0/1/2+ rows. Consumed directly by `replace_order`. |
