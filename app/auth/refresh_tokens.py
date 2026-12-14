@@ -15,7 +15,7 @@ first transaction, then sees a revoked token and triggers reuse detection.
 
 Every function takes an open `conn` and never commits or rolls back (see
 app/shared/db.py). The JSON auth API (app/auth/api.py) issues, rotates and
-revokes them; the /usuarios screen (app/auth/admin_routes.py) revokes a user's.
+revokes them; the users API (app/auth/users_api.py) revokes a user's.
 """
 
 from __future__ import annotations

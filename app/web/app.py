@@ -18,15 +18,18 @@ and in app/orders/routes/:
                       POST /records/delete
   review.py        -- GET /review, POST /review/update|resolve|delete
 and in app/auth/:
-  admin_routes.py  -- GET /usuarios, GET/POST /usuarios/nuevo,
-                      GET/POST /usuarios/<id>, POST /usuarios/<id>/password
-                      (admin-only login account management)
+  admin_routes.py  -- GET /usuarios/roles, GET/POST /usuarios/roles/nuevo,
+                      GET/POST /usuarios/roles/<name>,
+                      POST /usuarios/roles/<name>/delete (the "Roles y
+                      permisos" admin screen; the users screen is the
+                      Next.js /users)
   routes.py        -- POST /logout (the login page /login is the Next.js
                       screen behind the proxy)
   api.py           -- POST /api/auth/login|refresh|logout, GET /api/auth/me
                       (the JSON auth API: httpOnly token cookies)
   users_api.py     -- GET/POST /api/users, GET/PATCH /api/users/<id>,
                       PUT /api/users/<id>/password (the JSON users API)
+  roles_api.py     -- GET /api/roles (the read-only roles list)
 and in each domain package's routes.py:
   app/production/  -- GET /produccion, GET /produccion/<id> (+ its declaration
                       photos), POST /produccion/<id>/advance|undo (the
@@ -82,6 +85,7 @@ from sentry_sdk.integrations.flask import FlaskIntegration
 
 from app.auth.admin_routes import bp as users_bp
 from app.auth.api import bp as auth_api_bp
+from app.auth.roles_api import bp as roles_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.routes import bp as cash_summary_bp
@@ -166,6 +170,7 @@ csrf.exempt(customers_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(users_api_bp)
+csrf.exempt(roles_api_bp)
 init_api(app)
 
 app.register_api(auth_api_bp)
@@ -173,6 +178,7 @@ app.register_api(customers_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(users_api_bp)
+app.register_api(roles_api_bp)
 app.register_blueprint(auth_routes_bp)
 app.register_blueprint(cash_summary_bp)
 app.register_blueprint(declarations_bp)

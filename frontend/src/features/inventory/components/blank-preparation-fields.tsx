@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { type Control, Controller, type FieldErrors, type UseFormRegister } from "react-hook-form";
+import { errorIdOf, FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorIdOf, FormField } from "@/features/inventory/components/form-field";
 import type { BlankPreparationFormInput, BlankPreparationFormValues } from "@/features/inventory/schemas";
 
 type BlankPreparationFieldsProps = {

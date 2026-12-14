@@ -46,7 +46,7 @@
   {% for message in get_flashed_messages() %}<div class="notice">{{ message }}</div>{% endfor %}
 
   <div class="toolbar">
-    <a class="back" href="{{ url_for('users.users') }}">← Volver a Usuarios</a>
+    <a class="back" href="/users">← Volver a Usuarios</a>
     <a class="new" href="{{ url_for('users.role_new') }}">Nuevo rol</a>
   </div>
 

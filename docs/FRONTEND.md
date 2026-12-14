@@ -223,6 +223,12 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   `thisMonthRange` from the 1st), all on the Bogota calendar whatever the
   machine's time zone. The calendar (shadcn `Calendar`, `react-day-picker`)
   starts weeks on Monday.
+- **FormField** (`components/form-field.tsx`): a label, its control and,
+  under it, the control's error, or its `hint` while there is no error (one
+  slot: the error replaces the help line). `errorIdOf(id)` and
+  `hintIdOf(id)` give their ids, and `describedByOf(id, error, hint)` the
+  control's `aria-describedby`. Inventory and users build their forms with
+  it.
 - **FileDropzone**: a file is dropped or chosen (click, `Enter` or
   `Space`); `accept` (MIME types and extensions) and `maxSizeBytes` refuse
   the rest with a message under the zone (`role="alert"`) built from those
@@ -570,8 +576,86 @@ inventory API (`docs/WEB.md`, "Inventory endpoints"). The old Flask form URL
   `::-moz-progress-bar` pseudo-elements keeps the "no inline styles" rule
   and is a progressbar for assistive tech.
 - The form fields of one feature can't be imported by another, so this
-  feature has its own small `FormField` (label, control, error); a third
-  copy should move to `src/components/`.
+  feature had its own small `FormField` (label, control, error); the users
+  screen needed a third copy, so it moved to `src/components/form-field.tsx`
+  (see "Shared form components").
+
+### Users (`/users`)
+
+The fourth migrated domain screen, `src/app/(app)/users/` and
+`src/features/users/`, for `users.manage` (a signed-in user without it gets
+"Sin permiso para esta pantalla"). It reads and writes through the users API
+and the read-only roles list (`docs/WEB.md`, "Users endpoints" and "Roles
+endpoints"). The old URLs answer a 301 in `deploy/nginx/routes/users.conf`:
+`/usuarios` to `/users`, `/usuarios/nuevo` to `/users?user=new` and
+`/usuarios/<id>` to `/users?user=<id>`. "Roles y permisos"
+(`/usuarios/roles`) is still the Flask screen.
+
+- **Pattern:** List / Index with create and edit in a `SidePanel`.
+  `PageHeader` "Usuarios" with one line of help ("Un usuario no se borra: se
+  desactiva."), a secondary "Roles y permisos" link (a plain `<a>`: that page
+  is Flask) and the primary button "Nuevo usuario".
+- **URL state** (`nuqs`): `q` (the username search, written 300 ms after
+  the last keystroke), `role` (an internal role name, or empty for "Todos los
+  roles"), `active` (`true` / `false`, or empty for "Todos") and `user` (a
+  numeric id for the edit panel, `new` for the create panel; anything else
+  opens nothing). The API takes no filters: `filterUsers` applies all three
+  on the client over `GET /api/users`.
+- **List:** `DataTable` in the API's order (by id), sortable on the client,
+  with no pagination: Usuario (long names wrap anywhere), Roles (the labels
+  from `GET /api/roles`, sorted and comma-separated, or "Sin roles" muted;
+  never an internal name), Estado (`StatusBadge` "Activo" `success` or
+  "Inactivo" `neutral`: inactive is a normal state, not an error) and Creado
+  (`formatDate`, right-aligned, or "Sin fecha" muted). A row click or Enter
+  opens `?user=<id>`; a polite live line counts the rows shown ("1 usuario"
+  / "N usuarios"). Loading is skeleton rows in the table frame; an error of
+  either query shows its message with "Reintentar"; empty is "Sin usuarios
+  todavía" with "Nuevo usuario", or with filters "Sin usuarios que coincidan
+  con los filtros" with "Limpiar filtros".
+- **Create panel** (`?user=new`, "Nuevo usuario"): Usuario (help "De 3 a 50
+  caracteres: letras, números, punto, guion o guion bajo."), Contraseña (help
+  "Al menos 10 caracteres."), Repite la contraseña and Roles (a `fieldset`
+  of full-row checkboxes). React Hook Form + Zod, validated on blur and on
+  submit, with `app/auth/service.py`'s rules and messages as constants in
+  `features/users/schemas.ts` (the username is trimmed first). "Crear
+  usuario" posts; on 201 the toast "Usuario creado", the panel closes, the
+  next form starts empty, `userKeys.lists()` is invalidated and focus
+  returns to "Nuevo usuario".
+- **Edit panel** (`?user=<id>`): titled with the username, its state as the
+  description, with two independent forms. "Roles y estado" (the role
+  checkboxes and an "Activo" `Switch`, `components/ui/switch.tsx`, hint "Un
+  usuario inactivo no puede entrar.") sends a `PATCH` with only what changed
+  (nothing changed: the toast without a request); on 200 the answer goes into
+  `userKeys.detail(id)`, `userKeys.lists()` is invalidated, the form resets
+  to it, "Cambios guardados" is a toast and the panel stays open. "Cambiar
+  contraseña" (Nueva contraseña, Repite la contraseña, both
+  `autocomplete="new-password"`) sends the `PUT`; on 204 both fields clear
+  and "Contraseña actualizada" is a toast. An unknown id shows "No
+  encontramos este usuario" with "Cerrar".
+- **Error placement** (`placeApiError`): each `400 invalid_fields` message
+  under its field, `409 username_exists` under Usuario,
+  `409 cannot_remove_own_admin` and `last_active_admin` under Roles,
+  `409 cannot_deactivate_self` under Activo, anything else (403, 404,
+  network, `invalid_body`) one banner at the top of that form. The typed
+  values stay, and a change to a field clears its message. The client never
+  disables the own-admin checkbox or the own Activo switch: the API's 409 is
+  the message.
+
+**Lessons.**
+
+- A screen with two kinds of panel keeps both behind one URL key
+  (`?user=new` or `?user=<id>`) and one connected panel per kind
+  (`CreateUserPanel`, `UserPanel`): each stays small, and the view keeps the
+  last opened one mounted while it closes.
+- A filter the API doesn't take is a pure function next to the Zod schema
+  (`filterUsers`), tested on its own; the list is fetched once and filtered
+  in memory, which is enough for a few dozen users.
+- The API error to field mapping is one function per feature
+  (`placeApiError`), so each form only names the fields it has, and a
+  message for a field another form owns becomes that form's banner.
+- An e2e that signs a new user in on `next dev` waits for the login page's
+  `/api/auth/me` before typing: before hydration the form would submit
+  natively.
 
 ## Writing the interface (UX copy)
 

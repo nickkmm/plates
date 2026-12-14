@@ -1,13 +1,12 @@
 """/api/users -- the JSON users API: list, create, read and change login
-accounts, and set a user's password. The same operations as the /usuarios
-screen (app/auth/admin_routes.py), which stays as it is.
+accounts, and set a user's password. The Next.js /users screen is built on
+it; it replaced the old Flask /usuarios screen.
 
 Routes stay thin: read the input, check it with app/auth/service.py (the
 rules and their Spanish messages), write through app.auth.repository in one
-transaction, in the same order as admin_routes.py, and return a schema from
-app/auth/schemas.py. A role change, a deactivation and a password change
-revoke the user's refresh tokens (app/auth/refresh_tokens.py) in that same
-transaction. No response ever carries the password hash. Every endpoint
+transaction, and return a schema from app/auth/schemas.py. A role change,
+a deactivation and a password change revoke the user's refresh tokens
+(app/auth/refresh_tokens.py) in that same transaction. No response ever carries the password hash. Every endpoint
 needs users.manage. Every response is `Cache-Control: no-store`.
 
 The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): POST, PATCH

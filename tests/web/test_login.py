@@ -129,8 +129,13 @@ class TestLogin:
         html = client.get("/produccion").data.decode()
         assert ">Producción</a>" in html and ">Registros</a>" in html
         for path in ("/ingest", "/cuadre", "/declaraciones", "/review", "/inventory", "/prices",
-                     "/customers", "/usuarios"):
+                     "/customers", "/users"):
             assert f'href="{path}' not in html
+
+    def test_admin_nav_links_usuarios_to_the_next_users_screen(self, authenticated_client):
+        html = authenticated_client.get("/records").get_data(as_text=True)
+        assert 'href="/users"' in html and ">Usuarios</a>" in html
+        assert html.index('href="/customers"') < html.index('href="/users"')
 
 
 

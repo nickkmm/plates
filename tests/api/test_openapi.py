@@ -23,6 +23,7 @@ EXPECTED_OPERATIONS = {
     "/api/users": {"get", "post"},
     "/api/users/{user_id}": {"get", "patch"},
     "/api/users/{user_id}/password": {"put"},
+    "/api/roles": {"get"},
 }
 ERROR_REF = "#/components/schemas/ErrorResponse"
 FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"

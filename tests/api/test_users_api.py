@@ -216,6 +216,14 @@ class TestUpdate:
         after = _user(db_conn, PRODUCCION_USERNAME)
         assert (after.roles, after.active) == (["point_of_sale", "production"], False)
 
+    def test_two_roles_give_the_union_at_the_next_login(self, admin, db_conn):
+        target = _user(db_conn, PRODUCCION_USERNAME)
+        assert _patch(admin, target.id, {"roles": ["production", "point_of_sale"]}).status_code == 200
+        user = _signed_in_client(admin, PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
+        assert user.get("/produccion").status_code == 200
+        assert user.get("/ingest").status_code == 200
+        assert user.get(LIST_URL).status_code == 403
+
     def test_an_omitted_key_keeps_the_stored_value(self, admin, db_conn):
         target = _user(db_conn, PRODUCCION_USERNAME)
         assert _patch(admin, target.id, {"active": False}).status_code == 200

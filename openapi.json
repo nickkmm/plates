@@ -938,6 +938,41 @@
         "title": "PlateTypePriceUpdate",
         "type": "object"
       },
+      "RoleList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RoleList",
+        "type": "object"
+      },
+      "RoleOut": {
+        "description": "A role as the roles API returns it: its internal name and its label.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "RoleOut",
+        "type": "object"
+      },
       "UserCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1723,6 +1758,47 @@
         ]
       }
     },
+    "/api/roles": {
+      "get": {
+        "operationId": "roles_api_list_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Every role by name and label, system roles first, then by label",
+        "tags": [
+          "roles"
+        ]
+      }
+    },
     "/api/users": {
       "get": {
         "operationId": "users_api_list_users_get",
@@ -2076,6 +2152,9 @@
     },
     {
       "name": "users"
+    },
+    {
+      "name": "roles"
     }
   ]
 }

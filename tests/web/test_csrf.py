@@ -223,18 +223,15 @@ class TestReview:
 
 
 class TestUsers:
-    def test_create(self, staff, db_conn):
-        data = {
-            "username": "cajero.nuevo", "roles": ["point_of_sale"],
-            "password": "nuevaclave123", "password_confirm": "nuevaclave123",
-        }
+    def test_create_role(self, staff, db_conn):
+        data = {"label": "Bodega", "permissions": ["inventory.manage"]}
 
-        _assert_csrf_rejected(staff.post("/usuarios/nuevo", data=data))
-        assert repository.get_user_by_username(db_conn, "cajero.nuevo") is None
+        _assert_csrf_rejected(staff.post("/usuarios/roles/nuevo", data=data))
+        assert not any(r.label == "Bodega" for r in repository.list_roles(db_conn))
 
-        resp = staff.post("/usuarios/nuevo", data={**data, "csrf_token": _token(staff, "/usuarios/nuevo")})
+        resp = staff.post("/usuarios/roles/nuevo", data={**data, "csrf_token": _token(staff, "/usuarios/roles/nuevo")})
         assert resp.status_code == 302
-        assert repository.get_user_by_username(db_conn, "cajero.nuevo") is not None
+        assert any(r.label == "Bodega" for r in repository.list_roles(db_conn))
 
 
 def _big_file(megabytes: int):
