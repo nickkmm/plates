@@ -51,9 +51,10 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   → *Entregada* with a button or by dragging its card, with Undo, a list
   view, filters and a wall-display mode. Delivering asks for the recipient's
   signature.
-- The read-only order detail (`/produccion/<order_id>`) shows the plates,
-  the linked declarations with their photos, and the order's status history,
-  without prices or payment data.
+- The order panel (`/production?order=<order_id>`) shows the order data,
+  the plates, the status history, the linked declarations with their photos
+  and the signed delivery, without prices or payment data, with the same
+  steps as the card.
 
 ### Admin
 
