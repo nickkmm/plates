@@ -40,6 +40,8 @@ Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 /prices screen (the old Flask tariff editor is gone; nginx redirects its URL),
 and app/inventory/api.py serves /api/inventory and /api/blank-preparations
 for the Next.js /inventory screen (/inventory is no longer a Flask route).
+app/declarations/api.py serves the declaration file downloads under
+/api/declarations/<id>/ (files, card photos, PDF and photos ZIP).
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
@@ -88,6 +90,7 @@ from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
+from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
@@ -166,6 +169,7 @@ csrf.init_app(app)
 # The JSON API checks X-Requested-With instead (app/shared/api.py).
 csrf.exempt(auth_api_bp)
 csrf.exempt(customers_api_bp)
+csrf.exempt(declarations_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(production_api_bp)
@@ -176,6 +180,7 @@ init_api(app)
 
 app.register_api(auth_api_bp)
 app.register_api(customers_api_bp)
+app.register_api(declarations_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(production_api_bp)
