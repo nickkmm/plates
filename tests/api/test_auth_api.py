@@ -8,8 +8,8 @@ The contract under test:
   COOKIE_SECURE is on; its three failures are byte-identical 401s with no cookie.
 - /me reads only the access token; refresh rotates the refresh token, detects
   reuse and reloads the user's current permissions; logout revokes it.
-- Role changes, deactivations and password resets in /usuarios revoke the
-  user's refresh tokens.
+- (Role changes, deactivations and password resets through /api/users
+  revoke the user's refresh tokens: see tests/api/test_users_api.py.)
 - Every error under /api/ is JSON; every POST needs X-Requested-With; the
   API is exempt from Flask-WTF CSRF (the client fixture keeps it on).
 
@@ -21,7 +21,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -37,7 +36,6 @@ from tests.api._helpers import api_login, api_post
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
 
 INVALID_CREDENTIALS = {"error": {"code": "invalid_credentials", "message": "Usuario o contraseña incorrectos."}}
-_TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
 
 
 def _set_cookies(resp) -> dict[str, str]:
@@ -84,21 +82,6 @@ def _user(conn, username):
 
 def _refresh(client):
     return api_post(client, "/api/auth/refresh")
-
-
-def _csrf_token(client, path: str) -> str:
-    match = _TOKEN_RE.search(client.get(path).get_data(as_text=True))
-    assert match is not None, f"no csrf_token on {path}"
-    return match.group(1)
-
-
-def _admin_web_client(user_id: int):
-    """A browser of its own, signed in as the admin through /api/auth/login,
-    and the CSRF token of its session read from the edit page of `user_id`
-    (CSRF stays on for the Jinja pages)."""
-    admin = flask_app.test_client()
-    assert api_login(admin, TEST_USERNAME, TEST_PASSWORD).status_code == 200
-    return admin, _csrf_token(admin, f"/usuarios/{user_id}")
 
 
 class TestLogin:
@@ -301,47 +284,6 @@ class TestLogout:
     def test_with_an_unknown_token_is_204(self, client, clean_db):
         client.set_cookie("refresh_token", "not-a-token", path="/api/auth")
         assert api_post(client, "/api/auth/logout").status_code == 204
-
-
-class TestRevocationFromUsuarios:
-    def _logged_in_production(self, client, db_conn):
-        assert api_login(client, PRODUCCION_USERNAME, PRODUCCION_PASSWORD).status_code == 200
-        return _user(db_conn, PRODUCCION_USERNAME)
-
-    def test_deactivation_revokes(self, client, db_conn):
-        target = self._logged_in_production(client, db_conn)
-        admin, token = _admin_web_client(target.id)
-        resp = admin.post(f"/usuarios/{target.id}", data={"roles": ["production"], "csrf_token": token})
-        assert resp.status_code == 302
-        _assert_error(_refresh(client), 401, "not_authenticated")
-
-    def test_role_change_revokes(self, client, db_conn):
-        target = self._logged_in_production(client, db_conn)
-        admin, token = _admin_web_client(target.id)
-        resp = admin.post(
-            f"/usuarios/{target.id}", data={"roles": ["point_of_sale"], "active": "1", "csrf_token": token}
-        )
-        assert resp.status_code == 302
-        _assert_error(_refresh(client), 401, "not_authenticated")
-
-    def test_password_reset_revokes(self, client, db_conn):
-        target = self._logged_in_production(client, db_conn)
-        admin, token = _admin_web_client(target.id)
-        resp = admin.post(
-            f"/usuarios/{target.id}/password",
-            data={"password": "nuevaclave123", "password_confirm": "nuevaclave123", "csrf_token": token},
-        )
-        assert resp.status_code == 302
-        _assert_error(_refresh(client), 401, "not_authenticated")
-
-    def test_saving_unchanged_does_not_revoke(self, client, db_conn):
-        target = self._logged_in_production(client, db_conn)
-        admin, token = _admin_web_client(target.id)
-        resp = admin.post(
-            f"/usuarios/{target.id}", data={"roles": ["production"], "active": "1", "csrf_token": token}
-        )
-        assert resp.status_code == 302
-        assert _refresh(client).status_code == 200
 
 
 class TestApiErrors:

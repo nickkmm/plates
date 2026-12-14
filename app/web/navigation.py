@@ -37,12 +37,12 @@ NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
         ("production.production", "production.order_detail"),
     ),
     ("review.review", "Revisión", "duplicates.review", ("review.review",)),
-    # The Next.js inventory, prices and customers screens
-    # (frontend/src/app/(app)/inventory, prices and customers).
+    # The Next.js inventory, prices, customers and users screens
+    # (frontend/src/app/(app)/inventory, prices, customers and users).
     ("/inventory", "Inventario", "inventory.manage", ()),
     ("/prices", "Precios", "pricing.manage", ()),
     ("/customers", "Clientes", "customers.manage", ()),
-    ("users.users", "Usuarios", "users.manage", ("users.users", "users.user_new", "users.user_edit")),
+    ("/users", "Usuarios", "users.manage", ()),
     ("records.records", "Registros", "records.view", ("records.records", "records.record_detail")),
 ]
 

@@ -1,5 +1,4 @@
-"""Integration tests for the "Roles y permisos" section of the admin users
-screen: GET /usuarios/roles, GET/POST /usuarios/roles/nuevo,
+"""Integration tests for the "Roles y permisos" admin screen: GET /usuarios/roles, GET/POST /usuarios/roles/nuevo,
 GET/POST /usuarios/roles/<name>, POST /usuarios/roles/<name>/delete.
 
 The contract under test:
@@ -27,6 +26,7 @@ from werkzeug.security import generate_password_hash
 
 from app.auth import repository, service
 from app.web.app import app as flask_app
+from tests.api._helpers import XHR
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
 from tests.web._helpers import expire_access_token, log_in
 
@@ -62,7 +62,10 @@ def _restore_csrf_setting():
 
 
 def _fresh_client(username=None, password=None):
-    """A browser of its own, optionally logged in (see tests/web/test_users.py)."""
+    """A browser of its own, optionally logged in. Tests that drive two users
+    use only these, never the `client` fixture: that one is held open in a
+    `with` block, and its preserved app context would leak into the other
+    client's requests."""
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     client = flask_app.test_client()
     if username is not None:
@@ -89,17 +92,15 @@ class TestCreateAndAssign:
 
         target = repository.get_user_by_username(db_conn, PRODUCCION_USERNAME)
         assert target is not None
-        resp = admin.post(f"/usuarios/{target.id}", data={"roles": ["production", role.name], "active": "1"})
-        assert resp.status_code == 302
+        resp = admin.patch(f"/api/users/{target.id}", json={"roles": ["production", role.name]}, headers=XHR)
+        assert resp.status_code == 200
 
         user = _fresh_client(PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
         assert user.get("/api/inventory").status_code == 200
         assert user.get("/records").status_code == 200
         assert user.get("/api/plate-type-prices").status_code == 403
 
-        html = admin.get(f"/usuarios/{target.id}").get_data(as_text=True)
-        assert "Bodega" in html
-        assert f'value="{role.name}" checked' in html
+        assert admin.get(f"/api/users/{target.id}").get_json()["roles"] == sorted(["production", role.name])
 
     def test_new_form(self, authenticated_client, db_conn):
         html = authenticated_client.get("/usuarios/roles/nuevo").get_data(as_text=True)
@@ -375,9 +376,10 @@ class TestList:
         order = [html.index(f'href="/usuarios/roles/{r.name}"') for r in repository.list_roles(db_conn)]
         assert order == sorted(order)
 
-    def test_users_page_links_to_roles(self, authenticated_client):
-        html = authenticated_client.get("/usuarios").get_data(as_text=True)
-        assert re.search(r'<a [^>]*href="/usuarios/roles"[^>]*>Roles y permisos</a>', html)
+    def test_roles_page_links_back_to_users(self, authenticated_client):
+        resp = authenticated_client.get("/usuarios/roles")
+        assert resp.status_code == 200
+        assert re.search(r'<a [^>]*href="/users"[^>]*>← Volver a Usuarios</a>', resp.get_data(as_text=True))
 
     def test_unknown_role_is_404(self, authenticated_client, db_conn):
         before = _snapshot(db_conn)
@@ -412,10 +414,10 @@ class TestNoInternalNames:
         role = _role_by_label(db_conn, "Bodega")
         target = repository.get_user_by_username(db_conn, PRODUCCION_USERNAME)
         assert target is not None
-        admin.post(f"/usuarios/{target.id}", data={"roles": ["production", role.name], "active": "1"})
+        admin.patch(f"/api/users/{target.id}", json={"roles": ["production", role.name]}, headers=XHR)
 
-        for path in ("/usuarios", "/usuarios/roles", "/usuarios/roles/nuevo", f"/usuarios/roles/{role.name}",
-                     "/usuarios/roles/point_of_sale", f"/usuarios/{target.id}"):
+        for path in ("/usuarios/roles", "/usuarios/roles/nuevo", f"/usuarios/roles/{role.name}",
+                     "/usuarios/roles/point_of_sale"):
             resp = admin.get(path)
             assert resp.status_code == 200, path
             text = _visible_text(resp.get_data(as_text=True))
