@@ -16,6 +16,8 @@ EXPECTED_OPERATIONS = {
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
+    "/api/inventory": {"get"},
+    "/api/blank-preparations": {"post"},
     "/api/plate-type-prices": {"get"},
     "/api/plate-type-prices/{plate_type}": {"put"},
 }
@@ -25,6 +27,7 @@ FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 FIELD_ERROR_RESPONSES = {
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/plate-type-prices/{plate_type}", "put", "400"),
+    ("/api/blank-preparations", "post", "400"),
 }
 
 
