@@ -33,6 +33,16 @@ describe("ApiError mapping", () => {
     expect(apiErrorFromBody(404, { error: { code: "not_found", message: "No existe." } }).fields).toBeUndefined();
   });
 
+  it("keeps the current_status of a status conflict", () => {
+    const error = apiErrorFromBody(409, {
+      error: { code: "status_changed", message: "El pedido cambió de estado.", current_status: "delivered" },
+    });
+
+    expect(error).toMatchObject({ status: 409, code: "status_changed", currentStatus: "delivered" });
+    expect(apiErrorFromBody(409, { error: { code: "conflict", message: "Ya existe." } }).currentStatus).toBeUndefined();
+    expect(apiErrorFromBody(409, { error: { code: "conflict", message: "Ya existe.", current_status: 3 } }).currentStatus).toBeUndefined();
+  });
+
   it.each([
     ["an HTML body", "<html><body>502 Bad Gateway</body></html>"],
     ["an empty body", ""],

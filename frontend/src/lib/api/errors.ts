@@ -10,14 +10,17 @@ export class ApiError extends Error {
   override readonly message: string;
   // One Spanish message per bad field, on a 400 invalid_fields.
   readonly fields?: Readonly<Record<string, string>>;
+  // The status the resource is in now, on a 409 StatusConflictResponse.
+  readonly currentStatus?: string;
 
-  constructor(status: number, code: string, message: string, fields?: Record<string, string>) {
+  constructor(status: number, code: string, message: string, fields?: Record<string, string>, currentStatus?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.message = message;
     if (fields) this.fields = fields;
+    if (currentStatus !== undefined) this.currentStatus = currentStatus;
   }
 }
 
@@ -42,10 +45,18 @@ function fieldsOf(detail: object): Record<string, string> | undefined {
   return Object.fromEntries(entries) as Record<string, string>;
 }
 
+// The "current_status" of a StatusConflictResponse, when it is a string.
+function currentStatusOf(detail: object): string | undefined {
+  return "current_status" in detail && typeof detail.current_status === "string" ? detail.current_status : undefined;
+}
+
 // Any other body (HTML from a proxy, empty, unexpected JSON) gets the generic
 // message: the raw body never reaches the user.
 export function apiErrorFromBody(status: number, body: unknown): ApiError {
-  if (isErrorBody(body)) return new ApiError(status, body.error.code, body.error.message, fieldsOf(body.error));
+  if (isErrorBody(body)) {
+    const detail = body.error;
+    return new ApiError(status, detail.code, detail.message, fieldsOf(detail), currentStatusOf(detail));
+  }
   return new ApiError(status, "unexpected_response", UNEXPECTED_MESSAGE);
 }
 
