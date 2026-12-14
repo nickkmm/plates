@@ -7,7 +7,7 @@ import { errorIdOf, hintIdOf } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { FormBanner } from "@/features/users/components/form-banner";
+import { FormBanner } from "@/components/form-banner";
 import { RoleCheckboxes } from "@/features/users/components/role-checkboxes";
 import {
   type ManagedUser,

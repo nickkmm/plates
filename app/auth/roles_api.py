@@ -1,17 +1,15 @@
 """/api/roles and /api/permissions -- the JSON roles and permissions API:
 list, create, read, change and delete roles, and read the permission
 catalog. The Next.js /users screen reads the roles list for its role
-checkboxes, its role filter and its role labels; the rest is for the roles
-admin screen, which is still the Flask /usuarios/roles
-(app/auth/admin_routes.py).
+checkboxes, its role filter and its role labels; the Next.js /users/roles
+screen reads and writes all of it.
 
-Routes stay thin: read the input, check it with app/auth/service.py (the
-same rules and Spanish messages as /usuarios/roles), write through
+Routes stay thin: read the input, check it with app/auth/service.py (its
+rules and Spanish messages), write through
 app.auth.repository in one transaction, and return a schema from
 app/auth/schemas.py. admin is read-only; other system roles can change only
 their permissions; custom roles can change both and, with no users, be
-deleted. Unlike the Flask screen, an unknown permission code is an error, not
-dropped. Changing a role's permission set revokes the refresh tokens of
+deleted. An unknown permission code is an error, not dropped. Changing a role's permission set revokes the refresh tokens of
 every user holding it (app/auth/refresh_tokens.py) in that same transaction.
 
 Needs users.manage. Every response is `Cache-Control: no-store`. The
@@ -137,14 +135,21 @@ def list_permissions() -> Response:
 
 @bp.get(
     "",
-    summary="Every role by name and label, system roles first, then by label",
+    summary="Every role with its label and counts, system roles first, then by label",
     responses={200: RoleList, 401: ErrorResponse, 403: ErrorResponse},
 )
 @permission_required(PERMISSION)
 def list_roles() -> Response:
     with db.get_conn() as conn:
         rows = repository.list_roles(conn)
-    return jsonify(RoleList(items=[RoleOut(name=r.name, label=r.label) for r in rows]).model_dump())
+    items = [
+        RoleOut(
+            name=r.name, label=r.label, is_system=r.is_system, user_count=r.user_count,
+            permission_count=len(PERMISSION_CODES) if r.name == ADMIN_ROLE else len(r.permissions),
+        )
+        for r in rows
+    ]
+    return jsonify(RoleList(items=items).model_dump())
 
 
 @bp.post(

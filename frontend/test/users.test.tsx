@@ -103,7 +103,7 @@ describe("users screen", () => {
     expect(within(table).getByText("05/01/2026")).toBeInTheDocument();
     expect(screen.getByText("4 usuarios")).toBeInTheDocument();
     expect(screen.getByText("Un usuario no se borra: se desactiva.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Roles y permisos" })).toHaveAttribute("href", "/usuarios/roles");
+    expect(screen.getByRole("link", { name: "Roles y permisos" })).toHaveAttribute("href", "/users/roles");
     expect(screen.getByRole("button", { name: "Nuevo usuario" })).toBeInTheDocument();
   });
 

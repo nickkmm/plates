@@ -78,10 +78,15 @@ class UserUpdate(BaseModel):
 
 
 class RoleOut(BaseModel):
-    """A role as the roles API returns it: its internal name and its label."""
+    """A role as the roles list returns it: its internal name, its label,
+    whether it is a system role, how many users (active or not) hold it and
+    how many permissions it has (every catalog code for admin)."""
 
     name: str
     label: str
+    is_system: bool
+    user_count: int
+    permission_count: int
 
 
 class RoleList(BaseModel):

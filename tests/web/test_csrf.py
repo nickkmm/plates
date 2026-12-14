@@ -28,7 +28,6 @@ from urllib.parse import urlparse
 import pytest
 from psycopg.rows import tuple_row
 
-from app.auth import repository
 from app.orders import repository as orders_repository
 from app.shared import db
 from app.web.app import app as flask_app
@@ -220,18 +219,6 @@ class TestReview:
         resp = staff.post("/review/resolve", data={"plate_id": str(plate_id), "csrf_token": token})
         assert resp.status_code == 302
         assert flagged() == (plate_id, False)
-
-
-class TestUsers:
-    def test_create_role(self, staff, db_conn):
-        data = {"label": "Bodega", "permissions": ["inventory.manage"]}
-
-        _assert_csrf_rejected(staff.post("/usuarios/roles/nuevo", data=data))
-        assert not any(r.label == "Bodega" for r in repository.list_roles(db_conn))
-
-        resp = staff.post("/usuarios/roles/nuevo", data={**data, "csrf_token": _token(staff, "/usuarios/roles/nuevo")})
-        assert resp.status_code == 302
-        assert any(r.label == "Bodega" for r in repository.list_roles(db_conn))
 
 
 def _big_file(megabytes: int):

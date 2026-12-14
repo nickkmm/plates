@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { describedByOf, FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FormBanner } from "@/features/users/components/form-banner";
+import { FormBanner } from "@/components/form-banner";
 import {
   EMPTY_PASSWORD_VALUES,
   type PasswordFormValues,

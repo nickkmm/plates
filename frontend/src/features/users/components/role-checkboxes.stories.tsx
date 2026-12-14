@@ -4,10 +4,10 @@ import type { Role } from "../schemas";
 import { RoleCheckboxes } from "./role-checkboxes";
 
 const ROLES: Role[] = [
-  { name: "admin", label: "Administrador" },
-  { name: "point_of_sale", label: "Punto de venta" },
-  { name: "production", label: "Producción" },
-  { name: "custom_1a2b3c4d", label: "Bodega" },
+  { name: "admin", label: "Administrador", is_system: true, user_count: 1, permission_count: 13 },
+  { name: "point_of_sale", label: "Punto de venta", is_system: true, user_count: 2, permission_count: 6 },
+  { name: "production", label: "Producción", is_system: true, user_count: 2, permission_count: 4 },
+  { name: "custom_1a2b3c4d", label: "Bodega", is_system: false, user_count: 0, permission_count: 1 },
 ];
 
 const meta = {
@@ -32,7 +32,7 @@ export const OneChecked: Story = {};
 export const NoneChecked: Story = { args: { value: [] } };
 
 export const LongLabel: Story = {
-  args: { roles: [...ROLES, { name: "custom_9f8e7d6c", label: "Encargado de despachos y entregas de la sede principal" }] },
+  args: { roles: [...ROLES, { name: "custom_9f8e7d6c", label: "Encargado de despachos y entregas de la sede principal", is_system: false, user_count: 0, permission_count: 1 }] },
 };
 
 export const Disabled: Story = { args: { disabled: true } };
