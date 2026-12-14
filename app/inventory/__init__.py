@@ -1,8 +1,8 @@
-"""The inventory domain: the /inventory cards and ALISTAMIENTO form (routes.py)
-and the SQL for the blank_preparations and inventory_categories tables
-(repository.py).
+"""The inventory domain: the JSON API of the /inventory screen (api.py, models
+in schemas.py), the stock overview and Alistamiento rules (service.py) and the
+SQL for the blank_preparations and inventory_categories tables
+(repository.py, which /ingest's ALISTAMIENTO lines also use).
 
 Dependency rule: other code may import app.inventory. app.inventory imports
-app.shared and app.auth; routes.py also imports app.web.helpers until phase 6
-of docs/MIGRATION_PLAN.md. Stdlib and third-party libraries are always fine.
+app.shared and app.auth. Stdlib and third-party libraries are always fine.
 """
