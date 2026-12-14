@@ -95,6 +95,12 @@ def test_customers_is_routed_to_next():
         assert match.group(1).split() == ["proxy_pass", "$front;"]
 
 
+def test_inventory_is_routed_to_next():
+    conf = _without_comments((ROUTES_DIR / "inventory.conf").read_text(encoding="utf-8"))
+    locations = re.findall(r"\blocation\s*([^{]*)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [(["=", "/inventory"], ["proxy_pass", "$front;"])]
+
+
 def test_prices_is_routed_to_next_and_the_old_url_redirects():
     conf = _without_comments((ROUTES_DIR / "prices.conf").read_text(encoding="utf-8"))
     match = re.search(r"\blocation\s*=\s*/prices\s*\{([^}]*)\}", conf)

@@ -32,6 +32,8 @@ folder is where that switch lives.
 - `prices.conf`: it sends exactly `/prices` to Next and answers the old
   Spanish URL `/precios` with a 301 to `/prices`. Flask no longer serves
   either path.
+- `inventory.conf`: it sends exactly `/inventory` to Next. Flask no longer
+  serves `/inventory` or `/inventory/alistado`, and neither gets a redirect.
 
 Every other path stays with Flask.
 
