@@ -268,8 +268,10 @@ Suggested order, simplest first:
    status steps) is done in #138 (see `WEB.md`, "Production endpoints"); the
    delivery signature API (`order_deliveries`, `POST .../delivery`, the
    signature download and `signature_required` on events) is done in #140.
-   The delivery screens (signature pad, delivery panel) and the board screen
-   remain.
+   The signature pad is done in #141 and the delivery panel
+   (`DeliveryPanel`, `useDeliverOrder`) in #142 (see `FRONTEND.md`,
+   "Production (`/produccion` today)"); the board screen, and the panel's
+   wiring into the board, the order panel and the point of sale, remain.
 6. `orders` (point of sale, records, review): the largest and most critical.
    Same behavior as today; the Siigo changes come in phase 8.
 7. `cash_summary` (including the PDF download)
