@@ -973,6 +973,205 @@
         "title": "PlateTypePriceUpdate",
         "type": "object"
       },
+      "ProductionDeclarationCardOut": {
+        "description": "One ownership card of a linked declaration, in its declared order.\n`is_loss` is true for the PÉRDIDA reason; the `has_*` flags say which\nphotos exist (served by /api/declarations/{id}/cards/{card_id}/photos/{side}).",
+        "properties": {
+          "chassis_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chassis Number"
+          },
+          "engine_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Number"
+          },
+          "has_back": {
+            "title": "Has Back",
+            "type": "boolean"
+          },
+          "has_front": {
+            "title": "Has Front",
+            "type": "boolean"
+          },
+          "has_used_plates": {
+            "title": "Has Used Plates",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_loss": {
+            "title": "Is Loss",
+            "type": "boolean"
+          },
+          "plate_number": {
+            "title": "Plate Number",
+            "type": "string"
+          },
+          "plate_quantity": {
+            "title": "Plate Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "registered_in": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered In"
+          },
+          "transit_license": {
+            "title": "Transit License",
+            "type": "string"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Brand"
+          },
+          "vehicle_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Type"
+          }
+        },
+        "required": [
+          "id",
+          "plate_number",
+          "vehicle_type",
+          "reason",
+          "is_loss",
+          "plate_quantity",
+          "transit_license",
+          "engine_number",
+          "chassis_number",
+          "registered_in",
+          "vehicle_brand",
+          "has_front",
+          "has_back",
+          "has_used_plates"
+        ],
+        "title": "ProductionDeclarationCardOut",
+        "type": "object"
+      },
+      "ProductionDeclarationOut": {
+        "description": "A declaration linked to the order: the declarant as submitted, which\ncédula photos exist (served by /api/declarations/{id}/files/{kind}) and\nits cards. `status` only gates the PDF link. No stored file name,\nsignature, notarized PDF, review data, IP or owner data.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionDeclarationCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "declarant_document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declarant Document Number"
+          },
+          "declarant_document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declarant Document Type"
+          },
+          "declarant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declarant Name"
+          },
+          "declarant_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declarant Phone"
+          },
+          "has_id_back": {
+            "title": "Has Id Back",
+            "type": "boolean"
+          },
+          "has_id_front": {
+            "title": "Has Id Front",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "declarant_name",
+          "declarant_document_type",
+          "declarant_document_number",
+          "declarant_phone",
+          "has_id_front",
+          "has_id_back",
+          "cards"
+        ],
+        "title": "ProductionDeclarationOut",
+        "type": "object"
+      },
       "ProductionDeliveryCreate": {
         "description": "The multipart body of a signed delivery: who received the order, the\nsignature as a PNG file and the status the person saw. Declared for the\ncontract only: the view reads and checks the form by hand.",
         "properties": {
@@ -1161,7 +1360,7 @@
         "type": "object"
       },
       "ProductionOrderOut": {
-        "description": "One order with every plate (voided ones included), its status history\noldest first, its linked declarations and, once delivered, its delivery\n(null before). No prices, payment or receipt. `received_by` is the name\ntyped at the point of sale for who will pick the order up (read-only).",
+        "description": "One order with every plate (voided ones included), its status history\noldest first, its linked declarations (ids and data) and, once\ndelivered, its delivery (null before). Each plate's `material` is its\ninventory category. No prices, payment or receipt. `received_by` is the name\ntyped at the point of sale for who will pick the order up (read-only).",
         "properties": {
           "client_order_number": {
             "anyOf": [
@@ -1183,6 +1382,13 @@
               "type": "integer"
             },
             "title": "Declaration Ids",
+            "type": "array"
+          },
+          "declarations": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionDeclarationOut"
+            },
+            "title": "Declarations",
             "type": "array"
           },
           "delivery": {
@@ -1299,6 +1505,7 @@
           "plates",
           "events",
           "declaration_ids",
+          "declarations",
           "delivery"
         ],
         "title": "ProductionOrderOut",
@@ -1401,6 +1608,17 @@
             "title": "Is Voided",
             "type": "boolean"
           },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
           "plate_number": {
             "anyOf": [
               {
@@ -1465,7 +1683,8 @@
           "vehicle_brand",
           "is_voided",
           "is_plate_annulled",
-          "is_batch_replacement"
+          "is_batch_replacement",
+          "material"
         ],
         "title": "ProductionPlateOut",
         "type": "object"
