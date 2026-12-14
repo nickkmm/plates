@@ -588,13 +588,13 @@ The fourth migrated domain screen, `src/app/(app)/users/` and
 and the read-only roles list (`docs/WEB.md`, "Users endpoints" and "Roles
 endpoints"). The old URLs answer a 301 in `deploy/nginx/routes/users.conf`:
 `/usuarios` to `/users`, `/usuarios/nuevo` to `/users?user=new` and
-`/usuarios/<id>` to `/users?user=<id>`. "Roles y permisos"
-(`/usuarios/roles`) is still the Flask screen.
+`/usuarios/<id>` to `/users?user=<id>`. "Roles y permisos" is its own
+screen, `/users/roles` (below).
 
 - **Pattern:** List / Index with create and edit in a `SidePanel`.
   `PageHeader` "Usuarios" with one line of help ("Un usuario no se borra: se
-  desactiva."), a secondary "Roles y permisos" link (a plain `<a>`: that page
-  is Flask) and the primary button "Nuevo usuario".
+  desactiva."), a secondary "Roles y permisos" link (`next/link` to
+  `/users/roles`) and the primary button "Nuevo usuario".
 - **URL state** (`nuqs`): `q` (the username search, written 300 ms after
   the last keystroke), `role` (an internal role name, or empty for "Todos los
   roles"), `active` (`true` / `false`, or empty for "Todos") and `user` (a
@@ -656,6 +656,90 @@ endpoints"). The old URLs answer a 301 in `deploy/nginx/routes/users.conf`:
 - An e2e that signs a new user in on `next dev` waits for the login page's
   `/api/auth/me` before typing: before hydration the form would submit
   natively.
+
+### Roles (`/users/roles`)
+
+The fifth migrated domain screen, `src/app/(app)/users/roles/` and
+`src/features/roles/`, for `users.manage` (a signed-in user without it gets
+"Sin permiso para esta pantalla"). It reads and writes through the roles
+and permissions API (`docs/WEB.md`, "Roles endpoints"). The old URLs answer
+a 301 in `deploy/nginx/routes/roles.conf`: `/usuarios/roles` to
+`/users/roles`, `/usuarios/roles/nuevo` to `/users/roles?role=new` and
+`/usuarios/roles/<name>` to `/users/roles?role=<name>`. It has no sidebar
+entry: it is reached from the "Roles y permisos" link on `/users`, and
+"Usuarios" stays highlighted on it.
+
+- **Pattern:** List / Index with create and edit in a `SidePanel`.
+  `PageHeader` "Roles y permisos" with one line of help ("Un usuario tiene
+  los permisos de todos sus roles."), a secondary "Usuarios" link back to
+  `/users` and the primary button "Nuevo rol".
+- **URL state** (`nuqs`): `role` is `new` for the create panel, any other
+  non-empty value is a role's internal name for the edit panel; empty opens
+  nothing. An unknown name (404) shows "No encontramos este rol" with
+  "Cerrar".
+- **List:** `DataTable` in the API's order (system roles first, then by
+  label): Rol (the label, wrapping anywhere, with a `neutral` `StatusBadge`
+  "Del sistema" on seeded roles), Permisos ("Todos" for Administrador,
+  otherwise "1 permiso" / "N permisos") and Usuarios (right-aligned). The
+  counts come from `GET /api/roles` itself, so there is no request per row.
+  A row click or Enter opens `?role=<name>`; a polite live line counts the
+  rows ("1 rol" / "N roles"). Loading is skeleton rows in the table frame;
+  an error shows its message with "Reintentar"; empty is "Sin roles
+  todavía" with "Nuevo rol". The internal name is never shown.
+- **Permissions:** `groupPermissions` (`features/roles/schemas.ts`) groups
+  `GET /api/permissions` by the code's prefix into the sidebar's groups,
+  in its order ("Ventas", "Producción", "Declaraciones", "Administración"),
+  plus "Otros", last, for an unknown prefix; each group keeps the catalog
+  order and an empty one isn't shown. Each group is a `fieldset` with its
+  `legend` and full-row checkboxes labelled with the permission's label
+  (never its code), inside one "Permisos" `fieldset` that carries the
+  error.
+- **Create panel** (`?role=new`, "Nuevo rol"): "Nombre del rol" (trimmed, 1
+  to 60 characters) and the permissions (at least one). React Hook Form +
+  Zod, validated on blur and on submit, with `app/auth/service.py`'s
+  messages as constants. "Crear rol" posts; on 201 the toast "Rol creado",
+  the panel closes, the next form starts empty, the lists are invalidated
+  and focus returns to "Nuevo rol".
+- **Edit panel** (`?role=<name>`), titled with the label. A custom role
+  edits both fields; a system role shows its label disabled with the hint
+  "El nombre de un rol del sistema no se cambia." and only ever sends
+  `permissions`; Administrador is read-only ("El rol Administrador siempre
+  tiene todos los permisos y no se puede editar.", every box ticked and
+  disabled, no save or delete). "Guardar cambios" sends a `PATCH` with only
+  what changed (nothing changed: the toast without a request); on 200 the
+  answer goes into `roleKeys.detail(name)`, the lists are invalidated, the
+  form resets to it, "Cambios guardados" is a toast and the panel stays
+  open.
+- **Delete:** "Eliminar rol" (destructive) under the form, on every role but
+  Administrador. It is off, with its reason in place and linked by
+  `aria-describedby`, on a system role ("No se puede eliminar un rol del
+  sistema.") and on a role users hold ("No se puede eliminar: 1 usuario
+  tiene este rol." / "N usuarios tienen este rol."). Otherwise it opens
+  `ConfirmDialog` "Eliminar el rol <label>" ("Ningún usuario tiene este
+  rol. No se puede deshacer.", confirm "Eliminar rol"); on 204 the toast
+  "Rol eliminado", the dialog and the panel close, the detail leaves the
+  cache and the lists are invalidated. A `409` (a user got the role
+  meanwhile), `403` or network error closes the dialog and shows in the
+  panel's banner.
+- **Error placement** (`placeRoleApiError`): each `400 invalid_fields`
+  message under its field, `409 role_label_exists` under "Nombre del rol",
+  anything else (`admin_role_read_only`, `system_role`, `role_in_use`,
+  `invalid_body`, 403, 404, network) one banner at the top of the form
+  (`components/form-banner.tsx`, shared with `/users`). The typed values
+  stay, and a change to a field clears its message.
+- **Cache:** every create, update or delete also invalidates
+  `userKeys.roles()` (through `@/features/users`), so the role checkboxes
+  and filter on `/users` see the change.
+
+**Lessons.**
+
+- Counts a list needs (users per role, permissions per role) come in the
+  list response, as additive fields, rather than one detail request per row.
+- A grouping the API doesn't model (permissions by area) is a pure function
+  over the codes, mapped to groups the user already knows (the sidebar's).
+- A panel that can delete its own record keeps the last loaded record on
+  screen while it closes, and stops querying once closed, so the deleted
+  record is never fetched again.
 
 ## Writing the interface (UX copy)
 

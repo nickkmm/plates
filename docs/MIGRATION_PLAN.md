@@ -90,7 +90,7 @@ end are.
 |---|---|---|
 | auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` | `/login` (moved: the Next.js login screen), `/logout` |
 | auth | `GET /api/users`, `POST /api/users`, `GET /api/users/{id}`, `PATCH /api/users/{id}`, `PUT /api/users/{id}/password` | `/usuarios`, `/usuarios/nuevo`, `/usuarios/<id>`, `/usuarios/<id>/password` |
-| auth | `GET /api/roles`, `POST /api/roles`, `GET /api/roles/{name}`, `PATCH /api/roles/{name}`, `DELETE /api/roles/{name}`, `GET /api/permissions` | `/usuarios/roles/*` |
+| auth | `GET /api/roles`, `POST /api/roles`, `GET /api/roles/{name}`, `PATCH /api/roles/{name}`, `DELETE /api/roles/{name}`, `GET /api/permissions` | `/usuarios/roles/*` (moved: the Next.js `/users/roles` screen) |
 | customers | `GET /api/customers?q=`, `GET /api/customers/{id}`, `PATCH /api/customers/{id}`, `GET /api/customers/{id}/ownership-cards` | `/customers`, `/customers/<id>` |
 | pricing | `GET /api/plate-type-prices`, `PUT /api/plate-type-prices/{plate_type}` | `/precios`, `/precios/<plate_type>` |
 | inventory | `GET /api/inventory`, `POST /api/blank-preparations` | `/inventory`, `/inventory/alistado` |
@@ -260,8 +260,9 @@ Suggested order, simplest first:
    (`/api/users`) is done in #134; the `/users` screen and the read-only
    `GET /api/roles` are done in #135 (see `FRONTEND.md`, "Users
    (`/users`)"); the rest of the roles API (`/api/roles`,
-   `/api/permissions`) is done in #136 (see `WEB.md`, "Roles endpoints").
-   Only the roles screen (`/usuarios/roles`) is still to come.
+   `/api/permissions`) is done in #136 (see `WEB.md`, "Roles endpoints"),
+   and the `/users/roles` screen in #137 (see `FRONTEND.md`, "Roles
+   (`/users/roles`)"). Done.
 5. `production`, including the delivery signature (see "Delivery signature")
 6. `orders` (point of sale, records, review): the largest and most critical.
    Same behavior as today; the Siigo changes come in phase 8.

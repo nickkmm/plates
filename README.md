@@ -56,7 +56,7 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 ### Admin
 
 - «Usuarios» (`/usuarios`): create and edit users, reset passwords, and
-  define roles (`/usuarios/roles`) with their permissions. `admin` always
+  define roles (`/users/roles`) with their permissions. `admin` always
   holds every permission; every other role gets exactly the permissions
   assigned to it.
 - «Precios» (`/prices`): suggested price per plate type.
