@@ -35,7 +35,7 @@ export function PermissionGroups({ id, groups, value, onChange, onBlur, error, d
       onBlur={onBlur}
       className="flex flex-col gap-4 outline-none"
     >
-      <legend className="mb-2 text-sm leading-none font-medium select-none">Permisos</legend>
+      <legend className="mb-3 text-sm leading-none font-medium select-none">Permisos</legend>
       {groups.map((group) => (
         <fieldset key={group.label} className="flex flex-col gap-2">
           <legend className="mb-2 text-sm leading-none text-muted-foreground select-none">{group.label}</legend>
