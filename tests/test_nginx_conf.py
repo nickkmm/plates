@@ -124,10 +124,26 @@ def test_users_is_routed_to_next_and_the_old_urls_redirect():
         (["=", old + "/nu" + "evo"], ["absolute_redirect", "off;", "return", "301", "/users?user=new;"]),
         (["~", "^" + old + r"/(\d+)$"], ["absolute_redirect", "off;", "return", "301", "/users?user=$1;"]),
     ]
-    # The roles screen stays with Flask: no location matches it.
+    # The roles URLs are roles.conf's: the users regex leaves them alone.
     regex = re.compile(locations[3][0].split()[1])
     assert not regex.match(old + "/roles") and not regex.match(old + "/roles/nu" + "evo")
     assert regex.match(old + "/12")
+
+
+def test_roles_is_routed_to_next_and_the_old_urls_redirect():
+    conf = _without_comments((ROUTES_DIR / "roles.conf").read_text(encoding="utf-8"))
+    old = "/usu" + "arios/roles"
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/users/roles"], ["proxy_pass", "$front;"]),
+        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
+        (["=", old], ["absolute_redirect", "off;", "return", "301", "/users/roles;"]),
+        (["=", old + "/nu" + "evo"], ["absolute_redirect", "off;", "return", "301", "/users/roles?role=new;"]),
+        (["~", "^" + old + r"/([A-Za-z0-9_]+)$"], ["absolute_redirect", "off;", "return", "301", "/users/roles?role=$1;"]),
+    ]
+    regex = re.compile(locations[3][0].split()[1])
+    assert regex.match(old + "/point_of_sale") and regex.match(old + "/custom_1a2b3c4d")
+    assert not regex.match(old + "/custom_1/delete")
 
 
 def test_resolver_body_size_and_routes_include():

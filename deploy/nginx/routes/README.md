@@ -37,8 +37,13 @@ folder is where that switch lives.
 - `users.conf`: it sends exactly `/users` to Next and answers the old
   Spanish URLs with a 301: `/usuarios` to `/users`, `/usuarios/nuevo` to
   `/users?user=new` and `/usuarios/<id>` to `/users?user=<id>` (a regex
-  location on digits only). `/usuarios/roles` and everything under it still
-  reach Flask, the "Roles y permisos" screen.
+  location on digits only).
+- `roles.conf`: it sends exactly `/users/roles` to Next and answers the old
+  Spanish URLs with a 301: `/usuarios/roles` to `/users/roles`,
+  `/usuarios/roles/nuevo` to `/users/roles?role=new` and
+  `/usuarios/roles/<name>` to `/users/roles?role=<name>` (a regex location on
+  letters, digits and `_`, which covers the seeded names and
+  `custom_<hex>`). Flask no longer serves any of them.
 
 Every other path stays with Flask.
 
