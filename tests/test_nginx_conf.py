@@ -113,6 +113,23 @@ def test_prices_is_routed_to_next_and_the_old_url_redirects():
     ]
 
 
+def test_users_is_routed_to_next_and_the_old_urls_redirect():
+    conf = _without_comments((ROUTES_DIR / "users.conf").read_text(encoding="utf-8"))
+    old = "/usu" + "arios"
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/users"], ["proxy_pass", "$front;"]),
+        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
+        (["=", old], ["absolute_redirect", "off;", "return", "301", "/users;"]),
+        (["=", old + "/nu" + "evo"], ["absolute_redirect", "off;", "return", "301", "/users?user=new;"]),
+        (["~", "^" + old + r"/(\d+)$"], ["absolute_redirect", "off;", "return", "301", "/users?user=$1;"]),
+    ]
+    # The roles screen stays with Flask: no location matches it.
+    regex = re.compile(locations[3][0].split()[1])
+    assert not regex.match(old + "/roles") and not regex.match(old + "/roles/nu" + "evo")
+    assert regex.match(old + "/12")
+
+
 def test_resolver_body_size_and_routes_include():
     conf = _conf()
     assert "resolver 127.0.0.11" in conf

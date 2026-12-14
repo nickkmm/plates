@@ -34,6 +34,11 @@ folder is where that switch lives.
   either path.
 - `inventory.conf`: it sends exactly `/inventory` to Next. Flask no longer
   serves `/inventory` or `/inventory/alistado`, and neither gets a redirect.
+- `users.conf`: it sends exactly `/users` to Next and answers the old
+  Spanish URLs with a 301: `/usuarios` to `/users`, `/usuarios/nuevo` to
+  `/users?user=new` and `/usuarios/<id>` to `/users?user=<id>` (a regex
+  location on digits only). `/usuarios/roles` and everything under it still
+  reach Flask, the "Roles y permisos" screen.
 
 Every other path stays with Flask.
 
