@@ -1,5 +1,6 @@
-"""The request and response bodies of the JSON auth API (app/auth/api.py)
-and of the users API (app/auth/users_api.py)."""
+"""The request and response bodies of the JSON auth API (app/auth/api.py),
+of the users API (app/auth/users_api.py) and of the roles API
+(app/auth/roles_api.py)."""
 
 from __future__ import annotations
 
@@ -74,6 +75,17 @@ class UserUpdate(BaseModel):
 
     roles: list[str] | None = None
     active: bool | None = None
+
+
+class RoleOut(BaseModel):
+    """A role as the roles API returns it: its internal name and its label."""
+
+    name: str
+    label: str
+
+
+class RoleList(BaseModel):
+    items: list[RoleOut]
 
 
 class PasswordSet(BaseModel):
