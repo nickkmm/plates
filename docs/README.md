@@ -2,7 +2,8 @@
 
 Plates is INGSE's (Colombia) production and point-of-sale app for vehicle
 license plates, replacing a workflow that used to be based on Excel.
-Permissions are assigned by role and roles are managed at `/usuarios`:
+Permissions are assigned by role: users and their roles are managed at
+`/users`, and the roles themselves at `/usuarios/roles`:
 `admin` always has all permissions and every other role has only the ones
 assigned to it. The production flow goes from the customer's sworn
 declaration to the order created by the point of sale, and from there

@@ -11,7 +11,7 @@ blueprints (`today_iso`, `_options`, `_padded`, `_validate_order_header`,
 `customer_fields_from_form`, etc.) live in `app/web/helpers.py`. Storing and
 serving uploaded files (`resolve_upload_path`, `send_stored_file`,
 `save_photo`, `save_signature_png`, `UPLOADS_DIR`) lives in
-`app/shared/uploads.py`. The `/logout` and `/usuarios` routes and the
+`app/shared/uploads.py`. The `/logout` and `/usuarios/roles` routes and the
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `admin_routes.py`, `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
@@ -54,11 +54,8 @@ in `app/web/templates/` as well.
 | GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
 | GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
 | GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
-| GET | `/usuarios` | `app/auth/admin_routes.py` | User list: user, roles (the labels from `repository.list_roles`, sorted, or "Sin roles" ("No roles")), Activo/Inactivo (Active/Inactive) status and creation date, with the "Nuevo usuario" ("New user") button, an "Editar" ("Edit") per row and the last-action notice (`flash`). It never shows the password hash or the internal name of a role | `repository.list_users`, `repository.list_roles` | `users.html` | `@permission_required("users.manage")` (seeded for admin only) |
-| GET/POST | `/usuarios/nuevo` | `app/auth/admin_routes.py` | Creates a user: username (leading/trailing spaces are stripped; 3 to 50 characters: letters, digits, dot, hyphen or underscore), one or more roles and a password of at least 10 characters, repeated. An error re-renders the form with 400 (keeps username and roles, never the password) without writing anything; a duplicate username answers "Ese usuario ya existe." ("That user already exists.") through the UNIQUE constraint. On success, redirects to `/usuarios` with "Usuario creado." | `service.validate_new_user`, `repository.create_user` | `user_form.html` | `@permission_required("users.manage")` |
-| GET/POST | `/usuarios/<id>` | `app/auth/admin_routes.py` | Edits a user's roles and the Activo (Active) checkbox (the username cannot be changed). The rules of `service.validate_user_update` (see "Roles and permissions") answer 400 with the message and write nothing; on success, saves roles and status in a single transaction and redirects to the same page with "Cambios guardados." ("Changes saved."). Unknown id → 404 | `service.validate_user_update`, `repository.get_user_by_id`, `repository.set_user_roles`, `repository.update_user` | `user_form.html` | `@permission_required("users.manage")` |
-| POST | `/usuarios/<id>/password` | `app/auth/admin_routes.py` | Changes a user's password (at least 10 characters, repeated). An error re-renders the edit page with 400; on success, redirects to `/usuarios/<id>` with "Contraseña actualizada." ("Password updated."). Unknown id → 404 | `service.validate_password`, `repository.set_user_password` | (redirect) / `user_form.html` | `@permission_required("users.manage")` |
-| GET | `/usuarios/roles` | `app/auth/admin_routes.py` | "Roles y permisos" ("Roles and permissions"): table Rol (the label, with "(del sistema)" ("(system)") for the seeded roles) / Permisos ("Todos" ("All") for Administrador, otherwise how many codes it has stored) / Usuarios (how many users, active or not, have the role) / Editar, in the order of `repository.list_roles`, with the "Nuevo rol" ("New role") button and the last-action notice. It never shows the internal name of a role | `repository.list_roles` | `roles.html` | `@permission_required("users.manage")` |
+| GET | `/users` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/users.conf`, which also answers the old Spanish URLs with a 301: the list to `/users`, the new-user form to `/users?user=new` and a user's page to `/users?user=<id>`): the users screen (`frontend/src/features/users/`, see `docs/FRONTEND.md`, "Users (`/users`)"), which reads and edits through `/api/users` and `/api/roles`. Flask has no route for it, nor for the old user pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
+| GET | `/usuarios/roles` | `app/auth/admin_routes.py` | "Roles y permisos" ("Roles and permissions"), with "← Volver a Usuarios" back to `/users`: table Rol (the label, with "(del sistema)" ("(system)") for the seeded roles) / Permisos ("Todos" ("All") for Administrador, otherwise how many codes it has stored) / Usuarios (how many users, active or not, have the role) / Editar, in the order of `repository.list_roles`, with the "Nuevo rol" ("New role") button and the last-action notice. It never shows the internal name of a role | `repository.list_roles` | `roles.html` | `@permission_required("users.manage")` |
 | GET/POST | `/usuarios/roles/nuevo` | `app/auth/admin_routes.py` | Creates a custom role: "Nombre del rol" ("Role name") (leading/trailing spaces are stripped; 1 to 60 characters; it cannot repeat another role's name even if case or accents differ) and at least one permission from the catalog (`repository.list_permissions`; an unknown code is ignored). The internal name (`custom_` + 8 hexadecimal characters) is generated by `service.new_role_name`. An error re-renders the form with 400 (keeps name and permissions) without writing anything; on success, redirects to `/usuarios/roles` with "Rol creado." ("Role created.") | `service.clean_permissions`, `service.validate_role`, `repository.create_role` | `role_form.html` | `@permission_required("users.manage")` |
 | GET/POST | `/usuarios/roles/<name>` | `app/auth/admin_routes.py` | Edits a role. Administrador is read-only (all checkboxes ticked and disabled, no save button; a POST responds 400 without writing). For the other system roles the name is not changed (any submitted one is ignored) but the permissions are; for custom roles both are changed. Same rules and errors as on create; on success, redirects to the same page with "Cambios guardados.". The change applies on the next request of each user with the role. Unknown name → 404 | `service.clean_permissions`, `service.validate_role`, `repository.get_role`, `repository.update_role` | `role_form.html` | `@permission_required("users.manage")` |
 | POST | `/usuarios/roles/<name>/delete` | `app/auth/admin_routes.py` | Deletes a custom role with no users ("Eliminar rol" ("Delete role") button with confirmation, only on custom roles). A system role or one with assigned users (active or not) re-renders the edit page with 400 and the message; on success, redirects to `/usuarios/roles` with "Rol eliminado." ("Role deleted."). Unknown name → 404 | `service.validate_role_delete`, `repository.delete_role` | (redirect) / `role_form.html` | `@permission_required("users.manage")` |
@@ -141,7 +138,7 @@ every plate that already existed), so it appears in `/review` and in the summary
   - **Behavior change**: a deactivated user, a role change or a role's new
     permissions take effect **within 5 minutes** (the access token's
     lifetime), at the next refresh, instead of on the next request. A role
-    change, a deactivation or a password reset in `/usuarios` also revokes
+    change, a deactivation or a password reset in `/users` also revokes
     the user's refresh tokens, so that refresh sends them to `/login`.
   - Arriving from an external link (for example WhatsApp) keeps a
     signed-in user signed in: the token cookies are `SameSite=Lax`, so the
@@ -192,7 +189,8 @@ every plate that already existed), so it appears in `/review` and in the summary
   and the server's redirect to `/login` applies.
 - **User administration**: administrators (permission
   `users.manage`) create users, assign them roles, activate or
-  deactivate them and change their password in `/usuarios`. The rules live in
+  deactivate them and change their password in `/users` (the Next.js screen,
+  `docs/FRONTEND.md`, "Users (`/users`)"). The rules live in
   `app/auth/service.py`: nobody can deactivate their own user or remove
   their own administrator role, at least one active administrator must always
   remain, the username cannot be changed after
@@ -202,7 +200,7 @@ every plate that already existed), so it appears in `/review` and in the summary
 - **Roles and permissions (creating a role)**: in Usuarios → Roles y permisos →
   Nuevo rol (Users → Roles and permissions → New role), an administrator types the role name (it cannot repeat
   another role's name even if case or accents differ) and ticks at least one
-  permission; then assigns it in each user's form (`/usuarios/<id>`),
+  permission; then assigns it in each user's panel (`/users?user=<id>`),
   where the role shows up right away. The internal role name
   (`custom_` + 8 hexadecimal characters) is generated by the app and never shown.
   Administrador cannot be edited (it always has all permissions); the
@@ -343,7 +341,7 @@ tokens and redirects on-site, and `/api/auth/logout/continue` can sign the
 user out (nothing worse), the accepted cost of staying signed in from
 external links.
 
-**Revocation.** In `/usuarios` (`app/auth/admin_routes.py`), changing a
+**Revocation.** In the users API (`app/auth/users_api.py`, behind `/users`), changing a
 user's set of roles, deactivating them or resetting their password revokes
 all their refresh tokens in the same transaction as the change, so their next
 `/api/auth/refresh` answers 401; their access token lasts at most 5 more
@@ -499,7 +497,7 @@ without the permission.
 There is no way to edit or delete an Alistamiento through the API.
 
 **Users endpoints** (`app/auth/users_api.py`, rules and messages in
-`app/auth/service.py`, the same as `/usuarios`). Every endpoint needs
+`app/auth/service.py`; the Next.js `/users` screen is built on them). Every endpoint needs
 `users.manage`. Every answer carries `Cache-Control: no-store`; every
 endpoint also answers **401** `not_authenticated` without a valid access
 token and **403** `forbidden` without the permission, and the writes answer
@@ -516,7 +514,22 @@ internal role names, sorted; no answer ever carries the password hash.
 | PUT | `/api/users/{user_id}/password` | `{"password", "password_confirm"}` | **204** empty, the password replaced and the user's refresh tokens revoked; **400** `invalid_body`; **400** `invalid_fields` with `fields.password` or `fields.password_confirm` (the messages above); **404** `not_found` |
 
 There is no way to delete a user, rename one or change one's own password
-through the API; roles and permissions have no API yet.
+through the API.
+
+**Roles endpoints** (`app/auth/roles_api.py`): only the read-only list, which
+the `/users` screen needs for its role checkboxes, its role filter and its
+role labels. It needs `users.manage`, answers **401** `not_authenticated`
+without a valid access token and **403** `forbidden` without the permission,
+and every answer carries `Cache-Control: no-store`. A role is
+`{"name", "label"}`: the internal name (used as the value of a user's
+`roles`) and the Spanish label to show.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/roles` | — | **200** `{"items": [role]}`: every role, system roles first, then by label (`repository.list_roles`) |
+
+Creating, editing and deleting roles has no API yet: that is still the Flask
+`/usuarios/roles` screen.
 
 **Swagger UI.** Off by default and in production: without `OPENAPI_DOCS=1`
 no doc route is registered, so `/api/docs` (and everything under it) is the
@@ -633,8 +646,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `no_permissions.html` | 403 page for `/` when the user's role has no permission at all: includes `_nav.html` (only Salir remains) and the text "Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol." |
 | `declarations.html` | Declaration list: tabs by stage (Por revisar with counter / Falta autenticación / Lista para pedido / Atendidas / Rechazadas / Todas), search, reason filter (Todos / Pérdida / Deterioro), one row per declaration (declarant, cards, total plates, summary), ONE stage badge (`Por revisar`, `Falta autenticación`, `Lista para pedido`, `Atendida`, `Rechazada`) and the alert badges (`Placa reciente`, `Tarjeta de otro dueño`, `Datos no cuadran`, `Tipo de cliente`, `Documento distinto`); on narrow screens the table stacks into cards. |
 | `declaration_detail.html` | Detail of a declaration: summary of the hold, declarant, files, one section per ownership card with its alerts, the "Crear pedido" / "Atendida" block (depending on the status and `production_order_id`; replaced by the note "Falta la autenticación notarial" while there are `PÉRDIDA` cards without authentication received), the thumbnails of the ID card and of each card's photos (declarations prior to the photos do not have them), the "Autenticación notarial" block (PDF, mark/undo), reason badges per card, and the approve (with the reassignment checkboxes) and reject forms. |
-| `users.html` | User list (`/usuarios`): last-action notice, "Roles y permisos" link (to `/usuarios/roles`), "Nuevo usuario" button and a Usuario / Roles / Estado / Creado table (User / Roles / Status / Created) with "Editar" per row. |
-| `user_form.html` | Create (`/usuarios/nuevo`: username, roles, repeated password) and edit a user (`/usuarios/<id>`: roles and Activo checkbox, plus the "Cambiar contraseña" ("Change password") form); shows the notice and the error in its box. |
 | `roles.html` | Role list (`/usuarios/roles`): last-action notice, "Nuevo rol" button and a Rol / Permisos / Usuarios table with "Editar" per row. |
 | `role_form.html` | Create (`/usuarios/roles/nuevo`) and edit a role (`/usuarios/roles/<name>`): "Nombre del rol" (disabled on system roles) and one checkbox per permission; Administrador is shown read-only, and custom roles also have the "Eliminar rol" form. Shows the notice and the error in its box. |
 | `_orders_table.html` | Orders table reused by the "recent" view and by the order search results. |
