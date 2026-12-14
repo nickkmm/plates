@@ -23,7 +23,9 @@ EXPECTED_OPERATIONS = {
     "/api/users": {"get", "post"},
     "/api/users/{user_id}": {"get", "patch"},
     "/api/users/{user_id}/password": {"put"},
-    "/api/roles": {"get"},
+    "/api/roles": {"get", "post"},
+    "/api/roles/{name}": {"get", "patch", "delete"},
+    "/api/permissions": {"get"},
 }
 ERROR_REF = "#/components/schemas/ErrorResponse"
 FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
@@ -35,6 +37,8 @@ FIELD_ERROR_RESPONSES = {
     ("/api/users", "post", "400"),
     ("/api/users/{user_id}", "patch", "400"),
     ("/api/users/{user_id}/password", "put", "400"),
+    ("/api/roles", "post", "400"),
+    ("/api/roles/{name}", "patch", "400"),
 }
 
 

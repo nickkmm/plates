@@ -2,8 +2,8 @@
 reads one role's stored codes (app/auth/login.py reads a user's, the union over
 all their roles, through users.get_user_permissions); the writes and
 list_permissions are the data layer for the "Roles y permisos" screen
-(/usuarios/roles, app/auth/admin_routes.py); list_roles also serves
-GET /api/roles (app/auth/roles_api.py).
+(/usuarios/roles, app/auth/admin_routes.py) and of the roles and permissions
+API (/api/roles, /api/permissions, app/auth/roles_api.py).
 
 Permission codes are validated against app/auth/permissions.py's
 PERMISSION_CODES in Python before anything is written, which gives a clean

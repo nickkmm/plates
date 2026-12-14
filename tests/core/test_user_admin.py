@@ -228,6 +228,19 @@ class TestCleanPermissions:
         ]
 
 
+class TestValidatePermissionCodes:
+    def test_catalog_codes(self, db_conn):
+        assert service.validate_permission_codes(db_conn, ["inventory.manage", "inventory.manage"]) is None
+
+    def test_empty_list_is_left_to_validate_role(self, db_conn):
+        assert service.validate_permission_codes(db_conn, []) is None
+
+    def test_unknown_code(self, db_conn):
+        assert service.validate_permission_codes(db_conn, ["inventory.manage", "superpoder"]) == (
+            "Elige un permiso válido."
+        )
+
+
 class TestValidateRoleDelete:
     def test_unused_custom_role(self):
         assert service.validate_role_delete(_role()) is None
