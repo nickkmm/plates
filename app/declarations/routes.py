@@ -39,7 +39,6 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-import zipfile
 from datetime import date
 from typing import Any
 
@@ -85,8 +84,7 @@ from app.production import repository as production_repository
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
 from app.shared.normalize import clean_plate, normalize_requested_by
-from app.shared.timezones import utc_now
-from app.shared.uploads import UploadError, resolve_upload_path, send_stored_file
+from app.shared.uploads import send_stored_file
 
 bp = Blueprint("declarations", __name__)
 
@@ -121,18 +119,6 @@ FLAG_LABELS = {
     FLAG_CARD_DATA_MISMATCH: "Datos no cuadran",
     FLAG_CUSTOMER_TYPE_MISMATCH: "Tipo de cliente",
     FLAG_CUSTOMER_DOCUMENT_MISMATCH: "Documento distinto",
-}
-# kind -> (DeclarationRecord attribute holding the stored name, mimetype)
-# A None mimetype means "a photo": taken from the stored file's extension.
-FILE_KINDS = {
-    "signature": ("declarant_signature_path", "image/png"),
-    "notarized_pdf": ("notarized_pdf_path", "application/pdf"),
-    "id_front": ("declarant_id_front_path", None),
-    "id_back": ("declarant_id_back_path", None),
-}
-# side -> DeclarationCardRecord attribute holding the stored name of the card photo
-CARD_PHOTO_SIDES = {
-    "front": "card_front_path", "back": "card_back_path", "used_plates": "used_plates_photo_path",
 }
 # Approve-form checkbox: reassign_<declaration_cards.id>.
 _REASSIGN_FIELD = re.compile(r"reassign_(\d+)")
@@ -389,7 +375,7 @@ def declaration_detail(declaration_id: int):
 @bp.get("/declaraciones/<int:declaration_id>/file/<kind>")
 @permission_required("declarations.review")
 def declaration_file(declaration_id: int, kind: str):
-    spec = FILE_KINDS.get(kind)
+    spec = decl.FILE_KINDS.get(kind)
     if spec is None:
         abort(404)
     attribute, mimetype = spec
@@ -405,7 +391,7 @@ def declaration_file(declaration_id: int, kind: str):
 def declaration_card_photo(declaration_id: int, card_id: int, side: str):
     """The front or back photo of one ownership card of the declaration, or
     the photo of its used plates."""
-    attribute = CARD_PHOTO_SIDES.get(side)
+    attribute = decl.CARD_PHOTO_SIDES.get(side)
     if attribute is None:
         abort(404)
     with db.get_conn() as conn:
@@ -416,52 +402,21 @@ def declaration_card_photo(declaration_id: int, card_id: int, side: str):
     return send_stored_file(getattr(card, attribute), None)
 
 
-def _photo_entries(
-    declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
-) -> list[tuple[str, str]]:
-    """(file name inside the ZIP, stored name) of every photo of a declaration,
-    in reading order: the cédula, then each card (front, back, used plates)."""
-    entries: list[tuple[str, str]] = []
-    for label, stored in (("cedula-frente", declaration.declarant_id_front_path),
-                          ("cedula-atras", declaration.declarant_id_back_path)):
-        if stored:
-            entries.append((label, stored))
-    for card in cards:
-        plate = clean_plate(card.plate_number) or "sin-placa"
-        for label, stored in (("frente", card.card_front_path), ("atras", card.card_back_path),
-                              ("placas-usadas", card.used_plates_photo_path)):
-            if stored:
-                entries.append((f"tarjeta-{card.position + 1}-{plate}-{label}", stored))
-    return entries
-
-
 @bp.get("/declaraciones/<int:declaration_id>/photos.zip")
 @permission_required("declarations.review")
 def declaration_photos_zip(declaration_id: int):
-    """Every photo of the declaration (cédula and ownership cards) in one ZIP.
-    Stored names are resolved with resolve_upload_path; a photo whose file is
-    gone is skipped; 404 when there is nothing to download."""
+    """Every photo of the declaration (cédula and ownership cards) in one ZIP
+    (decl.build_photos_zip); 404 when there is nothing to download."""
     with db.get_conn() as conn:
         declaration = declarations_repository.get_declaration(conn, declaration_id)
         cards = declarations_repository.list_declaration_cards(conn, declaration_id) if declaration else []
     if declaration is None:
         abort(404)
-    buffer = io.BytesIO()
-    added = 0
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:   # JPEG/PNG: no gain from deflate
-        for entry_name, stored in _photo_entries(declaration, cards):
-            try:
-                path = resolve_upload_path(stored)
-            except UploadError:
-                continue
-            if path.is_file():
-                archive.write(path, f"{entry_name}{path.suffix}")
-                added += 1
-    if not added:
+    archive = decl.build_photos_zip(declaration, cards)
+    if archive is None:
         abort(404)
-    buffer.seek(0)
     response = send_file(
-        buffer, mimetype="application/zip", as_attachment=True,
+        io.BytesIO(archive), mimetype="application/zip", as_attachment=True,
         download_name=f"declaracion-{declaration_id}-fotos.zip",
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -520,19 +475,6 @@ def declaration_reject(declaration_id: int):
     return _decide(declaration_id, "reject")
 
 
-def _read_signature(declaration: declarations_repository.DeclarationRecord) -> bytes | None:
-    """The declarant's signature PNG, read the same safe way as the file
-    download (stored name -> resolve_upload_path); None when there is none or
-    the file is missing/unreadable."""
-    if not declaration.declarant_signature_path:
-        return None
-    try:
-        path = resolve_upload_path(declaration.declarant_signature_path)
-        return path.read_bytes() if path.is_file() else None
-    except (UploadError, OSError):
-        return None
-
-
 @bp.get("/declaraciones/<int:declaration_id>/pdf")
 @permission_required("declarations.review")
 def declaration_pdf(declaration_id: int):
@@ -546,10 +488,7 @@ def declaration_pdf(declaration_id: int):
         abort(404, "La declaración no existe.")
     if declaration.status != STATUS_APPROVED:
         abort(404, "El PDF solo está disponible para declaraciones aprobadas.")
-    pdf = build_declaration_pdf(
-        declaration=declaration, cards=cards, signature_png=_read_signature(declaration),
-        issued_at=utc_now(),
-    )
+    pdf = decl.build_pdf(declaration, cards, build_declaration_pdf)
     response = send_file(
         io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
         download_name=f"declaracion-{declaration_id}.pdf",
