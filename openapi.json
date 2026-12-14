@@ -101,6 +101,108 @@
         "title": "BlankPreparationOut",
         "type": "object"
       },
+      "CashSummaryDayOut": {
+        "properties": {
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CashSummaryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_date",
+          "subtotal",
+          "rows"
+        ],
+        "title": "CashSummaryDayOut",
+        "type": "object"
+      },
+      "CashSummaryOut": {
+        "description": "The cash summary of [from, to]; every money value is whole pesos.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CashSummaryDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "missing_price": {
+            "$ref": "#/components/schemas/MissingPriceOut"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals_by_payment_method": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodTotalOut"
+            },
+            "title": "Totals By Payment Method",
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "total",
+          "totals_by_payment_method",
+          "days",
+          "missing_price"
+        ],
+        "title": "CashSummaryOut",
+        "type": "object"
+      },
+      "CashSummaryRowOut": {
+        "description": "One (order_date, payment_method) bucket; `total` is whole pesos.",
+        "properties": {
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payment_method",
+          "plate_count",
+          "quantity",
+          "total"
+        ],
+        "title": "CashSummaryRowOut",
+        "type": "object"
+      },
       "CustomerList": {
         "properties": {
           "items": {
@@ -738,6 +840,46 @@
         "title": "MeUser",
         "type": "object"
       },
+      "MissingPriceOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "MissingPriceOrderOut",
+        "type": "object"
+      },
+      "MissingPriceOut": {
+        "description": "The plates with no unit_price, left out of every total, and their orders.",
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/MissingPriceOrderOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plate_count",
+          "orders"
+        ],
+        "title": "MissingPriceOut",
+        "type": "object"
+      },
       "OwnershipCardList": {
         "properties": {
           "items": {
@@ -854,6 +996,24 @@
           "password_confirm"
         ],
         "title": "PasswordSet",
+        "type": "object"
+      },
+      "PaymentMethodTotalOut": {
+        "properties": {
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payment_method",
+          "total"
+        ],
+        "title": "PaymentMethodTotalOut",
         "type": "object"
       },
       "PermissionList": {
@@ -1992,6 +2152,181 @@
         "summary": "Record an Alistamiento and recalculate the stock",
         "tags": [
           "inventory"
+        ]
+      }
+    },
+    "/api/cash-summary": {
+      "get": {
+        "operationId": "cash_summary_api_get_cash_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cash summary of a date range: totals per day and payment method, and the plates without price",
+        "tags": [
+          "cash_summary"
+        ]
+      }
+    },
+    "/api/cash-summary/pdf": {
+      "get": {
+        "operationId": "cash_summary_api_get_cash_summary_pdf_pdf_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cash summary of a date range as a PDF, the same file as /cuadre/pdf",
+        "tags": [
+          "cash_summary"
         ]
       }
     },
@@ -3940,6 +4275,9 @@
   "tags": [
     {
       "name": "auth"
+    },
+    {
+      "name": "cash_summary"
     },
     {
       "name": "customers"
