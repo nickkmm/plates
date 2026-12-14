@@ -515,6 +515,30 @@ receipt, the signature or the notarized PDF.
 The checks run in this order: `X-Requested-With`, the token, the
 permission, the body, the order, the step permission, the service.
 
+**Declaration file endpoints** (`app/declarations/api.py`, path models in
+`app/declarations/schemas.py`). The downloads of a declaration, answered
+like the Jinja `/declaraciones/<id>/...` downloads: both share
+`FILE_KINDS`, `CARD_PHOTO_SIDES`, `build_photos_zip` and `build_pdf` in
+`app/declarations/service.py` (the production board's photo routes use the
+same constants). Every endpoint needs `declarations.review` or
+`production.view`; then `service.may_download` decides:
+`declarations.review` opens everything, while `production.view` alone opens
+only `files/id_front`, `files/id_back` and the card photos, and only of a
+declaration with `production_order_id` set. Anything else answers the same
+**404** `not_found` as an unknown declaration, so production staff can't tell
+which declarations exist. Every endpoint also answers **401**
+`not_authenticated` without a valid access token and **403** `forbidden`
+with neither permission. Every answer carries `Cache-Control: no-store`; the
+files also `X-Content-Type-Options: nosniff`. All four are `GET`, so a plain
+link works (no `X-Requested-With`).
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/declarations/{declaration_id}/files/{kind}` | — | **200** the stored file, `inline`: `signature` (`image/png`), `notarized_pdf` (`application/pdf`), `id_front` / `id_back` (the cédula photos, typed by the stored extension); **404** `not_found` for an unknown declaration or kind, no stored file, or a file gone from disk |
+| GET | `/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}` | — | **200** the card photo, `inline`, typed by the stored extension: `front`, `back` or `used_plates`; **404** `not_found` for an unknown side, a card of another declaration, no stored file, or a file gone from disk |
+| GET | `/api/declarations/{declaration_id}/pdf` | — | **200** the generated sworn declaration, `attachment` `declaracion-<id>.pdf`, `application/pdf`; **404** `pdf_not_available` "El PDF solo está disponible para declaraciones aprobadas." for a declaration that is not approved; **404** `not_found` for an unknown one |
+| GET | `/api/declarations/{declaration_id}/photos.zip` | — | **200** every photo of the declaration, `attachment` `declaracion-<id>-fotos.zip`, `application/zip`, the same entries as the Jinja ZIP (`cedula-frente`, `cedula-atras`, `tarjeta-N-PLACA-frente|atras|placas-usadas`, each with its file's extension; files gone from disk skipped); **404** `not_found` when no photo is left |
+
 **Users endpoints** (`app/auth/users_api.py`, rules and messages in
 `app/auth/service.py`; the Next.js `/users` screen is built on them). Every endpoint needs
 `users.manage`. Every answer carries `Cache-Control: no-store`; every
