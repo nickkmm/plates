@@ -29,13 +29,12 @@ and /users/roles):
                       GET /api/permissions (the JSON roles and
                       permissions API)
 and in each domain package's routes.py:
-  app/production/  -- GET /produccion/<id> (+ its declaration photos), the
-                      read-only order detail; the board is the Next.js
-                      /production screen, and app/production/api.py
-                      serves /api/production-orders for it
   app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
                       report, Fase 5b)
-and app/customers/api.py serves /api/customers, the JSON API of the customers
+app/production/api.py serves /api/production-orders for the Next.js /production
+screen (the board and its order panel; nginx redirects the old
+/produccion/<id> detail to /production?order=<id>), and
+app/customers/api.py serves /api/customers, the JSON API of the customers
 screen, which is the Next.js front end (/customers is no longer a Flask route).
 Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 /prices screen (the old Flask tariff editor is gone; nginx redirects its URL),
@@ -100,8 +99,7 @@ from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
-from app.production.routes import PRODUCTION_STATUS_LABELS
-from app.production.routes import bp as production_bp
+from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
 from app.shared.timezones import format_bogota, utc_now
@@ -192,7 +190,6 @@ app.register_blueprint(auth_routes_bp)
 app.register_blueprint(cash_summary_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
-app.register_blueprint(production_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 app.register_blueprint(review_bp)

@@ -1,14 +1,12 @@
-"""The production domain: the read-only /produccion/<id> order detail
-(routes.py), the /api/production-orders JSON API the Next.js /production
-board uses (api.py, models in schemas.py), the transition rules and step
-permissions (service.py) and the SQL for
-production_orders.production_status and production_order_events
-(repository.py).
+"""The production domain: the /api/production-orders JSON API the Next.js
+/production board and its order panel use (api.py, models in schemas.py),
+the transition rules, step permissions and status labels (service.py) and
+the SQL for production_orders.production_status and production_order_events
+(repository.py). There are no HTML routes: nginx redirects the old
+/produccion/<id> detail to /production?order=<id>.
 
 Dependency rule: other code may import app.production. app.production imports
 app.shared, app.auth, app.orders (the orders data) and app.declarations
-(the declarations data and the declaration-file constants of its routes),
-and routes.py imports app.web.helpers where it
-needs it until phase 6 of docs/MIGRATION_PLAN.md. Stdlib and third-party
+(the declarations data the order panel shows). Stdlib and third-party
 libraries are always fine.
 """

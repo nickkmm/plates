@@ -31,7 +31,13 @@ import psycopg
 from psycopg.rows import DictRow
 
 from app.production import repository
-from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED, STATUS_PENDING, STATUS_READY
+from app.production.repository import (
+    PRODUCTION_STATUSES,
+    STATUS_DELIVERED,
+    STATUS_IN_PROGRESS,
+    STATUS_PENDING,
+    STATUS_READY,
+)
 from app.shared.timezones import BOGOTA_TZ
 
 MSG_ORDER_NOT_FOUND = "La orden no existe."
@@ -49,6 +55,15 @@ DELIVER_PERMISSION = "production.deliver"
 
 EVENT_ADVANCE = "advance"
 EVENT_UNDO = "undo"
+
+# The Spanish status labels every screen shows: app/web/app.py exposes them to
+# templates, where _production_badge.html renders the `prod-<status>` badge.
+PRODUCTION_STATUS_LABELS = {
+    STATUS_PENDING: "Por realizar",
+    STATUS_IN_PROGRESS: "En realización",
+    STATUS_READY: "Lista para entregar",
+    STATUS_DELIVERED: "Entregada",
+}
 
 
 class InvalidFilterError(ValueError):
