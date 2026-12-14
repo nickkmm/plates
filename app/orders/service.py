@@ -30,8 +30,14 @@ from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
+from app.production import service as production_service
 from app.shared.models import ExtractedRow
 from app.shared.normalize import inventory_category, is_real_plate, normalize_row
+
+
+class OrderDeliveredError(ValueError):
+    """replace_order would delete an order delivered with a signature; the
+    message is the Spanish one for the staff."""
 
 
 class Summary(BaseModel):
@@ -317,6 +323,10 @@ def replace_order(
     # plates) before inserting the replacement -- regardless of whether
     # that's 0, 1, or 2+ rows (WCY449/pedido 1030 shows 2+ really happens).
     existing = orders_repository.find_orders_by_number(conn, order_number)
+    # An order with an order_deliveries row (active or voided) keeps its
+    # signed delivery: refuse before deleting anything.
+    if any(production_service.has_delivery(conn, match.id) for match in existing):
+        raise OrderDeliveredError(production_service.MSG_DELIVERED_WITH_SIGNATURE)
     for match in existing:
         orders_repository.delete_order(conn, match.id)
         summary.plates_deleted += match.n_plates
