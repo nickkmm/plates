@@ -4,12 +4,13 @@
 The contract under test:
 - GET /api/permissions lists the catalog by code and label, in
   repository.list_permissions order.
-- GET /api/roles lists every role by name and label, in
-  repository.list_roles order (system roles first, then by label), custom
-  roles included, and nothing else about a role.
+- GET /api/roles lists every role by name and label, with whether it is a
+  system role, its user count and its permission count (the catalog size
+  for admin), in repository.list_roles order (system roles first, then by
+  label), custom roles included, and nothing else about a role.
 - POST /api/roles creates a custom role; GET, PATCH and DELETE
   /api/roles/<name> read, change and delete one. The rules and messages are
-  app/auth/service.py's, the same as the /usuarios/roles screen, plus: an
+  app/auth/service.py's, plus: an
   unknown permission code is refused, admin is read-only and a system
   role's label can't change.
 - Changing a role's permission set revokes its holders' refresh tokens; a
@@ -141,15 +142,31 @@ class TestList:
         resp = client.get(URL)
         assert resp.status_code == 200
         items = resp.get_json()["items"]
-        assert items == [{"name": r.name, "label": r.label} for r in repository.list_roles(db_conn)]
-        assert {"name": "custom_bodega", "label": "Bodega"} in items
-        assert {"name": "production", "label": "Producción"} in items
+        assert [(item["name"], item["label"]) for item in items] == [
+            (r.name, r.label) for r in repository.list_roles(db_conn)
+        ]
+        assert ("custom_bodega", "Bodega") in [(item["name"], item["label"]) for item in items]
+        assert ("production", "Producción") in [(item["name"], item["label"]) for item in items]
 
-    def test_each_role_has_only_name_and_label(self, client, clean_db):
+    def test_each_role_has_its_system_flag_and_counts(self, admin, db_conn):
+        _bodega(db_conn, permissions=("inventory.manage", "records.view"))
+        repository.set_user_roles(db_conn, _user_id(db_conn, PUNTO_VENTA_USERNAME), ["custom_bodega"])
+        db_conn.commit()
+
+        items = {item["name"]: item for item in admin.get(URL).get_json()["items"]}
+        assert items["custom_bodega"] == {
+            "name": "custom_bodega", "label": "Bodega", "is_system": False, "user_count": 1, "permission_count": 2,
+        }
+        assert items["admin"]["is_system"] is True
+        assert items["admin"]["permission_count"] == len(PERMISSION_CODES)
+
+    def test_each_role_has_only_its_list_fields(self, client, clean_db):
         assert api_login(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200
         items = client.get(URL).get_json()["items"]
         assert items
-        assert all(set(item) == {"name", "label"} for item in items)
+        assert all(
+            set(item) == {"name", "label", "is_system", "user_count", "permission_count"} for item in items
+        )
 
     def test_answer_is_not_cached(self, client, clean_db):
         assert api_login(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200

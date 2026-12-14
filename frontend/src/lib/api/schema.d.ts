@@ -216,7 +216,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every role by name and label, system roles first, then by label */
+        /** Every role with its label and counts, system roles first, then by label */
         get: operations["roles_api_list_roles_get"];
         put?: never;
         /** Create a custom role with a label and permissions */
@@ -665,13 +665,21 @@ export interface components {
         };
         /**
          * RoleOut
-         * @description A role as the roles API returns it: its internal name and its label.
+         * @description A role as the roles list returns it: its internal name, its label,
+         *     whether it is a system role, how many users (active or not) hold it and
+         *     how many permissions it has (every catalog code for admin).
          */
         RoleOut: {
+            /** Is System */
+            is_system: boolean;
             /** Label */
             label: string;
             /** Name */
             name: string;
+            /** Permission Count */
+            permission_count: number;
+            /** User Count */
+            user_count: number;
         };
         /**
          * RoleUpdate

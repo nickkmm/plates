@@ -1049,8 +1049,12 @@
         "type": "object"
       },
       "RoleOut": {
-        "description": "A role as the roles API returns it: its internal name and its label.",
+        "description": "A role as the roles list returns it: its internal name, its label,\nwhether it is a system role, how many users (active or not) hold it and\nhow many permissions it has (every catalog code for admin).",
         "properties": {
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -1058,11 +1062,22 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "permission_count": {
+            "title": "Permission Count",
+            "type": "integer"
+          },
+          "user_count": {
+            "title": "User Count",
+            "type": "integer"
           }
         },
         "required": [
           "name",
-          "label"
+          "label",
+          "is_system",
+          "user_count",
+          "permission_count"
         ],
         "title": "RoleOut",
         "type": "object"
@@ -1963,7 +1978,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "Every role by name and label, system roles first, then by label",
+        "summary": "Every role with its label and counts, system roles first, then by label",
         "tags": [
           "roles"
         ]
