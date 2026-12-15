@@ -1,7 +1,7 @@
 """Anti-spam building blocks for the public (no login) declaration form.
 
 DB-free and side-effect-free except `verify_turnstile` (one outbound HTTPS
-call). The form blueprint composes these; the per-IP counter query lives with
+call). submission.py composes these; the per-IP counter query lives with
 the declarations DB layer and only uses `is_rate_limited` for the decision.
 """
 
