@@ -140,6 +140,22 @@ def test_users_is_routed_to_next_and_the_old_urls_redirect():
     assert regex.match(old + "/12")
 
 
+def test_orders_is_routed_to_next_and_the_old_urls_redirect():
+    conf = _without_comments((ROUTES_DIR / "orders.conf").read_text(encoding="utf-8"))
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/orders"], ["proxy_pass", "$front;"]),
+        # The old list keeps its query string; an old order URL opens its panel.
+        (["=", "/records"], ["absolute_redirect", "off;", "return", "301", "/orders$is_args$args;"]),
+        (["~", r"^/records/(\d+)$"], ["absolute_redirect", "off;", "return", "301", "/orders?order=$1;"]),
+    ]
+    # The Flask bridges under /records/ are left alone.
+    regex = re.compile(locations[2][0].split()[1])
+    assert regex.match("/records/42")
+    for path in ("/records/42/edit", "/records/42/save", "/records/delete", "/records/search-pdf"):
+        assert not regex.match(path)
+
+
 def test_roles_is_routed_to_next_and_the_old_urls_redirect():
     conf = _without_comments((ROUTES_DIR / "roles.conf").read_text(encoding="utf-8"))
     old = "/usu" + "arios/roles"
