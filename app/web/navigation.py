@@ -24,12 +24,8 @@ NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
         "cash_summary.view",
         ("cash_summary.cuadre", "cash_summary.cuadre_pdf"),
     ),
-    (
-        "declarations.declarations",
-        "Declaraciones",
-        "declarations.review",
-        ("declarations.declarations", "declarations.declaration_detail"),
-    ),
+    # The Next.js declarations review (frontend/src/app/(app)/declarations).
+    ("/declarations", "Declaraciones", "declarations.review", ()),
     # The Next.js production board (frontend/src/app/(app)/production).
     ("/production", "Producción", "production.view", ()),
     ("review.review", "Revisión", "duplicates.review", ("review.review",)),

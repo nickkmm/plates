@@ -4,8 +4,8 @@ and for the recipient's signature of a delivery (save_signature_file).
 Files live in `uploads_dir()` (a Docker volume), are named with a random
 uuid4 (never the client's filename) and are never served by a public URL: the
 authenticated download routes must go through `resolve_upload_path`, and
-serve the file with `send_stored_file` (shared by /declaraciones and the
-/api/declarations and /api/production-orders downloads).
+serve the file with `send_stored_file` (shared by the /api/declarations and
+/api/production-orders downloads).
 """
 
 from __future__ import annotations

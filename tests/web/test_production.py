@@ -1,12 +1,12 @@
 """Integration tests for the retired Flask production detail and the
-production-status badge on the declaration and order screens.
+production-status badge on the order screen.
 
 Contract under test:
 - no Flask URL starts with /produccion: the order detail is the panel of the
   Next.js /production screen (nginx redirects /produccion/<id> to
   /production?order=<id>), and its old photo URLs answer 404 from Flask.
-- the declarations list and detail and the record detail show the order's
-  production status, and the record detail links to the order panel.
+- the record detail shows the order's production status and links to the
+  order panel.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ from decimal import Decimal
 from app.orders import repository as orders_repository
 from app.production import repository as production_repository
 from app.web.app import app as flask_app
+from tests.declaration_fixtures import _approved, _attend
 from tests.web._helpers import make_row
-from tests.web.test_declarations import _approved, _attend
 
 
 def _order(db_conn, order_number: str = "8001", plate_number: str = "ABC123") -> int:
@@ -62,29 +62,6 @@ class TestBadges:
             db_conn, order_id, from_status="pending", to_status="in_progress", user_id=None,
         )
         return declaration_id, order_id
-
-    def test_declarations_list_and_detail_show_the_production_status(self, authenticated_client, db_conn):
-        declaration_id, _ = self._attended_in_progress(db_conn)
-        html = authenticated_client.get("/declaraciones?stage=attended").data.decode()
-        assert "En realización" in html and "prod-in_progress" in html
-        html = authenticated_client.get(f"/declaraciones/{declaration_id}").data.decode()
-        assert "Estado en producción:" in html and "En realización" in html and "prod-in_progress" in html
-
-    def test_declarations_list_reads_the_statuses_in_one_query(self, authenticated_client, db_conn, monkeypatch):
-        self._attended_in_progress(db_conn)
-        second = _approved(db_conn, name="BETO ATENDIDO", plate="BBB222")
-        _attend(db_conn, second, "7002")
-        calls = []
-        original = production_repository.production_statuses_for_orders
-
-        def spy(conn, order_ids):
-            calls.append(set(order_ids))
-            return original(conn, order_ids)
-
-        monkeypatch.setattr(production_repository, "production_statuses_for_orders", spy)
-        html = authenticated_client.get("/declaraciones?stage=attended").data.decode()
-        assert len(calls) == 1 and len(calls[0]) == 2
-        assert "prod-in_progress" in html and "prod-pending" in html
 
     def test_record_detail_shows_the_status_and_links_to_the_board(self, authenticated_client, db_conn):
         _, order_id = self._attended_in_progress(db_conn)
