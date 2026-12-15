@@ -219,7 +219,7 @@ class TestLogging:
             _send(html=_HTML)
         messages = [r.getMessage() for r in caplog.records if r.name == "app.shared.email"]
         assert any(
-            "cliente@example.com" in m and "smtp.example.com:587" in m and "SMTPAuthenticationError" in m
+            "cliente@example.com" in m and m.count("smtp.example.com:587") == 1 and "SMTPAuthenticationError" in m
             for m in messages
         )
         self._assert_no_secrets(caplog)
