@@ -2,7 +2,7 @@
 range and its PDF.
 
 Routes stay thin: parse the range, call app/cash_summary/service.py (the same
-rules and PDF renderer as /cuadre), return a schema from
+rules and PDF renderer as the old Jinja /cuadre), return a schema from
 app/cash_summary/schemas.py. Both endpoints need cash_summary.view. Money goes
 out as whole pesos, each value rounded half up from its own exact Decimal.
 Every response is `Cache-Control: no-store`.

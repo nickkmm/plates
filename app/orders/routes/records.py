@@ -10,7 +10,7 @@ from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.orders.pdf_extract import PdfExtractError
 from app.orders.pedido_upload import parse_uploaded_pedido
-from app.orders.service import find_duplicate_plate_numbers
+from app.orders.service import _validate_order_header, find_duplicate_plate_numbers
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.production import service as production_service
@@ -27,7 +27,7 @@ from app.shared.normalize import (
     normalize_row,
     validate_plate,
 )
-from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, _validate_order_header, today_iso
+from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, today_iso
 
 bp = Blueprint("records", __name__)
 
@@ -35,7 +35,7 @@ bp = Blueprint("records", __name__)
 def _order_level_fields_from_form(form) -> dict[str, str | None]:
     """The Fase 3 POS fields that live on production_orders (one real value
     per order), read once from the Registro-detail edit form -- same fields
-    /ingest's _rows_from_form reads, minus payment_method's "required"
+    /ingest's service.create_order reads, minus payment_method's "required"
     enforcement: record_save also edits orders that predate this feature
     (payment_method genuinely NULL), so it stays a plain optional <select>
     here rather than forcing a guess just to save an unrelated correction

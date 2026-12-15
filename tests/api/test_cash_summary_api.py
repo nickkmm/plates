@@ -6,7 +6,7 @@ The contract under test:
   then payment_method, SIN FORMA DE PAGO for a NULL one) and the plates
   without price, never counted as 0. Voided and annulled plates count
   nowhere. Money is whole pesos. A blank end is today in Colombia.
-- GET /api/cash-summary/pdf gives the same report as the /cuadre/pdf file.
+- GET /api/cash-summary/pdf gives the same report as the old /cuadre/pdf file.
 - Both need cash_summary.view, answer 400 invalid_filter on a bad range and
   carry Cache-Control: no-store.
 
@@ -284,9 +284,3 @@ class TestPdf:
         assert resp.headers["Content-Disposition"] == "attachment; filename=cuadre_2026-06-01_2026-06-02.pdf"
         assert resp.headers["X-Content-Type-Options"] == "nosniff"
         assert resp.headers["Cache-Control"] == "no-store"
-
-    def test_pdf_file_name_matches_the_jinja_route(self, admin, db_conn):
-        api = admin.get(f"{PDF_URL}?from=2026-06-01&to=2026-06-02")
-        jinja = admin.get("/cuadre/pdf?desde=2026-06-01&hasta=2026-06-02")
-        assert jinja.status_code == 200
-        assert api.headers["Content-Disposition"] == jinja.headers["Content-Disposition"]

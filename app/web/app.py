@@ -26,13 +26,12 @@ and /users/roles):
   roles_api.py     -- GET/POST /api/roles, GET/PATCH/DELETE /api/roles/<name>,
                       GET /api/permissions (the JSON roles and
                       permissions API)
-and in each domain package's routes.py:
-  app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
-                      report, Fase 5b)
 app/production/api.py serves /api/production-orders for the Next.js /production
 screen (the board and its order panel; nginx redirects the old
-/produccion/<id> detail to /production?order=<id>), and
-app/customers/api.py serves /api/customers, the JSON API of the customers
+/produccion/<id> detail to /production?order=<id>),
+app/cash_summary/api.py serves /api/cash-summary and its PDF for the Next.js
+/cash-summary screen (/cuadre is no longer a Flask route; nginx redirects it),
+and app/customers/api.py serves /api/customers, the JSON API of the customers
 screen, which is the Next.js front end (/customers is no longer a Flask route).
 Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 /prices screen (the old Flask tariff editor is gone; nginx redirects its URL),
@@ -90,7 +89,6 @@ from app.auth.roles_api import permissions_bp as permissions_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
-from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
@@ -193,7 +191,6 @@ app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(cash_summary_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)

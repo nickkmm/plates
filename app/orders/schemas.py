@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -138,3 +139,105 @@ class OrderQuery(OrderExportQuery):
 
 class OrderPath(BaseModel):
     order_id: int
+
+
+class OrderCustomerIn(BaseModel):
+    """The customer fields of a new order. The document type and number are
+    required by the save; the rest follow the per-type rule (fields that
+    don't apply to the customer type are dropped)."""
+
+    type: str | None = None
+    document_type: str | None = None
+    document_number: str | None = None
+    document_relation: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    neighborhood: str | None = None
+    municipality: str | None = None
+
+
+class OrderLineIn(BaseModel):
+    """One plate line of a new order: `placa` (one plate), `rango` (desde
+    `plate_number`, hasta `plate_to`), `reposicion`, `anulada_orden`,
+    `muestra` or `placa_anulada`. A line with a blank `plate_type` is
+    skipped; `unit_price` is in whole pesos."""
+
+    line_type: Literal["placa", "rango", "reposicion", "anulada_orden", "muestra", "placa_anulada"]
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: int = Field(default=1, ge=0)
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: int | None = Field(default=None, ge=0)
+
+
+class OrderCreate(BaseModel):
+    """A new point-of-sale order. `confirm_order_duplicate` saves it beside
+    other orders with the same number, `confirm_duplicate` saves plates that
+    already exist, and `replace` replaces every order under that number with
+    this one. `declaration_id` is the approved declaration it attends."""
+
+    order_date: date
+    order_number: str
+    requested_by: str
+    receipt_type: str | None = None
+    receipt_number: str | None = None
+    payment_method: str | None = None
+    tracking_number: str | None = None
+    client_order_number: str | None = None
+    delivery_date: date | None = None
+    payment_date: date | None = None
+    dispatched_by: str | None = None
+    received_by: str | None = None
+    notes: str | None = None
+    customer: OrderCustomerIn
+    lines: list[OrderLineIn]
+    declaration_id: int | None = None
+    confirm_order_duplicate: bool = False
+    confirm_duplicate: bool = False
+    replace: bool = False
+
+
+class ExistingOrderOut(BaseModel):
+    """An order that already holds the number or the plate; `customer` is its
+    requested_by."""
+
+    id: int
+    order_number: str
+    order_date: date
+    customer: str
+
+
+class OrderNumberExistsDetail(BaseModel):
+    code: str
+    message: str
+    orders: list[ExistingOrderOut]
+
+
+class OrderNumberExistsResponse(BaseModel):
+    """409 order_number_exists: the orders already carrying the number."""
+
+    error: OrderNumberExistsDetail
+
+
+class DuplicatePlateOut(BaseModel):
+    """A plate that already exists (`orders` holding it) or repeats in the
+    submission (`orders` empty)."""
+
+    plate_number: str
+    orders: list[ExistingOrderOut]
+
+
+class DuplicatePlatesDetail(BaseModel):
+    code: str
+    message: str
+    plates: list[DuplicatePlateOut]
+
+
+class DuplicatePlatesResponse(BaseModel):
+    """409 duplicate_plates: the plates that block the save."""
+
+    error: DuplicatePlatesDetail

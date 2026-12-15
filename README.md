@@ -40,8 +40,9 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   declaration («Crear pedido») or from an uploaded PDF or Excel order form
   (`/ingest/pdf`), with customer, payment method, per-plate prices and
   duplicate warnings.
-- «Cuadre» (`/cuadre`): the daily cash summary by date and payment method,
-  with PDF export (`/cuadre/pdf`).
+- «Cuadre de caja» (`/cash-summary`, Next.js): the cash summary of a date
+  range by date and payment method, with PDF download. The old `/cuadre`
+  URLs redirect to it.
 - «Registros» (`/records`): order history and per-order detail.
 
 ### Production

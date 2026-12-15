@@ -84,19 +84,16 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `/api/auth`), the users and roles admin, the users JSON API
   (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
-- `app/production/`, `app/cash_summary/`:
-  each domain's routes (`routes.py`) and SQL (`repository`);
-  `app/production/` and `app/cash_summary/` also hold a `service.py` for the
-  business rules. Their templates stay in `app/web/templates/`.
-  `app/production/` has no HTML routes (the order detail is the panel of
-  the Next.js `/production` screen, `?order=<id>`): it holds the production
-  orders JSON API (`api.py`, `/api/production-orders`, models in
-  `schemas.py`); the step permissions
+- `app/production/`: no HTML routes (the order detail is the panel of the
+  Next.js `/production` screen, `?order=<id>`): its SQL (`repository`), a
+  `service.py` for the business rules and the production orders JSON API
+  (`api.py`, `/api/production-orders`, models in `schemas.py`); the step permissions
   (`may_advance` / `may_undo`) are shared by the API and the Next.js
   `/production` board, which mirrors them in `features/production/steps.ts`.
-  `app/cash_summary/` also holds the cash summary JSON API (`api.py`,
-  `/api/cash-summary` and its PDF, models in `schemas.py`); its plates
-  queries run through `app/orders/service.py`.
+- `app/cash_summary/`: no HTML routes (the `/cash-summary` screen is the
+  Next.js front end): its JSON API (`api.py`, `/api/cash-summary` and its
+  PDF, models in `schemas.py`) and its rules and PDF (`service.py`); its
+  plates queries (the SQL) run through `app/orders/service.py`.
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
@@ -105,9 +102,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
 - `app/orders/`: the point of sale, records and duplicates review
-  (`routes/`: `ingest.py`, `records.py`, `review.py`), the read-only orders
-  JSON API (`api.py`, `/api/orders`, models in `schemas.py`), the ingestion
-  pipeline and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  (`routes/`: `ingest.py`, `records.py`, `review.py`), the orders JSON API
+  (`api.py`, `/api/orders`: reads and `POST`, models in `schemas.py`), the
+  ingestion pipeline, `create_order` (the one order save flow of `POST /ingest`
+  and `POST /api/orders`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`) and the orders and plates SQL (`repository/`).
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);

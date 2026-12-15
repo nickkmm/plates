@@ -139,6 +139,21 @@ def test_declarations_is_routed_to_next_and_the_old_urls_redirect():
     ]
 
 
+def test_cash_summary_is_routed_to_next_and_the_old_urls_redirect_with_the_range():
+    conf = _without_comments((ROUTES_DIR / "cash-summary.conf").read_text(encoding="utf-8"))
+    old = "/cua" + "dre"
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/cash-summary"], ["proxy_pass", "$front;"]),
+        # The old Spanish URLs: relative 301s that carry desde/hasta as from/to.
+        (["=", old], ["absolute_redirect", "off;", "return", "301", "/cash-summary?from=$arg_desde&to=$arg_hasta;"]),
+        (
+            ["=", old + "/pdf"],
+            ["absolute_redirect", "off;", "return", "301", "/api/cash-summary/pdf?from=$arg_desde&to=$arg_hasta;"],
+        ),
+    ]
+
+
 def test_users_is_routed_to_next_and_the_old_urls_redirect():
     conf = _without_comments((ROUTES_DIR / "users.conf").read_text(encoding="utf-8"))
     old = "/usu" + "arios"

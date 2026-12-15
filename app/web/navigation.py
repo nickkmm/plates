@@ -18,12 +18,8 @@ from app.shared.auth import has_permission
 # their screens' entries here.
 NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("ingest.ingest", "Registrar", "orders.capture", ("ingest.ingest", "ingest.ingest_pdf")),
-    (
-        "cash_summary.cuadre",
-        "Cuadre",
-        "cash_summary.view",
-        ("cash_summary.cuadre", "cash_summary.cuadre_pdf"),
-    ),
+    # The Next.js cash summary (frontend/src/app/(app)/cash-summary).
+    ("/cash-summary", "Cuadre", "cash_summary.view", ()),
     # The Next.js declarations review (frontend/src/app/(app)/declarations).
     ("/declarations", "Declaraciones", "declarations.review", ()),
     # The Next.js production board (frontend/src/app/(app)/production).
