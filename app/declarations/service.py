@@ -775,6 +775,13 @@ DOWNLOAD_PDF = "pdf"
 DOWNLOAD_PHOTOS_ZIP = "photos_zip"
 
 
+def order_declarations(
+    conn: psycopg.Connection[DictRow], order_id: int,
+) -> list[declarations_repository.DeclarationRecord]:
+    """The declarations attended by this production order, by id ([] for none)."""
+    return declarations_repository.list_declarations_by_production_order(conn, order_id)
+
+
 def may_download(*, can_review: bool, can_view_production: bool, linked: bool, download: str) -> bool:
     """Whether a user may open one download of a declaration. `download` is a
     FILE_KINDS key, DOWNLOAD_CARD_PHOTO, DOWNLOAD_PDF or DOWNLOAD_PHOTOS_ZIP;

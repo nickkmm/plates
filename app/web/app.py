@@ -42,7 +42,9 @@ Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 and app/inventory/api.py serves /api/inventory and /api/blank-preparations
 for the Next.js /inventory screen (/inventory is no longer a Flask route).
 app/declarations/api.py serves the declaration file downloads under
-/api/declarations/<id>/ (files, card photos, PDF and photos ZIP).
+/api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
+app/orders/api.py serves the read-only orders API under /api/orders (list,
+detail and Excel export).
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
@@ -95,13 +97,14 @@ from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
+from app.orders.api import bp as orders_api_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
-from app.production.routes import PRODUCTION_STATUS_LABELS
 from app.production.routes import bp as production_bp
+from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
 from app.shared.timezones import format_bogota, utc_now
@@ -174,6 +177,7 @@ csrf.exempt(customers_api_bp)
 csrf.exempt(declarations_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
+csrf.exempt(orders_api_bp)
 csrf.exempt(production_api_bp)
 csrf.exempt(users_api_bp)
 csrf.exempt(roles_api_bp)
@@ -186,6 +190,7 @@ app.register_api(customers_api_bp)
 app.register_api(declarations_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
+app.register_api(orders_api_bp)
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)

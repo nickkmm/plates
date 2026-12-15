@@ -9,8 +9,8 @@ state buttons.
 routes of their own that check the declaration is linked to the order (and
 the card to the declaration); no route here serves the signature or the PDF.
 
-The Spanish status labels (PRODUCTION_STATUS_LABELS) are the ones every
-screen shows: app.py exposes them to templates, where
+The Spanish status labels (service.PRODUCTION_STATUS_LABELS) are the ones
+every screen shows: app.py exposes them to templates, where
 _production_badge.html renders the `prod-<status>` badge.
 """
 
@@ -25,25 +25,12 @@ from app.declarations.repository import REASON_LOSS
 from app.declarations.service import CARD_PHOTO_SIDES, FILE_KINDS, ID_PHOTO_KINDS
 from app.orders import repository as orders_repository
 from app.production import repository
-from app.production.repository import (
-    STATUS_DELIVERED,
-    STATUS_IN_PROGRESS,
-    STATUS_PENDING,
-    STATUS_READY,
-)
 from app.shared import db
 from app.shared.auth import permission_required
 from app.shared.normalize import inventory_category
 from app.shared.uploads import send_stored_file
 
 bp = Blueprint("production", __name__)
-
-PRODUCTION_STATUS_LABELS = {
-    STATUS_PENDING: "Por realizar",
-    STATUS_IN_PROGRESS: "En realización",
-    STATUS_READY: "Lista para entregar",
-    STATUS_DELIVERED: "Entregada",
-}
 
 
 def _render_detail(order_id: int):
