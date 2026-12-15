@@ -28,7 +28,7 @@ from psycopg.rows import DictRow
 from pydantic import ValidationError
 
 from app.production import repository, service
-from app.production.repository import STATUS_DELIVERED, STATUS_READY
+from app.production.repository import STATUS_READY
 from app.production.schemas import (
     ProductionDeliveryCreate,
     ProductionDeliveryOut,
@@ -109,24 +109,12 @@ def _order_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionOr
         plates=[ProductionPlateOut(**asdict(p)) for p in repository.list_production_plates(conn, order_id)],
         events=[ProductionEventOut(**asdict(e)) for e in service.timeline(conn, order_id)],
         declaration_ids=order.declaration_ids,
-        delivery=_delivery_out(conn, order_id) if order.production_status == STATUS_DELIVERED else None,
+        delivery=_delivery_out(service.order_delivery(conn, order_id, order.production_status)),
     )
 
 
-def _delivery_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionDeliveryOut:
-    """The delivery block of a delivered order: its active signed delivery, or
-    the legacy block when it was delivered without one."""
-    delivery = repository.get_active_delivery(conn, order_id)
-    if delivery is None:
-        return ProductionDeliveryOut(
-            legacy=True, received_by_name=None, received_by_document=None, delivered_at=None,
-            delivered_by=None, has_signature=False,
-        )
-    return ProductionDeliveryOut(
-        legacy=False, received_by_name=delivery.received_by_name,
-        received_by_document=delivery.received_by_document, delivered_at=delivery.delivered_at,
-        delivered_by=delivery.delivered_by, has_signature=True,
-    )
+def _delivery_out(delivery: service.DeliveryInfo | None) -> ProductionDeliveryOut | None:
+    return None if delivery is None else ProductionDeliveryOut(**asdict(delivery))
 
 
 def _conflict(order_id: int, code: str, message: str) -> Response:

@@ -1,7 +1,8 @@
 """SQL for the orders domain, one module per table.
 
-    orders.py -- production_orders reads/writes and the shared order-summary
-                 row shape (OrderSummary).
+    orders.py -- production_orders reads/writes, the shared order-summary
+                 row shape (OrderSummary) and the orders API list
+                 (list_orders, OrderListRow, where its totals rule lives).
     plates.py -- plates reads/writes (plus distinct_cities, by symmetry with
                  orders.distinct_requested_by).
 
@@ -19,17 +20,21 @@ rolls back itself). Every public name is re-exported below, explicitly (not
 from __future__ import annotations
 
 from app.orders.repository.orders import (
+    OrderListRow,
     OrderSummary,
     delete_order,
     distinct_requested_by,
     find_orders_by_number,
+    get_order_list_row,
     insert_order,
+    list_orders,
     order_detail,
     recent_orders,
     search_orders_by_number,
     update_order,
 )
 from app.orders.repository.plates import (
+    MatchedPlate,
     cash_summary_buckets,
     delete_plate,
     distinct_cities,
@@ -37,6 +42,7 @@ from app.orders.repository.plates import (
     find_orders_for_plate,
     insert_plate,
     last_fabrication_date,
+    plates_with_number,
     resolve_plate,
     review_rows,
     search_plates_by_number,
@@ -46,6 +52,8 @@ from app.orders.repository.plates import (
 )
 
 __all__ = [
+    "MatchedPlate",
+    "OrderListRow",
     "OrderSummary",
     "cash_summary_buckets",
     "delete_order",
@@ -55,10 +63,13 @@ __all__ = [
     "existing_plate_numbers",
     "find_orders_by_number",
     "find_orders_for_plate",
+    "get_order_list_row",
     "insert_order",
     "insert_plate",
     "last_fabrication_date",
+    "list_orders",
     "order_detail",
+    "plates_with_number",
     "recent_orders",
     "resolve_plate",
     "review_rows",

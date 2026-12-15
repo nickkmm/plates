@@ -30,7 +30,9 @@ It also covers the orders domain, `app/orders/`: the ingestion pipeline
 `app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). Its routes (`app/orders/routes/`: `ingest.py`,
-`records.py`, `review.py`) are in [`WEB.md`](WEB.md).
+`records.py`, `review.py`) and its read-only JSON API (`app/orders/api.py`,
+`/api/orders`, models in `app/orders/schemas.py`) are in [`WEB.md`](WEB.md),
+"Orders endpoints".
 
 It also covers the declarations domain, `app/declarations/`: the submission
 and review rules (`app/declarations/service.py`), the printable PDF
@@ -314,6 +316,29 @@ concrete case this closes.
   a multi-order batch); `replace_order` is deliberately limited to
   a single `order_number` and cannot span several orders.
 
+**The orders JSON API's reads** (`app/orders/api.py`, see [`WEB.md`](WEB.md),
+"Orders endpoints") also live here, each taking `conn` like the rest:
+
+- `search_orders(conn, *, date_from, date_to, customer, payment_method,
+  production_status, q, plate_number, order_number, limit)` parses the list's
+  raw query parameters (blank = absent; dates `YYYY-MM-DD`, `payment_method`
+  canonicalized with `normalize_choice` against `PAYMENT_METHODS`,
+  `production_status` one of `PRODUCTION_STATUSES`, `limit` 1 to 500, default
+  50, `plate_number` cleaned with `clean_plate`), calls
+  `orders_repository.list_orders` and returns `OrderListItem`s with `total` in
+  whole pesos; with `plate_number` each carries the plates
+  `plates_with_number` matched. A bad filter raises `InvalidFilterError` with
+  its Spanish message.
+- `get_order_detail(conn, order_id)` gathers `order_detail`, the order's
+  `get_order_list_row` (count, total, status), `production_service.timeline`,
+  `production_service.order_delivery` and
+  `declarations_service.order_declarations` in an `OrderDetail`, or `None`.
+- `export_orders(conn, ...)` takes the same filters (no limit) and returns an
+  `OrderExport` (the openpyxl workbook bytes and its file name
+  `pedidos_<from>_<to>.xlsx`), with the status labels from
+  `production_service.PRODUCTION_STATUS_LABELS`.
+- `pesos(value)` rounds money to whole pesos, half up.
+
 ## Data layer (each domain's repository)
 
 The raw SQL (psycopg 3, no ORM) was a single flat `db.py`, split by table in
@@ -342,7 +367,7 @@ packages, each re-exported by its `__init__.py`.
 
 | Module | What it contains |
 |---|---|
-| `app/orders/repository/orders.py` | CRUD of `production_orders` + `OrderSummary` (typed dataclass, `class_row`) — the row shape shared by `recent_orders`/`find_orders_by_number`/`search_orders_by_number`. |
+| `app/orders/repository/orders.py` | CRUD of `production_orders` + `OrderSummary` (typed dataclass, `class_row`) — the row shape shared by `recent_orders`/`find_orders_by_number`/`search_orders_by_number` — and `OrderListRow`, the orders API's row (`list_orders`, `get_order_list_row`). |
 | `app/orders/repository/plates.py` | CRUD of `plates`, including `distinct_cities` (grouped here for symmetry with `distinct_requested_by` in `orders.py`, although both read `plates`). |
 | `app/customers/repository/customers.py` (Phase 2) | CRUD of `customers` — see details below. |
 | `app/customers/repository/ownership_cards.py` (Phase 2 declarations) | CRUD of `ownership_cards` (ownership card) and `find_card_conflicts` — see details below. |
@@ -417,8 +442,11 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 | `recent_orders(limit=50)` | Ordered by `order_date DESC`, not by `created_at` — deliberate, so that a correction to an old order does not bury today's real activity. |
 | `find_orders_by_number(order_number)` | **Exact** match (not `ILIKE`), no limit — can return 0/1/2+ rows. Consumed directly by `replace_order`. |
 | `search_plates_by_number` / `search_orders_by_number` | Partial search (`ILIKE`) across the whole database, not only in the `recent_orders` window. |
-| `order_detail(conn, order_id)` | `(order, plates)` — the order comes with a `LEFT JOIN customers` (`customer_*` columns, `LEFT` because `customer_id` is nullable) to bring the attributes of the resolved customer in a single round trip; the plates include `unit_price`/`reason`/`vehicle_brand` (Phase 2/3). |
+| `order_detail(conn, order_id)` | `(order, plates)` — the order comes with a `LEFT JOIN customers` (`customer_*` columns, `LEFT` because `customer_id` is nullable) to bring the attributes of the resolved customer in a single round trip; the plates include `unit_price`/`reason`/`vehicle_brand` (Phase 2/3) and `is_possible_duplicate`. |
 | `review_rows` | Queue of plates with `is_possible_duplicate = true`. |
+| `list_orders(conn, *, date_from, date_to, customer, payment_method, production_status, query, plate_number, order_number, limit)` | `OrderListRow`s for the orders API, filters combined with AND, newest first like `recent_orders`, `limit=None` for every one. `query` matches like /records (order number, or a plate's `plate_number`/`plate_to`); `plate_number` and `order_number` match exactly, like `find_orders_for_plate` and `find_orders_by_number`. The one home of the API's totals rule: `total` = `SUM(unit_price * quantity)` over plates neither voided nor annulled (a NULL `unit_price` is skipped), `plate_count` the sum of every plate's `quantity`. |
+| `get_order_list_row(conn, order_id)` | The same row for one order, or `None`; the detail's count and total. |
+| `plates_with_number(conn, order_ids, plate_number)` (`plates.py`) | The non-voided plates of those orders with exactly that number, as `MatchedPlate`s by id: the list's `matched_plates`. |
 
 ### `app/customers/repository/customers.py` (Phase 2)
 
@@ -729,6 +757,13 @@ today in Colombia, turns it into 00:00 Colombia time as naive UTC
 (`bogota_day_start`) and calls `search_production_orders`. An unknown status
 or an invalid date raises `InvalidFilterError` with the Spanish message
 (`MSG_INVALID_STATUS_FILTER`, `MSG_INVALID_DATE_FILTER`).
+`order_delivery(conn, order_id, production_status)` is the one home of the
+delivery block both the production and the orders API answer: `None` unless
+`delivered`, then a `DeliveryInfo` from the active signed delivery, or
+`legacy=True` with every other field `None` when it was delivered without
+one. `PRODUCTION_STATUS_LABELS` (moved here from `routes.py`) holds the
+Spanish label of each status: `app/web/app.py` exposes it to the templates
+and the orders export writes it.
 
 **Signed delivery**: `deliver_order(conn, order_id, user_id, *,
 expected_status, received_by_name, received_by_document, signature_key)`

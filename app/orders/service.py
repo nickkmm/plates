@@ -15,25 +15,46 @@ multiple separate transactions -- not atomic, and the kind of bug that gets
 more expensive to keep doing wrong once real money (unit_price) is on the
 line. See tests/core/test_ingestion.py's atomicity test for the specific
 failure mode this closes.
+
+The orders JSON API's reads live here too (app/orders/api.py): search_orders
+parses its list filters (InvalidFilterError on a bad one), get_order_detail
+gathers one order with its production and declarations data through those
+domains' services, and export_orders builds the list's Excel workbook. Money
+is given as whole pesos (pesos).
 """
 
 from __future__ import annotations
 
+import io
 from collections import Counter, defaultdict
-from datetime import date
-from decimal import Decimal
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 import psycopg
+from openpyxl import Workbook
 from psycopg.rows import DictRow
 from pydantic import BaseModel
 
 from app.customers import repository as customers_repository
+from app.declarations import service as declarations_service
+from app.declarations.repository import DeclarationRecord
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
+from app.production.repository import PRODUCTION_STATUSES
 from app.shared.models import ExtractedRow
-from app.shared.normalize import inventory_category, is_real_plate, normalize_row
+from app.shared.normalize import (
+    PAYMENT_METHODS,
+    clean_plate,
+    inventory_category,
+    is_real_plate,
+    normalize_choice,
+    normalize_row,
+)
+from app.shared.timezones import BOGOTA_TZ
 
 
 class OrderDeliveredError(ValueError):
@@ -356,6 +377,223 @@ def replace_order(
     inventory_repository.recalc_inventory(conn)
 
     return summary
+
+
+# --- The orders JSON API's reads -------------------------------------------
+
+MSG_INVALID_DATE_FILTER = "La fecha del filtro no es válida. Usa el formato AAAA-MM-DD."
+MSG_INVALID_DATE_RANGE = "La fecha inicial no puede ser posterior a la fecha final."
+MSG_INVALID_PAYMENT_FILTER = "La forma de pago del filtro no es válida. Elige una de la lista."
+MSG_INVALID_STATUS_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
+MSG_INVALID_LIMIT = "El límite tiene que ser un número entre 1 y 500."
+
+DEFAULT_LIST_LIMIT = 50
+MAX_LIST_LIMIT = 500
+
+EXPORT_HEADERS = (
+    "Fecha", "Orden", "Cliente", "Ciudad", "Placas", "Total", "Forma de pago", "Estado de producción",
+    "Posible duplicado",
+)
+
+
+# The 1-based columns of EXPORT_HEADERS that hold text.
+_EXPORT_TEXT_COLUMNS = (2, 3, 4, 7, 8, 9)
+
+
+class InvalidFilterError(ValueError):
+    """A filter of the orders API is not valid; the message is the Spanish
+    one for the staff."""
+
+
+@dataclass
+class OrderListItem:
+    """One order of the orders API list: `total` in whole pesos, and with an
+    exact plate_number lookup the plates it matched."""
+
+    id: int
+    order_number: str
+    order_date: date
+    customer: str
+    cities: list[str]
+    plate_count: int
+    total: int
+    payment_method: str | None
+    production_status: str
+    is_possible_duplicate: bool
+    matched_plates: list[orders_repository.MatchedPlate] = field(default_factory=list)
+
+
+@dataclass
+class OrderDetail:
+    """One order for the orders API: its header and customer columns
+    (order_detail's dict), every plate, its list row (plate_count, total,
+    production_status) and its production and declarations data."""
+
+    order: dict[str, Any]
+    plates: list[dict[str, Any]]
+    summary: orders_repository.OrderListRow
+    events: list[production_service.TimelineEvent]
+    delivery: production_service.DeliveryInfo | None
+    declarations: list[DeclarationRecord]
+
+
+@dataclass
+class OrderExport:
+    content: bytes
+    filename: str
+
+
+def pesos(value: Decimal | int | None) -> int | None:
+    """Money as whole pesos, rounded half up (None stays None)."""
+    if value is None:
+        return None
+    return int(Decimal(value).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def _blank(value: str | None) -> bool:
+    return value is None or not value.strip()
+
+
+def _parse_date(value: str | None) -> date | None:
+    """A YYYY-MM-DD filter (None when blank); InvalidFilterError otherwise."""
+    if _blank(value):
+        return None
+    assert value is not None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise InvalidFilterError(MSG_INVALID_DATE_FILTER) from None
+
+
+def _parse_limit(value: str | None) -> int:
+    """The list's `limit` (DEFAULT_LIST_LIMIT when blank); InvalidFilterError
+    unless it is an integer from 1 to MAX_LIST_LIMIT."""
+    if _blank(value):
+        return DEFAULT_LIST_LIMIT
+    assert value is not None
+    try:
+        limit = int(value.strip())
+    except ValueError:
+        raise InvalidFilterError(MSG_INVALID_LIMIT) from None
+    if not 1 <= limit <= MAX_LIST_LIMIT:
+        raise InvalidFilterError(MSG_INVALID_LIMIT)
+    return limit
+
+
+def _parse_filters(
+    *, date_from: str | None, date_to: str | None, customer: str | None, payment_method: str | None,
+    production_status: str | None, q: str | None, plate_number: str | None, order_number: str | None,
+) -> dict[str, Any]:
+    """The keyword arguments of orders_repository.list_orders from the API's
+    raw query parameters (blank = absent). Raises InvalidFilterError."""
+    start, end = _parse_date(date_from), _parse_date(date_to)
+    if start is not None and end is not None and start > end:
+        raise InvalidFilterError(MSG_INVALID_DATE_RANGE)
+    method = None
+    if not _blank(payment_method):
+        method = normalize_choice(payment_method, PAYMENT_METHODS)
+        if method is None:
+            raise InvalidFilterError(MSG_INVALID_PAYMENT_FILTER)
+    status = None
+    if not _blank(production_status):
+        assert production_status is not None
+        status = production_status.strip()
+        if status not in PRODUCTION_STATUSES:
+            raise InvalidFilterError(MSG_INVALID_STATUS_FILTER)
+    return {
+        "date_from": start, "date_to": end, "customer": None if _blank(customer) else customer,
+        "payment_method": method, "production_status": status, "query": None if _blank(q) else q,
+        "plate_number": None if plate_number is None or _blank(plate_number) else clean_plate(plate_number),
+        "order_number": None if order_number is None or _blank(order_number) else order_number.strip(),
+    }
+
+
+def _list_item(row: orders_repository.OrderListRow) -> OrderListItem:
+    return OrderListItem(
+        id=row.id, order_number=row.order_number, order_date=row.order_date, customer=row.requested_by,
+        cities=row.cities, plate_count=row.plate_count, total=pesos(row.total) or 0,
+        payment_method=row.payment_method, production_status=row.production_status,
+        is_possible_duplicate=row.is_possible_duplicate,
+    )
+
+
+def search_orders(
+    conn: psycopg.Connection[DictRow], *, date_from: str | None, date_to: str | None, customer: str | None,
+    payment_method: str | None, production_status: str | None, q: str | None, plate_number: str | None,
+    order_number: str | None, limit: str | None,
+) -> list[OrderListItem]:
+    """The orders API list from its raw query parameters (blank = absent):
+    dates are YYYY-MM-DD, `payment_method` any spelling of a PAYMENT_METHODS
+    value, `production_status` one PRODUCTION_STATUSES value, `limit` 1 to
+    MAX_LIST_LIMIT (DEFAULT_LIST_LIMIT by default). With `plate_number`,
+    each order carries the plates it matched. Raises InvalidFilterError."""
+    filters = _parse_filters(
+        date_from=date_from, date_to=date_to, customer=customer, payment_method=payment_method,
+        production_status=production_status, q=q, plate_number=plate_number, order_number=order_number,
+    )
+    items = [_list_item(row) for row in orders_repository.list_orders(conn, **filters, limit=_parse_limit(limit))]
+    if filters["plate_number"] is not None:
+        by_order = {item.id: item for item in items}
+        for plate in orders_repository.plates_with_number(conn, by_order, filters["plate_number"]):
+            by_order[plate.order_id].matched_plates.append(plate)
+    return items
+
+
+def get_order_detail(conn: psycopg.Connection[DictRow], order_id: int) -> OrderDetail | None:
+    """One order for the orders API, or None when it does not exist."""
+    order, plates = orders_repository.order_detail(conn, order_id)
+    summary = orders_repository.get_order_list_row(conn, order_id)
+    if order is None or summary is None:
+        return None
+    return OrderDetail(
+        order=order, plates=plates, summary=summary,
+        events=production_service.timeline(conn, order_id),
+        delivery=production_service.order_delivery(conn, order_id, summary.production_status),
+        declarations=declarations_service.order_declarations(conn, order_id),
+    )
+
+
+def _workbook(rows: list[orders_repository.OrderListRow]) -> bytes:
+    """The export's workbook: EXPORT_HEADERS, then one row per order."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Pedidos"
+    sheet.append(EXPORT_HEADERS)
+    for row in rows:
+        sheet.append([
+            row.order_date, row.order_number, row.requested_by, ", ".join(row.cities), row.plate_count,
+            pesos(row.total), row.payment_method,
+            production_service.PRODUCTION_STATUS_LABELS.get(row.production_status, row.production_status),
+            "Sí" if row.is_possible_duplicate else "No",
+        ])
+        sheet.cell(row=sheet.max_row, column=1).number_format = "yyyy-mm-dd"
+        # Free text (a customer's name, an order number) is kept literal:
+        # openpyxl would store a value starting with "=" as a live formula.
+        for column in _EXPORT_TEXT_COLUMNS:
+            cell = sheet.cell(row=sheet.max_row, column=column)
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def export_orders(
+    conn: psycopg.Connection[DictRow], *, date_from: str | None, date_to: str | None, customer: str | None,
+    payment_method: str | None, production_status: str | None, q: str | None, plate_number: str | None,
+    order_number: str | None,
+) -> OrderExport:
+    """Every order the list's filters match (no limit) as an Excel workbook
+    named pedidos_<from>_<to>.xlsx: a missing `from` is "inicio", a missing
+    `to` today in Colombia. Raises InvalidFilterError."""
+    filters = _parse_filters(
+        date_from=date_from, date_to=date_to, customer=customer, payment_method=payment_method,
+        production_status=production_status, q=q, plate_number=plate_number, order_number=order_number,
+    )
+    start = filters["date_from"].isoformat() if filters["date_from"] else "inicio"
+    end = (filters["date_to"] or datetime.now(BOGOTA_TZ).date()).isoformat()
+    rows = orders_repository.list_orders(conn, **filters)
+    return OrderExport(content=_workbook(rows), filename=f"pedidos_{start}_{end}.xlsx")
 
 
 def cash_summary_buckets(
