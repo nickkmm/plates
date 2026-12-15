@@ -170,12 +170,13 @@ test("at 375 px the list and the detail never scroll sideways", async ({ page })
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
-  await row(page, 1).click();
+  await row(page, 1).press("Enter");
   await expect(page.getByRole("heading", { name: "Declaración #1" })).toBeVisible();
+  await expect(page.getByLabel("Declaración abierta")).toBeFocused();
   await expect(row(page, 1)).toBeHidden();
   expect(await overflow()).toBeLessThanOrEqual(0);
   await page.getByRole("button", { name: "Volver a la lista" }).click();
-  await expect(row(page, 1)).toBeVisible();
+  await expect(row(page, 1)).toBeFocused();
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

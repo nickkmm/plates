@@ -37,7 +37,7 @@ export function OrderBlock({ declaration }: { declaration: Declaration }) {
   }
   if (declaration.stage === "awaiting_notarization") {
     return (
-      <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+      <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
         El pedido se podrá crear cuando el cliente entregue la declaración autenticada y se marque como recibida.
       </p>
     );

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { TriangleAlertIcon } from "lucide-react";
+import { FlagIcon, TriangleAlertIcon } from "lucide-react";
 import { Plate } from "@/components/plate";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -43,7 +43,7 @@ export function DeclarationRow({ declaration, selected, onSelect, onOpen }: Decl
         onOpen();
       }}
       className={cn(
-        "relative flex w-full flex-col gap-1.5 rounded-md px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring",
+        "relative flex w-full flex-col gap-1.5 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring",
         selected && "bg-muted before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-primary",
       )}
     >
@@ -70,16 +70,19 @@ export function DeclarationRow({ declaration, selected, onSelect, onOpen }: Decl
           </span>
         )}
         {cards.reasons.length > 0 && (
-          <span className={cn("flex items-center gap-1 text-xs", cards.has_loss ? "font-semibold text-danger" : "text-muted-foreground")}>
-            {cards.has_loss && <TriangleAlertIcon aria-hidden="true" className="size-3.5" />}
+          <span className={cn("flex items-center gap-1 text-xs", cards.has_loss ? "font-semibold text-foreground" : "text-muted-foreground")}>
+            {cards.has_loss && <TriangleAlertIcon aria-hidden="true" className="size-3.5 text-danger" />}
             {reasonsText(cards.reasons)}
           </span>
         )}
       </span>
       {declaration.review_flags.length > 0 && (
-        <span className="text-xs text-warning">
-          {declaration.review_flags.map(flagLabel).join(", ")}
-          {cards.flagged_numbers.length > 0 && ` ${flaggedCardsText(cards.flagged_numbers)}`}
+        <span className="flex items-start gap-1 text-xs text-foreground">
+          <FlagIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <span>
+            {declaration.review_flags.map(flagLabel).join(", ")}
+            {cards.flagged_numbers.length > 0 && ` ${flaggedCardsText(cards.flagged_numbers)}`}
+          </span>
         </span>
       )}
       {order && (

@@ -66,7 +66,7 @@ export function DeclarationList({ items, selectedId, loading, error, onRetry, fi
   }
 
   return (
-    <ul aria-label="Declaraciones" className="flex flex-col gap-1" onKeyDown={move}>
+    <ul aria-label="Declaraciones" className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card" onKeyDown={move}>
       {items.map((item) => (
         <li key={item.id}>
           <DeclarationRow

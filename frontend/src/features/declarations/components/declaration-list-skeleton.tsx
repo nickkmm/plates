@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 // The list loading: rows shaped like the real ones, announced once.
 export function DeclarationListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div role="status" className="flex flex-col gap-1">
+    <div role="status" className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card">
       <span className="sr-only">Cargando declaraciones</span>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} aria-hidden="true" className="flex flex-col gap-2 px-4 py-3">

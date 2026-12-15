@@ -18,8 +18,8 @@ export function DetailSection({ title, id, highlighted = false, action, children
       aria-labelledby={id ? `${id}-title` : undefined}
       className={
         highlighted
-          ? "flex scroll-mt-20 flex-col gap-3 rounded-lg border-2 border-warning p-4"
-          : "flex scroll-mt-20 flex-col gap-3 rounded-lg border p-4"
+          ? "flex scroll-mt-20 flex-col gap-3 rounded-lg border-2 border-warning bg-card p-4"
+          : "flex scroll-mt-20 flex-col gap-3 rounded-lg border bg-card p-4"
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -87,7 +87,7 @@ export function CardSection({ card, total, anchor, pending, gestor, canOpenCusto
       )}
       <CardOwner card={card} gestor={gestor} canOpenCustomers={canOpenCustomers} />
       {reassign && (
-        <div className="flex items-start gap-3 rounded-md border border-warning p-3">
+        <Label htmlFor={reassignId} className="min-h-11 items-start gap-3 rounded-md border border-warning p-3 leading-normal font-normal">
           <Checkbox
             id={reassignId}
             className="mt-0.5"
@@ -95,10 +95,8 @@ export function CardSection({ card, total, anchor, pending, gestor, canOpenCusto
             disabled={reassign.disabled}
             onCheckedChange={(checked) => reassign.onChange(checked === true)}
           />
-          <Label htmlFor={reassignId} className="leading-normal font-normal">
-            Reasignar esta tarjeta: moverla del cliente actual al propietario declarado
-          </Label>
-        </div>
+          Reasignar esta tarjeta: moverla del cliente actual al propietario declarado
+        </Label>
       )}
     </DetailSection>
   );

@@ -16,12 +16,12 @@ export function HoldSummary({ cards, cardAnchor }: HoldSummaryProps) {
       <h3 id="hold-summary-title" className="text-base font-semibold text-foreground">
         Retenida por {flagged.length} de {plural(cards.length, "tarjeta", "tarjetas")}
       </h3>
-      <ul className="flex flex-col gap-1 text-sm text-foreground">
+      <ul className="flex flex-col text-sm text-foreground">
         {flagged.map((card) => (
           <li key={card.id}>
             <a
               href={`#${cardAnchor(card.number)}`}
-              className="rounded-sm font-medium underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               Tarjeta {card.number}, placa {card.plate_number}
             </a>
