@@ -468,6 +468,18 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null` | **200** the stored customer: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list, a `document_number` with no `document_type` on the merged customer: `document_type` "Elige el tipo de documento para este número."; a type with no number is fine; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
+**Cash summary endpoints** (`app/cash_summary/api.py`, rules in
+`app/cash_summary/service.py`, the same ones as `/cuadre`). Both need
+`cash_summary.view`. Every answer carries `Cache-Control: no-store`; both
+also answer **401** `not_authenticated` without a valid access token and
+**403** `forbidden` without the permission. `from` and `to` are inclusive
+`YYYY-MM-DD` order dates; a blank or missing one is today in Colombia.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/cash-summary?from=&to=` | — | **200** `{"from", "to", "total", "totals_by_payment_method": [{"payment_method", "total"}], "days": [{"order_date", "subtotal", "rows": [{"payment_method", "plate_count", "quantity", "total"}]}], "missing_price": {"plate_count", "orders": [{"id", "order_number"}]}}`: the days by `order_date` and their rows by payment method, a NULL one as `SIN FORMA DE PAGO`; `totals_by_payment_method` sums each method over the range, ordered by name; voided and annulled plates count nowhere; a plate with no `unit_price` adds 0 to every total and is counted in `missing_price.plate_count`, its order listed once in `missing_price.orders` (first appearance order). Every money value is whole pesos, rounded half up from its own exact `Decimal`; **400** `invalid_filter` for a `from` or `to` that is not a valid `YYYY-MM-DD` date ("La fecha inicial no es válida. Usa el formato AAAA-MM-DD." / "La fecha final no es válida. ...") or a `from` after `to` ("La fecha inicial no puede ser posterior a la final. Cambia una de las dos e intenta de nuevo.") |
+| GET | `/api/cash-summary/pdf?from=&to=` | — | **200** the `/cuadre/pdf` file of the range (`application/pdf`, attachment `cuadre_<from>_<to>.pdf`, `X-Content-Type-Options: nosniff`); **400** `invalid_filter` as above, before any PDF work |
+
 **Pricing endpoints** (`app/pricing/api.py`, rules in `app/pricing/service.py`).
 GET needs `pricing.manage` or `orders.capture` (the point of sale suggests
 the price of each plate); PUT needs `pricing.manage`. Every answer carries

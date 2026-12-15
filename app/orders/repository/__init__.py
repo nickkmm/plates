@@ -35,6 +35,7 @@ from app.orders.repository.orders import (
 )
 from app.orders.repository.plates import (
     MatchedPlate,
+    cash_summary_buckets,
     delete_plate,
     distinct_cities,
     existing_plate_numbers,
@@ -45,6 +46,7 @@ from app.orders.repository.plates import (
     resolve_plate,
     review_rows,
     search_plates_by_number,
+    unpriced_plates,
     update_plate,
     update_plate_full,
 )
@@ -53,6 +55,7 @@ __all__ = [
     "MatchedPlate",
     "OrderListRow",
     "OrderSummary",
+    "cash_summary_buckets",
     "delete_order",
     "delete_plate",
     "distinct_cities",
@@ -72,6 +75,7 @@ __all__ = [
     "review_rows",
     "search_orders_by_number",
     "search_plates_by_number",
+    "unpriced_plates",
     "update_order",
     "update_plate",
     "update_plate_full",

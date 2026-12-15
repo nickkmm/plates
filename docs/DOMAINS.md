@@ -804,13 +804,19 @@ values).
 The cash summary domain's business logic — it has its own rules beyond CRUD
 (grouping, exclusions, "never turn a missing price into 0"), enough to
 justify its own module, per the plan. It follows the same connection
-contract as the repositories (receives an open `conn`, never commits). Its
-two queries still read the orders domain's `plates` and `production_orders`
-tables directly (a `TODO(phase 4)` marks them).
+contract as the repositories (receives an open `conn`, never commits). It
+holds no SQL: its two queries live in the orders domain
+(`app/orders/repository/plates.py`: `cash_summary_buckets` and
+`unpriced_plates`) and are reached through the thin wrappers of the same
+names in `app/orders/service.py`. The JSON API (`app/cash_summary/api.py`,
+`/api/cash-summary`, see [`WEB.md`](WEB.md)) uses the helpers below.
 
 | Function | What it does |
 |---|---|
 | `build_cash_summary(conn, *, desde, hasta) -> CashSummary` | Aggregates `plates JOIN production_orders` in `[desde, hasta]` (both inclusive), always grouped by `order_date` and then by `payment_method` (`COALESCE(..., 'SIN FORMA DE PAGO')` — almost every historical order has this as `NULL`; without the explicit bucket a `GROUP BY` would hide them). Excludes `is_voided`/`is_plate_annulled` from every total. A plate with `unit_price IS NULL` is **never** counted as `0` — Postgres `SUM()` already skips it in the total, and in addition it is returned in full (order + plate type) in `CashSummary.missing_price`, so that it shows up as an explicit warning, never as silently lost money. |
+| `parse_date_range(raw_from, raw_to) -> tuple[date, date]` | The API's `from`/`to` query params: a blank or missing one is today in Bogota; anything but exactly `YYYY-MM-DD` that `date.fromisoformat` accepts, or `from` after `to`, raises `InvalidDateRangeError` (a `ValueError`) with its Spanish message. |
+| `totals_by_payment_method(summary) -> list[tuple[str, Decimal]]` | The total of each payment method over every day of the summary (`SIN FORMA DE PAGO` included), ordered by name. |
+| `missing_price_orders(summary) -> list[tuple[int, str]]` | The distinct `(order_id, order_number)` behind `missing_price`, in first-appearance order. |
 | `render_cash_summary_pdf(summary, *, desde, hasta) -> bytes` | The same `reportlab` (`SimpleDocTemplate`/`Table`/`TableStyle`, `letter` size) already used by `tests/pdf_fixtures.py` for the synthetic test PDFs — a simple totals table, no logos or charts, so that PTO.V can print it and take it to the admin. |
 
 Money (`Decimal`) from end to end, never mixed with `float` — see

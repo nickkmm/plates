@@ -91,6 +91,7 @@ from app.auth.roles_api import bp as roles_api_bp
 from app.auth.roles_api import permissions_bp as permissions_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
+from app.cash_summary.api import bp as cash_summary_api_bp
 from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
 from app.declarations.api import bp as declarations_api_bp
@@ -172,6 +173,7 @@ if not os.environ.get("JWT_SECRET"):
 csrf.init_app(app)
 # The JSON API checks X-Requested-With instead (app/shared/api.py).
 csrf.exempt(auth_api_bp)
+csrf.exempt(cash_summary_api_bp)
 csrf.exempt(customers_api_bp)
 csrf.exempt(declarations_api_bp)
 csrf.exempt(pricing_api_bp)
@@ -184,6 +186,7 @@ csrf.exempt(permissions_api_bp)
 init_api(app)
 
 app.register_api(auth_api_bp)
+app.register_api(cash_summary_api_bp)
 app.register_api(customers_api_bp)
 app.register_api(declarations_api_bp)
 app.register_api(pricing_api_bp)

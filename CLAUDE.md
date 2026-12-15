@@ -93,6 +93,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `/api/production-orders`, models in `schemas.py`); the step permissions
   (`may_advance` / `may_undo`) are shared by the API and the Next.js
   `/production` board, which mirrors them in `features/production/steps.ts`.
+  `app/cash_summary/` also holds the cash summary JSON API (`api.py`,
+  `/api/cash-summary` and its PDF, models in `schemas.py`); its plates
+  queries run through `app/orders/service.py`.
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
