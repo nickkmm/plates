@@ -77,7 +77,8 @@ data), and the routes import
 
 The declarations domain, `app/declarations/`, holds the staff review screens
 (`routes.py`), the public sworn-declaration form (`public_routes.py`) and its
-anti-spam checks (`antispam.py`), the submission and review rules
+JSON API (`public_api.py`, `/api/public`), the submission pipeline both run
+(`submission.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:
 the review list, detail and update beside the file downloads), the printable PDF (`pdf.py`) and the
