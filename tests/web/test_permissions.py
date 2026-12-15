@@ -231,7 +231,7 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        for path in ("/records", "/declaraciones"):
+        for path in ("/records", "/review"):
             resp = client.get(path)
             assert resp.status_code == 302
             assert urlparse(resp.headers["Location"]).path == "/login"
