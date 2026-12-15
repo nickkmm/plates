@@ -25,12 +25,12 @@ test("signing in lands on the user's first Flask screen", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Salir" })).toBeVisible();
 });
 
-test("signing in from /login?next=/records lands on /records", async ({ page }) => {
-  await page.goto("/login?next=/records");
+test("signing in from /login?next=/records/search-pdf lands on that Flask page", async ({ page }) => {
+  await page.goto("/login?next=/records/search-pdf");
   await signIn(page);
 
-  await expect(page).toHaveURL(/\/records$/);
-  await expect(page).toHaveTitle("Plates — Registros");
+  await expect(page).toHaveURL(/\/records\/search-pdf$/);
+  await expect(page).toHaveTitle("Plates — Buscar por archivo");
   await expect(page.getByRole("button", { name: "Salir" })).toBeVisible();
 });
 

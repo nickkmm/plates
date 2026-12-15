@@ -30,7 +30,7 @@ describe("nav config", () => {
         "Ventas",
         [
           ["Punto de venta", "/ingest", "orders.capture", true],
-          ["Pedidos", "/records", "records.view", true],
+          ["Pedidos", "/orders", "records.view", false],
           ["Revisión", "/review", "duplicates.review", true],
           ["Clientes", "/customers", "customers.manage", false],
         ],
@@ -98,7 +98,7 @@ describe("landingHref", () => {
   it("follows the NAV_ITEMS order", () => {
     expect(landingHref(ALL)).toBe("/ingest");
     expect(landingHref(PRODUCTION_ROLE)).toBe("/production");
-    expect(landingHref(new Set(["records.view"]))).toBe("/records");
+    expect(landingHref(new Set(["records.view"]))).toBe("/orders");
     expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cuadre");
   });
 

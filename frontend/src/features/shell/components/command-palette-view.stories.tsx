@@ -11,9 +11,10 @@ const ACTIONS = [
   { id: "new-order", label: "Nuevo pedido", href: "/ingest", legacy: true, icon: PlusIcon },
   { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cuadre", legacy: true, icon: CalculatorIcon },
 ];
-const PLATES = [
-  { id: "abc123", label: "ABC123, pedido 4127", href: "/records?q=ABC123" },
-  { id: "abc12d", label: "ABC12D, pedido 4130", href: "/records?q=ABC12D" },
+// The orders source answers its own query (an order number or a plate).
+const ORDERS = [
+  { id: "4127", label: "Pedido 4127, TRANSITOS SAS", href: "/orders?order=4127" },
+  { id: "4130", label: "Pedido 4130, MARIA LOPEZ", href: "/orders?order=4130" },
 ];
 
 function Example({ initialQuery = "", withSource = false }: { initialQuery?: string; withSource?: boolean }) {
@@ -22,7 +23,7 @@ function Example({ initialQuery = "", withSource = false }: { initialQuery?: str
   const groups: PaletteGroup[] = [
     { id: "go-to", heading: "Ir a", commands: filterCommands(NAVIGATION, query) },
     { id: "actions", heading: "Acciones", commands: filterCommands(ACTIONS, query) },
-    ...(withSource ? [{ id: "plates", heading: "Placas", commands: filterCommands(PLATES, query) }] : []),
+    ...(withSource ? [{ id: "source-orders", heading: "Pedidos", commands: ORDERS }] : []),
   ];
   return (
     <>
@@ -53,4 +54,4 @@ export const WithResults: Story = { render: () => <Example /> };
 export const NoResults: Story = { render: () => <Example initialQuery="zzz" /> };
 
 /** A source added with registerCommands, under its own heading. */
-export const WithRegisteredGroup: Story = { render: () => <Example initialQuery="abc" withSource /> };
+export const WithRegisteredGroup: Story = { render: () => <Example initialQuery="ABC12" withSource /> };

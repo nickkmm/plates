@@ -33,7 +33,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Ventas",
     items: [
       { id: "ingest", label: "Punto de venta", href: "/ingest", permission: "orders.capture", icon: ShoppingCartIcon, legacy: true },
-      { id: "records", label: "Pedidos", href: "/records", permission: "records.view", icon: ReceiptTextIcon, legacy: true },
+      { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon, legacy: false },
       { id: "review", label: "Revisión", href: "/review", permission: "duplicates.review", icon: CopyCheckIcon, legacy: true },
       { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: false },
     ],

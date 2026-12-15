@@ -21,7 +21,7 @@ const meta = {
     ),
   ],
   args: {
-    menu: <MobileNav groups={NAV_GROUPS} pathname="/records" />,
+    menu: <MobileNav groups={NAV_GROUPS} pathname="/orders" />,
     search: <SearchButton keys={["Ctrl", "K"]} onClick={() => {}} />,
     userMenu: <UserMenu username="ana" onLogout={() => {}} />,
   },
