@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { StatusTone } from "@/components/status-badge";
 import type { components } from "@/lib/api/schema";
 
 export type ProductionOrder = components["schemas"]["ProductionOrderOut"];
@@ -19,6 +20,14 @@ export type ProductionOrderFilters = {
 /** The four steps in order: PRODUCTION_STATUSES in app/production/repository.py. */
 export const PRODUCTION_STATUSES = ["pending", "in_progress", "ready", "delivered"] as const;
 export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number];
+
+/** The badge tone of each status, on the list and in the orders screen. */
+export const PRODUCTION_STATUS_TONES: Record<string, StatusTone> = {
+  pending: "neutral",
+  in_progress: "info",
+  ready: "warning",
+  delivered: "success",
+};
 
 // The same labels as PRODUCTION_STATUS_LABELS in app/production/service.py.
 export const PRODUCTION_STATUS_LABELS: Record<string, string> = {

@@ -1,0 +1,101 @@
+import type { components } from "@/lib/api/schema";
+
+export type OrderSummary = components["schemas"]["OrderSummaryOut"];
+export type Order = components["schemas"]["OrderOut"];
+export type OrderPlate = components["schemas"]["OrderPlateOut"];
+export type OrderCustomer = components["schemas"]["OrderCustomerOut"];
+export type OrderEvent = Order["events"][number];
+export type OrderDelivery = NonNullable<Order["delivery"]>;
+export type OrderDeclaration = Order["declarations"][number];
+
+// PAYMENT_METHODS in app/shared/normalize.py: stored and shown as staff write them.
+export const PAYMENT_METHODS = ["EFECTIVO", "TRANSFERENCIA", "CRÉDITO", "OTROS"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+// GET /api/orders answers at most this many orders when no limit is sent.
+export const ORDER_LIST_LIMIT = 50;
+
+// The declaration statuses of app/declarations/service.py.
+export const DECLARATION_STATUS_LABELS: Record<string, string> = {
+  pending_review: "Pendiente de revisión",
+  approved: "Aprobada",
+  rejected: "Rechazada",
+};
+
+/** The screen's filters as they live in the URL; "" or null is no filter. */
+export type OrderFilters = {
+  q: string;
+  from: string | null;
+  to: string | null;
+  customer: string;
+  paymentMethod: string | null;
+  status: string | null;
+};
+
+/** The GET /api/orders and export query of the filters, in API names; empty values left out. */
+export function orderQuery(filters: OrderFilters): Record<string, string> {
+  const entries: [string, string | null][] = [
+    ["from", filters.from],
+    ["to", filters.to],
+    ["customer", filters.customer.trim()],
+    ["payment_method", filters.paymentMethod],
+    ["production_status", filters.status],
+    ["q", filters.q.trim()],
+  ];
+  return Object.fromEntries(entries.filter((entry): entry is [string, string] => Boolean(entry[1])));
+}
+
+/** The Excel download of the orders the filters keep. */
+export function orderExportHref(filters: OrderFilters): string {
+  const query = new URLSearchParams(orderQuery(filters)).toString();
+  return query ? `/api/orders/export.xlsx?${query}` : "/api/orders/export.xlsx";
+}
+
+export function hasOrderFilters(filters: OrderFilters): boolean {
+  return Object.keys(orderQuery(filters)).length > 0;
+}
+
+export function orderCountText(count: number): string {
+  return count === 1 ? "1 pedido" : `${count} pedidos`;
+}
+
+export function plateCountText(count: number): string {
+  return count === 1 ? "1 placa" : `${count} placas`;
+}
+
+/** The line under the list: the count, or that only the newest orders are shown. */
+export function orderListSummary(count: number): string {
+  if (count >= ORDER_LIST_LIMIT) {
+    return `Se muestran los ${ORDER_LIST_LIMIT} pedidos más recientes. Filtra o exporta para ver el resto.`;
+  }
+  return orderCountText(count);
+}
+
+/** "CÉDULA 1020304050 (DUEÑO)": the parts the customer has. */
+export function customerDocumentText(customer: OrderCustomer): string {
+  const number = [customer.document_type, customer.document_number].filter(Boolean).join(" ");
+  if (!customer.document_relation) return number;
+  return number ? `${number} (${customer.document_relation})` : customer.document_relation;
+}
+
+/** "FACTURA 123": the receipt type and number the order has. */
+export function receiptText(order: Order): string {
+  return [order.receipt_type, order.receipt_number].filter(Boolean).join(" ");
+}
+
+/** A status change in words: "Pasó de Por realizar a En realización". */
+export function eventText(event: OrderEvent, labels: Record<string, string>): string {
+  const from = labels[event.from_status] ?? event.from_status;
+  const to = labels[event.to_status] ?? event.to_status;
+  return `${event.type === "undo" ? "Volvió" : "Pasó"} de ${from} a ${to}`;
+}
+
+/** The text badges of a plate's flags, in a fixed order. */
+export function plateFlags(plate: OrderPlate): string[] {
+  return [
+    plate.is_voided && "Anulada",
+    plate.is_plate_annulled && "Placa anulada",
+    plate.is_batch_replacement && "Reposición",
+    plate.is_possible_duplicate && "Posible duplicado",
+  ].filter((flag): flag is string => Boolean(flag));
+}

@@ -3,19 +3,16 @@
 import { useMemo } from "react";
 import { createDataTableColumnHelper, DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { StatusBadge, type StatusTone } from "@/components/status-badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { CardPlates } from "@/features/production/components/card-plates";
 import { DeclarationIndicator } from "@/features/production/components/declaration-indicator";
 import { DeliveryDateBadge } from "@/features/production/components/delivery-date-badge";
-import { PRODUCTION_STATUS_LABELS, type ProductionOrderSummary } from "@/features/production/schemas";
-
-export const STATUS_TONES: Record<string, StatusTone> = {
-  pending: "neutral",
-  in_progress: "info",
-  ready: "warning",
-  delivered: "success",
-};
+import {
+  PRODUCTION_STATUS_LABELS,
+  PRODUCTION_STATUS_TONES,
+  type ProductionOrderSummary,
+} from "@/features/production/schemas";
 
 type ProductionTableProps = {
   orders: ProductionOrderSummary[];
@@ -61,7 +58,7 @@ export function ProductionTable({ orders, today, loading = false, error = null, 
           header: "Estado",
           cell: ({ row }) => (
             <StatusBadge
-              tone={STATUS_TONES[row.original.status] ?? "neutral"}
+              tone={PRODUCTION_STATUS_TONES[row.original.status] ?? "neutral"}
               label={PRODUCTION_STATUS_LABELS[row.original.status] ?? row.original.status}
             />
           ),

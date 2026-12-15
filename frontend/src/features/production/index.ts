@@ -6,7 +6,12 @@ export { useProductionOrders } from "@/features/production/api/use-production-or
 export { BoardSkeleton } from "@/features/production/components/board-skeleton";
 export { DeliveryPanel } from "@/features/production/components/delivery-panel";
 export { ProductionScreen } from "@/features/production/components/production-screen";
-export { PRODUCTION_STATUS_LABELS, deliveryFormSchema } from "@/features/production/schemas";
+export {
+  PRODUCTION_STATUSES,
+  PRODUCTION_STATUS_LABELS,
+  PRODUCTION_STATUS_TONES,
+  deliveryFormSchema,
+} from "@/features/production/schemas";
 export { mayAdvance, mayUndo } from "@/features/production/steps";
 export type {
   DeliveryFormValues,
