@@ -26,7 +26,6 @@ export function StageTabs({ stage, counts, hrefFor, onSelect }: StageTabsProps) 
               <a
                 href={hrefFor(value)}
                 aria-current={current ? "page" : undefined}
-                aria-label={count === undefined ? undefined : `${STAGE_TAB_LABELS[value]}, ${count}`}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
                   event.preventDefault();

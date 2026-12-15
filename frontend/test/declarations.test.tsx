@@ -141,14 +141,14 @@ describe("the list", () => {
     mockApi();
     renderScreen();
     const tabs = await screen.findByRole("navigation", { name: "Etapas" });
-    await within(tabs).findByRole("link", { name: "Por revisar, 2" });
-    expect(within(tabs).getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual([
-      "Por revisar, 2", "Falta autenticación, 1", "Lista para pedido, 3", "Atendidas, 4", "Rechazadas, 5", "Todas, 15",
+    await within(tabs).findByRole("link", { name: /^Por revisar\s*2$/ });
+    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Por revisar2", "Falta autenticación1", "Lista para pedido3", "Atendidas4", "Rechazadas5", "Todas15",
     ]);
-    expect(within(tabs).getByRole("link", { name: "Por revisar, 2" })).toHaveAttribute("aria-current", "page");
-    expect(within(tabs).getByRole("link", { name: "Atendidas, 4" })).toHaveAttribute("href", "/declarations?stage=attended");
+    expect(within(tabs).getByRole("link", { name: /^Por revisar/ })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: /^Atendidas/ })).toHaveAttribute("href", "/declarations?stage=attended");
 
-    fireEvent.click(within(tabs).getByRole("link", { name: "Lista para pedido, 3" }));
+    fireEvent.click(within(tabs).getByRole("link", { name: /^Lista para pedido/ }));
     await waitFor(() => expect(urls.at(-1)?.queryString).toBe("?stage=ready"));
     await waitFor(() => expect(listQueries.at(-1)?.get("stage")).toBe("ready"));
     expect(await screen.findByText("DECLARANTE 3")).toBeInTheDocument();

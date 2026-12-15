@@ -42,6 +42,12 @@ async function signIn(page: Page, permissions: string[]) {
     ),
   );
   await page.route("**/api/auth/refresh", (route) => route.fulfill(unauthenticated()));
+  // The Declaraciones count: three waiting for review.
+  await page.route("**/api/declarations?**", (route) =>
+    route.fulfill({
+      json: { items: [], counts: { to_review: 3, awaiting_notarization: 0, ready: 0, attended: 0, rejected: 0, all: 3 } },
+    }),
+  );
   await page.route("**/api/auth/logout", (route) => {
     signedIn = false;
     return route.fulfill({ status: 204 });
