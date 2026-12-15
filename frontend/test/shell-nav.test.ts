@@ -47,7 +47,7 @@ describe("nav config", () => {
         "Administración",
         [
           ["Precios", "/prices", "pricing.manage", false],
-          ["Cuadre de caja", "/cuadre", "cash_summary.view", true],
+          ["Cuadre de caja", "/cash-summary", "cash_summary.view", false],
           ["Usuarios", "/users", "users.manage", false],
         ],
       ],
@@ -57,7 +57,7 @@ describe("nav config", () => {
   it("orders the landing like NAV_ITEMS in app/web/navigation.py", () => {
     expect(LANDING_ORDER).toEqual([
       "ingest",
-      "cuadre",
+      "cash-summary",
       "declaraciones",
       "production",
       "review",
@@ -99,7 +99,7 @@ describe("landingHref", () => {
     expect(landingHref(ALL)).toBe("/ingest");
     expect(landingHref(PRODUCTION_ROLE)).toBe("/production");
     expect(landingHref(new Set(["records.view"]))).toBe("/records");
-    expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cuadre");
+    expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cash-summary");
   });
 
   it("is null without any permission", () => {
