@@ -3,10 +3,10 @@ detail and update (approve, reject, notarized mark and undo) and the file
 downloads (the stored files, the card photos, the generated PDF and the
 photos ZIP).
 
-Routes stay thin: read the input, call app/declarations/service.py (the same
-review rules, flag explanations and download helpers as the Jinja
-/declaraciones pages of app/declarations/routes.py), return a schema from
-app/declarations/schemas.py.
+Routes stay thin: read the input, call app/declarations/service.py (the
+review rules, flag explanations and download helpers), return a schema from
+app/declarations/schemas.py. The staff review screen is the Next.js
+/declarations.
 
 The review endpoints need declarations.review only: production.view alone
 gets 403. A refused change (the service's ValueError) answers 409 with the
@@ -268,6 +268,7 @@ def list_declarations(query: DeclarationQuery) -> Response:
             review_flags=record.review_flags,
             cards=CardSummaryOut(
                 card_count=summary.card_count, plate_total=summary.plate_total, plates=summary.plates,
+                plate_types=summary.plate_types,
                 reasons=[ReasonCountOut(reason=r.reason, count=r.count) for r in summary.reasons],
                 has_loss=summary.has_loss, flagged_numbers=summary.flagged_numbers,
             ),

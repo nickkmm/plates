@@ -48,13 +48,15 @@ class ReasonCountOut(BaseModel):
 
 
 class CardSummaryOut(BaseModel):
-    """`plates` every plate number in card order; `reasons` the cards per
+    """`plates` every plate number in card order; `plate_types` each card's
+    vehicle type ("" when none) in the same order; `reasons` the cards per
     reason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards
     with review flags."""
 
     card_count: int
     plate_total: int
     plates: list[str]
+    plate_types: list[str]
     reasons: list[ReasonCountOut]
     has_loss: bool
     flagged_numbers: list[int]

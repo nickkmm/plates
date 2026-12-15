@@ -171,7 +171,7 @@
         "type": "object"
       },
       "CardSummaryOut": {
-        "description": "`plates` every plate number in card order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
+        "description": "`plates` every plate number in card order; `plate_types` each card's\nvehicle type (\"\" when none) in the same order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
         "properties": {
           "card_count": {
             "title": "Card Count",
@@ -192,6 +192,13 @@
             "title": "Plate Total",
             "type": "integer"
           },
+          "plate_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plate Types",
+            "type": "array"
+          },
           "plates": {
             "items": {
               "type": "string"
@@ -211,6 +218,7 @@
           "card_count",
           "plate_total",
           "plates",
+          "plate_types",
           "reasons",
           "has_loss",
           "flagged_numbers"
