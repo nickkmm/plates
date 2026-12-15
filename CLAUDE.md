@@ -84,12 +84,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `/api/auth`), the users and roles admin, the users JSON API
   (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
-- `app/production/`: its routes (`routes.py`), SQL (`repository`) and a
-  `service.py` for the business rules. Its templates stay in
-  `app/web/templates/`.
-  `app/production/` holds the read-only order detail (`routes.py`,
-  `/produccion/<id>`) and the production orders JSON API (`api.py`,
-  `/api/production-orders`, models in `schemas.py`); the step permissions
+- `app/production/`: no HTML routes (the order detail is the panel of the
+  Next.js `/production` screen, `?order=<id>`): its SQL (`repository`), a
+  `service.py` for the business rules and the production orders JSON API
+  (`api.py`, `/api/production-orders`, models in `schemas.py`); the step permissions
   (`may_advance` / `may_undo`) are shared by the API and the Next.js
   `/production` board, which mirrors them in `features/production/steps.ts`.
 - `app/cash_summary/`: no HTML routes (the `/cash-summary` screen is the
@@ -127,13 +125,15 @@ plates is the internal plate-production and point-of-sale app for INGSE
   changes (`npm run gen:api:check` fails otherwise). Layers and their import
   direction are in `docs/FRONTEND.md`, enforced by `eslint-plugin-boundaries`.
 - `app/shared/`: code every domain needs (connection pool, normalize,
-  timezones, models, uploads, and `auth.py`: `permission_required` from the
-  access-token cookie); depends on no domain package.
+  timezones, models, uploads, `email.py`: the SMTP sender, and `auth.py`:
+  `permission_required` from the access-token cookie); depends on no domain
+  package.
 - `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
   public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules and the download helpers (`service.py`), the
-  file download JSON API (`api.py`, `/api/declarations`, path models in
-  `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+  submission and review rules, the flag explanations and the download helpers
+  (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
+  list, detail and PATCH (approve, reject, notarized) beside the file
+  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates

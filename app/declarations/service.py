@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 import zipfile
 from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
@@ -80,9 +81,13 @@ from app.declarations.repository import (
     FLAG_CUSTOMER_DOCUMENT_MISMATCH,
     FLAG_CUSTOMER_TYPE_MISMATCH,
     FLAG_PLATE_MADE_RECENTLY,
+    REASON_DETERIORATION,
+    REASON_LOSS,
+    STAGES,
     STATUS_APPROVED,
     STATUS_PENDING_REVIEW,
     STATUS_REJECTED,
+    requires_notarization,
 )
 from app.orders import repository as orders_repository
 from app.shared.normalize import (
@@ -748,9 +753,218 @@ def reject_declaration(
     )
 
 
+# --- staff review screen -----------------------------------------------------
+# Shared by the Jinja /declaraciones pages (routes.py) and the review JSON API
+# (api.py).
+
+# Stage filter values: a STAGES value, or "all" (no stage filter).
+STAGE_ALL = "all"
+STAGE_FILTERS = (*STAGES, STAGE_ALL)
+# Reason filter: query value -> list_declarations(reason=...); None = any
+# reason. A declaration matches when ANY of its cards has that reason.
+REASON_ALL = "all"
+REASON_FILTERS: dict[str, str | None] = {
+    REASON_ALL: None, "loss": REASON_LOSS, "deterioration": REASON_DETERIORATION,
+}
+# The stored words (PÉRDIDA / DETERIORO) work as filter values too.
+_REASON_ALIASES = {"perdida": "loss", "deterioro": "deterioration"}
+
+MSG_NOT_NOTARIZABLE = "Solo las declaraciones aprobadas con tarjetas por pérdida requieren autenticación notarial."
+MSG_UNDO_ATTENDED = "No se puede deshacer: esta declaración ya fue atendida por un pedido."
+
+
+def _ascii_lower(value: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", value.strip().lower()) if not unicodedata.combining(c)
+    )
+
+
+def parse_reason_filter(raw: str | None) -> str | None:
+    """The `reason` query value -> a REASON_FILTERS key: REASON_ALL when
+    missing or blank, None when unknown (the caller decides: the Jinja list
+    falls back to REASON_ALL, the API answers 400)."""
+    key = _ascii_lower(raw or "") or REASON_ALL
+    key = _REASON_ALIASES.get(key, key)
+    return key if key in REASON_FILTERS else None
+
+
+def declarant_data(declaration: declarations_repository.DeclarationRecord) -> dict[str, Any]:
+    """The declarant as declared (`submitted_data["declarant"]`, PersonInput fields)."""
+    return declaration.submitted_data.get("declarant") or {}
+
+
+@dataclass
+class ReasonCount:
+    reason: str
+    count: int
+
+
+@dataclass
+class CardSummary:
+    """What a list row shows of a declaration's cards: `plates` every plate
+    number in card order, `reasons` the cards per reason with PÉRDIDA first
+    (it is the one that needs the notary), `flagged_numbers` the 1-based
+    numbers of the cards with review flags."""
+
+    card_count: int
+    plate_total: int
+    plates: list[str]
+    reasons: list[ReasonCount]
+    has_loss: bool
+    flagged_numbers: list[int]
+
+
+def summarize_cards(cards: list[declarations_repository.DeclarationCardRecord]) -> CardSummary:
+    counts: dict[str, int] = {}
+    for card in cards:
+        counts[card.reason] = counts.get(card.reason, 0) + 1
+    ordered = sorted(counts.items(), key=lambda item: (item[0] != REASON_LOSS, item[0]))
+    return CardSummary(
+        card_count=len(cards),
+        plate_total=sum(card.plate_quantity for card in cards),
+        plates=[card.plate_number for card in cards],
+        reasons=[ReasonCount(reason=reason, count=count) for reason, count in ordered],
+        has_loss=requires_notarization(cards),
+        flagged_numbers=[card.position + 1 for card in cards if card.review_flags],
+    )
+
+
+def _fmt_date(value: date) -> str:
+    return value.strftime("%d/%m/%Y")
+
+
+def _card_line(conn: psycopg.Connection[DictRow], card: customers_repository.OwnershipCardRecord) -> str:
+    owner = customers_repository.get_customer(conn, card.customer_id)
+    owner_name = owner.name if owner else f"cliente #{card.customer_id}"
+    return (
+        f"licencia {card.transit_license}, placa {card.plate_number}, "
+        f"a nombre de {owner_name}."
+    )
+
+
+def _name_key(person: dict[str, Any]) -> str:
+    return normalize_requested_by(str(person.get("name") or ""))
+
+
+def flag_details(
+    conn: psycopg.Connection[DictRow], declaration: declarations_repository.DeclarationRecord,
+    card: declarations_repository.DeclarationCardRecord, cards: list[declarations_repository.DeclarationCardRecord],
+) -> list[dict[str, Any]]:
+    """One explanation per flag of ONE card, with the real context staff need:
+    `[{"flag", "title", "lines"}]`.
+
+    Flags raised by the declarant (a GESTOR's type/document) are copied onto
+    every card by the core, so those lines name who they are about
+    ("Gestor ...")."""
+    owner: dict[str, Any] = card.owner_data or {}
+    is_gestor = declaration.acting_as == ACTING_AS_GESTOR
+    gestor: dict[str, Any] = declarant_data(declaration) if is_gestor else {}
+    plate = clean_plate(card.plate_number)
+    license_ = card.transit_license
+    details: list[dict[str, Any]] = []
+
+    for flag in card.review_flags:
+        lines: list[str] = []
+        if flag == FLAG_PLATE_MADE_RECENTLY:
+            title = "La placa se fabricó hace menos de 6 meses"
+            last = orders_repository.last_fabrication_date(conn, plate)
+            if last is not None:
+                again = last + relativedelta(months=MIN_MONTHS_BETWEEN_PLATES)
+                lines.append(f"Placa {plate}: última fabricación el {_fmt_date(last)}.")
+                lines.append(f"Podría fabricarse de nuevo a partir del {_fmt_date(again)}.")
+            else:
+                lines.append(f"Placa {plate}: ya no hay una fabricación vigente registrada.")
+            for order in orders_repository.find_orders_for_plate(conn, plate):
+                lines.append(
+                    f"Orden {order['order_number']} del {_fmt_date(order['order_date'])} "
+                    f"({order['requested_by']})."
+                )
+        elif flag in (FLAG_CARD_OTHER_OWNER, FLAG_CARD_DATA_MISMATCH):
+            if flag == FLAG_CARD_OTHER_OWNER:
+                title = "La tarjeta de propiedad ya existe a nombre de otro cliente"
+            else:
+                title = "La licencia de tránsito y la placa no cuadran entre sí"
+            by_license = customers_repository.get_ownership_card_by_transit_license(conn, license_) if license_ else None
+            by_plate = customers_repository.get_ownership_card_by_plate_number(conn, plate) if plate else None
+            if by_license is not None:
+                lines.append(f"Tarjeta existente por licencia: {_card_line(conn, by_license)}")
+            else:
+                lines.append(f"No existe una tarjeta con la licencia {license_}.")
+            if by_plate is not None:
+                lines.append(f"Tarjeta existente por placa: {_card_line(conn, by_plate)}")
+            else:
+                lines.append(f"No existe una tarjeta con la placa {plate}.")
+            lines.append(f"Declarado: licencia {license_}, placa {plate}.")
+        elif flag == FLAG_CUSTOMER_TYPE_MISMATCH:
+            title = "Un cliente existente tiene un tipo distinto al esperado"
+            for person, expected, label in ((owner, "CLIENTE", "Propietario/poseedor"),
+                                            (gestor, "GESTOR", "Gestor")):
+                existing = customers_repository.get_customer_by_name(conn, str(person.get("name") or "")) if person else None
+                if existing is not None and existing.type != expected:
+                    lines.append(
+                        f"{label} '{existing.name}' ya existe con tipo "
+                        f"{existing.type or 'sin definir'}; se esperaba {expected}."
+                    )
+            if gestor and owner and _name_key(owner) == _name_key(gestor):
+                lines.append(
+                    f"'{owner.get('name')}' figura como gestor y como propietario/poseedor "
+                    "en esta misma declaración."
+                )
+        elif flag == FLAG_CUSTOMER_DOCUMENT_MISMATCH:
+            title = "Un cliente existente con el mismo nombre tiene otro documento"
+            for person, label in ((owner, "Propietario/poseedor"), (gestor, "Gestor")):
+                existing = customers_repository.get_customer_by_name(conn, str(person.get("name") or "")) if person else None
+                if existing is not None and existing.document_number:
+                    lines.append(
+                        f"{label} '{existing.name}': documento guardado {existing.document_number}, "
+                        f"documento declarado {person.get('document_number') or '—'}."
+                    )
+            for other in cards:
+                other_owner = other.owner_data or {}
+                if (
+                    other.position < card.position and _name_key(other_owner) == _name_key(owner)
+                    and (other_owner.get("document_number") or "") != (owner.get("document_number") or "")
+                ):
+                    lines.append(
+                        f"En la tarjeta {other.position + 1} el mismo nombre '{owner.get('name')}' "
+                        f"aparece con el documento {other_owner.get('document_number') or '—'}."
+                    )
+        else:
+            title = flag
+        details.append({"flag": flag, "title": title, "lines": lines})
+    return details
+
+
+def set_notarized(
+    conn: psycopg.Connection[DictRow], declaration_id: int, user_id: int | None, *, received: bool,
+) -> bool:
+    """Mark (received=True) or undo (received=False) that the notarized copy
+    of an approved PÉRDIDA declaration came back. Returns whether it wrote:
+    marking twice keeps the first stamp (who/when it really arrived), and an
+    undo of an unmarked declaration changes nothing.
+
+    Raises ValueError (Spanish message, nothing written) when the declaration
+    does not exist, is not approved, has no PÉRDIDA card, or -- for the undo --
+    was already attended by an order."""
+    declaration = declarations_repository.get_declaration(conn, declaration_id)
+    if declaration is None:
+        raise ValueError("La declaración no existe.")
+    cards = declarations_repository.list_declaration_cards(conn, declaration_id)
+    if declaration.status != STATUS_APPROVED or not requires_notarization(cards):
+        raise ValueError(MSG_NOT_NOTARIZABLE)
+    if not received and declaration.production_order_id is not None:
+        raise ValueError(MSG_UNDO_ATTENDED)
+    if received == (declaration.notarized_received_at is not None):
+        return False
+    declarations_repository.set_declaration_notarized_received(
+        conn, declaration_id, received_by=user_id, received=received,
+    )
+    return True
+
+
 # --- file downloads ---------------------------------------------------------
-# Shared by the staff screen (routes.py), the production detail
-# (app/production/routes.py) and the JSON API (api.py).
+# Shared by the staff screen (routes.py) and the JSON API (api.py), which
+# also serves the photos the production order panel shows.
 
 REVIEW_PERMISSION = "declarations.review"
 PRODUCTION_VIEW_PERMISSION = "production.view"

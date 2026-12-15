@@ -42,6 +42,7 @@ class ProductionPlateOut(BaseModel):
     is_voided: bool
     is_plate_annulled: bool
     is_batch_replacement: bool
+    material: str | None
 
 
 class ProductionEventOut(BaseModel):
@@ -68,10 +69,49 @@ class ProductionDeliveryOut(BaseModel):
     has_signature: bool
 
 
+class ProductionDeclarationCardOut(BaseModel):
+    """One ownership card of a linked declaration, in its declared order.
+    `is_loss` is true for the PÉRDIDA reason; the `has_*` flags say which
+    photos exist (served by /api/declarations/{id}/cards/{card_id}/photos/{side})."""
+
+    id: int
+    plate_number: str
+    vehicle_type: str | None
+    reason: str
+    is_loss: bool
+    plate_quantity: int
+    transit_license: str
+    engine_number: str | None
+    chassis_number: str | None
+    registered_in: str | None
+    vehicle_brand: str | None
+    has_front: bool
+    has_back: bool
+    has_used_plates: bool
+
+
+class ProductionDeclarationOut(BaseModel):
+    """A declaration linked to the order: the declarant as submitted, which
+    cédula photos exist (served by /api/declarations/{id}/files/{kind}) and
+    its cards. `status` only gates the PDF link. No stored file name,
+    signature, notarized PDF, review data, IP or owner data."""
+
+    id: int
+    status: str
+    declarant_name: str | None
+    declarant_document_type: str | None
+    declarant_document_number: str | None
+    declarant_phone: str | None
+    has_id_front: bool
+    has_id_back: bool
+    cards: list[ProductionDeclarationCardOut]
+
+
 class ProductionOrderOut(BaseModel):
     """One order with every plate (voided ones included), its status history
-    oldest first, its linked declarations and, once delivered, its delivery
-    (null before). No prices, payment or receipt. `received_by` is the name
+    oldest first, its linked declarations (ids and data) and, once
+    delivered, its delivery (null before). Each plate's `material` is its
+    inventory category. No prices, payment or receipt. `received_by` is the name
     typed at the point of sale for who will pick the order up (read-only)."""
 
     id: int
@@ -88,6 +128,7 @@ class ProductionOrderOut(BaseModel):
     plates: list[ProductionPlateOut]
     events: list[ProductionEventOut]
     declaration_ids: list[int]
+    declarations: list[ProductionDeclarationOut]
     delivery: ProductionDeliveryOut | None
 
 

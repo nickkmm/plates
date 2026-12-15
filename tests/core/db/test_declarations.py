@@ -408,6 +408,17 @@ class TestDeclarationStage:
         )
 
 
+class TestCountDeclarationsByStage:
+    def test_counts_every_stage_in_one_query(self, db_conn):
+        _stage_fixtures(db_conn)
+        assert declarations_repository.count_declarations_by_stage(db_conn) == {
+            "to_review": 1, "awaiting_notarization": 1, "ready": 3, "attended": 1, "rejected": 1,
+        }
+
+    def test_every_stage_is_zero_without_declarations(self, db_conn):
+        assert declarations_repository.count_declarations_by_stage(db_conn) == dict.fromkeys(STAGES, 0)
+
+
 class TestRequiresNotarization:
     @staticmethod
     def _card(reason: str) -> declarations_repository.DeclarationCardRecord:

@@ -195,3 +195,6 @@ such as `no-responder@ingse.co`.
   staff too, so they can send it by WhatsApp if the email does not arrive.
 - To check at deploy time: the VPS can reach the hosting's SMTP port (587
   or 465), and the account's credentials go in the `ENV_FILE_B64` secret.
+
+The sender is `app/shared/email.py`, described in
+[`DOMAINS.md`](DOMAINS.md), "`email.py` (sending email, `app/shared/email.py`)".

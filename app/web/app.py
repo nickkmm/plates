@@ -28,11 +28,9 @@ and /users/roles):
   roles_api.py     -- GET/POST /api/roles, GET/PATCH/DELETE /api/roles/<name>,
                       GET /api/permissions (the JSON roles and
                       permissions API)
-and in each domain package's routes.py:
-  app/production/  -- GET /produccion/<id> (+ its declaration photos), the
-                      read-only order detail; the board is the Next.js
-                      /production screen, and app/production/api.py
-                      serves /api/production-orders for it
+app/production/api.py serves /api/production-orders for the Next.js /production
+screen (the board and its order panel; nginx redirects the old
+/produccion/<id> detail to /production?order=<id>),
 app/cash_summary/api.py serves /api/cash-summary and its PDF for the Next.js
 /cash-summary screen (/cuadre is no longer a Flask route; nginx redirects it),
 and app/customers/api.py serves /api/customers, the JSON API of the customers
@@ -41,8 +39,9 @@ Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
 /prices screen (the old Flask tariff editor is gone; nginx redirects its URL),
 and app/inventory/api.py serves /api/inventory and /api/blank-preparations
 for the Next.js /inventory screen (/inventory is no longer a Flask route).
-app/declarations/api.py serves the declaration file downloads under
-/api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
+app/declarations/api.py serves /api/declarations: the staff review list,
+detail and update (approve, reject, notarized) and the declaration file
+downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
 app/orders/api.py serves the read-only orders API under /api/orders (list,
 detail and Excel export).
 
@@ -103,7 +102,6 @@ from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
-from app.production.routes import bp as production_bp
 from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
@@ -198,7 +196,6 @@ app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
-app.register_blueprint(production_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 app.register_blueprint(review_bp)

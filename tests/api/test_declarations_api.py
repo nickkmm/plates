@@ -1,6 +1,15 @@
-"""Integration tests for the declaration file download API (app/declarations/api.py).
+"""Integration tests for the declarations API (app/declarations/api.py).
 
-The contract under test:
+The contract under test, review endpoints:
+- GET /api/declarations lists by stage (default to_review), reason and
+  search, with the stage counts; GET /api/declarations/<id> is the detail of
+  the staff screen; PATCH approves, rejects or marks / undoes the notarized
+  copy with the service's rules, answering 409 with its message when it
+  refuses (nothing written).
+- declarations.review only: production gets 403; no token 401; the PATCH
+  needs X-Requested-With.
+
+File downloads:
 - GET /api/declarations/<id>/files/<kind>, .../cards/<card_id>/photos/<side>,
   .../pdf and .../photos.zip answer like the Jinja downloads of /declaraciones.
 - declarations.review opens everything; production.view alone opens only
@@ -18,6 +27,11 @@ import zipfile
 
 import pytest
 
+from app.customers import repository as customers_repository
+from app.declarations import repository as declarations_repository
+from app.declarations import service as decl
+from app.production import repository as production_repository
+
 from tests.api._helpers import api_login
 from tests.api.test_production_api import _assert_error, _custom_role_user
 from tests.conftest import (
@@ -28,12 +42,21 @@ from tests.conftest import (
     TEST_PASSWORD,
     TEST_USERNAME,
 )
+from tests.core.test_declarations import _card, _cards_of, _count, _input, _owner, _reviewer_id
 from tests.web.test_declarations import (
     JPEG,
     PDF,
     PNG,
+    _approved,
     _attend,
+    _create_card,
+    _loss_approved,
+    _pending_recent,
+    _record,
+    _status,
     _store,
+    _submit,
+    _three_cards_one_flagged,
     _unflagged_pending,
     _with_photos,
 )
@@ -46,6 +69,8 @@ USERS = {
 CARD_SIDES = (("front", "image/jpeg", JPEG), ("back", "image/jpeg", JPEG), ("used_plates", "image/png", PNG))
 ID_PHOTOS = (("id_front", "image/jpeg", JPEG), ("id_back", "image/png", PNG))
 FAKE_PDF = b"%PDF-1.4 generated"
+LIST_URL = "/api/declarations"
+XHR = {"X-Requested-With": "XMLHttpRequest"}
 
 
 @pytest.fixture
@@ -262,3 +287,385 @@ class TestAccess:
         _assert_file(client.get(f"{base}/cards/{card_id}/photos/front"), "image/jpeg", JPEG)
         _assert_error(client.get(f"{base}/files/signature"), 404, "not_found")
 
+def _patch(client, declaration_id: int, body):
+    return client.patch(_base(declaration_id), json=body, headers=XHR)
+
+
+def _ok(resp) -> dict:
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.headers["Cache-Control"] == "no-store"
+    return resp.get_json()
+
+
+def _rejected(db_conn, name: str = "RITA RECHAZADA", plate: str = "RRR111") -> int:
+    declaration_id = _submit(db_conn, _input(
+        declarant=_owner(name=name), cards=[_card(plate_number=plate, transit_license=f"L-{plate}")],
+    ))
+    decl.reject_declaration(db_conn, declaration_id, _reviewer_id(db_conn), "datos falsos")
+    return declaration_id
+
+
+@pytest.fixture
+def stages(db_conn) -> dict[str, int]:
+    """One declaration per stage (committed): stage -> declaration id."""
+    ids = {
+        "to_review": _pending_recent(db_conn),
+        "awaiting_notarization": _loss_approved(db_conn),
+        "ready": _approved(db_conn),
+        "attended": _approved(db_conn, name="BETO ATENDIDO", plate="BBB222"),
+        "rejected": _rejected(db_conn),
+    }
+    _attend(db_conn, ids["attended"])
+    db_conn.commit()
+    return ids
+
+
+def _ids(body: dict) -> list[int]:
+    return [item["id"] for item in body["items"]]
+
+
+class TestReviewList:
+    def test_default_stage_is_to_review_with_every_count(self, client, stages):
+        body = _ok(_login(client, "admin").get(LIST_URL))
+        assert _ids(body) == [stages["to_review"]]
+        assert body["counts"] == {
+            "to_review": 1, "awaiting_notarization": 1, "ready": 1, "attended": 1, "rejected": 1, "all": 5,
+        }
+
+    @pytest.mark.parametrize("stage", ["to_review", "awaiting_notarization", "ready", "attended", "rejected"])
+    def test_each_stage(self, client, stages, stage):
+        body = _ok(_login(client, "point_of_sale").get(f"{LIST_URL}?stage={stage}"))
+        assert _ids(body) == [stages[stage]]
+        assert body["items"][0]["stage"] == stage
+
+    def test_all_returns_every_declaration_pending_first(self, client, stages):
+        body = _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all"))
+        assert sorted(_ids(body)) == sorted(stages.values())
+        assert _ids(body)[0] == stages["to_review"]
+
+    @pytest.mark.parametrize("reason", ["loss", "perdida", "PÉRDIDA"])
+    def test_reason_loss_keeps_the_declarations_with_a_loss_card(self, client, stages, reason):
+        body = _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all&reason={reason}"))
+        assert _ids(body) == [stages["awaiting_notarization"]]
+
+    def test_reason_deterioration_and_all(self, client, stages):
+        _login(client, "admin")
+        body = _ok(client.get(f"{LIST_URL}?stage=all&reason=deterioration"))
+        assert stages["awaiting_notarization"] not in _ids(body) and len(_ids(body)) == 4
+        assert len(_ids(_ok(client.get(f"{LIST_URL}?stage=all&reason=all")))) == 5
+
+    def test_search_filters_the_items_but_not_the_counts(self, client, stages):
+        body = _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all&q=luisa&reason=loss"))
+        assert _ids(body) == [stages["awaiting_notarization"]]
+        assert body["counts"]["all"] == 5 and body["counts"]["to_review"] == 1
+        assert _ok(client.get(f"{LIST_URL}?stage=all&q=NOEXISTE"))["items"] == []
+
+    @pytest.mark.parametrize("qs", ["stage=bogus", "reason=bogus", "stage=pending_review"])
+    def test_unknown_filter_is_400(self, client, clean_db, qs):
+        error = _assert_error(_login(client, "admin").get(f"{LIST_URL}?{qs}"), 400, "invalid_filter")
+        assert "no es válido" in error["message"]
+
+    def test_item_shape(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        (item,) = _ok(_login(client, "admin").get(LIST_URL))["items"]
+        assert item.pop("created_at").startswith("20")
+        assert "card_other_owner" in item.pop("review_flags")
+        assert item == {
+            "id": declaration_id, "stage": "to_review", "status": "pending_review", "acting_as": "GESTOR",
+            "declarant": {"name": "GESTORIA SUR", "document_type": "NIT", "document_number": "900123456"},
+            "cards": {
+                "card_count": 3, "plate_total": 4, "plates": ["ABC123", "DEF456", "GHI789"],
+                "reasons": [{"reason": "PÉRDIDA", "count": 1}, {"reason": "DETERIORO", "count": 2}],
+                "has_loss": True, "flagged_numbers": [2],
+            },
+            "attended_order": None,
+        }
+
+    def test_attended_order_of_an_attended_declaration(self, client, db_conn, stages):
+        record = _record(db_conn, stages["attended"])
+        assert record.production_order_id is not None
+        body = _ok(_login(client, "admin").get(f"{LIST_URL}?stage=attended"))
+        assert body["items"][0]["attended_order"] == {
+            "id": record.production_order_id, "order_number": "7001",
+            "production_status": production_repository.get_production_status(db_conn, record.production_order_id),
+        }
+
+    def test_one_order_lookup_for_the_whole_page(self, client, db_conn, stages, monkeypatch):
+        calls: list[set[int]] = []
+        real = production_repository.production_order_refs
+
+        def spy(conn, ids):
+            calls.append(set(ids))
+            return real(conn, ids)
+
+        monkeypatch.setattr(production_repository, "production_order_refs", spy)
+        _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all"))
+        assert calls == [{_record(db_conn, stages["attended"]).production_order_id}]
+
+
+DETAIL_KEYS = {
+    "id", "status", "stage", "acting_as", "created_at", "review_flags", "accepted_data_policy_at",
+    "accepts_marketing", "declarant", "gestor", "review_note", "reviewed_at", "reviewed_by", "cards", "files",
+    "pdf_url", "photos_zip_url", "plate_total", "notarization", "attended_order",
+}
+CARD_KEYS = {
+    "id", "number", "reason", "plate_quantity", "plate_number", "transit_license", "engine_number",
+    "chassis_number", "vehicle_type", "registered_in", "vehicle_brand", "owner_relation", "owner",
+    "review_flags", "flag_details", "plates_lost", "can_reassign", "customer", "ownership_card", "photos",
+}
+
+
+class TestReviewDetail:
+    def test_pending_flagged_declaration(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        body = _ok(_login(client, "admin").get(_base(declaration_id)))
+        assert set(body) == DETAIL_KEYS
+        assert (body["status"], body["stage"], body["acting_as"]) == ("pending_review", "to_review", "GESTOR")
+        assert body["declarant"]["name"] == "GESTORIA SUR" and body["declarant"]["municipality"] == "MEDELLÍN"
+        assert body["gestor"] is None and body["reviewed_by"] is None and body["plate_total"] == 4
+        assert body["pdf_url"] is None and body["attended_order"] is None
+        assert body["notarization"] == {"needed": False, "received": False, "received_at": None, "received_by": None}
+        cards = body["cards"]
+        assert [c["number"] for c in cards] == [1, 2, 3] and all(set(c) == CARD_KEYS for c in cards)
+        assert cards[1]["owner"]["name"] == "LUIS PEREZ" and cards[1]["owner_relation"] == "POSEEDOR"
+        (detail,) = cards[1]["flag_details"]
+        assert detail["flag"] == "card_other_owner" and detail["title"] and detail["lines"]
+        assert "OTRO DUENO" in " ".join(detail["lines"])
+        assert cards[0]["flag_details"] == cards[2]["flag_details"] == []
+        assert [c["can_reassign"] for c in cards] == [False, True, False]
+        assert all(c["customer"] is None and c["ownership_card"] is None for c in cards)
+
+    def test_after_approval_flag_details_are_empty_and_the_links_are_set(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        rows = _cards_of(db_conn, declaration_id)
+        db_conn.commit()
+        _login(client, "admin")
+        _ok(_patch(client, declaration_id, {"status": "approved", "reassign_card_ids": [rows[1].id]}))
+        body = _ok(client.get(_base(declaration_id)))
+        assert body["status"] == "approved" and body["pdf_url"] == f"{_base(declaration_id)}/pdf"
+        assert body["gestor"]["name"] == "GESTORIA SUR"
+        assert all(c["flag_details"] == [] and not c["can_reassign"] for c in body["cards"])
+        assert body["cards"][1]["customer"]["name"] == "LUIS PEREZ"
+        assert body["cards"][1]["ownership_card"]["plate_number"] == "DEF456"
+
+    def test_file_and_photo_urls_only_for_stored_files(self, client, db_conn, uploads):
+        declaration_id, card_id, _ = _full(db_conn, uploads)
+        _login(client, "admin")
+        base = _base(declaration_id)
+        body = _ok(client.get(base))
+        assert body["files"] == {kind: f"{base}/files/{kind}" for kind in ("signature", "notarized_pdf", "id_front", "id_back")}
+        assert body["cards"][0]["photos"] == {
+            side: f"{base}/cards/{card_id}/photos/{side}" for side in ("front", "back", "used_plates")
+        }
+        assert body["photos_zip_url"] == f"{base}/photos.zip"
+        with db_conn.cursor() as cur:
+            cur.execute(
+                "UPDATE declarations SET declarant_signature_path = NULL, notarized_pdf_path = NULL, "
+                "declarant_id_front_path = NULL, declarant_id_back_path = NULL WHERE id = %s", (declaration_id,),
+            )
+            cur.execute(
+                "UPDATE declaration_cards SET card_front_path = NULL, card_back_path = NULL, "
+                "used_plates_photo_path = NULL WHERE id = %s", (card_id,),
+            )
+        db_conn.commit()
+        body = _ok(client.get(base))
+        assert set(body["files"].values()) == {None}
+        assert set(body["cards"][0]["photos"].values()) == {None}
+        assert body["photos_zip_url"] is None
+
+    def test_attended_detail_has_the_order(self, client, db_conn, stages):
+        record = _record(db_conn, stages["attended"])
+        body = _ok(_login(client, "admin").get(_base(stages["attended"])))
+        assert body["stage"] == "attended"
+        assert body["attended_order"]["id"] == record.production_order_id
+        assert body["attended_order"]["order_number"] == "7001"
+
+    def test_unknown_id_is_404(self, client, clean_db):
+        _assert_error(_login(client, "admin").get(_base(999999)), 404, "not_found")
+
+
+class TestReviewApprove:
+    def test_clean_pending_is_approved_with_its_customer_and_card(self, client, db_conn, caplog):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        _login(client, "admin")
+        with caplog.at_level("INFO"):
+            body = _ok(_patch(client, declaration_id, {"status": "approved", "note": "  ok  "}))
+        assert (body["status"], body["stage"], body["review_note"]) == ("approved", "ready", "ok")
+        assert body["reviewed_by"] == TEST_USERNAME and body["reviewed_at"]
+        (card,) = body["cards"]
+        assert card["customer"]["name"] == "MARIA LOPEZ"
+        assert card["ownership_card"] == {"id": card["ownership_card"]["id"], "plate_number": "ABC123", "transit_license": "LIC-001"}
+        lines = [r.getMessage() for r in caplog.records if "declaration review" in r.getMessage()]
+        assert lines == [f"declaration review: user={TEST_USERNAME} declaration_id={declaration_id} decision=approve"]
+
+    def test_blank_note_is_stored_as_null(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        body = _ok(_patch(_login(client, "point_of_sale"), declaration_id, {"status": "approved", "note": "  "}))
+        assert body["review_note"] is None and body["reviewed_by"] == PUNTO_VENTA_USERNAME
+
+    def test_card_of_another_owner_is_409_without_reassign_and_moves_with_it(self, client, db_conn):
+        _create_card(db_conn, "OTRO DUENO")
+        declaration_id = _submit(db_conn)
+        (row,) = _cards_of(db_conn, declaration_id)
+        db_conn.commit()
+        customers_before = _count(db_conn, "customers")
+        _login(client, "admin")
+        error = _assert_error(_patch(client, declaration_id, {"status": "approved"}), 409, "review_conflict")
+        assert "ya existe a nombre de otro cliente" in error["message"]
+        assert _status(db_conn, declaration_id) == "pending_review"
+        assert _count(db_conn, "customers") == customers_before
+        assert all(r.customer_id is None for r in _cards_of(db_conn, declaration_id))
+
+        body = _ok(_patch(client, declaration_id, {"status": "approved", "reassign_card_ids": [row.id]}))
+        assert body["status"] == "approved"
+        (row,) = _cards_of(db_conn, declaration_id)
+        card = customers_repository.get_ownership_card(db_conn, row.ownership_card_id)
+        assert card is not None and card.customer_id == row.customer_id
+        assert customers_repository.get_customer(db_conn, row.customer_id).name == "MARIA LOPEZ"  # type: ignore[union-attr]
+
+    def test_reassign_id_of_another_declaration_is_409(self, client, db_conn):
+        other_id = _three_cards_one_flagged(db_conn)
+        foreign = _cards_of(db_conn, other_id)[1].id
+        declaration_id = _pending_recent(db_conn)
+        db_conn.commit()
+        resp = _patch(_login(client, "admin"), declaration_id, {"status": "approved", "reassign_card_ids": [foreign]})
+        assert "no pertenece" in _assert_error(resp, 409, "review_conflict")["message"]
+        assert _status(db_conn, declaration_id) == _status(db_conn, other_id) == "pending_review"
+
+
+class TestReviewReject:
+    def test_reject_with_note(self, client, db_conn, caplog):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        _login(client, "admin")
+        with caplog.at_level("INFO"):
+            body = _ok(_patch(client, declaration_id, {"status": "rejected", "note": "x"}))
+        assert (body["status"], body["stage"], body["review_note"]) == ("rejected", "rejected", "x")
+        assert all(c["flag_details"] == [] for c in body["cards"])
+        assert customers_repository.get_customer_by_name(db_conn, "GESTORIA SUR") is None
+        assert any("decision=reject" in r.getMessage() for r in caplog.records)
+
+    @pytest.mark.parametrize("body", [
+        {"status": "rejected", "note": "   "}, {"status": "rejected", "note": ""}, {"status": "rejected"},
+        {"status": "rejected", "note": None},
+    ])
+    def test_blank_or_missing_note_is_400_invalid_fields(self, client, db_conn, body):
+        declaration_id = _pending_recent(db_conn)
+        db_conn.commit()
+        error = _assert_error(_patch(_login(client, "admin"), declaration_id, body), 400, "invalid_fields")
+        assert error["fields"] == {"note": "Escribe una nota explicando el rechazo."}
+        assert _status(db_conn, declaration_id) == "pending_review"
+
+
+class TestAlreadyReviewed:
+    @pytest.mark.parametrize("body", [{"status": "approved"}, {"status": "rejected", "note": "x"}])
+    def test_reviewing_an_approved_or_rejected_declaration_is_409(self, client, db_conn, body):
+        approved_id, rejected_id = _approved(db_conn), _rejected(db_conn)
+        db_conn.commit()
+        _login(client, "admin")
+        for declaration_id, status in ((approved_id, "approved"), (rejected_id, "rejected")):
+            error = _assert_error(_patch(client, declaration_id, body), 409, "review_conflict")
+            assert "pendiente de revisión" in error["message"]
+            assert _status(db_conn, declaration_id) == status
+
+
+class TestReviewNotarized:
+    def test_mark_second_mark_and_undo(self, client, db_conn, caplog):
+        declaration_id = _loss_approved(db_conn)
+        db_conn.commit()
+        _login(client, "admin")
+        with caplog.at_level("INFO"):
+            body = _ok(_patch(client, declaration_id, {"notarized": True}))
+        notarization = body["notarization"]
+        assert notarization["needed"] and notarization["received"] and notarization["received_at"]
+        assert notarization["received_by"] == TEST_USERNAME and body["stage"] == "ready"
+        lines = [r.getMessage() for r in caplog.records if "declaration notarized" in r.getMessage()]
+        assert lines == [f"declaration notarized: user={TEST_USERNAME} declaration_id={declaration_id} received=True"]
+
+        second = _ok(_patch(_login(client, "point_of_sale"), declaration_id, {"notarized": True}))
+        assert second["notarization"] == notarization
+
+        undone = _ok(_patch(client, declaration_id, {"notarized": False}))
+        assert undone["notarization"] == {"needed": True, "received": False, "received_at": None, "received_by": None}
+        assert undone["stage"] == "awaiting_notarization"
+
+    def test_undo_of_an_unmarked_declaration_changes_nothing(self, client, db_conn):
+        declaration_id = _loss_approved(db_conn)
+        db_conn.commit()
+        body = _ok(_patch(_login(client, "admin"), declaration_id, {"notarized": False}))
+        assert body["notarization"]["received"] is False
+
+    def test_undo_after_attended_is_409(self, client, db_conn):
+        declaration_id = _loss_approved(db_conn)
+        decl.set_notarized(db_conn, declaration_id, None, received=True)
+        _attend(db_conn, declaration_id)
+        db_conn.commit()
+        error = _assert_error(_patch(_login(client, "admin"), declaration_id, {"notarized": False}), 409, "notarization_conflict")
+        assert error["message"] == "No se puede deshacer: esta declaración ya fue atendida por un pedido."
+        assert _record(db_conn, declaration_id).notarized_received_at is not None
+
+    @pytest.mark.parametrize("notarized", [True, False])
+    def test_not_eligible_is_409(self, client, db_conn, notarized):
+        ids = (_approved(db_conn), _pending_recent(db_conn))
+        db_conn.commit()
+        _login(client, "admin")
+        for declaration_id in ids:
+            error = _assert_error(_patch(client, declaration_id, {"notarized": notarized}), 409, "notarization_conflict")
+            assert "requieren autenticación notarial" in error["message"]
+            assert _record(db_conn, declaration_id).notarized_received_at is None
+
+
+class TestReviewErrors:
+    @pytest.mark.parametrize("body", [
+        [], "approved", 5,
+        {}, {"status": "approved", "notarized": True}, {"status": "approved", "nota": "x"},
+        {"status": "pending_review"}, {"status": 1}, {"status": None},
+        {"notarized": "yes"}, {"notarized": True, "note": "x"}, {"notarized": True, "reassign_card_ids": [1]},
+        {"status": "rejected", "note": "x", "reassign_card_ids": [1]},
+        {"status": "rejected", "note": 5},
+        {"status": "approved", "reassign_card_ids": "1"}, {"status": "approved", "reassign_card_ids": [True]},
+        {"status": "approved", "note": 5},
+    ])
+    def test_invalid_body_is_400_and_changes_nothing(self, client, db_conn, body):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        _assert_error(_patch(_login(client, "admin"), declaration_id, body), 400, "invalid_body")
+        assert _status(db_conn, declaration_id) == "pending_review"
+
+    def test_a_body_that_is_not_json_is_400(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        resp = _login(client, "admin").patch(
+            _base(declaration_id), data="status=approved", content_type="application/json", headers=XHR,
+        )
+        _assert_error(resp, 400, "invalid_body")
+
+    def test_unknown_id_is_404(self, client, clean_db):
+        _assert_error(_patch(_login(client, "admin"), 999999, {"status": "approved"}), 404, "not_found")
+
+    def test_patch_without_requested_with_is_403(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        resp = _login(client, "admin").patch(_base(declaration_id), json={"status": "approved"})
+        _assert_error(resp, 403, "missing_requested_with")
+        assert _status(db_conn, declaration_id) == "pending_review"
+
+    def test_no_token_is_401(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        _assert_error(client.get(LIST_URL), 401, "not_authenticated")
+        _assert_error(client.get(_base(declaration_id)), 401, "not_authenticated")
+        _assert_error(_patch(client, declaration_id, {"status": "approved"}), 401, "not_authenticated")
+
+    def test_production_is_403_on_every_review_endpoint(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        _login(client, "production")
+        _assert_error(client.get(LIST_URL), 403, "forbidden")
+        _assert_error(client.get(_base(declaration_id)), 403, "forbidden")
+        _assert_error(_patch(client, declaration_id, {"status": "approved"}), 403, "forbidden")
+        assert _status(db_conn, declaration_id) == "pending_review"

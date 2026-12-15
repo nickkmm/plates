@@ -19,6 +19,7 @@ Needs a real Postgres connection (`clean_db`/`db_conn`).
 from __future__ import annotations
 
 import io
+import uuid
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -26,6 +27,7 @@ from psycopg.rows import tuple_row
 
 from app.auth import repository as auth_repository
 from app.declarations import repository as declarations_repository
+from app.declarations.service import DeclarationInput
 from app.orders import repository as orders_repository
 from app.production import repository as production_repository
 from app.shared.timezones import BOGOTA_TZ
@@ -39,7 +41,8 @@ from tests.conftest import (
     TEST_USERNAME,
 )
 from tests.core.db._helpers import make_row
-from tests.web.test_declarations import _approved
+from tests.core.test_declarations import _card, _input, _owner
+from tests.web.test_declarations import _approved, _submit_approved
 from tests.web.test_uploads import png_bytes, signed_png
 
 LIST_URL = "/api/production-orders"
@@ -50,7 +53,16 @@ SUMMARY_KEYS = {
 DETAIL_KEYS = {
     "id", "order_number", "order_date", "customer", "delivery_date", "client_order_number",
     "tracking_number", "notes", "received_by", "status", "status_changed_at", "plates", "events",
-    "declaration_ids", "delivery",
+    "declaration_ids", "declarations", "delivery",
+}
+DECLARATION_KEYS = {
+    "id", "status", "declarant_name", "declarant_document_type", "declarant_document_number", "declarant_phone",
+    "has_id_front", "has_id_back", "cards",
+}
+CARD_KEYS = {
+    "id", "plate_number", "vehicle_type", "reason", "is_loss", "plate_quantity", "transit_license",
+    "engine_number", "chassis_number", "registered_in", "vehicle_brand", "has_front", "has_back",
+    "has_used_plates",
 }
 DELIVERY_KEYS = {
     "legacy", "received_by_name", "received_by_document", "delivered_at", "delivered_by", "has_signature",
@@ -58,7 +70,7 @@ DELIVERY_KEYS = {
 MSG_SIGNATURE_REQUIRED = "Para entregar el pedido se necesita la firma de quien recibe."
 PLATE_KEYS = {
     "id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand",
-    "is_voided", "is_plate_annulled", "is_batch_replacement",
+    "is_voided", "is_plate_annulled", "is_batch_replacement", "material",
 }
 EVENT_KEYS = {"type", "from_status", "to_status", "username", "created_at"}
 STATUSES = ("pending", "in_progress", "ready", "delivered")
@@ -410,6 +422,138 @@ class TestDetail:
 
     def test_no_token_is_401(self, client, db_conn):
         _assert_error(client.get(_url(_order(db_conn))), 401, "not_authenticated")
+
+
+def _declaration_with_photos(uploads) -> tuple[DeclarationInput, list[str]]:
+    """A declaration with the cédula and two cards (a DETERIORO with every
+    photo, a PÉRDIDA with only its front), its photo files stored; returns the
+    input and the stored names."""
+    uploads.mkdir(parents=True, exist_ok=True)
+    names = [f"{uuid.uuid4().hex}.jpg" for _ in range(5)]
+    for name in names:
+        (uploads / name).write_bytes(b"\xff\xd8\xff\xe0photo")
+    id_front, id_back, front, back, used = names
+    inp = _input(
+        declarant=_owner(name="MARIA LOPEZ", document_type="CÉDULA", document_number="1020304050", phone="3001112233"),
+        cards=[
+            _card(plate_number="ABC123", transit_license="LIC-001", front_file=front, back_file=back,
+                  used_plates_file=used),
+            _card(plate_number="DEF456", transit_license="LIC-002", reason="PÉRDIDA", plate_quantity=2,
+                  vehicle_type="MOTO PARTICULAR", engine_number=None, front_file=names[2], back_file=None,
+                  used_plates_file=None),
+        ],
+        id_front_file=id_front, id_back_file=id_back,
+    )
+    return inp, names
+
+
+class TestDetailDeclarations:
+    def test_a_linked_declaration_comes_back_with_every_field(self, admin, db_conn, uploads):
+        inp, names = _declaration_with_photos(uploads)
+        declaration_id = _submit_approved(db_conn, inp)
+        other_id = _approved(db_conn, name="OTRA PERSONA", plate="ZZZ999")
+        order_id = _order(db_conn, plates=({"plate_number": "ABC123", "plate_type": "CARRO PÚBLICO"},))
+        declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
+        db_conn.commit()
+
+        resp = admin.get(_url(order_id))
+        assert resp.status_code == 200
+        body = resp.get_json()
+        assert body["declaration_ids"] == [declaration_id]
+        assert other_id not in [d["id"] for d in body["declarations"]]
+        (declaration,) = body["declarations"]
+        assert set(declaration) == DECLARATION_KEYS
+        assert declaration["id"] == declaration_id
+        assert declaration["status"] == "approved"
+        assert (
+            declaration["declarant_name"], declaration["declarant_document_type"],
+            declaration["declarant_document_number"], declaration["declarant_phone"],
+        ) == ("MARIA LOPEZ", "CÉDULA", "1020304050", "3001112233")
+        assert (declaration["has_id_front"], declaration["has_id_back"]) == (True, True)
+        assert [set(c) for c in declaration["cards"]] == [CARD_KEYS, CARD_KEYS]
+        deterioration, loss = declaration["cards"]
+        assert deterioration["id"] and loss["id"] and deterioration["id"] != loss["id"]
+        assert (deterioration["plate_number"], deterioration["reason"], deterioration["is_loss"]) == (
+            "ABC123", "DETERIORO", False,
+        )
+        assert (deterioration["transit_license"], deterioration["engine_number"], deterioration["chassis_number"]) == (
+            "LIC-001", "ENG1", "CHA1",
+        )
+        assert (deterioration["vehicle_type"], deterioration["registered_in"], deterioration["vehicle_brand"]) == (
+            "CARRO PARTICULAR", "MEDELLÍN", "MAZDA",
+        )
+        assert (deterioration["has_front"], deterioration["has_back"], deterioration["has_used_plates"]) == (
+            True, True, True,
+        )
+        assert (loss["plate_number"], loss["reason"], loss["is_loss"], loss["plate_quantity"]) == (
+            "DEF456", "PÉRDIDA", True, 2,
+        )
+        assert (loss["vehicle_type"], loss["engine_number"]) == ("MOTO PARTICULAR", None)
+        assert (loss["has_front"], loss["has_back"], loss["has_used_plates"]) == (True, False, False)
+        assert body["plates"][0]["material"] == "PÚBLICO"
+
+        text = resp.get_data(as_text=True)
+        assert "_path" not in text
+        for name in names:
+            assert name not in text
+        for private in ("sig.png", "1.1.1.1", "submitter_ip", "review_note", "owner_data", "signature_file"):
+            assert private not in text
+
+    def test_a_declaration_without_photos_has_false_flags(self, admin, db_conn):
+        inp = _input(
+            cards=[_card(front_file=None, back_file=None, used_plates_file=None)],
+            id_front_file=None, id_back_file=None,
+        )
+        declaration_id = _submit_approved(db_conn, inp)
+        order_id = _order(db_conn)
+        declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
+        db_conn.commit()
+        (declaration,) = admin.get(_url(order_id)).get_json()["declarations"]
+        assert (declaration["has_id_front"], declaration["has_id_back"]) == (False, False)
+        (card,) = declaration["cards"]
+        assert (card["has_front"], card["has_back"], card["has_used_plates"], card["is_loss"]) == (
+            False, False, False, False,
+        )
+
+    def test_an_order_without_declarations_has_an_empty_list(self, admin, db_conn):
+        body = admin.get(_url(_order(db_conn))).get_json()
+        assert (body["declaration_ids"], body["declarations"]) == ([], [])
+
+    @pytest.mark.parametrize("plate_type,material", [
+        ("CARRO PARTICULAR", "CARRO PARTICULAR"), ("MOTO CARRO PARTICULAR", "MOTO PARTICULAR"),
+        ("REMOLQUE", "PÚBLICO"),
+    ])
+    def test_each_plate_has_its_material(self, admin, db_conn, plate_type, material):
+        order_id = _order(db_conn, plates=({"plate_number": "ABC123", "plate_type": plate_type},))
+        assert admin.get(_url(order_id)).get_json()["plates"][0]["material"] == material
+
+    def test_a_production_view_user_gets_the_same_data_but_not_the_pdf(self, client, db_conn, uploads):
+        inp, _names = _declaration_with_photos(uploads)
+        declaration_id = _submit_approved(db_conn, inp)
+        order_id = _order(db_conn)
+        declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
+        _custom_role_user(db_conn, ("production.view",))
+        assert api_login(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200
+        as_admin = client.get(_url(order_id)).get_json()["declarations"]
+        assert api_login(client, PUNTO_VENTA_USERNAME, PUNTO_VENTA_PASSWORD).status_code == 200
+        resp = client.get(_url(order_id))
+        assert resp.status_code == 200
+        assert resp.get_json()["declarations"] == as_admin
+        assert client.get(f"/api/declarations/{declaration_id}/pdf").status_code == 404
+
+    def test_the_new_fields_come_back_from_the_step_and_delivery_endpoints(self, production, db_conn, uploads):
+        declaration_id = _approved(db_conn)
+        order_id = _order(db_conn)
+        declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
+        db_conn.commit()
+        body = _step(production, order_id, "advance", "pending").get_json()
+        assert [d["id"] for d in body["declarations"]] == [declaration_id]
+        assert body["plates"][0]["material"] == "CARRO PARTICULAR"
+        _set_status(db_conn, order_id, "ready")
+        db_conn.commit()
+        body = _deliver(production, order_id).get_json()
+        assert [d["id"] for d in body["declarations"]] == [declaration_id]
+        assert body["delivery"]["has_signature"] is True
 
 
 class TestEvents:

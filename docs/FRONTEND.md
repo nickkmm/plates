@@ -356,8 +356,8 @@ Reference: Odoo Manufacturing kanban and Shop Floor, Square's order views.
 The board is `src/app/(app)/production/` and `src/features/production/`,
 for `production.view` (a signed-in user without it gets "Sin permiso para
 esta pantalla"). nginx sends `/production` to Next and answers the old
-`/produccion` with a 301; the order detail `/produccion/<id>` is still the
-read-only Flask page, which the card's number links to with a full page load.
+`/produccion` with a 301, and the old Flask order detail `/produccion/<id>`
+with a 301 to `/production?order=<id>`, the order panel.
 
 - **Pattern:** Kanban / Board, with the list as a view mode of the same page.
   `PageHeader` "Producción" with the view switch (*Tablero* / *Lista*) and
@@ -368,7 +368,9 @@ read-only Flask page, which the card's number links to with a full page load.
   empty, with one line ("Sin pedidos en realización"; "Ningún pedido coincide
   con los filtros" while a filter is on). Below `lg` they scroll sideways
   with snap inside their own container; the page never does.
-- **Card:** the N.º de pedido (a link to the detail; the card itself is not a
+- **Card:** the N.º de pedido (a link to `/production?order=<id>` that keeps
+  the other params and opens the order panel with no page load; plain text
+  on the wall display; the card itself is not a
   link), the customer (truncated, full text as tooltip), up to three plates
   through `<Plate>` and "y N placas más" (a plate without a number shows its
   type), a delivery-date badge (`danger` "Vencida, dd/mm/yyyy" before today
@@ -394,7 +396,7 @@ read-only Flask page, which the card's number links to with a full page load.
   "Pedido <n.º> pasó a <estado>" offers *Deshacer* (the opposite step).
 - **Freshness:** `useProductionOrders(filters)` refetches every 30 s and on
   window focus.
-- **URL state** (`nuqs`): `view` (`board` by default, or `list`), `q`
+- **URL state** (`nuqs`): `order` (the open order panel), `view` (`board` by default, or `list`), `q`
   (the always-visible search by order number or plate), `customer`, `from`
   and `to` (the delivery-date range) and `display=wall`. The filters apply
   to both views. "Filtros" shows the customer field and the
@@ -406,7 +408,30 @@ read-only Flask page, which the card's number links to with a full page load.
   and the card being dragged, as three contexts (state, setters, drag).
 - **List view:** `DataTable` with N.º de pedido, Cliente, Placas, Entrega
   (the card's badge), Declaración and Estado (`StatusBadge`); a click or
-  `Enter` on a row opens the detail (a full page load).
+  `Enter` on a row opens the order panel.
+- **Order panel** (`?order=<id>`, over the board or the list, not on the
+  wall display): `OrderDetailPanel({ orderId, open, onClose })`, a
+  `SidePanel` "Pedido <n.º>" with the customer as description, loaded with
+  `useProductionOrder` (skeleton, "No encontramos este pedido" with *Cerrar*
+  on a 404, the error with *Reintentar* otherwise). Closing it (X, `Esc`,
+  *Cerrar*) clears `order`; a reload or a shared link reopens it. Sections:
+  the status badge ("Pedido anulado" when a plate is voided) and the order
+  data (Fecha, Cliente, Fecha de entrega, Referencia del cliente, Guía,
+  Observaciones, Recoge; "Sin dato" when missing); **Placas**, every plate
+  with Tipo, Placa (a range shows both plates), Cantidad, Ciudad, Material,
+  Motivo, Marca del vehículo and Placa anulada, voided ones marked
+  "Anulada", in a frame that scrolls sideways; **Historial**, oldest first,
+  a step back marked "Devolución"; one **Declaración #<id>** per linked
+  declaration (declarant, the cédula photos and each ownership card with its
+  data, a `danger` badge for `PÉRDIDA` and its photos; "Descargar PDF" only
+  for `declarations.review` on an approved one); and **Entrega** once
+  delivered (who received it, when, who delivered it and the signature on a
+  white surface, or "Entregado sin firma (antes de la firma digital)"). The
+  photos are `PhotoThumbnail`s (`src/components/`): a lazy thumbnail that
+  opens the full-size photo in a dialog with "Abrir en una pestaña nueva".
+  The footer has the card's steps (`mayAdvance` / `mayUndo`): *Entregar*
+  closes the panel and opens the `DeliveryPanel` (one sheet at a time) and
+  undoing a delivery asks first; `production.view` alone sees no buttons.
 - **Wall display** (`?display=wall`, a bookmarkable URL): the board in a
   full-viewport layer over the shell (no sidebar, no top bar), with larger
   type and plates (`<Plate size="lg">`), read-only, refreshing every 30 s

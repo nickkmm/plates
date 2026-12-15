@@ -1,5 +1,6 @@
 import { DndContext } from "@dnd-kit/core";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { BoardColumn } from "./board-column";
 import { OrderCard } from "./order-card";
 import { TODAY, dayFromToday, storyOrder } from "./story-fixtures";
@@ -18,11 +19,13 @@ const meta = {
   args: { status: "pending", count: 0, emptyMessage: "Sin pedidos por realizar" },
   decorators: [
     (Story) => (
-      <DndContext>
-        <div className="flex max-w-80">
-          <Story />
-        </div>
-      </DndContext>
+      <NuqsTestingAdapter>
+        <DndContext>
+          <div className="flex max-w-80">
+            <Story />
+          </div>
+        </DndContext>
+      </NuqsTestingAdapter>
     ),
   ],
 } satisfies Meta<typeof BoardColumn>;
