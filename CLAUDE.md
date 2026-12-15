@@ -131,9 +131,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   access-token cookie); depends on no domain package.
 - `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
   public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules and the download helpers (`service.py`), the
-  file download JSON API (`api.py`, `/api/declarations`, path models in
-  `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+  submission and review rules, the flag explanations and the download helpers
+  (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
+  list, detail and PATCH (approve, reject, notarized) beside the file
+  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates

@@ -379,6 +379,17 @@ def list_declarations(
         return cur.fetchall()
 
 
+def count_declarations_by_stage(conn: psycopg.Connection[DictRow]) -> dict[str, int]:
+    """{stage: number of declarations} for every STAGES value (0 when none),
+    in ONE query built from the same SQL as list_declarations(stage=...)."""
+    columns = ", ".join(f"count(*) FILTER (WHERE {_STAGE_SQL[stage]}) AS {stage}" for stage in STAGES)
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {columns} FROM declarations d")
+        row = cur.fetchone()
+        assert row is not None, "an aggregate without GROUP BY always yields a row"
+        return {stage: int(row[stage]) for stage in STAGES}
+
+
 def count_recent_by_ip(conn: psycopg.Connection[DictRow], ip: str, *, since: datetime) -> int:
     """How many declarations came from `ip` at or after `since` -- the data
     behind the public form's per-IP rate limit."""

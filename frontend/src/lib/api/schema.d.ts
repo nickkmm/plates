@@ -175,6 +175,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/declarations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff review list: declarations filtered by stage, reason or search, with the stage counts */
+        get: operations["declarations_api_list_declarations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/declarations/{declaration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One declaration as the staff review screen shows it */
+        get: operations["declarations_api_get_declaration__int_declaration_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve or reject a pending declaration, or mark or undo its notarized copy */
+        patch: operations["declarations_api_update_declaration__int_declaration_id__patch"];
+        trace?: never;
+    };
     "/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}": {
         parameters: {
             query?: never;
@@ -542,6 +577,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AttendedOrderOut
+         * @description The production order that attended the declaration.
+         */
+        AttendedOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+            /** Production Status */
+            production_status: string;
+        };
+        /**
          * BlankPreparationCreate
          * @description A new Alistamiento: a quantity of one material, with an optional
          *     YYYY-MM-DD date and who prepared it.
@@ -582,6 +629,38 @@ export interface components {
             prepared_by: string | null;
             /** Quantity */
             quantity: number;
+        };
+        /**
+         * CardPhotosOut
+         * @description The URL of each stored card photo, null when none is stored.
+         */
+        CardPhotosOut: {
+            /** Back */
+            back: string | null;
+            /** Front */
+            front: string | null;
+            /** Used Plates */
+            used_plates: string | null;
+        };
+        /**
+         * CardSummaryOut
+         * @description `plates` every plate number in card order; `reasons` the cards per
+         *     reason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards
+         *     with review flags.
+         */
+        CardSummaryOut: {
+            /** Card Count */
+            card_count: number;
+            /** Flagged Numbers */
+            flagged_numbers: number[];
+            /** Has Loss */
+            has_loss: boolean;
+            /** Plate Total */
+            plate_total: number;
+            /** Plates */
+            plates: string[];
+            /** Reasons */
+            reasons: components["schemas"]["ReasonCountOut"][];
         };
         /** CashSummaryDayOut */
         CashSummaryDayOut: {
@@ -662,6 +741,13 @@ export interface components {
             /** Type */
             type: string | null;
         };
+        /** CustomerRefOut */
+        CustomerRefOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** CustomerSummary */
         CustomerSummary: {
             /** Document Number */
@@ -738,6 +824,191 @@ export interface components {
              */
             type: string | null;
         };
+        /** DeclarantSummaryOut */
+        DeclarantSummaryOut: {
+            /** Document Number */
+            document_number: string;
+            /** Document Type */
+            document_type: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * DeclarationApprove
+         * @description Approve a pending declaration. `reassign_card_ids` are card ids (of
+         *     this declaration) whose existing ownership card belongs to another
+         *     customer and moves to the declared owner; a blank note is null.
+         */
+        DeclarationApprove: {
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /**
+             * Reassign Card Ids
+             * @default []
+             */
+            reassign_card_ids: number[];
+            /**
+             * Status
+             * @constant
+             */
+            status: "approved";
+        };
+        /**
+         * DeclarationCardOut
+         * @description One ownership card as declared. `flag_details` explains each flag
+         *     while the declaration is pending ([] after the review); `plates_lost` is
+         *     the client's "Perdí mis placas" without a used-plates photo; `customer`
+         *     and `ownership_card` are set once approved.
+         */
+        DeclarationCardOut: {
+            /** Can Reassign */
+            can_reassign: boolean;
+            /** Chassis Number */
+            chassis_number: string | null;
+            customer: components["schemas"]["CustomerRefOut"] | null;
+            /** Engine Number */
+            engine_number: string | null;
+            /** Flag Details */
+            flag_details: components["schemas"]["FlagDetailOut"][];
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            owner: components["schemas"]["PersonOut"];
+            /** Owner Relation */
+            owner_relation: string | null;
+            ownership_card: components["schemas"]["OwnershipCardRefOut"] | null;
+            photos: components["schemas"]["CardPhotosOut"];
+            /** Plate Number */
+            plate_number: string;
+            /** Plate Quantity */
+            plate_quantity: number;
+            /** Plates Lost */
+            plates_lost: boolean;
+            /** Reason */
+            reason: string;
+            /** Registered In */
+            registered_in: string | null;
+            /** Review Flags */
+            review_flags: string[];
+            /** Transit License */
+            transit_license: string;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+            /** Vehicle Type */
+            vehicle_type: string | null;
+        };
+        /**
+         * DeclarationFilesOut
+         * @description The URL of each stored file of the declaration, null when none is stored.
+         */
+        DeclarationFilesOut: {
+            /** Id Back */
+            id_back: string | null;
+            /** Id Front */
+            id_front: string | null;
+            /** Notarized Pdf */
+            notarized_pdf: string | null;
+            /** Signature */
+            signature: string | null;
+        };
+        /** DeclarationList */
+        DeclarationList: {
+            counts: components["schemas"]["StageCountsOut"];
+            /** Items */
+            items: components["schemas"]["DeclarationSummaryOut"][];
+        };
+        /**
+         * DeclarationNotarized
+         * @description Mark (true) or undo (false) that the notarized copy came back.
+         */
+        DeclarationNotarized: {
+            /** Notarized */
+            notarized: boolean;
+        };
+        /**
+         * DeclarationOut
+         * @description One declaration as the staff review screen shows it. `reviewed_by` is
+         *     a username; `pdf_url` is set only once approved; `photos_zip_url` only
+         *     when a cédula or card photo is stored.
+         */
+        DeclarationOut: {
+            /** Accepted Data Policy At */
+            accepted_data_policy_at: string | null;
+            /** Accepts Marketing */
+            accepts_marketing: boolean | null;
+            /** Acting As */
+            acting_as: string;
+            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            /** Cards */
+            cards: components["schemas"]["DeclarationCardOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            declarant: components["schemas"]["PersonOut"];
+            files: components["schemas"]["DeclarationFilesOut"];
+            gestor: components["schemas"]["CustomerRefOut"] | null;
+            /** Id */
+            id: number;
+            notarization: components["schemas"]["NotarizationOut"];
+            /** Pdf Url */
+            pdf_url: string | null;
+            /** Photos Zip Url */
+            photos_zip_url: string | null;
+            /** Plate Total */
+            plate_total: number;
+            /** Review Flags */
+            review_flags: string[];
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * DeclarationReject
+         * @description Reject a pending declaration; the note is required.
+         */
+        DeclarationReject: {
+            /** Note */
+            note: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "rejected";
+        };
+        /** DeclarationSummaryOut */
+        DeclarationSummaryOut: {
+            /** Acting As */
+            acting_as: string;
+            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            cards: components["schemas"]["CardSummaryOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            declarant: components["schemas"]["DeclarantSummaryOut"];
+            /** Id */
+            id: number;
+            /** Review Flags */
+            review_flags: string[];
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -766,6 +1037,15 @@ export interface components {
         /** FieldErrorResponse */
         FieldErrorResponse: {
             error: components["schemas"]["FieldErrorDetail"];
+        };
+        /** FlagDetailOut */
+        FlagDetailOut: {
+            /** Flag */
+            flag: string;
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
         };
         /**
          * InventoryMaterialOut
@@ -879,6 +1159,20 @@ export interface components {
             orders: components["schemas"]["MissingPriceOrderOut"][];
             /** Plate Count */
             plate_count: number;
+        };
+        /**
+         * NotarizationOut
+         * @description `needed`: approved with a PÉRDIDA card; `received_by` a username.
+         */
+        NotarizationOut: {
+            /** Needed */
+            needed: boolean;
+            /** Received */
+            received: boolean;
+            /** Received At */
+            received_at: string | null;
+            /** Received By */
+            received_by: string | null;
         };
         /** OrderCustomerOut */
         OrderCustomerOut: {
@@ -1068,6 +1362,15 @@ export interface components {
             /** Vehicle Type */
             vehicle_type: string | null;
         };
+        /** OwnershipCardRefOut */
+        OwnershipCardRefOut: {
+            /** Id */
+            id: number;
+            /** Plate Number */
+            plate_number: string;
+            /** Transit License */
+            transit_license: string;
+        };
         /** PasswordSet */
         PasswordSet: {
             /** Password */
@@ -1096,6 +1399,25 @@ export interface components {
             code: string;
             /** Label */
             label: string;
+        };
+        /** PersonOut */
+        PersonOut: {
+            /** Address */
+            address: string;
+            /** Document Number */
+            document_number: string;
+            /** Document Type */
+            document_type: string;
+            /** Email */
+            email: string;
+            /** Municipality */
+            municipality: string;
+            /** Name */
+            name: string;
+            /** Neighborhood */
+            neighborhood: string;
+            /** Phone */
+            phone: string;
         };
         /** PlateTypePriceList */
         PlateTypePriceList: {
@@ -1301,6 +1623,13 @@ export interface components {
             /** Plate Type */
             plate_type: string;
         };
+        /** ReasonCountOut */
+        ReasonCountOut: {
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
         /** RoleCreate */
         RoleCreate: {
             /** Label */
@@ -1364,6 +1693,24 @@ export interface components {
              * @default null
              */
             permissions: string[] | null;
+        };
+        /**
+         * StageCountsOut
+         * @description Declarations per stage, whatever the reason filter or search.
+         */
+        StageCountsOut: {
+            /** All */
+            all: number;
+            /** Attended */
+            attended: number;
+            /** Awaiting Notarization */
+            awaiting_notarization: number;
+            /** Ready */
+            ready: number;
+            /** Rejected */
+            rejected: number;
+            /** To Review */
+            to_review: number;
         };
         /** StatusConflictDetail */
         StatusConflictDetail: {
@@ -1934,6 +2281,177 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_list_declarations_get: {
+        parameters: {
+            query?: {
+                stage?: string | null;
+                reason?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_get_declaration__int_declaration_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declaration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_update_declaration__int_declaration_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declaration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclarationApprove"] | components["schemas"]["DeclarationReject"] | components["schemas"]["DeclarationNotarized"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
