@@ -37,6 +37,12 @@ folder is where that switch lives.
   and the old order detail `/produccion/<id>` to `/production?order=<id>`
   (the order panel). Nothing else under `/produccion/` is routed: the old
   declaration photo URLs reach Flask and answer 404.
+- `cash-summary.conf`: it sends exactly `/cash-summary` to Next and answers
+  the old Spanish URLs with a 301 that keeps the range: `/cuadre` to
+  `/cash-summary?from=<desde>&to=<hasta>` and `/cuadre/pdf` to
+  `/api/cash-summary/pdf?from=<desde>&to=<hasta>` (an absent `desde` or
+  `hasta` arrives blank, which means today). Flask no longer serves either
+  path.
 - `inventory.conf`: it sends exactly `/inventory` to Next. Flask no longer
   serves `/inventory` or `/inventory/alistado`, and neither gets a redirect.
 - `users.conf`: it sends exactly `/users` to Next and answers the old

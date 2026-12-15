@@ -18,7 +18,7 @@ import { useSession } from "@/lib/auth";
 // The two actions of docs/FRONTEND.md, "App shell", each behind its permission.
 const ACTIONS: readonly (PaletteCommand & { permission: string })[] = [
   { id: "new-order", label: "Nuevo pedido", href: "/ingest", legacy: true, icon: PlusIcon, permission: "orders.capture" },
-  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cuadre", legacy: true, icon: CalculatorIcon, permission: "cash_summary.view" },
+  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cash-summary", legacy: false, icon: CalculatorIcon, permission: "cash_summary.view" },
 ];
 
 // The palette, connected: "Ir a" (every entry the user may open), "Acciones"

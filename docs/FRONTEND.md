@@ -489,11 +489,58 @@ Reference: inbox-style triage (list on the left, item on the right).
 - **Declarations:** photos with zoom, approve or reject with `A` / `R`,
   auto-advance to the next pending one.
 
-### Cash summary (`/cuadre` today)
+### Cash summary (`/cash-summary`)
 
-- KPI cards: total and total per payment method for the range.
-- Date range presets: *Hoy*, *Ayer*, *Esta semana*, *Este mes*, custom.
-- Detail table and PDF download.
+A read-only report, `src/app/(app)/cash-summary/` and
+`src/features/cash-summary/`, for `cash_summary.view` (a signed-in user
+without it, or one the API answers 403, gets "Sin permiso para esta
+pantalla"). It reads the cash summary API (`docs/WEB.md`, "Cash summary
+endpoints"). nginx sends `/cash-summary` to Next and answers the old
+`/cuadre` and `/cuadre/pdf` with a 301 that keeps the range
+(`desde`/`hasta` become `from`/`to`; the PDF one goes to
+`/api/cash-summary/pdf`).
+
+- **Pattern:** Analytics / Reporting (report runner): `PageHeader` "Cuadre de
+  caja" with *Descargar PDF*, the range controls, the missing-price notice,
+  the KPI cards and the detail, all on one page. No intro paragraph.
+- **URL state** (`nuqs`): `from` and `to` (`YYYY-MM-DD`, the API's
+  names). Absent or blank means today, so `/cash-summary` is always today's
+  report. A reload or a shared link shows the same range.
+- **Range controls:** the presets *Hoy*, *Ayer*, *Esta semana* (Monday to
+  today) and *Este mes* (from the 1st), from `lib/dates.ts` on
+  `todayInBogota()`, and a `DateRangePicker` ("Fechas del cuadre") for a
+  custom range. A preset writes its dates to the URL, except *Hoy*, which
+  clears them. The preset equal to the current range is pressed
+  (`aria-pressed`); the picker shows the range. Every control is 44px tall.
+- **KPI cards:** "Total" first, on its own row, with an info button whose tooltip
+  says "No incluye placas anuladas" (on hover and on focus), then one card
+  per payment method present in the range, in the API's order and labeled
+  as stored (`EFECTIVO`, ..., `SIN FORMA DE PAGO`). Amounts go through
+  `formatCurrency`. With no orders only "Total" (`$ 0`) shows. The
+  method cards share one row and wrap on narrow screens (two per row on a
+  phone); each row stretches to the full width, so none is left half empty.
+- **Missing-price notice:** when plates have no price, one warning line
+  above the cards, "2 placas sin precio no están en el total." (singular
+  "1 placa sin precio no está en el total."), and *Ver pedidos*, a popover
+  listing "Pedido <N.º>" links to the Flask `/records/<id>` (a full page
+  load). The plate type of each missing plate is not shown: the API lists
+  orders only. A filtered Pedidos link replaces the popover once Pedidos
+  moves to Next.
+- **Detail:** one section per day (`formatDate` heading) with a table of
+  Forma de pago, Placas, Cantidad and Total (numbers right-aligned) and a
+  "Subtotal" row. Below `sm` the Cantidad column is hidden, so Forma de
+  pago, Placas and Total fit a phone with no sideways scroll. An empty
+  range shows "Sin pedidos en estas fechas" with *Cambiar fechas*, which
+  moves the focus to the presets.
+- **PDF:** *Descargar PDF* fetches `/api/cash-summary/pdf` through the API
+  client (so an expired access token is refreshed first) and saves it as
+  `cuadre_<from>_<to>.pdf`; the button is disabled while it runs, and a
+  failure is a toast with the API's message.
+- **States:** a 400 (a malformed date, or `from` after `to`) shows the
+  API's message in one `FormBanner` at the top, with no cards, notice,
+  table or PDF button, and the range controls stay usable. Any other error
+  shows its message and "Reintentar". Loading is a skeleton of the cards
+  and a table inside the page frame.
 
 ### Public declaration form (`/declaracion` today)
 

@@ -58,7 +58,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Administración",
     items: [
       { id: "prices", label: "Precios", href: "/prices", permission: "pricing.manage", icon: TagsIcon, legacy: false },
-      { id: "cuadre", label: "Cuadre de caja", href: "/cuadre", permission: "cash_summary.view", icon: CalculatorIcon, legacy: true },
+      { id: "cash-summary", label: "Cuadre de caja", href: "/cash-summary", permission: "cash_summary.view", icon: CalculatorIcon, legacy: false },
       { id: "users", label: "Usuarios", href: "/users", permission: "users.manage", icon: UserCogIcon, legacy: false },
     ],
   },
@@ -68,7 +68,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 // mirrors NAV_ITEMS in app/web/navigation.py (landing_url()); keep both equal.
 export const LANDING_ORDER: readonly string[] = [
   "ingest",
-  "cuadre",
+  "cash-summary",
   "declaraciones",
   "production",
   "review",

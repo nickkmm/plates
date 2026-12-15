@@ -23,8 +23,8 @@ It also covers the SQL of the customers, pricing and inventory domains
 (`app/customers/repository/`, `app/pricing/repository.py`,
 `app/inventory/repository.py`), and the rules and SQL of the production
 domain (`app/production/service.py`, `app/production/repository.py`) and
-the cash summary domain (`app/cash_summary/service.py`); their routes are in
-[`WEB.md`](WEB.md).
+the cash summary domain (`app/cash_summary/service.py`); their routes and
+JSON APIs are in [`WEB.md`](WEB.md).
 
 It also covers the orders domain, `app/orders/`: the ingestion pipeline
 (`app/orders/service.py`), the pedido parsers (`app/orders/pdf_extract.py`,
@@ -810,7 +810,8 @@ holds no SQL: its two queries live in the orders domain
 (`app/orders/repository/plates.py`: `cash_summary_buckets` and
 `unpriced_plates`) and are reached through the thin wrappers of the same
 names in `app/orders/service.py`. The JSON API (`app/cash_summary/api.py`,
-`/api/cash-summary`, see [`WEB.md`](WEB.md)) uses the helpers below.
+`/api/cash-summary`, see [`WEB.md`](WEB.md)) uses the helpers below; the
+Next.js `/cash-summary` screen reads that API (the Jinja `/cuadre` is gone).
 
 | Function | What it does |
 |---|---|
