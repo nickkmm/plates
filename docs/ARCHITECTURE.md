@@ -59,8 +59,8 @@ status transitions) and `repository.py` (the production-status SQL);
 `app/cash_summary/` holds `routes.py` and `service.py` (the aggregation and
 its PDF). `app/production/` imports `app.orders` for the order data and
 `app.declarations` (its repository and the declaration-file constants of
-`app.declarations.service`), and the cash summary queries read
-`plates` and `production_orders` directly.
+`app.declarations.service`), and the cash summary service reads
+`plates` and `production_orders` through `app/orders/service.py`.
 
 The orders domain, `app/orders/`, holds the point of sale, records and
 duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,

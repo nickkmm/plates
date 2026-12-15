@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from typing import Any
 
 import psycopg
 from psycopg import sql
@@ -15,6 +17,7 @@ from psycopg.rows import DictRow, class_row
 
 from app.customers.repository.ownership_cards import relink_plates
 from app.shared.models import ExtractedRow
+from app.shared.normalize import clean_plate
 
 
 @dataclass
@@ -215,6 +218,7 @@ def order_detail(conn: psycopg.Connection[DictRow], order_id: int) -> tuple[dict
             SELECT p.id, p.plate_type, p.plate_number, p.plate_to, p.quantity,
                    p.is_batch_replacement, p.is_voided, p.is_plate_annulled, p.city,
                    p.unit_price, p.reason, p.vehicle_brand,
+                   COALESCE(p.is_possible_duplicate, false) AS is_possible_duplicate,
                    p.ownership_card_id, oc.transit_license AS card_transit_license
             FROM plates p
             LEFT JOIN ownership_cards oc ON oc.id = p.ownership_card_id
@@ -343,3 +347,124 @@ def search_orders_by_number(
             (needle, limit),
         )
         return cur.fetchall()
+
+
+@dataclass
+class OrderListRow:
+    """One order of the orders API list and export (app/orders/api.py).
+
+    `plate_count` is the sum of every plate's quantity (the /records
+    "Placas" column). `total` is the order's money: unit_price * quantity
+    over its live plates (neither voided nor annulled), an unpriced plate
+    left out, 0 when nothing counts. `is_possible_duplicate` is true when
+    any of its plates is flagged.
+    """
+
+    id: int
+    order_number: str
+    order_date: date
+    requested_by: str
+    cities: list[str]
+    plate_count: int
+    total: Decimal
+    payment_method: str | None
+    production_status: str
+    is_possible_duplicate: bool
+
+
+# The one home of the orders API's totals rule (the cash summary's rule:
+# SUM skips a NULL unit_price). Concatenated with +, not .format(), for the
+# same '{}' reason as _ORDER_SUMMARY_SELECT.
+_ORDER_LIST_SELECT = sql.SQL(
+    """
+    SELECT o.id, o.order_number, o.order_date, o.requested_by,
+           COALESCE(
+               array_agg(DISTINCT p.city) FILTER (WHERE p.city IS NOT NULL),
+               '{}'
+           ) AS cities,
+           COALESCE(SUM(p.quantity), 0) AS plate_count,
+           COALESCE(
+               SUM(p.unit_price * p.quantity) FILTER (
+                   WHERE NOT COALESCE(p.is_voided, false) AND NOT COALESCE(p.is_plate_annulled, false)
+               ),
+               0
+           ) AS total,
+           o.payment_method, o.production_status,
+           COALESCE(bool_or(p.is_possible_duplicate), false) AS is_possible_duplicate
+    FROM production_orders o
+    LEFT JOIN plates p ON p.order_id = o.id
+    """
+)
+
+
+def list_orders(
+    conn: psycopg.Connection[DictRow], *, date_from: date | None = None, date_to: date | None = None,
+    customer: str | None = None, payment_method: str | None = None, production_status: str | None = None,
+    query: str | None = None, plate_number: str | None = None, order_number: str | None = None,
+    limit: int | None = None,
+) -> list[OrderListRow]:
+    """Orders for the orders API, every filter combined with AND (None or
+    blank = no filter), newest first like recent_orders, at most `limit`
+    (None = every one).
+
+    `date_from` / `date_to` are inclusive bounds on order_date. `customer`
+    keeps the orders whose requested_by contains it (stripped,
+    case-insensitive). `payment_method` and `production_status` match
+    exactly. `query` matches like /records: order_number contains it
+    stripped, or any plate's plate_number or plate_to contains it cleaned
+    with clean_plate. `plate_number` keeps the orders with a non-voided
+    plate of exactly that number (find_orders_for_plate's rule; the caller
+    cleans it) and `order_number` the orders of exactly that number
+    (find_orders_by_number's rule).
+    """
+    where: list[sql.Composable] = []
+    params: list[Any] = []
+    if date_from is not None:
+        where.append(sql.SQL("o.order_date >= %s"))
+        params.append(date_from)
+    if date_to is not None:
+        where.append(sql.SQL("o.order_date <= %s"))
+        params.append(date_to)
+    if customer and customer.strip():
+        where.append(sql.SQL("o.requested_by ILIKE %s"))
+        params.append(f"%{customer.strip()}%")
+    if payment_method is not None:
+        where.append(sql.SQL("o.payment_method = %s"))
+        params.append(payment_method)
+    if production_status is not None:
+        where.append(sql.SQL("o.production_status = %s"))
+        params.append(production_status)
+    if query and query.strip():
+        where.append(sql.SQL(
+            "(o.order_number ILIKE %s OR EXISTS (SELECT 1 FROM plates qp WHERE qp.order_id = o.id"
+            " AND (qp.plate_number ILIKE %s OR qp.plate_to ILIKE %s)))"
+        ))
+        needle = f"%{clean_plate(query)}%"
+        params.extend([f"%{query.strip()}%", needle, needle])
+    if plate_number is not None:
+        where.append(sql.SQL(
+            "EXISTS (SELECT 1 FROM plates np WHERE np.order_id = o.id"
+            " AND np.plate_number = %s AND np.is_voided = false)"
+        ))
+        params.append(plate_number)
+    if order_number is not None:
+        where.append(sql.SQL("o.order_number = %s"))
+        params.append(order_number)
+    statement: sql.Composable = _ORDER_LIST_SELECT
+    if where:
+        statement += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(where)
+    statement += _ORDER_SUMMARY_GROUP_ORDER
+    if limit is not None:
+        statement += sql.SQL(" LIMIT %s")
+        params.append(limit)
+    with conn.cursor(row_factory=class_row(OrderListRow)) as cur:
+        cur.execute(statement, params)
+        return cur.fetchall()
+
+
+def get_order_list_row(conn: psycopg.Connection[DictRow], order_id: int) -> OrderListRow | None:
+    """The list row of one order (its plate_count and total), or None when it
+    does not exist."""
+    with conn.cursor(row_factory=class_row(OrderListRow)) as cur:
+        cur.execute(_ORDER_LIST_SELECT + sql.SQL(" WHERE o.id = %s GROUP BY o.id"), (order_id,))
+        return cur.fetchone()

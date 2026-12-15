@@ -218,6 +218,108 @@
         "title": "CardSummaryOut",
         "type": "object"
       },
+      "CashSummaryDayOut": {
+        "properties": {
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CashSummaryRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_date",
+          "subtotal",
+          "rows"
+        ],
+        "title": "CashSummaryDayOut",
+        "type": "object"
+      },
+      "CashSummaryOut": {
+        "description": "The cash summary of [from, to]; every money value is whole pesos.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CashSummaryDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "missing_price": {
+            "$ref": "#/components/schemas/MissingPriceOut"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totals_by_payment_method": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodTotalOut"
+            },
+            "title": "Totals By Payment Method",
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "total",
+          "totals_by_payment_method",
+          "days",
+          "missing_price"
+        ],
+        "title": "CashSummaryOut",
+        "type": "object"
+      },
+      "CashSummaryRowOut": {
+        "description": "One (order_date, payment_method) bucket; `total` is whole pesos.",
+        "properties": {
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payment_method",
+          "plate_count",
+          "quantity",
+          "total"
+        ],
+        "title": "CashSummaryRowOut",
+        "type": "object"
+      },
       "CustomerList": {
         "properties": {
           "items": {
@@ -1437,6 +1539,47 @@
         "title": "ManagedUserOut",
         "type": "object"
       },
+      "MatchedPlateOut": {
+        "description": "A plate an exact `plate_number` lookup matched.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "plate_number": {
+            "title": "Plate Number",
+            "type": "string"
+          },
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "plate_number",
+          "plate_type",
+          "quantity",
+          "city"
+        ],
+        "title": "MatchedPlateOut",
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "permissions": {
@@ -1473,6 +1616,46 @@
           "username"
         ],
         "title": "MeUser",
+        "type": "object"
+      },
+      "MissingPriceOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "MissingPriceOrderOut",
+        "type": "object"
+      },
+      "MissingPriceOut": {
+        "description": "The plates with no unit_price, left out of every total, and their orders.",
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/MissingPriceOrderOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plate_count",
+          "orders"
+        ],
+        "title": "MissingPriceOut",
         "type": "object"
       },
       "NotarizationOut": {
@@ -1517,6 +1700,609 @@
           "received_by"
         ],
         "title": "NotarizationOut",
+        "type": "object"
+      },
+      "OrderCustomerOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "document_relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Relation"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "municipality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipality"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "neighborhood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neighborhood"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "document_type",
+          "document_number",
+          "document_relation",
+          "phone",
+          "email",
+          "address",
+          "neighborhood",
+          "municipality"
+        ],
+        "title": "OrderCustomerOut",
+        "type": "object"
+      },
+      "OrderDeclarationOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "OrderDeclarationOut",
+        "type": "object"
+      },
+      "OrderList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "OrderList",
+        "type": "object"
+      },
+      "OrderOut": {
+        "description": "One order: its point-of-sale header, its customer (null when it has\nnone), every plate, its count and total (as in the list), its production\nstatus, status history and delivery (null unless delivered), and its\nlinked declarations. `is_voided` is true when any plate is voided.",
+        "properties": {
+          "client_order_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Order Number"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "declarations": {
+            "items": {
+              "$ref": "#/components/schemas/OrderDeclarationOut"
+            },
+            "title": "Declarations",
+            "type": "array"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionDeliveryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Date"
+          },
+          "dispatched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched By"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_voided": {
+            "title": "Is Voided",
+            "type": "boolean"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          },
+          "plates": {
+            "items": {
+              "$ref": "#/components/schemas/OrderPlateOut"
+            },
+            "title": "Plates",
+            "type": "array"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
+          },
+          "receipt_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Number"
+          },
+          "receipt_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Type"
+          },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "tracking_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Number"
+          }
+        },
+        "required": [
+          "id",
+          "order_number",
+          "order_date",
+          "requested_by",
+          "receipt_type",
+          "receipt_number",
+          "payment_method",
+          "tracking_number",
+          "client_order_number",
+          "delivery_date",
+          "payment_date",
+          "dispatched_by",
+          "received_by",
+          "notes",
+          "is_voided",
+          "customer",
+          "plates",
+          "plate_count",
+          "total",
+          "production_status",
+          "events",
+          "delivery",
+          "declarations"
+        ],
+        "title": "OrderOut",
+        "type": "object"
+      },
+      "OrderPlateOut": {
+        "description": "One plate of the order, voided ones included; `unit_price` in whole\npesos (null when unpriced).",
+        "properties": {
+          "card_transit_license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Transit License"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_batch_replacement": {
+            "title": "Is Batch Replacement",
+            "type": "boolean"
+          },
+          "is_plate_annulled": {
+            "title": "Is Plate Annulled",
+            "type": "boolean"
+          },
+          "is_possible_duplicate": {
+            "title": "Is Possible Duplicate",
+            "type": "boolean"
+          },
+          "is_voided": {
+            "title": "Is Voided",
+            "type": "boolean"
+          },
+          "ownership_card_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership Card Id"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Brand"
+          }
+        },
+        "required": [
+          "id",
+          "plate_type",
+          "plate_number",
+          "plate_to",
+          "quantity",
+          "city",
+          "reason",
+          "vehicle_brand",
+          "unit_price",
+          "is_voided",
+          "is_plate_annulled",
+          "is_batch_replacement",
+          "is_possible_duplicate",
+          "ownership_card_id",
+          "card_transit_license"
+        ],
+        "title": "OrderPlateOut",
+        "type": "object"
+      },
+      "OrderSummaryOut": {
+        "description": "One order of the list. `plate_count` is the sum of every plate's\nquantity; `total` is in whole pesos, over the plates neither voided nor\nannulled, an unpriced plate left out. `matched_plates` holds the plates an\nexact `plate_number` lookup matched ([] without one).",
+        "properties": {
+          "cities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
+          "customer": {
+            "title": "Customer",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_possible_duplicate": {
+            "title": "Is Possible Duplicate",
+            "type": "boolean"
+          },
+          "matched_plates": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedPlateOut"
+            },
+            "title": "Matched Plates",
+            "type": "array"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "plate_count": {
+            "title": "Plate Count",
+            "type": "integer"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "order_number",
+          "order_date",
+          "customer",
+          "cities",
+          "plate_count",
+          "total",
+          "payment_method",
+          "production_status",
+          "is_possible_duplicate",
+          "matched_plates"
+        ],
+        "title": "OrderSummaryOut",
         "type": "object"
       },
       "OwnershipCardList": {
@@ -1658,6 +2444,24 @@
           "password_confirm"
         ],
         "title": "PasswordSet",
+        "type": "object"
+      },
+      "PaymentMethodTotalOut": {
+        "properties": {
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payment_method",
+          "total"
+        ],
+        "title": "PaymentMethodTotalOut",
         "type": "object"
       },
       "PermissionList": {
@@ -2904,6 +3708,181 @@
         ]
       }
     },
+    "/api/cash-summary": {
+      "get": {
+        "operationId": "cash_summary_api_get_cash_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cash summary of a date range: totals per day and payment method, and the plates without price",
+        "tags": [
+          "cash_summary"
+        ]
+      }
+    },
+    "/api/cash-summary/pdf": {
+      "get": {
+        "operationId": "cash_summary_api_get_cash_summary_pdf_pdf_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cash summary of a date range as a PDF, the same file as /cuadre/pdf",
+        "tags": [
+          "cash_summary"
+        ]
+      }
+    },
     "/api/customers": {
       "get": {
         "operationId": "customers_api_list_customers_get",
@@ -3818,6 +4797,464 @@
         "summary": "The stock of each material and the newest Alistamientos",
         "tags": [
           "inventory"
+        ]
+      }
+    },
+    "/api/orders": {
+      "get": {
+        "operationId": "orders_api_list_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Customer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payment_method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Payment Method"
+            }
+          },
+          {
+            "in": "query",
+            "name": "production_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Production Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plate_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plate Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Order Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Orders filtered by date, customer, payment method, production status, search or exact lookup",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/export.xlsx": {
+      "get": {
+        "operationId": "orders_api_export_orders_export_xlsx_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Customer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payment_method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Payment Method"
+            }
+          },
+          {
+            "in": "query",
+            "name": "production_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Production Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plate_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plate Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Order Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The orders as an Excel workbook"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The filtered orders as an Excel workbook",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/{order_id}": {
+      "get": {
+        "operationId": "orders_api_get_order__int_order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "One order with its customer, plates, total, production status and declarations",
+        "tags": [
+          "orders"
         ]
       }
     },
@@ -5117,6 +6554,9 @@
       "name": "auth"
     },
     {
+      "name": "cash_summary"
+    },
+    {
       "name": "customers"
     },
     {
@@ -5127,6 +6567,9 @@
     },
     {
       "name": "inventory"
+    },
+    {
+      "name": "orders"
     },
     {
       "name": "production"

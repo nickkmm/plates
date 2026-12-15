@@ -13,12 +13,13 @@ contract that applies to every function here.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 import psycopg
-from psycopg.rows import DictRow
+from psycopg.rows import DictRow, class_row
 
 from app.customers.repository.ownership_cards import card_id_for_order_plate
 from app.pricing.repository import current_prices
@@ -61,6 +62,38 @@ def find_orders_for_plate(conn: psycopg.Connection[DictRow], plate_number: str) 
             ORDER BY o.order_date
             """,
             (plate_number,),
+        )
+        return cur.fetchall()
+
+
+@dataclass
+class MatchedPlate:
+    """A plate an exact plate_number lookup of the orders API matched."""
+
+    order_id: int
+    id: int
+    plate_number: str
+    plate_type: str
+    quantity: int
+    city: str | None
+
+
+def plates_with_number(
+    conn: psycopg.Connection[DictRow], order_ids: Collection[int], plate_number: str,
+) -> list[MatchedPlate]:
+    """The non-voided plates of those orders with exactly this plate_number
+    (find_orders_for_plate's rule), by id; [] without querying for no order."""
+    if not order_ids:
+        return []
+    with conn.cursor(row_factory=class_row(MatchedPlate)) as cur:
+        cur.execute(
+            """
+            SELECT p.order_id, p.id, p.plate_number, p.plate_type, p.quantity, p.city
+            FROM plates p
+            WHERE p.order_id = ANY(%s) AND p.plate_number = %s AND p.is_voided = false
+            ORDER BY p.id
+            """,
+            (list(order_ids), plate_number),
         )
         return cur.fetchall()
 
@@ -351,3 +384,56 @@ def delete_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:
                     "UPDATE plates SET is_possible_duplicate = false WHERE id = %s",
                     (remaining[0]["id"],),
                 )
+
+
+
+def cash_summary_buckets(
+    conn: psycopg.Connection[DictRow], *, desde: date, hasta: date, missing_label: str
+) -> list[DictRow]:
+    """The cuadre de caja buckets of [desde, hasta]: one row per (order_date,
+    payment_method) with n_plates, total_qty and total (NULL when none of its
+    plates has a unit_price), ordered by order_date then payment_method.
+
+    A NULL payment_method falls into `missing_label`; voided and annulled
+    plates are left out, and SUM() skips the plates with no unit_price. See
+    app/cash_summary/service.py for the rules.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT o.order_date,
+                   COALESCE(o.payment_method, %(missing_label)s) AS payment_method,
+                   count(*) AS n_plates,
+                   COALESCE(SUM(p.quantity), 0) AS total_qty,
+                   SUM(p.unit_price * p.quantity) AS total
+            FROM plates p
+            JOIN production_orders o ON o.id = p.order_id
+            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
+              AND p.is_voided = false
+              AND p.is_plate_annulled = false
+            GROUP BY o.order_date, COALESCE(o.payment_method, %(missing_label)s)
+            ORDER BY o.order_date, 2
+            """,
+            {"missing_label": missing_label, "desde": desde, "hasta": hasta},
+        )
+        return cur.fetchall()
+
+
+def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:
+    """The live plates of [desde, hasta] with no unit_price, as order_id,
+    order_number and plate_type, ordered by order_date, order_number, id."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT o.id AS order_id, o.order_number, p.plate_type
+            FROM plates p
+            JOIN production_orders o ON o.id = p.order_id
+            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
+              AND p.is_voided = false
+              AND p.is_plate_annulled = false
+              AND p.unit_price IS NULL
+            ORDER BY o.order_date, o.order_number, p.id
+            """,
+            {"desde": desde, "hasta": hasta},
+        )
+        return cur.fetchall()

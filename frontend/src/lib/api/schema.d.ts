@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cash-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range: totals per day and payment method, and the plates without price */
+        get: operations["cash_summary_api_get_cash_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-summary/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range as a PDF, the same file as /cuadre/pdf */
+        get: operations["cash_summary_api_get_cash_summary_pdf_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -253,6 +287,57 @@ export interface paths {
         };
         /** The stock of each material and the newest Alistamientos */
         get: operations["inventory_api_get_inventory_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Orders filtered by date, customer, payment method, production status, search or exact lookup */
+        get: operations["orders_api_list_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The filtered orders as an Excel workbook */
+        get: operations["orders_api_export_orders_export_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One order with its customer, plates, total, production status and declarations */
+        get: operations["orders_api_get_order__int_order_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -576,6 +661,55 @@ export interface components {
             plates: string[];
             /** Reasons */
             reasons: components["schemas"]["ReasonCountOut"][];
+        };
+        /** CashSummaryDayOut */
+        CashSummaryDayOut: {
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Rows */
+            rows: components["schemas"]["CashSummaryRowOut"][];
+            /** Subtotal */
+            subtotal: number;
+        };
+        /**
+         * CashSummaryOut
+         * @description The cash summary of [from, to]; every money value is whole pesos.
+         */
+        CashSummaryOut: {
+            /** Days */
+            days: components["schemas"]["CashSummaryDayOut"][];
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            missing_price: components["schemas"]["MissingPriceOut"];
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /** Total */
+            total: number;
+            /** Totals By Payment Method */
+            totals_by_payment_method: components["schemas"]["PaymentMethodTotalOut"][];
+        };
+        /**
+         * CashSummaryRowOut
+         * @description One (order_date, payment_method) bucket; `total` is whole pesos.
+         */
+        CashSummaryRowOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Plate Count */
+            plate_count: number;
+            /** Quantity */
+            quantity: number;
+            /** Total */
+            total: number;
         };
         /** CustomerList */
         CustomerList: {
@@ -980,6 +1114,22 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * MatchedPlateOut
+         * @description A plate an exact `plate_number` lookup matched.
+         */
+        MatchedPlateOut: {
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Plate Number */
+            plate_number: string;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+        };
         /** MeResponse */
         MeResponse: {
             /** Permissions */
@@ -992,6 +1142,23 @@ export interface components {
             id: number;
             /** Username */
             username: string;
+        };
+        /** MissingPriceOrderOut */
+        MissingPriceOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+        };
+        /**
+         * MissingPriceOut
+         * @description The plates with no unit_price, left out of every total, and their orders.
+         */
+        MissingPriceOut: {
+            /** Orders */
+            orders: components["schemas"]["MissingPriceOrderOut"][];
+            /** Plate Count */
+            plate_count: number;
         };
         /**
          * NotarizationOut
@@ -1006,6 +1173,170 @@ export interface components {
             received_at: string | null;
             /** Received By */
             received_by: string | null;
+        };
+        /** OrderCustomerOut */
+        OrderCustomerOut: {
+            /** Address */
+            address: string | null;
+            /** Document Number */
+            document_number: string | null;
+            /** Document Relation */
+            document_relation: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: number;
+            /** Municipality */
+            municipality: string | null;
+            /** Name */
+            name: string | null;
+            /** Neighborhood */
+            neighborhood: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /** OrderDeclarationOut */
+        OrderDeclarationOut: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+        };
+        /** OrderList */
+        OrderList: {
+            /** Items */
+            items: components["schemas"]["OrderSummaryOut"][];
+        };
+        /**
+         * OrderOut
+         * @description One order: its point-of-sale header, its customer (null when it has
+         *     none), every plate, its count and total (as in the list), its production
+         *     status, status history and delivery (null unless delivered), and its
+         *     linked declarations. `is_voided` is true when any plate is voided.
+         */
+        OrderOut: {
+            /** Client Order Number */
+            client_order_number: string | null;
+            customer: components["schemas"]["OrderCustomerOut"] | null;
+            /** Declarations */
+            declarations: components["schemas"]["OrderDeclarationOut"][];
+            delivery: components["schemas"]["ProductionDeliveryOut"] | null;
+            /** Delivery Date */
+            delivery_date: string | null;
+            /** Dispatched By */
+            dispatched_by: string | null;
+            /** Events */
+            events: components["schemas"]["ProductionEventOut"][];
+            /** Id */
+            id: number;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Payment Date */
+            payment_date: string | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Plate Count */
+            plate_count: number;
+            /** Plates */
+            plates: components["schemas"]["OrderPlateOut"][];
+            /** Production Status */
+            production_status: string;
+            /** Receipt Number */
+            receipt_number: string | null;
+            /** Receipt Type */
+            receipt_type: string | null;
+            /** Received By */
+            received_by: string | null;
+            /** Requested By */
+            requested_by: string;
+            /** Total */
+            total: number;
+            /** Tracking Number */
+            tracking_number: string | null;
+        };
+        /**
+         * OrderPlateOut
+         * @description One plate of the order, voided ones included; `unit_price` in whole
+         *     pesos (null when unpriced).
+         */
+        OrderPlateOut: {
+            /** Card Transit License */
+            card_transit_license: string | null;
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Is Batch Replacement */
+            is_batch_replacement: boolean;
+            /** Is Plate Annulled */
+            is_plate_annulled: boolean;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Ownership Card Id */
+            ownership_card_id: number | null;
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Unit Price */
+            unit_price: number | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+        };
+        /**
+         * OrderSummaryOut
+         * @description One order of the list. `plate_count` is the sum of every plate's
+         *     quantity; `total` is in whole pesos, over the plates neither voided nor
+         *     annulled, an unpriced plate left out. `matched_plates` holds the plates an
+         *     exact `plate_number` lookup matched ([] without one).
+         */
+        OrderSummaryOut: {
+            /** Cities */
+            cities: string[];
+            /** Customer */
+            customer: string;
+            /** Id */
+            id: number;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Matched Plates */
+            matched_plates: components["schemas"]["MatchedPlateOut"][];
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Plate Count */
+            plate_count: number;
+            /** Production Status */
+            production_status: string;
+            /** Total */
+            total: number;
         };
         /** OwnershipCardList */
         OwnershipCardList: {
@@ -1046,6 +1377,13 @@ export interface components {
             password: string;
             /** Password Confirm */
             password_confirm: string;
+        };
+        /** PaymentMethodTotalOut */
+        PaymentMethodTotalOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Total */
+            total: number;
         };
         /** PermissionList */
         PermissionList: {
@@ -1611,6 +1949,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cash_summary_api_get_cash_summary_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSummaryOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cash_summary_api_get_cash_summary_pdf_pdf_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -2256,6 +2694,168 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_list_orders_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                customer?: string | null;
+                payment_method?: string | null;
+                production_status?: string | null;
+                q?: string | null;
+                plate_number?: string | null;
+                order_number?: string | null;
+                limit?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_export_orders_export_xlsx_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                customer?: string | null;
+                payment_method?: string | null;
+                production_status?: string | null;
+                q?: string | null;
+                plate_number?: string | null;
+                order_number?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orders as an Excel workbook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_get_order__int_order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -468,6 +468,18 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null` | **200** the stored customer: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list, a `document_number` with no `document_type` on the merged customer: `document_type` "Elige el tipo de documento para este número."; a type with no number is fine; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
+**Cash summary endpoints** (`app/cash_summary/api.py`, rules in
+`app/cash_summary/service.py`, the same ones as `/cuadre`). Both need
+`cash_summary.view`. Every answer carries `Cache-Control: no-store`; both
+also answer **401** `not_authenticated` without a valid access token and
+**403** `forbidden` without the permission. `from` and `to` are inclusive
+`YYYY-MM-DD` order dates; a blank or missing one is today in Colombia.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/cash-summary?from=&to=` | — | **200** `{"from", "to", "total", "totals_by_payment_method": [{"payment_method", "total"}], "days": [{"order_date", "subtotal", "rows": [{"payment_method", "plate_count", "quantity", "total"}]}], "missing_price": {"plate_count", "orders": [{"id", "order_number"}]}}`: the days by `order_date` and their rows by payment method, a NULL one as `SIN FORMA DE PAGO`; `totals_by_payment_method` sums each method over the range, ordered by name; voided and annulled plates count nowhere; a plate with no `unit_price` adds 0 to every total and is counted in `missing_price.plate_count`, its order listed once in `missing_price.orders` (first appearance order). Every money value is whole pesos, rounded half up from its own exact `Decimal`; **400** `invalid_filter` for a `from` or `to` that is not a valid `YYYY-MM-DD` date ("La fecha inicial no es válida. Usa el formato AAAA-MM-DD." / "La fecha final no es válida. ...") or a `from` after `to` ("La fecha inicial no puede ser posterior a la final. Cambia una de las dos e intenta de nuevo.") |
+| GET | `/api/cash-summary/pdf?from=&to=` | — | **200** the `/cuadre/pdf` file of the range (`application/pdf`, attachment `cuadre_<from>_<to>.pdf`, `X-Content-Type-Options: nosniff`); **400** `invalid_filter` as above, before any PDF work |
+
 **Pricing endpoints** (`app/pricing/api.py`, rules in `app/pricing/service.py`).
 GET needs `pricing.manage` or `orders.capture` (the point of sale suggests
 the price of each plate); PUT needs `pricing.manage`. Every answer carries
@@ -540,6 +552,49 @@ unchanged and writes nothing. Dates are ISO 8601.
 | GET | `/api/declarations?stage=&reason=&q=` | — | **200** `{"items": [{"id", "stage", "status", "acting_as", "created_at", "declarant": {"name", "document_type", "document_number"}, "review_flags", "cards": {"card_count", "plate_total", "plates", "reasons": [{"reason", "count"}], "has_loss", "flagged_numbers"}, "attended_order": {"id", "order_number", "production_status"} \| null}], "counts": {"to_review", "awaiting_notarization", "ready", "attended", "rejected", "all"}}`, pending first and then newest first. `stage` one of `to_review` (default), `awaiting_notarization`, `ready`, `attended`, `rejected`, `all`; `reason` `all` (default), `loss` or `deterioration` (also `perdida` / `deterioro`): a declaration matches when any card has it; `q` part of the declarant's, a card's or a linked customer's name, document, plate or transit licence. `plates` holds every plate in card order, `reasons` the cards per reason with PÉRDIDA first, `flagged_numbers` the 1-based numbers of the flagged cards. `counts` ignore `q` and `reason`; **400** `invalid_filter` for an unknown `stage` or `reason` |
 | GET | `/api/declarations/{declaration_id}` | — | **200** `{"id", "status", "stage", "acting_as", "created_at", "review_flags", "accepted_data_policy_at", "accepts_marketing", "declarant", "gestor", "review_note", "reviewed_at", "reviewed_by", "cards", "files", "pdf_url", "photos_zip_url", "plate_total", "notarization", "attended_order"}`: `declarant` the declared person (`name`, `document_type`, `document_number`, `address`, `neighborhood`, `municipality`, `phone`, `email`); `gestor` `{"id", "name"}` of the linked customer or `null`; `reviewed_by` a username; each card `{"id", "number", "reason", "plate_quantity", "plate_number", "transit_license", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand", "owner_relation", "owner", "review_flags", "flag_details": [{"flag", "title", "lines"}], "plates_lost", "can_reassign", "customer", "ownership_card", "photos": {"front", "back", "used_plates"}}` (`flag_details` only while `pending_review`, else `[]`); `files` `{"signature", "notarized_pdf", "id_front", "id_back"}`; every file and photo is the URL of its download endpoint below when the file is stored, else `null`; `pdf_url` only when approved; `photos_zip_url` only when a cédula or card photo is stored; `notarization` `{"needed", "received", "received_at", "received_by"}` (`needed`: approved with a PÉRDIDA card); **404** `not_found` |
 | PATCH | `/api/declarations/{declaration_id}` | exactly one of `{"status": "approved", "note"?: str \| null, "reassign_card_ids"?: [int]}`, `{"status": "rejected", "note": str}`, `{"notarized": bool}` | **200** the declaration as the GET detail answers it. Approve creates or links the customers and ownership cards (`reassign_card_ids` are card ids of this declaration whose ownership card moves from another customer; a blank note is `null`); reject needs a note; `notarized` marks (`true`, a second mark keeps the first stamp) or undoes (`false`) the notarized copy. **400** `invalid_body` (not a JSON object, a wrong type, an unknown key, both `status` and `notarized` or neither, a `status` other than the two, `note` or `reassign_card_ids` with `notarized`, `reassign_card_ids` with `rejected`); **400** `invalid_fields` (`FieldErrorResponse`) with `fields.note` for a missing or blank rejection note; **404** `not_found`; **409** `review_conflict` when the approval or rejection is refused (not pending, a card of another customer without reassignment, a type conflict, a reassign id of another declaration, ...); **409** `notarization_conflict` when the declaration is not approved with a PÉRDIDA card, or for an undo once an order attended it |
+
+**Orders endpoints** (`app/orders/api.py`, models in `app/orders/schemas.py`,
+rules in `app/orders/service.py`). Read-only. Reads need `records.view`;
+the list also accepts `orders.capture`, but a user without `records.view`
+gets **403** `forbidden` unless `plate_number` or `order_number` is
+non-blank (the point of sale's exact lookups). Every answer, errors and the
+workbook included, carries `Cache-Control: no-store`; every endpoint also
+answers **401** `not_authenticated` without a valid access token and **403**
+`forbidden` without the permission. Money is whole pesos (rounded half up).
+An order's `total` is `SUM(unit_price * quantity)` over its plates that are
+neither `is_voided` nor `is_plate_annulled`, an unpriced plate left out (the
+cash summary rule), 0 when nothing counts; `plate_count` is the sum of every
+plate's `quantity` (the /records "Placas" column). Production and
+declarations data come through those domains' services.
+
+The list and the export take the same filters, every one optional (blank:
+absent) and combined with AND:
+
+| Parameter | Filter |
+|---|---|
+| `from`, `to` | inclusive `YYYY-MM-DD` bounds on `order_date` |
+| `customer` | a case-insensitive part of `requested_by` |
+| `payment_method` | any spelling of a payment method (`credito` finds `CRÉDITO`), matched exactly once canonicalized |
+| `production_status` | one of `pending`, `in_progress`, `ready`, `delivered` |
+| `q` | like /records: part of the order number, or part of a plate's `plate_number` or `plate_to` (`abc 1` finds `ABC123`) |
+| `plate_number` | exact: the order holds a non-voided plate with that number (cleaned: `abc 123` is `ABC123`), `find_orders_for_plate`'s rule |
+| `order_number` | exact (stripped): `100` does not find `1001` |
+| `limit` | list only: 1 to 500, default 50 |
+
+A bad filter answers **400** `invalid_filter` with its message: a bad date
+«La fecha del filtro no es válida. Usa el formato AAAA-MM-DD.», `from` after
+`to` «La fecha inicial no puede ser posterior a la fecha final.», an unknown
+payment method «La forma de pago del filtro no es válida. Elige una de la
+lista.», an unknown status «El estado del filtro no es válido. Elige uno de la
+lista.», a bad `limit` «El límite tiene que ser un número entre 1 y 500.».
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=` | — | **200** `{"items": [{"id", "order_number", "order_date", "customer", "cities", "plate_count", "total", "payment_method", "production_status", "is_possible_duplicate", "matched_plates"}]}`, newest first (`order_date`, `created_at`, `id`, as /records); `customer` is `requested_by`, `cities` the distinct cities of its plates, `is_possible_duplicate` true when any plate is flagged; with `plate_number`, `matched_plates` lists the plates the lookup matched, each `{"id", "plate_number", "plate_type", "quantity", "city"}`, otherwise `[]`; **400** `invalid_filter` |
+| GET | `/api/orders/{order_id}` | — | **200** `{"id", "order_number", "order_date", "requested_by", "receipt_type", "receipt_number", "payment_method", "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by", "received_by", "notes", "is_voided", "customer", "plates", "plate_count", "total", "production_status", "events", "delivery", "declarations"}`: the point-of-sale header; `is_voided` true when any plate is voided; `customer` `null` without `customer_id`, otherwise `{"id", "name", "type", "document_type", "document_number", "document_relation", "phone", "email", "address", "neighborhood", "municipality"}`; every plate by id, voided ones included, `{"id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand", "unit_price", "is_voided", "is_plate_annulled", "is_batch_replacement", "is_possible_duplicate", "ownership_card_id", "card_transit_license"}` (`unit_price` whole pesos or `null`); `events` and `delivery` as `GET /api/production-orders/{order_id}` answers them; `declarations` the linked ones by id, `[{"id", "status"}]`. Needs `records.view`; **404** `not_found` |
+| GET | `/api/orders/export.xlsx?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=` | — | Needs `records.view` (`orders.capture` alone gets **403**, even with a lookup). **200** every matching order (no limit; `limit` is ignored), `attachment` `pedidos_<from>_<to>.xlsx` (a missing `from` is `inicio`, a missing `to` today in Colombia), `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`: one sheet, a header row `Fecha`, `Orden`, `Cliente`, `Ciudad`, `Placas`, `Total`, `Forma de pago`, `Estado de producción`, `Posible duplicado`, then one row per order in list order: the date as a date, the cities joined with `, `, plates and total as numbers, a blank payment method when there is none, the status's Spanish label, `Sí`/`No`; every text cell is written as a literal string, so a value starting with `=` is never a formula; **400** `invalid_filter` |
+
+`/export.xlsx` never reaches the detail: `{order_id}` only takes an integer.
 
 **Declaration file endpoints** (`app/declarations/api.py`, path models in
 `app/declarations/schemas.py`). The downloads of a declaration, answered
