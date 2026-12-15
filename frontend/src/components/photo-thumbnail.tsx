@@ -20,7 +20,7 @@ export function PhotoThumbnail({ src, label }: PhotoThumbnailProps) {
   return (
     <Dialog>
       <DialogTrigger
-        aria-label={label}
+        aria-label={failed ? `${label}: ${FAILED}` : label}
         className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-xs text-muted-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {failed ? (
