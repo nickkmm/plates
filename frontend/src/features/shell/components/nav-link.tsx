@@ -33,7 +33,7 @@ export function NavLink({ item, active, collapsed = false, onNavigate, count }: 
         {collapsed && shownCount !== null && (
           <span
             aria-hidden="true"
-            className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-foreground px-1 text-center text-[0.625rem] leading-4 font-semibold text-background tabular-nums"
+            className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-foreground px-1 text-center text-xs leading-4 font-semibold text-background tabular-nums"
           >
             {shownCount}
           </span>
