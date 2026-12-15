@@ -9,7 +9,8 @@ call a domain's `service.py` or `repository`.
 
 This page covers `app/shared/`: code every domain needs and that
 depends on no domain package — the connection pool (`app/shared/db.py`),
-`models.py`, `normalize.py`, `timezones.py`, `tokens.py` and `uploads.py`.
+`email.py`, `models.py`, `normalize.py`, `timezones.py`, `tokens.py` and
+`uploads.py`.
 
 It also covers the rules and SQL of `app/auth/` (the auth domain): the
 permission catalog (`app/auth/permissions.py`), the users and roles admin
@@ -844,6 +845,30 @@ signature, malformed, wrong algorithm, missing or ill-typed claim), both
 `utc_now()`. The key is `JWT_SECRET`, read on every call (`RuntimeError` when
 missing, never `SECRET_KEY`). `ACCESS_TOKEN_LIFETIME` and
 `REFRESH_TOKEN_LIFETIME` are defined only here. **No route uses it yet.**
+
+### `email.py` (sending email, `app/shared/email.py`)
+
+Pure, no Flask or database, standard library only. Callers depend on the
+`EmailSender` Protocol (`send(to, subject, text, html=None)`) and get one from
+`get_email_sender()`, which always returns an `SmtpEmailSender` and never
+raises. `SmtpEmailSender` builds an `EmailMessage` (`From` = `MAIL_FROM`, a
+plain-text body and, when `html` is given, an HTML alternative) and sends it
+with `smtplib`: port 465 connects with `SMTP_SSL` (implicit TLS), any other
+port with `SMTP` plus `starttls()`, then `login` and `send_message`, closing
+the connection in a `with` block. The timeout is `SMTP_TIMEOUT_SECONDS` (10).
+The settings (`SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `MAIL_FROM`) are read from the environment on every send,
+never at import or startup: a missing or blank one, or a `SMTP_PORT` that is
+not a positive integer, raises `EmailError` naming the variable before any
+connection. `EmailError` is the only exception callers see: SMTP errors,
+`OSError` (sockets, TLS, timeouts) and a header with CR/LF are wrapped in it.
+A send logs one INFO record with the recipient and subject; a failure logs the
+recipient, `host:port` and the exception class. The password and the bodies
+(they will carry invitation and reset tokens) never reach a log or an error
+message. `FakeEmailSender` records each message as a frozen `SentEmail` in
+`sent` and never touches the network; the autouse `fake_email_sender` fixture
+in `tests/conftest.py` makes `get_email_sender()` return one in every test,
+and conftest also clears the five SMTP variables. **Nothing sends email yet.**
 
 ### `app/declarations/pdf.py` (sworn declaration as PDF)
 

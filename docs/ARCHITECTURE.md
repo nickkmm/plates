@@ -215,6 +215,12 @@ owner applies it by hand in the GitHub settings.
   does not exist, the deploy works but does not verify the host key.
 - [ ] **Non-root deploy user on the VPS**: `VPS_USER` must be a user
   without root privileges (with access to `/opt/plates` and to Docker).
+- [ ] **SMTP for outgoing email** (`app/shared/email.py`): the SMTP
+  variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+  `MAIL_FROM`) are in `ENV_FILE_B64`, and the VPS can reach the mail
+  hosting's SMTP port (587 for STARTTLS, or 465 for implicit TLS). Check it
+  on the VPS with `nc -vz <SMTP_HOST> 587` (or `465`). Without them the
+  app still starts; only sending an email fails.
 
 ## Monitoring and observability (Phase 1e)
 
