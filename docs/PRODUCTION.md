@@ -61,8 +61,10 @@ time), which the order shows in its **Historial** (history). Orders that have be
 voided do not appear on the board.
 
 The state is also shown, as a badge, in the list and detail of
-`/declaraciones` (handled declarations) and in the order detail at
-`/records/<order_id>`, which also links to Production («Ver en Producción»).
+`/declaraciones` (handled declarations), in the `/orders` list and its
+order panel (`/orders?order=<order_id>`, whose «Producción» timeline links to
+Production with «Ver en Producción»), and on the order's edit page
+`/records/<order_id>/edit`.
 
 ## Who can do each step
 
@@ -82,7 +84,7 @@ mirrors these rules (`mayAdvance` / `mayUndo` in
 Undoing a delivery (through the API, which the board uses) voids its signed
 delivery row, if it has one, and keeps the signature file; the order can then
 be delivered again. An order that was ever delivered with a signature (an
-active or voided row) can't be deleted in `/records` nor replaced in
+active or voided row) can't be deleted from its edit page (`/records/<order_id>/edit`) nor replaced in
 `/ingest`: both answer «Este pedido ya se entregó con firma; no se puede
 eliminar.» and change nothing.
 

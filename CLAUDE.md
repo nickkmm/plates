@@ -103,8 +103,11 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
-- `app/orders/`: the point of sale, records and duplicates review
-  (`routes/`: `ingest.py`, `records.py`, `review.py`), the read-only orders
+- `app/orders/`: the point of sale, the order edit and search-by-file
+  bridges and the duplicates review (`routes/`: `ingest.py`, `records.py`,
+  `review.py`; the `/orders` list is the Next.js front end, and `records.py`
+  keeps only `GET /records/<id>/edit`, its save, `/records/delete` and
+  `/records/search-pdf` until the orders API can write), the read-only orders
   JSON API (`api.py`, `/api/orders`, models in `schemas.py`), the ingestion
   pipeline and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`) and the orders and plates SQL (`repository/`).

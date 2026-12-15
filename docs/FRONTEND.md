@@ -317,7 +317,9 @@ around every signed-in Next page.
   the shell; `getCommands` returns, or resolves to, a list of
   `{ id, label, href, legacy?, keywords? }`, the group shows under its
   heading only to users with its permission, and the call returns the
-  function that removes it. The palette's open state is
+  function that removes it. The first source is the orders one
+  (`OrderCommandSource` in `features/orders`, mounted in `(app)/layout.tsx`
+  so it works from every page; see "Orders (`/orders`)"). The palette's open state is
   `CommandPaletteProvider` in `src/app/providers.tsx`; its shortcut and
   dialog live in the shell, so `/login` has none.
 - **Routes:** `/` (`deploy/nginx/routes/shell.conf`) and any unknown URL
@@ -437,22 +439,60 @@ read-only Flask page, which the card's number links to with a full page load.
   under its field. The panel closes once delivered. The board, the order
   panel and the point of sale mount it.
 
-### Orders (`/records` today)
+### Orders (`/orders`)
 
-Reference: Square Order Manager, data-table guidance.
+Reference: Square Order Manager, data-table guidance. Built in #153 in
+`features/orders` (route `src/app/(app)/orders`), on the read-only orders
+API (`WEB.md`, "Orders endpoints"); `records.view` opens it, and without it
+the screen says "Sin permiso para esta pantalla".
 
-- Data table with a **persistent filter bar** (date range, customer,
-  payment method, production state) and search by plate or order number;
-  filters live in the URL.
-- Row click opens the order in a **side panel**: header, plates, payments,
-  (from phase 8) a **Siigo** block (transfer `CC-100-…` state with *Reintentar*, and
-  *Facturar en Siigo* with a preview of the receipt or invoice), and a
-  **timeline** of its production events.
-- From phase 8, an *Envíos a Siigo* list (admin) shows transfers that are pending or
-  failed, with *Reintentar*.
-- "Buscar por archivo" stays, as a drop zone that shows each plate's
-  status in a result table.
-- Export the current view to Excel.
+- **URL state** (`url-state.ts`, `nuqs`): `q` (the search, debounced),
+  `from` / `to` (the order date), `customer`, `payment_method`,
+  `status` (sent as the API's `production_status`) and `order` (the open
+  panel). A reload or a shared link restores the filters and the panel.
+  `orderQuery` in `schemas.ts` maps them to `GET /api/orders`, empty values
+  left out.
+- **Toolbar:** the search ("Buscar por N.º de pedido o placa"), *Filtros*
+  (Cliente, Fecha with the presets Hoy, Esta semana and Este mes, Forma de
+  pago and Estado, each select with an "all" option; open when the URL holds
+  one), *Exportar a Excel* (a plain `<a download>` to
+  `/api/orders/export.xlsx` with the same filters) and *Limpiar filtros*,
+  which keeps the open panel. *Buscar por archivo*, in the header, is a full
+  page load to the Flask `/records/search-pdf`.
+- **Table:** Fecha, N.º de pedido (link-coloured, the row's affordance),
+  Cliente (with a "Posible duplicado" badge), Ciudad, Placas and Total
+  (right-aligned), Forma de pago and Estado (the production badge). A click or
+  `Enter` on a row opens its panel. Loading, error with *Reintentar*, "Todavía
+  no hay pedidos" and the filtered empty with *Limpiar filtros* stay in the
+  table frame. The line under it counts the orders, or says that only the 50
+  newest are shown (the API's default limit; there is no pagination, the
+  export has them all).
+- **Panel** (read-only, `SidePanel`): "Pedido <n.º>", the date, the
+  production badge and "Anulado"; the point-of-sale fields that have a value;
+  Cliente; Placas, one row per plate with `<Plate>` (or the type), its range,
+  type, city, quantity, unit price ("Sin tarifa" when unpriced) and the flags
+  as text badges; Totales; Producción, the status changes oldest first, with
+  "Ver en Producción" (`/produccion/<id>`) for `production.view`; Entrega
+  when delivered (the signature image when there is one); and Declaración,
+  linked to `/declaraciones/<id>` for `declarations.review`. Its footer's
+  only action is *Editar pedido*, a full page load to the Flask edit page.
+- **Palette:** `OrderCommandSource`, mounted once in `(app)/layout.tsx`,
+  registers the "Pedidos" source (`records.view`): from 3 characters it asks
+  `GET /api/orders?q=&limit=8` and each result ("Pedido 4127, TRANSITOS
+  SAS") opens `/orders?order=<id>`.
+- **Flask bridges and redirects:** `/records` and `/records/<id>` answer 301s
+  to `/orders` and `/orders?order=<id>` (`deploy/nginx/routes/orders.conf`,
+  copied in `next.config.ts` for `next dev`). The edit page
+  (`/records/<id>/edit`, with *Eliminar pedido*) and the search by file
+  (`/records/search-pdf`) stay on Flask until their follow-ups.
+- **Follow-ups:** editing and deleting in the panel (`PUT`/`DELETE
+  /api/orders/{id}`), then the edit bridge goes; the "Buscar por archivo" drop
+  zone that shows each plate's status in a result table
+  (`POST /api/plate-lookups`), then the search-pdf bridge goes; from phase 8,
+  payments and a **Siigo** block in the panel (transfer `CC-100-…` state with
+  *Reintentar*, and *Facturar en Siigo* with a preview of the receipt or
+  invoice), and an *Envíos a Siigo* list (admin) of the transfers that are
+  pending or failed, with *Reintentar*.
 
 ### Duplicates review and declarations
 
