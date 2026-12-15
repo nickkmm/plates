@@ -1274,6 +1274,67 @@
         "title": "DeclarationSummaryOut",
         "type": "object"
       },
+      "DuplicatePlateOut": {
+        "description": "A plate that already exists (`orders` holding it) or repeats in the\nsubmission (`orders` empty).",
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/ExistingOrderOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "plate_number": {
+            "title": "Plate Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate_number",
+          "orders"
+        ],
+        "title": "DuplicatePlateOut",
+        "type": "object"
+      },
+      "DuplicatePlatesDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "plates": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicatePlateOut"
+            },
+            "title": "Plates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "plates"
+        ],
+        "title": "DuplicatePlatesDetail",
+        "type": "object"
+      },
+      "DuplicatePlatesResponse": {
+        "description": "409 duplicate_plates: the plates that block the save.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DuplicatePlatesDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "DuplicatePlatesResponse",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -1302,6 +1363,36 @@
           "error"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExistingOrderOut": {
+        "description": "An order that already holds the number or the plate; `customer` is its\nrequested_by.",
+        "properties": {
+          "customer": {
+            "title": "Customer",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number",
+          "order_date",
+          "customer"
+        ],
+        "title": "ExistingOrderOut",
         "type": "object"
       },
       "FieldErrorDetail": {
@@ -1702,6 +1793,307 @@
         "title": "NotarizationOut",
         "type": "object"
       },
+      "OrderCreate": {
+        "description": "A new point-of-sale order. `confirm_order_duplicate` saves it beside\nother orders with the same number, `confirm_duplicate` saves plates that\nalready exist, and `replace` replaces every order under that number with\nthis one. `declaration_id` is the approved declaration it attends.",
+        "properties": {
+          "client_order_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Client Order Number"
+          },
+          "confirm_duplicate": {
+            "default": false,
+            "title": "Confirm Duplicate",
+            "type": "boolean"
+          },
+          "confirm_order_duplicate": {
+            "default": false,
+            "title": "Confirm Order Duplicate",
+            "type": "boolean"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/OrderCustomerIn"
+          },
+          "declaration_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Declaration Id"
+          },
+          "delivery_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delivery Date"
+          },
+          "dispatched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Dispatched By"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLineIn"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Notes"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Payment Date"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Payment Method"
+          },
+          "receipt_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Number"
+          },
+          "receipt_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt Type"
+          },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Received By"
+          },
+          "replace": {
+            "default": false,
+            "title": "Replace",
+            "type": "boolean"
+          },
+          "requested_by": {
+            "title": "Requested By",
+            "type": "string"
+          },
+          "tracking_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tracking Number"
+          }
+        },
+        "required": [
+          "order_date",
+          "order_number",
+          "requested_by",
+          "customer",
+          "lines"
+        ],
+        "title": "OrderCreate",
+        "type": "object"
+      },
+      "OrderCustomerIn": {
+        "description": "The customer fields of a new order. The document type and number are\nrequired by the save; the rest follow the per-type rule (fields that\ndon't apply to the customer type are dropped).",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Address"
+          },
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Number"
+          },
+          "document_relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Relation"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Type"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Email"
+          },
+          "municipality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Municipality"
+          },
+          "neighborhood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Neighborhood"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Phone"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Type"
+          }
+        },
+        "title": "OrderCustomerIn",
+        "type": "object"
+      },
       "OrderCustomerOut": {
         "properties": {
           "address": {
@@ -1853,6 +2245,119 @@
         "title": "OrderDeclarationOut",
         "type": "object"
       },
+      "OrderLineIn": {
+        "description": "One plate line of a new order: `placa` (one plate), `rango` (desde\n`plate_number`, hasta `plate_to`), `reposicion`, `anulada_orden`,\n`muestra` or `placa_anulada`. A line with a blank `plate_type` is\nskipped; `unit_price` is in whole pesos.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "City"
+          },
+          "line_type": {
+            "enum": [
+              "placa",
+              "rango",
+              "reposicion",
+              "anulada_orden",
+              "muestra",
+              "placa_anulada"
+            ],
+            "title": "Line Type",
+            "type": "string"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Plate Type"
+          },
+          "quantity": {
+            "default": 1,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit Price"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Vehicle Brand"
+          }
+        },
+        "required": [
+          "line_type"
+        ],
+        "title": "OrderLineIn",
+        "type": "object"
+      },
       "OrderList": {
         "properties": {
           "items": {
@@ -1867,6 +2372,45 @@
           "items"
         ],
         "title": "OrderList",
+        "type": "object"
+      },
+      "OrderNumberExistsDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/ExistingOrderOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "orders"
+        ],
+        "title": "OrderNumberExistsDetail",
+        "type": "object"
+      },
+      "OrderNumberExistsResponse": {
+        "description": "409 order_number_exists: the orders already carrying the number.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/OrderNumberExistsDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "OrderNumberExistsResponse",
         "type": "object"
       },
       "OrderOut": {
@@ -5001,6 +5545,85 @@
           }
         },
         "summary": "Orders filtered by date, customer, payment method, production status, search or exact lookup",
+        "tags": [
+          "orders"
+        ]
+      },
+      "post": {
+        "operationId": "orders_api_create_order_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderNumberExistsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DuplicatePlatesResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered"
+          }
+        },
+        "summary": "Create an order from the point of sale (the /ingest save flow)",
         "tags": [
           "orders"
         ]
