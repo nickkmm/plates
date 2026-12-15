@@ -89,6 +89,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cash-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range: totals per day and payment method, and the plates without price */
+        get: operations["cash_summary_api_get_cash_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cash-summary/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash summary of a date range as a PDF, the same file as /cuadre/pdf */
+        get: operations["cash_summary_api_get_cash_summary_pdf_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -139,6 +173,41 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/declarations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The staff review list: declarations filtered by stage, reason or search, with the stage counts */
+        get: operations["declarations_api_list_declarations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/declarations/{declaration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One declaration as the staff review screen shows it */
+        get: operations["declarations_api_get_declaration__int_declaration_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve or reject a pending declaration, or mark or undo its notarized copy */
+        patch: operations["declarations_api_update_declaration__int_declaration_id__patch"];
         trace?: never;
     };
     "/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}": {
@@ -218,6 +287,57 @@ export interface paths {
         };
         /** The stock of each material and the newest Alistamientos */
         get: operations["inventory_api_get_inventory_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Orders filtered by date, customer, payment method, production status, search or exact lookup */
+        get: operations["orders_api_list_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The filtered orders as an Excel workbook */
+        get: operations["orders_api_export_orders_export_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One order with its customer, plates, total, production status and declarations */
+        get: operations["orders_api_get_order__int_order_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -457,6 +577,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AttendedOrderOut
+         * @description The production order that attended the declaration.
+         */
+        AttendedOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+            /** Production Status */
+            production_status: string;
+        };
+        /**
          * BlankPreparationCreate
          * @description A new Alistamiento: a quantity of one material, with an optional
          *     YYYY-MM-DD date and who prepared it.
@@ -498,6 +630,87 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /**
+         * CardPhotosOut
+         * @description The URL of each stored card photo, null when none is stored.
+         */
+        CardPhotosOut: {
+            /** Back */
+            back: string | null;
+            /** Front */
+            front: string | null;
+            /** Used Plates */
+            used_plates: string | null;
+        };
+        /**
+         * CardSummaryOut
+         * @description `plates` every plate number in card order; `reasons` the cards per
+         *     reason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards
+         *     with review flags.
+         */
+        CardSummaryOut: {
+            /** Card Count */
+            card_count: number;
+            /** Flagged Numbers */
+            flagged_numbers: number[];
+            /** Has Loss */
+            has_loss: boolean;
+            /** Plate Total */
+            plate_total: number;
+            /** Plates */
+            plates: string[];
+            /** Reasons */
+            reasons: components["schemas"]["ReasonCountOut"][];
+        };
+        /** CashSummaryDayOut */
+        CashSummaryDayOut: {
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Rows */
+            rows: components["schemas"]["CashSummaryRowOut"][];
+            /** Subtotal */
+            subtotal: number;
+        };
+        /**
+         * CashSummaryOut
+         * @description The cash summary of [from, to]; every money value is whole pesos.
+         */
+        CashSummaryOut: {
+            /** Days */
+            days: components["schemas"]["CashSummaryDayOut"][];
+            /**
+             * From
+             * Format: date
+             */
+            from: string;
+            missing_price: components["schemas"]["MissingPriceOut"];
+            /**
+             * To
+             * Format: date
+             */
+            to: string;
+            /** Total */
+            total: number;
+            /** Totals By Payment Method */
+            totals_by_payment_method: components["schemas"]["PaymentMethodTotalOut"][];
+        };
+        /**
+         * CashSummaryRowOut
+         * @description One (order_date, payment_method) bucket; `total` is whole pesos.
+         */
+        CashSummaryRowOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Plate Count */
+            plate_count: number;
+            /** Quantity */
+            quantity: number;
+            /** Total */
+            total: number;
+        };
         /** CustomerList */
         CustomerList: {
             /** Items */
@@ -527,6 +740,13 @@ export interface components {
             phone: string | null;
             /** Type */
             type: string | null;
+        };
+        /** CustomerRefOut */
+        CustomerRefOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** CustomerSummary */
         CustomerSummary: {
@@ -604,6 +824,191 @@ export interface components {
              */
             type: string | null;
         };
+        /** DeclarantSummaryOut */
+        DeclarantSummaryOut: {
+            /** Document Number */
+            document_number: string;
+            /** Document Type */
+            document_type: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * DeclarationApprove
+         * @description Approve a pending declaration. `reassign_card_ids` are card ids (of
+         *     this declaration) whose existing ownership card belongs to another
+         *     customer and moves to the declared owner; a blank note is null.
+         */
+        DeclarationApprove: {
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /**
+             * Reassign Card Ids
+             * @default []
+             */
+            reassign_card_ids: number[];
+            /**
+             * Status
+             * @constant
+             */
+            status: "approved";
+        };
+        /**
+         * DeclarationCardOut
+         * @description One ownership card as declared. `flag_details` explains each flag
+         *     while the declaration is pending ([] after the review); `plates_lost` is
+         *     the client's "Perdí mis placas" without a used-plates photo; `customer`
+         *     and `ownership_card` are set once approved.
+         */
+        DeclarationCardOut: {
+            /** Can Reassign */
+            can_reassign: boolean;
+            /** Chassis Number */
+            chassis_number: string | null;
+            customer: components["schemas"]["CustomerRefOut"] | null;
+            /** Engine Number */
+            engine_number: string | null;
+            /** Flag Details */
+            flag_details: components["schemas"]["FlagDetailOut"][];
+            /** Id */
+            id: number;
+            /** Number */
+            number: number;
+            owner: components["schemas"]["PersonOut"];
+            /** Owner Relation */
+            owner_relation: string | null;
+            ownership_card: components["schemas"]["OwnershipCardRefOut"] | null;
+            photos: components["schemas"]["CardPhotosOut"];
+            /** Plate Number */
+            plate_number: string;
+            /** Plate Quantity */
+            plate_quantity: number;
+            /** Plates Lost */
+            plates_lost: boolean;
+            /** Reason */
+            reason: string;
+            /** Registered In */
+            registered_in: string | null;
+            /** Review Flags */
+            review_flags: string[];
+            /** Transit License */
+            transit_license: string;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+            /** Vehicle Type */
+            vehicle_type: string | null;
+        };
+        /**
+         * DeclarationFilesOut
+         * @description The URL of each stored file of the declaration, null when none is stored.
+         */
+        DeclarationFilesOut: {
+            /** Id Back */
+            id_back: string | null;
+            /** Id Front */
+            id_front: string | null;
+            /** Notarized Pdf */
+            notarized_pdf: string | null;
+            /** Signature */
+            signature: string | null;
+        };
+        /** DeclarationList */
+        DeclarationList: {
+            counts: components["schemas"]["StageCountsOut"];
+            /** Items */
+            items: components["schemas"]["DeclarationSummaryOut"][];
+        };
+        /**
+         * DeclarationNotarized
+         * @description Mark (true) or undo (false) that the notarized copy came back.
+         */
+        DeclarationNotarized: {
+            /** Notarized */
+            notarized: boolean;
+        };
+        /**
+         * DeclarationOut
+         * @description One declaration as the staff review screen shows it. `reviewed_by` is
+         *     a username; `pdf_url` is set only once approved; `photos_zip_url` only
+         *     when a cédula or card photo is stored.
+         */
+        DeclarationOut: {
+            /** Accepted Data Policy At */
+            accepted_data_policy_at: string | null;
+            /** Accepts Marketing */
+            accepts_marketing: boolean | null;
+            /** Acting As */
+            acting_as: string;
+            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            /** Cards */
+            cards: components["schemas"]["DeclarationCardOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            declarant: components["schemas"]["PersonOut"];
+            files: components["schemas"]["DeclarationFilesOut"];
+            gestor: components["schemas"]["CustomerRefOut"] | null;
+            /** Id */
+            id: number;
+            notarization: components["schemas"]["NotarizationOut"];
+            /** Pdf Url */
+            pdf_url: string | null;
+            /** Photos Zip Url */
+            photos_zip_url: string | null;
+            /** Plate Total */
+            plate_total: number;
+            /** Review Flags */
+            review_flags: string[];
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * DeclarationReject
+         * @description Reject a pending declaration; the note is required.
+         */
+        DeclarationReject: {
+            /** Note */
+            note: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "rejected";
+        };
+        /** DeclarationSummaryOut */
+        DeclarationSummaryOut: {
+            /** Acting As */
+            acting_as: string;
+            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            cards: components["schemas"]["CardSummaryOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            declarant: components["schemas"]["DeclarantSummaryOut"];
+            /** Id */
+            id: number;
+            /** Review Flags */
+            review_flags: string[];
+            /** Stage */
+            stage: string;
+            /** Status */
+            status: string;
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -632,6 +1037,15 @@ export interface components {
         /** FieldErrorResponse */
         FieldErrorResponse: {
             error: components["schemas"]["FieldErrorDetail"];
+        };
+        /** FlagDetailOut */
+        FlagDetailOut: {
+            /** Flag */
+            flag: string;
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
         };
         /**
          * InventoryMaterialOut
@@ -700,6 +1114,22 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * MatchedPlateOut
+         * @description A plate an exact `plate_number` lookup matched.
+         */
+        MatchedPlateOut: {
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Plate Number */
+            plate_number: string;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+        };
         /** MeResponse */
         MeResponse: {
             /** Permissions */
@@ -712,6 +1142,201 @@ export interface components {
             id: number;
             /** Username */
             username: string;
+        };
+        /** MissingPriceOrderOut */
+        MissingPriceOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+        };
+        /**
+         * MissingPriceOut
+         * @description The plates with no unit_price, left out of every total, and their orders.
+         */
+        MissingPriceOut: {
+            /** Orders */
+            orders: components["schemas"]["MissingPriceOrderOut"][];
+            /** Plate Count */
+            plate_count: number;
+        };
+        /**
+         * NotarizationOut
+         * @description `needed`: approved with a PÉRDIDA card; `received_by` a username.
+         */
+        NotarizationOut: {
+            /** Needed */
+            needed: boolean;
+            /** Received */
+            received: boolean;
+            /** Received At */
+            received_at: string | null;
+            /** Received By */
+            received_by: string | null;
+        };
+        /** OrderCustomerOut */
+        OrderCustomerOut: {
+            /** Address */
+            address: string | null;
+            /** Document Number */
+            document_number: string | null;
+            /** Document Relation */
+            document_relation: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Email */
+            email: string | null;
+            /** Id */
+            id: number;
+            /** Municipality */
+            municipality: string | null;
+            /** Name */
+            name: string | null;
+            /** Neighborhood */
+            neighborhood: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /** OrderDeclarationOut */
+        OrderDeclarationOut: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+        };
+        /** OrderList */
+        OrderList: {
+            /** Items */
+            items: components["schemas"]["OrderSummaryOut"][];
+        };
+        /**
+         * OrderOut
+         * @description One order: its point-of-sale header, its customer (null when it has
+         *     none), every plate, its count and total (as in the list), its production
+         *     status, status history and delivery (null unless delivered), and its
+         *     linked declarations. `is_voided` is true when any plate is voided.
+         */
+        OrderOut: {
+            /** Client Order Number */
+            client_order_number: string | null;
+            customer: components["schemas"]["OrderCustomerOut"] | null;
+            /** Declarations */
+            declarations: components["schemas"]["OrderDeclarationOut"][];
+            delivery: components["schemas"]["ProductionDeliveryOut"] | null;
+            /** Delivery Date */
+            delivery_date: string | null;
+            /** Dispatched By */
+            dispatched_by: string | null;
+            /** Events */
+            events: components["schemas"]["ProductionEventOut"][];
+            /** Id */
+            id: number;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Payment Date */
+            payment_date: string | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Plate Count */
+            plate_count: number;
+            /** Plates */
+            plates: components["schemas"]["OrderPlateOut"][];
+            /** Production Status */
+            production_status: string;
+            /** Receipt Number */
+            receipt_number: string | null;
+            /** Receipt Type */
+            receipt_type: string | null;
+            /** Received By */
+            received_by: string | null;
+            /** Requested By */
+            requested_by: string;
+            /** Total */
+            total: number;
+            /** Tracking Number */
+            tracking_number: string | null;
+        };
+        /**
+         * OrderPlateOut
+         * @description One plate of the order, voided ones included; `unit_price` in whole
+         *     pesos (null when unpriced).
+         */
+        OrderPlateOut: {
+            /** Card Transit License */
+            card_transit_license: string | null;
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Is Batch Replacement */
+            is_batch_replacement: boolean;
+            /** Is Plate Annulled */
+            is_plate_annulled: boolean;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Ownership Card Id */
+            ownership_card_id: number | null;
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Unit Price */
+            unit_price: number | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+        };
+        /**
+         * OrderSummaryOut
+         * @description One order of the list. `plate_count` is the sum of every plate's
+         *     quantity; `total` is in whole pesos, over the plates neither voided nor
+         *     annulled, an unpriced plate left out. `matched_plates` holds the plates an
+         *     exact `plate_number` lookup matched ([] without one).
+         */
+        OrderSummaryOut: {
+            /** Cities */
+            cities: string[];
+            /** Customer */
+            customer: string;
+            /** Id */
+            id: number;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Matched Plates */
+            matched_plates: components["schemas"]["MatchedPlateOut"][];
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Plate Count */
+            plate_count: number;
+            /** Production Status */
+            production_status: string;
+            /** Total */
+            total: number;
         };
         /** OwnershipCardList */
         OwnershipCardList: {
@@ -737,12 +1362,28 @@ export interface components {
             /** Vehicle Type */
             vehicle_type: string | null;
         };
+        /** OwnershipCardRefOut */
+        OwnershipCardRefOut: {
+            /** Id */
+            id: number;
+            /** Plate Number */
+            plate_number: string;
+            /** Transit License */
+            transit_license: string;
+        };
         /** PasswordSet */
         PasswordSet: {
             /** Password */
             password: string;
             /** Password Confirm */
             password_confirm: string;
+        };
+        /** PaymentMethodTotalOut */
+        PaymentMethodTotalOut: {
+            /** Payment Method */
+            payment_method: string;
+            /** Total */
+            total: number;
         };
         /** PermissionList */
         PermissionList: {
@@ -758,6 +1399,25 @@ export interface components {
             code: string;
             /** Label */
             label: string;
+        };
+        /** PersonOut */
+        PersonOut: {
+            /** Address */
+            address: string;
+            /** Document Number */
+            document_number: string;
+            /** Document Type */
+            document_type: string;
+            /** Email */
+            email: string;
+            /** Municipality */
+            municipality: string;
+            /** Name */
+            name: string;
+            /** Neighborhood */
+            neighborhood: string;
+            /** Phone */
+            phone: string;
         };
         /** PlateTypePriceList */
         PlateTypePriceList: {
@@ -1031,6 +1691,13 @@ export interface components {
             /** Plate Type */
             plate_type: string;
         };
+        /** ReasonCountOut */
+        ReasonCountOut: {
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
         /** RoleCreate */
         RoleCreate: {
             /** Label */
@@ -1094,6 +1761,24 @@ export interface components {
              * @default null
              */
             permissions: string[] | null;
+        };
+        /**
+         * StageCountsOut
+         * @description Declarations per stage, whatever the reason filter or search.
+         */
+        StageCountsOut: {
+            /** All */
+            all: number;
+            /** Attended */
+            attended: number;
+            /** Awaiting Notarization */
+            awaiting_notarization: number;
+            /** Ready */
+            ready: number;
+            /** Rejected */
+            rejected: number;
+            /** To Review */
+            to_review: number;
         };
         /** StatusConflictDetail */
         StatusConflictDetail: {
@@ -1354,6 +2039,106 @@ export interface operations {
             };
         };
     };
+    cash_summary_api_get_cash_summary_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSummaryOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cash_summary_api_get_cash_summary_pdf_pdf_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     customers_api_list_customers_get: {
         parameters: {
             query?: {
@@ -1564,6 +2349,177 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_list_declarations_get: {
+        parameters: {
+            query?: {
+                stage?: string | null;
+                reason?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_get_declaration__int_declaration_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declaration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declarations_api_update_declaration__int_declaration_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                declaration_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclarationApprove"] | components["schemas"]["DeclarationReject"] | components["schemas"]["DeclarationNotarized"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1806,6 +2762,168 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_list_orders_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                customer?: string | null;
+                payment_method?: string | null;
+                production_status?: string | null;
+                q?: string | null;
+                plate_number?: string | null;
+                order_number?: string | null;
+                limit?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_export_orders_export_xlsx_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                customer?: string | null;
+                payment_method?: string | null;
+                production_status?: string | null;
+                q?: string | null;
+                plate_number?: string | null;
+                order_number?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orders as an Excel workbook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_get_order__int_order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

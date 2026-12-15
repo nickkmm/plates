@@ -18,7 +18,10 @@ production.deliver only marks a ready order delivered and undoes that
 delivery. The transition functions themselves take no role.
 
 The API's list filters are parsed here too (search_orders), as is the
-advance/undo type of each recorded event (event_type).
+advance/undo type of each recorded event (event_type). The delivery block of
+a delivered order (order_delivery) and the Spanish status labels
+(PRODUCTION_STATUS_LABELS) live here so the production and orders APIs, the
+orders export and the Jinja pages share them.
 """
 
 from __future__ import annotations
@@ -56,8 +59,7 @@ DELIVER_PERMISSION = "production.deliver"
 EVENT_ADVANCE = "advance"
 EVENT_UNDO = "undo"
 
-# The Spanish status labels every screen shows: app/web/app.py exposes them to
-# templates, where _production_badge.html renders the `prod-<status>` badge.
+# The label every screen shows for each status.
 PRODUCTION_STATUS_LABELS = {
     STATUS_PENDING: "Por realizar",
     STATUS_IN_PROGRESS: "En realización",
@@ -81,6 +83,20 @@ class TimelineEvent:
     to_status: str
     username: str | None
     created_at: datetime
+
+
+@dataclass
+class DeliveryInfo:
+    """The delivery of a delivered order. `legacy` is true when it was
+    delivered without an active signed delivery: then every other field is
+    None and `has_signature` false."""
+
+    legacy: bool
+    received_by_name: str | None
+    received_by_document: str | None
+    delivered_at: datetime | None
+    delivered_by: str | None
+    has_signature: bool
 
 
 def may_advance(status: str, permissions: Collection[str]) -> bool:
@@ -212,6 +228,25 @@ def has_delivery(conn: psycopg.Connection[DictRow], order_id: int) -> bool:
     voided order_deliveries row): such an order can't be deleted or
     replaced (MSG_DELIVERED_WITH_SIGNATURE)."""
     return repository.has_any_delivery(conn, order_id)
+
+
+def order_delivery(conn: psycopg.Connection[DictRow], order_id: int, production_status: str) -> DeliveryInfo | None:
+    """The delivery block of an order in `production_status`: None unless
+    delivered; its active signed delivery, or the legacy block when it was
+    delivered without one."""
+    if production_status != STATUS_DELIVERED:
+        return None
+    delivery = repository.get_active_delivery(conn, order_id)
+    if delivery is None:
+        return DeliveryInfo(
+            legacy=True, received_by_name=None, received_by_document=None, delivered_at=None,
+            delivered_by=None, has_signature=False,
+        )
+    return DeliveryInfo(
+        legacy=False, received_by_name=delivery.received_by_name,
+        received_by_document=delivery.received_by_document, delivered_at=delivery.delivered_at,
+        delivered_by=delivery.delivered_by, has_signature=True,
+    )
 
 
 def event_type(from_status: str, to_status: str) -> str:

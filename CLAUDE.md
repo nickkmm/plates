@@ -94,6 +94,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `schemas.py`); the step permissions
   (`may_advance` / `may_undo`) are shared by the API and the Next.js
   `/production` board, which mirrors them in `features/production/steps.ts`.
+  `app/cash_summary/` also holds the cash summary JSON API (`api.py`,
+  `/api/cash-summary` and its PDF, models in `schemas.py`); its plates
+  queries run through `app/orders/service.py`.
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
@@ -102,8 +105,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
 - `app/orders/`: the point of sale, records and duplicates review
-  (`routes/`: `ingest.py`, `records.py`, `review.py`), the ingestion pipeline
-  (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  (`routes/`: `ingest.py`, `records.py`, `review.py`), the read-only orders
+  JSON API (`api.py`, `/api/orders`, models in `schemas.py`), the ingestion
+  pipeline and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`) and the orders and plates SQL (`repository/`).
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
@@ -128,9 +132,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   access-token cookie); depends on no domain package.
 - `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
   public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules and the download helpers (`service.py`), the
-  file download JSON API (`api.py`, `/api/declarations`, path models in
-  `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+  submission and review rules, the flag explanations and the download helpers
+  (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
+  list, detail and PATCH (approve, reject, notarized) beside the file
+  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates
