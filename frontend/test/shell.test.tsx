@@ -17,6 +17,8 @@ function json(status: number, body: unknown): Response {
 }
 
 let requests: Request[];
+let pending: number;
+const COUNTS = { awaiting_notarization: 1, ready: 2, attended: 4, rejected: 0 };
 let assign: ReturnType<typeof vi.fn>;
 let replace: ReturnType<typeof vi.fn>;
 
@@ -31,6 +33,9 @@ function mockApi(permissions: string[], logout: Handler = () => new Response(nul
       const path = new URL(request.url).pathname;
       if (path === "/api/auth/me") return json(200, { user: { id: 1, username: "ana" }, permissions });
       if (path === "/api/auth/logout") return logout(request);
+      if (path === "/api/declarations") {
+        return json(200, { items: [], counts: { ...COUNTS, to_review: pending, all: pending + 7 } });
+      }
       throw new Error(`unexpected request to ${path}`);
     }),
   );
@@ -60,6 +65,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   requests = [];
+  pending = 3;
   assign = vi.fn();
   replace = vi.fn();
   router.push.mockClear();
@@ -173,6 +179,47 @@ describe("app shell", () => {
 
     renderShell();
     expect(await screen.findByRole("button", { name: "Expandir menú" })).toBeInTheDocument();
+  });
+});
+
+describe("the Declaraciones count", () => {
+  const declarationRequests = () => requests.filter((request) => new URL(request.url).pathname === "/api/declarations");
+
+  it("shows how many wait for review on the entry, which goes to /declarations", async () => {
+    mockApi(["declarations.review"]);
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+
+    const link = await within(nav).findByRole("link", { name: "Declaraciones, 3 por revisar" });
+    expect(link).toHaveAttribute("href", "/declarations");
+    expect(new URL(declarationRequests()[0].url).search).toBe("?stage=to_review");
+  });
+
+  it("keeps the count in the collapsed rail", async () => {
+    mockApi(["declarations.review"]);
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Contraer menú" }));
+
+    expect(await screen.findByRole("link", { name: "Declaraciones, 3 por revisar" })).toBeInTheDocument();
+  });
+
+  it("shows no count when none is waiting", async () => {
+    pending = 0;
+    mockApi(["declarations.review"]);
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+
+    await waitFor(() => expect(declarationRequests()).toHaveLength(1));
+    expect(within(nav).getByRole("link", { name: "Declaraciones" })).toBeInTheDocument();
+  });
+
+  it("asks nothing and shows no entry without declarations.review", async () => {
+    mockApi(["production.view"]);
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+
+    expect(within(nav).queryByRole("link", { name: /^Declaraciones/ })).not.toBeInTheDocument();
+    expect(declarationRequests()).toEqual([]);
   });
 });
 

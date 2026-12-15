@@ -23,6 +23,8 @@ export type NavItem = {
   permission: string;
   icon: LucideIcon;
   legacy: boolean;
+  /** What the entry's count counts ("por revisar"), for entries that show one. */
+  countLabel?: string;
 };
 
 export type NavGroup = { id: string; label: string; items: readonly NavItem[] };
@@ -50,7 +52,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: "declarations",
     label: "Declaraciones",
     items: [
-      { id: "declaraciones", label: "Declaraciones", href: "/declaraciones", permission: "declarations.review", icon: FileSignatureIcon, legacy: true },
+      { id: "declarations", label: "Declaraciones", href: "/declarations", permission: "declarations.review", icon: FileSignatureIcon, legacy: false, countLabel: "por revisar" },
     ],
   },
   {
@@ -69,7 +71,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const LANDING_ORDER: readonly string[] = [
   "ingest",
   "cuadre",
-  "declaraciones",
+  "declarations",
   "production",
   "review",
   "inventory",

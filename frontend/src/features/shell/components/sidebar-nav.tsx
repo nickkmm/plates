@@ -8,12 +8,14 @@ type SidebarNavProps = {
   collapsed?: boolean;
   onNavigate?: () => void;
   id?: string;
+  /** Counts by entry id (the declarations waiting for review). */
+  counts?: Readonly<Record<string, number | undefined>>;
 };
 
 // The navigation, grouped by work area: the sidebar and the mobile drawer
 // render the same component. Collapsed, the headings stay for screen readers
 // and a rule separates the groups.
-export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id }: SidebarNavProps) {
+export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id, counts }: SidebarNavProps) {
   return (
     <nav id={id} aria-label="Principal" className="flex flex-col gap-4">
       {groups.map((group, index) => (
@@ -29,6 +31,7 @@ export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id
                   active={isActiveHref(item.href, pathname)}
                   collapsed={collapsed}
                   onNavigate={onNavigate}
+                  count={counts?.[item.id]}
                 />
               </li>
             ))}

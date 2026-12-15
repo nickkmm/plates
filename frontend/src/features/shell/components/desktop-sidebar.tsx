@@ -10,11 +10,12 @@ type DesktopSidebarProps = {
   pathname: string | null;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
+  counts?: Readonly<Record<string, number | undefined>>;
 };
 
 // The sidebar from the lg breakpoint up, expanded or as an icon rail. Below
 // lg it is hidden and the top bar's menu button opens the same navigation.
-export function DesktopSidebar({ groups, pathname, collapsed, onCollapsedChange }: DesktopSidebarProps) {
+export function DesktopSidebar({ groups, pathname, collapsed, onCollapsedChange, counts }: DesktopSidebarProps) {
   const label = collapsed ? "Expandir menú" : "Contraer menú";
   const Icon = collapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon;
 
@@ -45,7 +46,7 @@ export function DesktopSidebar({ groups, pathname, collapsed, onCollapsedChange 
           </TooltipContent>
         </Tooltip>
       </div>
-      <SidebarNav id="shell-sidebar-nav" groups={groups} pathname={pathname} collapsed={collapsed} />
+      <SidebarNav id="shell-sidebar-nav" groups={groups} pathname={pathname} collapsed={collapsed} counts={counts} />
     </aside>
   );
 }

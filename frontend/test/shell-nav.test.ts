@@ -20,7 +20,7 @@ const ALL = new Set([
 const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.manage", "production.deliver"]);
 
 describe("nav config", () => {
-  it("lists every entry with its URL and permission, all legacy but Clientes and Precios", () => {
+  it("lists every entry with its URL, permission and legacy flag", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
       group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
@@ -42,7 +42,7 @@ describe("nav config", () => {
           ["Inventario", "/inventory", "inventory.manage", false],
         ],
       ],
-      ["Declaraciones", [["Declaraciones", "/declaraciones", "declarations.review", true]]],
+      ["Declaraciones", [["Declaraciones", "/declarations", "declarations.review", false]]],
       [
         "Administración",
         [
@@ -58,7 +58,7 @@ describe("nav config", () => {
     expect(LANDING_ORDER).toEqual([
       "ingest",
       "cuadre",
-      "declaraciones",
+      "declarations",
       "production",
       "review",
       "inventory",
@@ -91,6 +91,13 @@ describe("visibleNavGroups", () => {
       ["Administración", ["Usuarios"]],
     ]);
     expect(visibleNavGroups(new Set())).toEqual([]);
+  });
+});
+
+describe("the declarations entry", () => {
+  it("counts the declarations waiting for review", () => {
+    const entry = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === "declarations");
+    expect(entry?.countLabel).toBe("por revisar");
   });
 });
 
