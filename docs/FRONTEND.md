@@ -487,12 +487,13 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
   custom range. A preset writes its dates to the URL, except *Hoy*, which
   clears them. The preset equal to the current range is pressed
   (`aria-pressed`); the picker shows the range. Every control is 44px tall.
-- **KPI cards:** "Total" first, wider, with an info button whose tooltip
+- **KPI cards:** "Total" first, on its own row, with an info button whose tooltip
   says "No incluye placas anuladas" (on hover and on focus), then one card
   per payment method present in the range, in the API's order and labeled
   as stored (`EFECTIVO`, ..., `SIN FORMA DE PAGO`). Amounts go through
-  `formatCurrency`. With no orders only "Total" (`$ 0`) shows. The cards
-  wrap into a grid on narrow screens.
+  `formatCurrency`. With no orders only "Total" (`$ 0`) shows. The
+  method cards share one row and wrap on narrow screens (two per row on a
+  phone); each row stretches to the full width, so none is left half empty.
 - **Missing-price notice:** when plates have no price, one warning line
   above the cards, "2 placas sin precio no están en el total." (singular
   "1 placa sin precio no está en el total."), and *Ver pedidos*, a popover
@@ -502,9 +503,10 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
   moves to Next.
 - **Detail:** one section per day (`formatDate` heading) with a table of
   Forma de pago, Placas, Cantidad and Total (numbers right-aligned) and a
-  "Subtotal" row. Each table scrolls inside its own frame on narrow
-  screens. An empty range shows "Sin pedidos en estas fechas" with
-  *Cambiar fechas*, which moves the focus to the presets.
+  "Subtotal" row. Below `sm` the Cantidad column is hidden, so Forma de
+  pago, Placas and Total fit a phone with no sideways scroll. An empty
+  range shows "Sin pedidos en estas fechas" with *Cambiar fechas*, which
+  moves the focus to the presets.
 - **PDF:** *Descargar PDF* fetches `/api/cash-summary/pdf` through the API
   client (so an expired access token is refreshed first) and saves it as
   `cuadre_<from>_<to>.pdf`; the button is disabled while it runs, and a

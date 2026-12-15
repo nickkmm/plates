@@ -6,10 +6,12 @@ export function CashSummarySkeleton() {
   return (
     <div role="status" className="flex flex-col gap-6">
       <span className="sr-only">Cargando el cuadre</span>
-      <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <Skeleton className="col-span-2 h-[5.25rem]" />
-        <Skeleton className="h-[4.5rem]" />
-        <Skeleton className="h-[4.5rem]" />
+      <div aria-hidden="true" className="flex flex-col gap-3">
+        <Skeleton className="h-[5.25rem]" />
+        <div className="flex flex-wrap gap-3">
+          <Skeleton className="h-[4.5rem] min-w-40 flex-1" />
+          <Skeleton className="h-[4.5rem] min-w-40 flex-1" />
+        </div>
       </div>
       <div aria-hidden="true" className="flex flex-col gap-2">
         <Skeleton className="h-6 w-28" />

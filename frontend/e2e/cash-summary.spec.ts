@@ -138,6 +138,11 @@ test.describe("at 375px", () => {
     await expect(totalCard(page)).toBeVisible();
     const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
     expect(scroll).toBeLessThanOrEqual(client);
+    // The day table fits: its Total column is on screen, with no inner scroll.
+    const table = page.getByRole("table").first();
+    await expect(table.getByRole("columnheader", { name: "Total" })).toBeInViewport({ ratio: 1 });
+    expect(await table.evaluate((node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 });
 

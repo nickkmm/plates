@@ -10,7 +10,7 @@ type KpiCardProps = {
   value: number;
   /** One line of help in a tooltip next to the label. */
   help?: string;
-  /** The range total: wider and larger than the per-method cards. */
+  /** The range total: on its own row, with a larger figure. */
   emphasis?: boolean;
 };
 
@@ -21,8 +21,8 @@ export function KpiCard({ label, value, help, emphasis = false }: KpiCardProps) 
     <article
       aria-labelledby={labelId}
       className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-4",
-        emphasis && "col-span-2 border-l-4 border-l-primary",
+        "flex flex-col gap-2 rounded-lg border bg-card p-4",
+        emphasis ? "border-l-4 border-l-primary" : "min-w-40 flex-1",
       )}
     >
       <div className="flex min-h-5 items-center gap-1">
