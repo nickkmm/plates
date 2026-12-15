@@ -265,9 +265,9 @@ The NT sequence must continue without gaps or duplicates, so a Postgres
   - The create service returns `order_id` and the assigned number to the
     caller (today `Summary` returns neither); the send-after-commit and the
     declaration link use them.
-  - `_mark_declaration_attended` (`ingest.py:493`, callers at `:590`, `:631`)
-    links the declaration by `order_id` instead of looking the order up by
-    `rows[0].order_number`.
+  - The declaration link already uses the created `order_id`:
+    `service.create_order` returns it (`CreatedOrder.order_id`) and links the
+    declaration to it, never looking the order up by number.
 - The number is stored as text in `production_orders.order_number` (the
   column stays `TEXT`; historic values like `NT 895` remain valid).
 - Uniqueness: the number is also stored in `siigo_transfers.number`
@@ -437,7 +437,7 @@ With `SIIGO_TRANSFERS_ENABLED`:
 
 - Next.js point of sale: the order-number field becomes read-only text
   "Se asigna al guardar"; the `POST /api/orders` schema stops requiring it
-  (today `_rows_from_form`, `app/orders/routes/ingest.py`). The number
+  (today `service.create_order`, `app/orders/service.py`). The number
   shown after saving is the assigned one.
 - Customer portal pedidos (`docs/CUSTOMER_PORTAL.md`) become orders only
   through the point of sale, so they get the assigned number, the transfer

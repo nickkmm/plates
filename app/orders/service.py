@@ -16,6 +16,15 @@ more expensive to keep doing wrong once real money (unit_price) is on the
 line. See tests/core/test_ingestion.py's atomicity test for the specific
 failure mode this closes.
 
+create_order() is the one save flow of a point-of-sale order, shared by the
+Jinja POST /ingest and POST /api/orders: the declaration check, the customer
+document rule, the header and line rules, the order-number collision and
+plate duplicate checks, the customer, then process_rows/replace_order and the
+declaration link, all on the caller's connection. Each refusal is its own
+exception (OrderValidationError, OrderNumberExistsError, DuplicatePlatesError,
+DeclarationUnusableError, OrderDeliveredError) the two doors map to their
+own answer.
+
 The orders JSON API's reads live here too (app/orders/api.py): search_orders
 parses its list filters (InvalidFilterError on a bad one), get_order_detail
 gathers one order with its production and declarations data through those
@@ -26,6 +35,7 @@ is given as whole pesos (pesos).
 from __future__ import annotations
 
 import io
+import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -38,8 +48,16 @@ from psycopg.rows import DictRow
 from pydantic import BaseModel
 
 from app.customers import repository as customers_repository
+from app.customers.service import apply_type_rules
+from app.declarations import repository as declarations_repository
 from app.declarations import service as declarations_service
-from app.declarations.repository import DeclarationRecord
+from app.declarations.repository import (
+    STATUS_APPROVED,
+    STATUS_PENDING_REVIEW,
+    DeclarationCardRecord,
+    DeclarationRecord,
+    requires_notarization,
+)
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
@@ -47,12 +65,18 @@ from app.production import service as production_service
 from app.production.repository import PRODUCTION_STATUSES
 from app.shared.models import ExtractedRow
 from app.shared.normalize import (
+    CUSTOMER_TYPES,
+    DOCUMENT_RELATIONS,
+    DOCUMENT_TYPES,
     PAYMENT_METHODS,
+    REASONS,
+    RECEIPT_TYPES,
     clean_plate,
     inventory_category,
     is_real_plate,
     normalize_choice,
     normalize_row,
+    validate_plate,
 )
 from app.shared.timezones import BOGOTA_TZ
 
@@ -76,6 +100,9 @@ class Summary(BaseModel):
     # order_number got fused away, and how many of their plates went with them.
     orders_replaced: int = 0
     plates_deleted: int = 0
+    # The production_orders ids this call inserted, in insert order
+    # (create_order links a declaration to the one it created).
+    order_ids: list[int] = []
 
 
 def is_alistado(row: ExtractedRow) -> bool:
@@ -264,6 +291,7 @@ def process_rows(
         customer_id = customers_repository.resolve_or_create_customer(conn, head.requested_by)
         order_id = orders_repository.insert_order(conn, row=head, customer_id=customer_id, created_by=created_by)
         summary.orders_inserted += 1
+        summary.order_ids.append(order_id)
 
         summary.review_notes.extend(_order_level_mismatches(order_number, group))
 
@@ -361,6 +389,7 @@ def replace_order(
     customer_id = customers_repository.resolve_or_create_customer(conn, head.requested_by)
     order_id = orders_repository.insert_order(conn, row=head, customer_id=customer_id, created_by=created_by)
     summary.orders_inserted = 1
+    summary.order_ids = [order_id]
 
     summary.review_notes.extend(_order_level_mismatches(order_number, normalized))
 
@@ -377,6 +406,489 @@ def replace_order(
     inventory_repository.recalc_inventory(conn)
 
     return summary
+
+
+# --- Order creation (POST /ingest and POST /api/orders) -------------------
+
+MSG_DECLARATION_NOT_FOUND = "La declaración indicada no existe."
+MSG_DOCUMENT_MISSING = "Completa el tipo y el número de documento del cliente antes de guardar."
+MSG_DOCUMENT_TYPE_REQUIRED = "Elige el tipo de documento del cliente."
+MSG_DOCUMENT_NUMBER_REQUIRED = "Escribe el número de documento del cliente."
+MSG_PAYMENT_METHOD_REQUIRED = "Elige una forma de pago."
+MSG_NO_LINES = "Agrega al menos una placa."
+MSG_RANGE_REQUIRED = "En 'Rango' tienes que indicar desde y hasta."
+MSG_ORDER_NUMBER_EXISTS = (
+    "Ya existe una orden con este número. Confirma para guardarla como orden nueva o reemplázala."
+)
+MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para guardarlas igual."
+
+# Highest value a Postgres INTEGER id can hold; a larger declaration id can
+# never exist and must not reach the database.
+MAX_DECLARATION_ID = 2_147_483_647
+
+# The point-of-sale header fields of an OrderDraft, and its customer fields
+# (the /ingest form names them customer_<field>).
+DRAFT_HEADER_FIELDS: tuple[str, ...] = (
+    "order_date", "order_number", "requested_by", "receipt_type", "receipt_number", "payment_method",
+    "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by",
+    "received_by", "notes",
+)
+DRAFT_CUSTOMER_FIELDS: tuple[str, ...] = (
+    "type", "document_type", "document_number", "document_relation", "phone", "email", "address",
+    "neighborhood", "municipality",
+)
+
+class OrderValidationError(ValueError):
+    """The order can't be saved as typed: `message` is the banner (Spanish),
+    `fields` maps each bad field to its message (line fields as
+    `lines.<i>.<field>`, i the 0-based index in the submitted lines)."""
+
+    def __init__(self, message: str, fields: dict[str, str]):
+        super().__init__(message)
+        self.message = message
+        self.fields = fields
+
+
+class OrderNumberExistsError(Exception):
+    """Other orders already carry this order number (`orders`) and the save
+    wasn't confirmed."""
+
+    def __init__(self, orders: list[orders_repository.OrderSummary]):
+        super().__init__(MSG_ORDER_NUMBER_EXISTS)
+        self.message = MSG_ORDER_NUMBER_EXISTS
+        self.orders = orders
+
+
+class DuplicatePlatesError(Exception):
+    """Plates of the order already exist or repeat in it, and the save wasn't
+    confirmed: `plates` maps each one to the orders holding it
+    (orders_repository.find_orders_for_plate; empty when it only repeats in
+    this submission)."""
+
+    def __init__(self, plates: dict[str, list[dict]]):
+        super().__init__(MSG_DUPLICATE_PLATES)
+        self.message = MSG_DUPLICATE_PLATES
+        self.plates = plates
+
+
+class DeclarationUnusableError(Exception):
+    """The declaration can't be turned into this order (Spanish `message`);
+    when it was attended, `attended_order` is {id, order_number} of that
+    order."""
+
+    def __init__(self, message: str, attended_order: dict | None = None):
+        super().__init__(message)
+        self.message = message
+        self.attended_order = attended_order
+
+
+class DeclarationNotFoundError(DeclarationUnusableError):
+    """The declaration id doesn't exist."""
+
+    def __init__(self) -> None:
+        super().__init__(MSG_DECLARATION_NOT_FOUND)
+
+
+@dataclass
+class DraftCustomer:
+    """The customer fields of an order as typed (raw text; create_order
+    normalizes them)."""
+
+    type: str | None = None
+    document_type: str | None = None
+    document_number: str | None = None
+    document_relation: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    neighborhood: str | None = None
+    municipality: str | None = None
+
+
+@dataclass
+class DraftLine:
+    """One plate line as typed. line_type is placa, rango, reposicion,
+    anulada_orden, muestra or placa_anulada; a line with a blank plate_type
+    is skipped."""
+
+    line_type: str | None = None
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: str | None = None
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: str | None = None
+
+
+@dataclass
+class OrderDraft:
+    """A point-of-sale order as typed, before any rule: the header (dates as
+    YYYY-MM-DD text), the customer and the plate lines."""
+
+    order_date: str | None = None
+    order_number: str | None = None
+    requested_by: str | None = None
+    receipt_type: str | None = None
+    receipt_number: str | None = None
+    payment_method: str | None = None
+    tracking_number: str | None = None
+    client_order_number: str | None = None
+    delivery_date: str | None = None
+    payment_date: str | None = None
+    dispatched_by: str | None = None
+    received_by: str | None = None
+    notes: str | None = None
+    customer: DraftCustomer = field(default_factory=DraftCustomer)
+    lines: list[DraftLine] = field(default_factory=list)
+
+
+@dataclass
+class CreatedOrder:
+    """The order create_order saved: its id and number, process_rows' (or
+    replace_order's) Summary, whether it replaced the orders under that
+    number and how many lines it was built from (the log's `plates`)."""
+
+    order_id: int
+    order_number: str
+    summary: Summary
+    replaced: bool
+    line_count: int
+
+
+@dataclass
+class DeclarationCheck:
+    """Whether a declaration can be turned into an order right now.
+
+    `declaration` is None only when the id does not exist. `error` (Spanish,
+    shown to the person) is set whenever it cannot be used -- unknown,
+    pending, rejected, already attended or (PÉRDIDA cards) still waiting for
+    the notarized copy; for the attended case
+    `attended_order` is the order that attended it so the page can link it.
+    """
+
+    declaration: DeclarationRecord | None
+    cards: list[DeclarationCardRecord] = field(default_factory=list)
+    error: str | None = None
+    attended_order: dict | None = None
+
+
+def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | None) -> DeclarationCheck:
+    """Re-read the declaration and decide if it is usable: it must exist, be
+    `approved`, not yet attended (production_order_id NULL) and, when any card
+    is a PÉRDIDA, have its notarized copy received. Used by the GET /ingest
+    prefill AND, again, by create_order -- the server never trusts the
+    hidden input."""
+    declaration = None
+    if declaration_id is not None and 0 < declaration_id <= MAX_DECLARATION_ID:
+        declaration = declarations_repository.get_declaration(conn, declaration_id)
+    if declaration is None:
+        return DeclarationCheck(None, error=MSG_DECLARATION_NOT_FOUND)
+    label = f"La declaración #{declaration.id}"
+    if declaration.status == STATUS_PENDING_REVIEW:
+        return DeclarationCheck(
+            declaration,
+            error=f"{label} todavía está pendiente de revisión: apruébala antes de crear la orden.",
+        )
+    if declaration.status != STATUS_APPROVED:
+        return DeclarationCheck(
+            declaration, error=f"{label} fue rechazada: no se puede crear una orden desde ella.",
+        )
+    if declaration.production_order_id is not None:
+        order, _ = orders_repository.order_detail(conn, declaration.production_order_id)
+        order_number = order["order_number"] if order else str(declaration.production_order_id)
+        return DeclarationCheck(
+            declaration,
+            error=f"{label} ya fue atendida por la orden {order_number}.",
+            attended_order={"id": declaration.production_order_id, "order_number": order_number},
+        )
+    cards = declarations_repository.list_declaration_cards(conn, declaration.id)
+    if requires_notarization(cards) and declaration.notarized_received_at is None:
+        # PÉRDIDA: the client must bring the notarized copy back first.
+        return DeclarationCheck(
+            declaration,
+            error=(
+                f"{label} tiene tarjetas por pérdida y falta la autenticación notarial: "
+                "marca la autenticación como recibida en la declaración antes de crear la orden."
+            ),
+        )
+    return DeclarationCheck(declaration, cards=cards)
+
+
+def _today_iso() -> str:
+    # Colombia's date, not the container's UTC one.
+    return datetime.now(BOGOTA_TZ).date().isoformat()
+
+
+def _validate_order_header(*, requested_by: str, order_date: str) -> None:
+    """Order-level validations shared by every door that saves a header
+    (create_order, and editing an existing order's header in /records)."""
+    if any(ch.isdigit() for ch in requested_by):
+        message = "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo."
+        raise OrderValidationError(message, {"requested_by": message})
+    if order_date and order_date > _today_iso():
+        message = f"La fecha {order_date} es futura. Corrige la fecha."
+        raise OrderValidationError(message, {"order_date": message})
+
+
+def _text(value: str | None) -> str | None:
+    """Strip; None or blank -> None."""
+    return (value or "").strip() or None
+
+
+def customer_fields(customer: DraftCustomer) -> dict[str, str | None]:
+    """The customer attributes to save, keyed to match
+    customers_repository.resolve_or_create_customer's kwargs (name is
+    handled separately). An unrecognized vocabulary value becomes None.
+
+    Per-type applicability is app.customers.service.apply_type_rules: the
+    /ingest HTML already disables the inputs that don't apply client-side so
+    a browser never sends them, but a raw request could still carry a stale
+    value, so it is enforced again here rather than trusted from the client.
+    """
+    return apply_type_rules({
+        "type": normalize_choice(customer.type, CUSTOMER_TYPES),
+        "document_type": normalize_choice(customer.document_type, DOCUMENT_TYPES),
+        "document_number": _text(customer.document_number),
+        "document_relation": normalize_choice(customer.document_relation, DOCUMENT_RELATIONS),
+        "phone": _text(customer.phone),
+        "email": _text(customer.email),
+        "address": _text(customer.address),
+        "neighborhood": _text(customer.neighborhood),
+        "municipality": _text(customer.municipality),
+    })
+
+
+def _missing_customer_document(customer: DraftCustomer) -> dict[str, str]:
+    """The customer document fields an order can't be saved without, each
+    mapped to its message: a type outside DOCUMENT_TYPES and a blank number
+    count as missing. Empty when both are there."""
+    missing: dict[str, str] = {}
+    if normalize_choice(customer.document_type or "", DOCUMENT_TYPES) is None:
+        missing["customer.document_type"] = MSG_DOCUMENT_TYPE_REQUIRED
+    if not _text(customer.document_number):
+        missing["customer.document_number"] = MSG_DOCUMENT_NUMBER_REQUIRED
+    return missing
+
+
+def _line_plate(value: str, plate_type: str, key: str) -> str:
+    """validate_plate, its format error as a field error on `key`."""
+    try:
+        return validate_plate(value, plate_type)
+    except ValueError as exc:
+        raise OrderValidationError(str(exc), {key: str(exc)}) from None
+
+
+def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
+    """Build ExtractedRow(s) from the order header + plate lines.
+
+    line_type drives the flags so the user never types special words:
+      placa          -> single plate
+      rango          -> consecutive plates: requires 'desde' (plate_number) and 'hasta' (plate_to)
+      reposicion     -> big non-consecutive lot (no plate, no range)
+      anulada_orden  -> voided order (NOT counted in inventory)
+      muestra        -> sample (plate_number = MUESTRA)
+      placa_anulada  -> annulled plate (blank lost, still consumed)
+
+    Ciudad is per LINE, not per order: one order can ship plates to several
+    cities, so each line carries its own (no header field, no inheritance).
+
+    The point-of-sale header fields are genuinely order-level -- read ONCE
+    here and stamped identically onto every row of this order, same as
+    order_number/order_date/requested_by. reason/vehicle_brand/unit_price
+    are genuinely per-line (a vehicle brand belongs to one plate, not the
+    whole order), so those are read per-row like plate_type/city.
+    """
+    order_number = (draft.order_number or "").strip()
+    order_date = draft.order_date or ""
+    requested_by = (draft.requested_by or "").strip()
+    _validate_order_header(requested_by=requested_by, order_date=order_date)
+
+    # payment_method is the one POS field that's genuinely required: it's the
+    # key /cuadre groups by, and blank silently defeats that report.
+    payment_method = normalize_choice(draft.payment_method, PAYMENT_METHODS)
+    if not payment_method:
+        raise OrderValidationError(MSG_PAYMENT_METHOD_REQUIRED, {"payment_method": MSG_PAYMENT_METHOD_REQUIRED})
+
+    header = {
+        "order_number": order_number, "order_date": order_date, "requested_by": requested_by,
+        "receipt_type": normalize_choice(draft.receipt_type, RECEIPT_TYPES),
+        "receipt_number": _text(draft.receipt_number),
+        "payment_method": payment_method,
+        "tracking_number": _text(draft.tracking_number),
+        "client_order_number": _text(draft.client_order_number),
+        "delivery_date": _text(draft.delivery_date),
+        "payment_date": _text(draft.payment_date),
+        "dispatched_by": _text(draft.dispatched_by),
+        "received_by": _text(draft.received_by),
+        "notes": _text(draft.notes),
+    }
+    rows: list[ExtractedRow] = []
+    for index, line in enumerate(draft.lines):
+        if not (line.plate_type or "").strip():
+            continue  # skip empty line
+        key = f"lines.{index}"
+        line_number = len(rows) + 1
+        lt = line.line_type
+        # The city is mandatory on every line except a voided order (nothing
+        # shipped). Types that are not tied to one city use COLOMBIA.
+        if lt != "anulada_orden" and not _text(line.city):
+            message = (
+                f"Línea {line_number}: elige la ciudad "
+                "(para las placas que no dependen de una ciudad usa COLOMBIA)."
+            )
+            raise OrderValidationError(message, {f"{key}.city": message})
+        plate_number = _text(line.plate_number)
+        plate_to = _text(line.plate_to)
+        is_batch = is_voided = is_plate_annulled = False
+        ptype = (line.plate_type or "").strip()
+        if lt == "reposicion":
+            is_batch, plate_number, plate_to = True, None, None
+        elif lt == "anulada_orden":
+            is_voided, plate_number, plate_to = True, None, None
+        elif lt == "muestra":
+            plate_number, plate_to = plate_number or "MUESTRA", None
+        elif lt == "rango":
+            if not (plate_number and plate_to):
+                missing = "plate_number" if not plate_number else "plate_to"
+                raise OrderValidationError(MSG_RANGE_REQUIRED, {f"{key}.{missing}": MSG_RANGE_REQUIRED})
+            plate_number = _line_plate(plate_number, ptype, f"{key}.plate_number")  # desde
+            plate_to = _line_plate(plate_to, ptype, f"{key}.plate_to")              # hasta
+        elif lt == "placa_anulada":
+            # blank was lost -> counts as consumed, but flagged for waste tracking
+            plate_to, is_plate_annulled = None, True
+            if plate_number:
+                plate_number = _line_plate(plate_number, ptype, f"{key}.plate_number")
+        else:  # placa (single)
+            plate_to = None
+            if plate_number:
+                plate_number = _line_plate(plate_number, ptype, f"{key}.plate_number")
+        rows.append(ExtractedRow(
+            **header,
+            city=_text(line.city),
+            plate_type=ptype, plate_number=plate_number, plate_to=plate_to,
+            quantity=int(line.quantity or 1), is_batch_replacement=is_batch, is_voided=is_voided,
+            is_plate_annulled=is_plate_annulled,
+            reason=normalize_choice(line.reason, REASONS), vehicle_brand=_text(line.vehicle_brand),
+            unit_price=_text(line.unit_price),
+        ))
+    return rows
+
+
+def _blocking_duplicates(
+    duplicates: set[str], rows: list[ExtractedRow], exempt_plates: frozenset[str],
+) -> set[str]:
+    """The duplicate plate numbers that still block a save once the plates of
+    the attended declaration are exempt (reprinting a lost / deteriorated plate
+    is the whole point of that order). An exempt plate typed twice in this same
+    submission is still a likely typo, so it keeps blocking."""
+    typed = Counter(r.plate_number for r in rows if r.plate_number)
+    return {pn for pn in duplicates if pn not in exempt_plates or typed[pn] > 1}
+
+
+def _link_declaration(conn: psycopg.Connection[DictRow], declaration_id: int, order_id: int) -> None:
+    """Link the declaration to the order this save created. Runs in the SAME
+    transaction as the save, and refuses -- rolling the whole save back -- if
+    someone else attended it meanwhile."""
+    declaration = declarations_repository.get_declaration(conn, declaration_id)
+    if declaration is None or declaration.production_order_id is not None:
+        raise DeclarationUnusableError(f"La declaración #{declaration_id} ya fue atendida por otra orden.")
+    declarations_repository.set_declaration_production_order(conn, declaration_id, order_id)
+
+
+def create_order(
+    conn: psycopg.Connection[DictRow], draft: OrderDraft, *, created_by: int | None,
+    declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
+    replace: bool = False,
+) -> CreatedOrder:
+    """Save one point-of-sale order, the flow both POST /ingest and POST
+    /api/orders run. The checks run in this order and the first failure
+    raises with nothing written:
+
+    1. the declaration, when `declaration_id` is given (check_declaration):
+       DeclarationNotFoundError / DeclarationUnusableError;
+    2. the customer's document type and number (both reported together),
+       then the header, the payment method and each line's rules:
+       OrderValidationError;
+    3. at least one line: OrderValidationError;
+    4. with `replace`: the customer, then replace_order (OrderDeliveredError
+       for an order delivered with a signature), with no collision or
+       duplicate check -- it is about to delete every plate under the number;
+    5. otherwise: the order-number collision (OrderNumberExistsError, unless
+       `confirm_order_duplicate`), the plate duplicates with the
+       declaration's own plates exempt (DuplicatePlatesError, unless
+       `confirm_duplicate`), then the customer and process_rows;
+    6. the declaration is linked to the id this call inserted.
+
+    Runs entirely on `conn` and never commits: the caller does.
+    """
+    exempt_plates: frozenset[str] = frozenset()
+    if declaration_id is not None:
+        check = check_declaration(conn, declaration_id)
+        if check.declaration is None:
+            raise DeclarationNotFoundError()
+        if check.error:
+            raise DeclarationUnusableError(check.error, check.attended_order)
+        exempt_plates = frozenset(clean_plate(card.plate_number) for card in check.cards)
+
+    missing = _missing_customer_document(draft.customer)
+    if missing:
+        raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
+
+    rows = _build_rows(draft)
+    if not rows:
+        raise OrderValidationError(MSG_NO_LINES, {"lines": MSG_NO_LINES})
+    head = rows[0]
+
+    if replace:
+        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_fields(draft.customer))
+        summary = replace_order(conn, head.order_number, rows, created_by=created_by)
+    else:
+        # The order-number collision check runs BEFORE the plate-number dup
+        # check: a reposición placeholder order re-saved via a re-uploaded PDF
+        # has plate_number=NULL, so it would sail right through the plate
+        # check and silently create a second production_orders row under the
+        # same order_number (see replace_order's docstring).
+        if not confirm_order_duplicate:
+            existing = orders_repository.find_orders_by_number(conn, head.order_number)
+            if existing:
+                raise OrderNumberExistsError(existing)
+        if not confirm_duplicate:
+            blocking = _blocking_duplicates(find_duplicate_plate_numbers(conn, rows), rows, exempt_plates)
+            if blocking:
+                raise DuplicatePlatesError(
+                    {pn: orders_repository.find_orders_for_plate(conn, pn) for pn in sorted(blocking)}
+                )
+        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_fields(draft.customer))
+        summary = process_rows(conn, rows, created_by=created_by)
+
+    # Every row shares one order_number, so this call inserted one order.
+    order_id = summary.order_ids[-1]
+    if declaration_id is not None:
+        _link_declaration(conn, declaration_id, order_id)
+    return CreatedOrder(
+        order_id=order_id, order_number=head.order_number, summary=summary, replaced=replace,
+        line_count=len(rows),
+    )
+
+
+def log_created_order(logger: logging.Logger, username: str, created: CreatedOrder) -> None:
+    """The one log line of a saved order, the same from both doors."""
+    if created.replaced:
+        logger.info(
+            "order replaced: user=%s order_number=%s plates=%d", username, created.order_number, created.line_count,
+        )
+    else:
+        logger.info(
+            "order created: user=%s order_number=%s plates=%d", username, created.order_number, created.line_count,
+        )
+
+
+def orders_with_number(conn: psycopg.Connection[DictRow], order_number: str) -> list[orders_repository.OrderSummary]:
+    """The orders already carrying this exact order number (the /ingest/pdf
+    preview's "esta orden ya existe" warning)."""
+    return orders_repository.find_orders_by_number(conn, order_number)
 
 
 # --- The orders JSON API's reads -------------------------------------------

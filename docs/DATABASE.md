@@ -303,7 +303,7 @@ etc.), now with attributes of its own.
 | `document_relation` | TEXT | nullable | Owner/Holder (`DUEÑO`/`POSEEDOR`/`OTROS`). Only meaningful if `type = 'CLIENTE'`; it must stay `NULL` in any other case (enforced on the server, not only in the HTML). |
 | `phone` | TEXT | nullable | |
 | `email` | TEXT | nullable | |
-| `address` | TEXT | nullable | Address. Only meaningful if `type` is `GESTOR` or `CLIENTE`; `NULL` for `TRÁNSITO`/`EMPRESA`, same server-side enforcement (`customer_fields_from_form`). Added by migration `0005`. |
+| `address` | TEXT | nullable | Address. Only meaningful if `type` is `GESTOR` or `CLIENTE`; `NULL` for `TRÁNSITO`/`EMPRESA`, same server-side enforcement (`app/orders/service.py::customer_fields`). Added by migration `0005`. |
 | `neighborhood` | TEXT | nullable | Neighborhood. Same rule as `address`. |
 | `municipality` | TEXT | nullable | Municipality. Same rule as `address`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |

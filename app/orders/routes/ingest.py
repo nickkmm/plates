@@ -3,23 +3,33 @@ lines, built by hand or pre-filled from an uploaded pedido PDF)."""
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass, field
-
 from flask import Blueprint, abort, current_app, render_template, request
 
 from app.customers import repository as customers_repository
 from app.declarations import repository as declarations_repository
-from app.declarations.repository import STATUS_APPROVED, STATUS_PENDING_REVIEW, requires_notarization
 from app.declarations.service import ACTING_AS_GESTOR
-from app.orders import repository as orders_repository
+from app.orders import service
 from app.orders.pdf_extract import ParsedPedido, PdfExtractError
 from app.orders.pedido_upload import parse_uploaded_pedido
-from app.orders.service import OrderDeliveredError, find_duplicate_plate_numbers, process_rows, replace_order
+from app.orders.service import (
+    DRAFT_CUSTOMER_FIELDS,
+    DRAFT_HEADER_FIELDS,
+    MAX_DECLARATION_ID,
+    DeclarationUnusableError,
+    DraftCustomer,
+    DraftLine,
+    DuplicatePlatesError,
+    OrderDeliveredError,
+    OrderDraft,
+    OrderNumberExistsError,
+    OrderValidationError,
+    check_declaration,
+    create_order,
+    log_created_order,
+)
 from app.pricing import repository as pricing_repository
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
-from app.shared.models import ExtractedRow
 from app.shared.normalize import (
     _CITY_SPECIFIC_TYPES,
     CUSTOMER_TYPES,
@@ -28,21 +38,12 @@ from app.shared.normalize import (
     PAYMENT_METHODS,
     REASONS,
     RECEIPT_TYPES,
-    clean_plate,
     normalize_choice,
     normalize_city,
     normalize_plate_type,
     normalize_requested_by,
-    validate_plate,
 )
-from app.web.helpers import (
-    FORM_PLATE_TYPES,
-    _options,
-    _padded,
-    _validate_order_header,
-    customer_fields_from_form,
-    today_iso,
-)
+from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, today_iso
 
 bp = Blueprint("ingest", __name__)
 
@@ -73,111 +74,33 @@ def _sticky_header_from_form(form) -> dict:
     return {field: form.get(field, "") for field in _STICKY_HEADER_FIELDS}
 
 
-def _rows_from_form(form) -> list[ExtractedRow]:
-    """Build ExtractedRow(s) from the order header + repeated plate lines.
-
-    line_type drives the flags so the user never types special words:
-      placa          -> single plate
-      rango          -> consecutive plates: requires 'desde' (plate_number) and 'hasta' (plate_to)
-      reposicion     -> big non-consecutive lot (no plate, no range)
-      anulada_orden  -> voided order (NOT counted in inventory)
-      muestra        -> sample (plate_number = MUESTRA)
-
-    Ciudad is per LINE, not per order: one order can ship plates to several
-    cities, so each line carries its own (no header field, no inheritance).
-
-    receipt_type/receipt_number/payment_method/tracking_number/
-    client_order_number/delivery_date/payment_date/dispatched_by/
-    received_by/notes (Fase 2 POS) are genuinely order-level -- read ONCE
-    here and stamped identically onto every row of this order, same as
-    order_number/order_date/requested_by already are. reason/vehicle_brand/
-    unit_price are genuinely per-line (a vehicle brand belongs to one plate,
-    not the whole order), so those are read per-row like plate_type/city.
-    """
-    order_number = form["order_number"].strip()
-    order_date = form["order_date"]
-    requested_by = form["requested_by"].strip()
-    _validate_order_header(requested_by=requested_by, order_date=order_date)
-
-    # payment_method is the one POS field that's genuinely required (per the
-    # plan: it's the key /cuadre groups by, and blank silently defeats that
-    # report) -- enforced here, not just via the <select required> in HTML,
-    # since a raw POST could still omit it.
-    payment_method = normalize_choice(form.get("payment_method"), PAYMENT_METHODS)
-    if not payment_method:
-        raise ValueError("Elegí una forma de pago antes de guardar.")
-
-    receipt_type = normalize_choice(form.get("receipt_type"), RECEIPT_TYPES)
-    receipt_number = (form.get("receipt_number") or "").strip() or None
-    tracking_number = (form.get("tracking_number") or "").strip() or None
-    client_order_number = (form.get("client_order_number") or "").strip() or None
-    delivery_date = (form.get("delivery_date") or "").strip() or None
-    payment_date = (form.get("payment_date") or "").strip() or None
-    dispatched_by = (form.get("dispatched_by") or "").strip() or None
-    received_by = (form.get("received_by") or "").strip() or None
-    notes = (form.get("notes") or "").strip() or None
-
+def _draft_from_form(form) -> OrderDraft:
+    """The order as typed in the form, for service.create_order. The per-line
+    fields beyond quantity are _padded(...)-wrapped: they're optional inputs,
+    so a shorter list would otherwise truncate the zip and silently drop plate
+    lines. Lines with a blank plate_type are kept here (create_order skips
+    them), so a line's index matches its position in the form."""
     plate_types = form.getlist("plate_type")
     n = len(plate_types)
-    rows: list[ExtractedRow] = []
-    for lt, pt, pn, pto, qty, ct, rs, vb, up in zip(
-        form.getlist("line_type"), plate_types,
-        form.getlist("plate_number"), form.getlist("plate_to"), form.getlist("quantity"),
-        _padded(form.getlist("city"), n),
-        _padded(form.getlist("reason"), n),
-        _padded(form.getlist("vehicle_brand"), n),
-        _padded(form.getlist("unit_price"), n),
-        strict=False,
-    ):
-        if not (pt or "").strip():
-            continue  # skip empty line
-        line_number = len(rows) + 1
-        # The city is mandatory on every line except a voided order (nothing
-        # shipped). Types that are not tied to one city use COLOMBIA.
-        if lt != "anulada_orden" and not (ct or "").strip():
-            raise ValueError(
-                f"Línea {line_number}: elegí la ciudad "
-                "(para las placas que no dependen de una ciudad usá COLOMBIA)."
+    return OrderDraft(
+        **{name: form.get(name) for name in DRAFT_HEADER_FIELDS},
+        customer=DraftCustomer(**{name: form.get(f"customer_{name}") for name in DRAFT_CUSTOMER_FIELDS}),
+        lines=[
+            DraftLine(
+                line_type=lt, plate_type=pt, plate_number=pn, plate_to=pto, quantity=qty, city=ct,
+                reason=rs, vehicle_brand=vb, unit_price=up,
             )
-        plate_number = (pn or "").strip() or None
-        plate_to = (pto or "").strip() or None
-        is_batch = is_voided = is_plate_annulled = False
-        ptype = pt.strip()
-        if lt == "reposicion":
-            is_batch, plate_number, plate_to = True, None, None
-        elif lt == "anulada_orden":
-            is_voided, plate_number, plate_to = True, None, None
-        elif lt == "muestra":
-            plate_number, plate_to = plate_number or "MUESTRA", None
-        elif lt == "rango":
-            if not (plate_number and plate_to):
-                raise ValueError("En 'Rango' tenés que indicar desde y hasta.")
-            plate_number = validate_plate(plate_number, ptype)  # desde
-            plate_to = validate_plate(plate_to, ptype)          # hasta
-        elif lt == "placa_anulada":
-            # blank was lost -> counts as consumed, but flagged for waste tracking
-            plate_to, is_plate_annulled = None, True
-            if plate_number:
-                plate_number = validate_plate(plate_number, ptype)
-        else:  # placa (single)
-            plate_to = None
-            if plate_number:
-                plate_number = validate_plate(plate_number, ptype)
-        rows.append(ExtractedRow(
-            order_number=order_number, order_date=order_date, requested_by=requested_by,
-            city=(ct or "").strip() or None,
-            plate_type=pt.strip(), plate_number=plate_number, plate_to=plate_to,
-            quantity=int(qty or 1), is_batch_replacement=is_batch, is_voided=is_voided,
-            is_plate_annulled=is_plate_annulled,
-            receipt_type=receipt_type, receipt_number=receipt_number,
-            payment_method=payment_method, tracking_number=tracking_number,
-            client_order_number=client_order_number, delivery_date=delivery_date,
-            payment_date=payment_date, dispatched_by=dispatched_by, received_by=received_by,
-            notes=notes,
-            reason=normalize_choice(rs, REASONS), vehicle_brand=(vb or "").strip() or None,
-            unit_price=(up or "").strip() or None,
-        ))
-    return rows
+            for lt, pt, pn, pto, qty, ct, rs, vb, up in zip(
+                form.getlist("line_type"), plate_types,
+                form.getlist("plate_number"), form.getlist("plate_to"), form.getlist("quantity"),
+                _padded(form.getlist("city"), n),
+                _padded(form.getlist("reason"), n),
+                _padded(form.getlist("vehicle_brand"), n),
+                _padded(form.getlist("unit_price"), n),
+                strict=False,
+            )
+        ],
+    )
 
 
 def _sticky_lines_from_form(form) -> list[dict]:
@@ -330,11 +253,6 @@ def _form_context(conn) -> dict:
     }
 
 
-# Highest value a Postgres INTEGER id can hold; a larger declaration_id in the
-# query string / form can never exist and must not reach the database.
-_MAX_ID = 2_147_483_647
-
-
 def _parse_declaration_id(raw: str | None) -> int | None:
     """The declaration id from the query string / hidden input, or None when
     it is not a positive integer that can be a real id."""
@@ -342,64 +260,7 @@ def _parse_declaration_id(raw: str | None) -> int | None:
         value = int((raw or "").strip())
     except ValueError:
         return None
-    return value if 0 < value <= _MAX_ID else None
-
-
-@dataclass
-class _DeclarationCheck:
-    """Whether a declaration can be turned into an order right now.
-
-    `declaration` is None only when the id does not exist. `error` (Spanish,
-    shown to the person) is set whenever it cannot be used -- unknown,
-    pending, rejected, already attended or (PÉRDIDA cards) still waiting for
-    the notarized copy; for the attended case
-    `attended_order` is the order that attended it so the page can link it.
-    """
-
-    declaration: declarations_repository.DeclarationRecord | None
-    cards: list[declarations_repository.DeclarationCardRecord] = field(default_factory=list)
-    error: str | None = None
-    attended_order: dict | None = None
-
-
-def _check_declaration(conn, declaration_id: int | None) -> _DeclarationCheck:
-    """Re-read the declaration and decide if it is usable: it must exist, be
-    `approved`, not yet attended (production_order_id NULL) and, when any card
-    is a PÉRDIDA, have its notarized copy received. Used by the
-    GET prefill AND, again, by POST /ingest -- the server never trusts the
-    hidden input."""
-    declaration = declarations_repository.get_declaration(conn, declaration_id) if declaration_id else None
-    if declaration is None:
-        return _DeclarationCheck(None, error="La declaración indicada no existe.")
-    label = f"La declaración #{declaration.id}"
-    if declaration.status == STATUS_PENDING_REVIEW:
-        return _DeclarationCheck(
-            declaration,
-            error=f"{label} todavía está pendiente de revisión: aprobala antes de crear la orden.",
-        )
-    if declaration.status != STATUS_APPROVED:
-        return _DeclarationCheck(
-            declaration, error=f"{label} fue rechazada: no se puede crear una orden desde ella.",
-        )
-    if declaration.production_order_id is not None:
-        order, _ = orders_repository.order_detail(conn, declaration.production_order_id)
-        order_number = order["order_number"] if order else str(declaration.production_order_id)
-        return _DeclarationCheck(
-            declaration,
-            error=f"{label} ya fue atendida por la orden {order_number}.",
-            attended_order={"id": declaration.production_order_id, "order_number": order_number},
-        )
-    cards = declarations_repository.list_declaration_cards(conn, declaration.id)
-    if requires_notarization(cards) and declaration.notarized_received_at is None:
-        # PÉRDIDA: the client must bring the notarized copy back first.
-        return _DeclarationCheck(
-            declaration,
-            error=(
-                f"{label} tiene tarjetas por pérdida y falta la autenticación notarial: "
-                "marcá la autenticación como recibida en la declaración antes de crear la orden."
-            ),
-        )
-    return _DeclarationCheck(declaration, cards=cards)
+    return value if 0 < value <= MAX_DECLARATION_ID else None
 
 
 def _declaration_customer(conn, declaration: declarations_repository.DeclarationRecord,
@@ -483,31 +344,6 @@ def _form_from_declaration(
     return header, lines, notices
 
 
-def _blocking_duplicates(
-    duplicates: set[str], rows: list[ExtractedRow], exempt_plates: frozenset[str],
-) -> set[str]:
-    """The duplicate plate numbers that still block a save once the plates of
-    the attended declaration are exempt (reprinting a lost / deteriorated plate
-    is the whole point of that order). An exempt plate typed twice in this same
-    submission is still a likely typo, so it keeps blocking."""
-    typed = Counter(r.plate_number for r in rows if r.plate_number)
-    return {pn for pn in duplicates if pn not in exempt_plates or typed[pn] > 1}
-
-
-def _mark_declaration_attended(conn, declaration_id: int, order_number: str) -> None:
-    """Link the declaration to the order just created under `order_number`
-    (the newest one, if the person confirmed saving beside an existing order
-    with that number). Runs in the SAME transaction as the save, and refuses
-    -- rolling the whole save back -- if someone else attended it meanwhile."""
-    declaration = declarations_repository.get_declaration(conn, declaration_id)
-    if declaration is None or declaration.production_order_id is not None:
-        raise ValueError(f"La declaración #{declaration_id} ya fue atendida por otra orden.")
-    orders = orders_repository.find_orders_by_number(conn, order_number)
-    if not orders:
-        raise ValueError("No se encontró la orden recién creada para marcar la declaración como atendida.")
-    declarations_repository.set_declaration_production_order(conn, declaration_id, max(o.id for o in orders))
-
-
 @bp.get("/ingest")
 @permission_required("orders.capture")
 def ingest():
@@ -521,7 +357,7 @@ def ingest():
         context = _form_context(conn)
         if declaration_id is None:
             return render_template("ingest.html", **context)
-        check = _check_declaration(conn, declaration_id)
+        check = check_declaration(conn, declaration_id)
         if check.declaration is None:
             abort(404)
         if check.error:
@@ -541,147 +377,67 @@ def ingest():
     )
 
 
-def _missing_customer_document(form) -> dict[str, str]:
-    """The "cliente" document fields an order can't be saved without, each
-    mapped to the Spanish message shown under it: a type outside
-    DOCUMENT_TYPES and a blank number count as missing. Empty when both are
-    there."""
-    missing: dict[str, str] = {}
-    if normalize_choice(form.get("customer_document_type", ""), DOCUMENT_TYPES) is None:
-        missing["customer_document_type"] = "Elige el tipo de documento del cliente."
-    if not (form.get("customer_document_number") or "").strip():
-        missing["customer_document_number"] = "Escribe el número de documento del cliente."
-    return missing
-
-
 @bp.post("/ingest")
 @permission_required("orders.capture")
 def ingest_post():
+    """Save the typed order through service.create_order and render the form
+    again: the summary on success, otherwise the refusal with the form as
+    typed (and the hidden declaration_id while the declaration is still
+    usable)."""
     summary = None
     error = None
     duplicates = None
     order_duplicates = None
-    header = None
-    lines = None
-    # Set only when the hidden `declaration_id` re-validated OK (see
-    # _check_declaration); None for a normal order or a refused declaration.
-    declaration_id: int | None = None
     attended_order = None
     attended_declaration_id: int | None = None
-    exempt_plates: frozenset[str] = frozenset()
     field_errors: dict[str, str] = {}
+    keep_form = True
+    raw_declaration_id = (request.form.get("declaration_id") or "").strip()
+    # A malformed hidden id is passed on as 0, which create_order refuses as
+    # an unknown declaration.
+    declaration_id = (_parse_declaration_id(raw_declaration_id) or 0) if raw_declaration_id else None
+    user = signed_in_user()
     try:
-        raw_declaration_id = (request.form.get("declaration_id") or "").strip()
-        if raw_declaration_id:
-            with db.get_conn() as conn:
-                check = _check_declaration(conn, _parse_declaration_id(raw_declaration_id))
-            if check.error or check.declaration is None:
-                # Refuse to save, but give the form back exactly as typed.
-                error = check.error
-                attended_order = check.attended_order
-                header = _sticky_header_from_form(request.form)
-                lines = _sticky_lines_from_form(request.form)
-            else:
-                declaration_id = check.declaration.id
-                exempt_plates = frozenset(clean_plate(card.plate_number) for card in check.cards)
-
-        if not error:
-            field_errors = _missing_customer_document(request.form)
-            if field_errors:
-                error = "Completa el tipo y el número de documento del cliente antes de guardar."
-                header = _sticky_header_from_form(request.form)
-                lines = _sticky_lines_from_form(request.form)
-
-        rows = [] if error else _rows_from_form(request.form)
-        if error:
-            pass  # the declaration or the customer's document was refused above
-        elif not rows:
-            error = "Agregá al menos una placa."
-        elif request.form.get("replace_order"):
-            # Explicit, opt-in fuse (see the "Reemplazar" button below): wipe
-            # every existing order under this order_number and replace it with
-            # exactly one new order built from these rows. The plate-number
-            # duplicate check below is moot for this choice -- we're about to
-            # delete every plate currently under this order_number outright,
-            # so nothing already there can register as "already existing"
-            # against the fresh rows being inserted in its place.
-            with db.get_conn() as conn:
-                customers_repository.resolve_or_create_customer(
-                    conn, rows[0].requested_by, **customer_fields_from_form(request.form)
-                )
-                summary = replace_order(conn, rows[0].order_number, rows,
-                                        created_by=signed_in_user().user_id)
-                if declaration_id is not None:
-                    _mark_declaration_attended(conn, declaration_id, rows[0].order_number)
-                    attended_declaration_id = declaration_id
-            current_app.logger.info(
-                "order replaced: user=%s order_number=%s plates=%d",
-                signed_in_user().username, rows[0].order_number, len(rows),
+        with db.get_conn() as conn:
+            created = create_order(
+                conn, _draft_from_form(request.form), created_by=user.user_id, declaration_id=declaration_id,
+                confirm_order_duplicate=bool(request.form.get("confirm_order_duplicate")),
+                confirm_duplicate=bool(request.form.get("confirm_duplicate")),
+                replace=bool(request.form.get("replace_order")),
             )
-        else:
-            # One connection for the whole route from here down: the
-            # order-number collision check, the plate-number dup check, and
-            # the eventual insert all need to see each other's work within a
-            # single transaction (previously each opened its own connection,
-            # so a single POST /ingest ran across several separate
-            # transactions -- not atomic).
-            with db.get_conn() as conn:
-                # Order-number collision check runs BEFORE the plate-number dup
-                # check: a reposición placeholder order re-saved via a re-uploaded
-                # PDF has plate_number=NULL, so it would sail right through the
-                # plate check and silently create a second production_orders row
-                # under the same order_number (see replace_order's docstring for
-                # the real WCY449/pedido 1030 case this guards against).
-                order_duplicates = orders_repository.find_orders_by_number(conn, rows[0].order_number)
-                if order_duplicates and not request.form.get("confirm_order_duplicate"):
-                    header = _sticky_header_from_form(request.form)
-                    lines = _sticky_lines_from_form(request.form)
-                else:
-                    order_duplicates = None  # not a collision the user needs to see anymore
-                    dup_plate_numbers = _blocking_duplicates(
-                        find_duplicate_plate_numbers(conn, rows), rows, exempt_plates,
-                    )
-                    if dup_plate_numbers and not request.form.get("confirm_duplicate"):
-                        duplicates = {
-                            pn: orders_repository.find_orders_for_plate(conn, pn) for pn in sorted(dup_plate_numbers)
-                        }
-                        header = _sticky_header_from_form(request.form)
-                        lines = _sticky_lines_from_form(request.form)
-                    else:
-                        customers_repository.resolve_or_create_customer(
-                            conn, rows[0].requested_by, **customer_fields_from_form(request.form)
-                        )
-                        summary = process_rows(conn, rows, created_by=signed_in_user().user_id)
-                        if declaration_id is not None:
-                            _mark_declaration_attended(conn, declaration_id, rows[0].order_number)
-                            attended_declaration_id = declaration_id
-                        current_app.logger.info(
-                            "order created: user=%s order_number=%s plates=%d",
-                            signed_in_user().username, rows[0].order_number, len(rows),
-                        )
+        log_created_order(current_app.logger, user.username, created)
+        summary = created.summary
+        attended_declaration_id = declaration_id
+        keep_form = False
+    except DeclarationUnusableError as e:
+        error = e.message
+        attended_order = e.attended_order
+        declaration_id = None  # refused: the hidden field is not carried on
+    except OrderValidationError as e:
+        error = e.message
+        # The template names the customer fields as the form does.
+        field_errors = {name.replace("customer.", "customer_", 1): msg for name, msg in e.fields.items()}
+    except OrderNumberExistsError as e:
+        order_duplicates = e.orders
+    except DuplicatePlatesError as e:
+        duplicates = e.plates
     except OrderDeliveredError as e:
-        # replace_order refused before deleting anything; the transaction
-        # rolled back (no customer, no declaration attended). Keep the form.
+        # *Reemplazar* was refused before deleting anything; the transaction
+        # rolled back (no customer, no declaration attended).
         error = str(e)
-        summary = None
-        attended_declaration_id = None
-        header = _sticky_header_from_form(request.form)
-        lines = _sticky_lines_from_form(request.form)
-    except Exception as e:  # surface validation/DB errors without crashing
-        error = f"Error: {e}"
-        summary = None  # the transaction rolled back, nothing was saved
-        attended_declaration_id = None
-        if declaration_id is not None and header is None:
-            # A declaration-backed order is worth not retyping: keep the form.
-            header = _sticky_header_from_form(request.form)
-            lines = _sticky_lines_from_form(request.form)
+    except Exception as e:  # surface DB/unexpected errors without crashing
+        error = f"Error: {e}"  # the transaction rolled back, nothing was saved
+        # A declaration-backed order is worth not retyping: keep the form.
+        keep_form = declaration_id is not None
 
     with db.get_conn() as conn:
         context = _form_context(conn)
     return render_template(
         "ingest.html", **context,
         summary=summary.model_dump() if summary else None, error=error,
-        duplicates=duplicates, order_duplicates=order_duplicates, header=header, lines=lines,
+        duplicates=duplicates, order_duplicates=order_duplicates,
+        header=_sticky_header_from_form(request.form) if keep_form else None,
+        lines=_sticky_lines_from_form(request.form) if keep_form else None,
         # After a successful save the form is blank again, so the hidden field
         # is only carried while the declaration still has to be attended.
         declaration_id=None if attended_declaration_id else declaration_id,
@@ -723,7 +479,7 @@ def ingest_pdf():
         # previewed, not only after a first failed POST /ingest save attempt.
         # This route never writes to the DB either way.
         order_duplicates = (
-            orders_repository.find_orders_by_number(conn, pedido.order_number) if pedido.order_number else []
+            service.orders_with_number(conn, pedido.order_number) if pedido.order_number else []
         )
         context = _form_context(conn)
     return render_template(

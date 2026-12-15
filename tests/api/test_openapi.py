@@ -25,7 +25,7 @@ EXPECTED_OPERATIONS = {
     "/api/declarations/{declaration_id}/pdf": {"get"},
     "/api/declarations/{declaration_id}/photos.zip": {"get"},
     "/api/inventory": {"get"},
-    "/api/orders": {"get"},
+    "/api/orders": {"get", "post"},
     "/api/orders/{order_id}": {"get"},
     "/api/orders/export.xlsx": {"get"},
     "/api/blank-preparations": {"post"},
@@ -57,6 +57,7 @@ FIELD_ERROR_RESPONSES = {
     ("/api/roles", "post", "400"),
     ("/api/roles/{name}", "patch", "400"),
     ("/api/production-orders/{order_id}/delivery", "post", "400"),
+    ("/api/orders", "post", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
@@ -64,6 +65,11 @@ STATUS_CONFLICT_RESPONSES = {
     ("/api/production-orders/{order_id}/events", "post", "409"),
     ("/api/production-orders/{order_id}/delivery", "post", "409"),
 }
+# POST /api/orders documents its 409 as one of its conflict bodies.
+CREATE_ORDER_CONFLICT = {"oneOf": [
+    {"$ref": f"#/components/schemas/{name}"}
+    for name in ("OrderNumberExistsResponse", "DuplicatePlatesResponse", "ErrorResponse")
+]}
 
 
 def _contract() -> dict:
@@ -102,6 +108,9 @@ def test_contract_error_responses_use_error_response():
                 if status.startswith("4"):
                     statuses.add(status)
                     key = (path, method, status)
+                    if key == ("/api/orders", "post", "409"):
+                        assert response["content"]["application/json"]["schema"] == CREATE_ORDER_CONFLICT
+                        continue
                     if key in FIELD_ERROR_RESPONSES:
                         expected = FIELD_ERROR_REF
                     elif key in STATUS_CONFLICT_RESPONSES:
@@ -120,6 +129,21 @@ def test_delivery_takes_a_multipart_body_and_the_detail_has_the_delivery():
     signature = contract["paths"]["/api/production-orders/{order_id}/delivery/signature"]["get"]
     assert signature["responses"]["200"]["content"]["image/png"]["schema"]["format"] == "binary"
     assert "delivery" in contract["components"]["schemas"]["ProductionOrderOut"]["properties"]
+
+
+def test_order_creation_has_its_body_and_answers():
+    contract = _contract()
+    operation = contract["paths"]["/api/orders"]["post"]
+    assert operation["requestBody"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderCreate"
+    )
+    assert {"201", "400", "409"} <= set(operation["responses"])
+    assert operation["responses"]["201"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderOut"
+    )
+    assert {"OrderCreate", "OrderNumberExistsResponse", "DuplicatePlatesResponse"} <= set(
+        contract["components"]["schemas"]
+    )
 
 
 def test_docs_are_off_by_default(client):

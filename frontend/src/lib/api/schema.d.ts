@@ -305,7 +305,8 @@ export interface paths {
         /** Orders filtered by date, customer, payment method, production status, search or exact lookup */
         get: operations["orders_api_list_orders_get"];
         put?: never;
-        post?: never;
+        /** Create an order from the point of sale (the /ingest save flow) */
+        post: operations["orders_api_create_order_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1009,6 +1010,33 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * DuplicatePlateOut
+         * @description A plate that already exists (`orders` holding it) or repeats in the
+         *     submission (`orders` empty).
+         */
+        DuplicatePlateOut: {
+            /** Orders */
+            orders: components["schemas"]["ExistingOrderOut"][];
+            /** Plate Number */
+            plate_number: string;
+        };
+        /** DuplicatePlatesDetail */
+        DuplicatePlatesDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Plates */
+            plates: components["schemas"]["DuplicatePlateOut"][];
+        };
+        /**
+         * DuplicatePlatesResponse
+         * @description 409 duplicate_plates: the plates that block the save.
+         */
+        DuplicatePlatesResponse: {
+            error: components["schemas"]["DuplicatePlatesDetail"];
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -1019,6 +1047,24 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /**
+         * ExistingOrderOut
+         * @description An order that already holds the number or the plate; `customer` is its
+         *     requested_by.
+         */
+        ExistingOrderOut: {
+            /** Customer */
+            customer: string;
+            /** Id */
+            id: number;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
         };
         /** FieldErrorDetail */
         FieldErrorDetail: {
@@ -1174,6 +1220,150 @@ export interface components {
             /** Received By */
             received_by: string | null;
         };
+        /**
+         * OrderCreate
+         * @description A new point-of-sale order. `confirm_order_duplicate` saves it beside
+         *     other orders with the same number, `confirm_duplicate` saves plates that
+         *     already exist, and `replace` replaces every order under that number with
+         *     this one. `declaration_id` is the approved declaration it attends.
+         */
+        OrderCreate: {
+            /**
+             * Client Order Number
+             * @default null
+             */
+            client_order_number: string | null;
+            /**
+             * Confirm Duplicate
+             * @default false
+             */
+            confirm_duplicate: boolean;
+            /**
+             * Confirm Order Duplicate
+             * @default false
+             */
+            confirm_order_duplicate: boolean;
+            customer: components["schemas"]["OrderCustomerIn"];
+            /**
+             * Declaration Id
+             * @default null
+             */
+            declaration_id: number | null;
+            /**
+             * Delivery Date
+             * @default null
+             */
+            delivery_date: string | null;
+            /**
+             * Dispatched By
+             * @default null
+             */
+            dispatched_by: string | null;
+            /** Lines */
+            lines: components["schemas"]["OrderLineIn"][];
+            /**
+             * Notes
+             * @default null
+             */
+            notes: string | null;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /**
+             * Payment Date
+             * @default null
+             */
+            payment_date: string | null;
+            /**
+             * Payment Method
+             * @default null
+             */
+            payment_method: string | null;
+            /**
+             * Receipt Number
+             * @default null
+             */
+            receipt_number: string | null;
+            /**
+             * Receipt Type
+             * @default null
+             */
+            receipt_type: string | null;
+            /**
+             * Received By
+             * @default null
+             */
+            received_by: string | null;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+            /** Requested By */
+            requested_by: string;
+            /**
+             * Tracking Number
+             * @default null
+             */
+            tracking_number: string | null;
+        };
+        /**
+         * OrderCustomerIn
+         * @description The customer fields of a new order. The document type and number are
+         *     required by the save; the rest follow the per-type rule (fields that
+         *     don't apply to the customer type are dropped).
+         */
+        OrderCustomerIn: {
+            /**
+             * Address
+             * @default null
+             */
+            address: string | null;
+            /**
+             * Document Number
+             * @default null
+             */
+            document_number: string | null;
+            /**
+             * Document Relation
+             * @default null
+             */
+            document_relation: string | null;
+            /**
+             * Document Type
+             * @default null
+             */
+            document_type: string | null;
+            /**
+             * Email
+             * @default null
+             */
+            email: string | null;
+            /**
+             * Municipality
+             * @default null
+             */
+            municipality: string | null;
+            /**
+             * Neighborhood
+             * @default null
+             */
+            neighborhood: string | null;
+            /**
+             * Phone
+             * @default null
+             */
+            phone: string | null;
+            /**
+             * Type
+             * @default null
+             */
+            type: string | null;
+        };
         /** OrderCustomerOut */
         OrderCustomerOut: {
             /** Address */
@@ -1206,10 +1396,80 @@ export interface components {
             /** Status */
             status: string;
         };
+        /**
+         * OrderLineIn
+         * @description One plate line of a new order: `placa` (one plate), `rango` (desde
+         *     `plate_number`, hasta `plate_to`), `reposicion`, `anulada_orden`,
+         *     `muestra` or `placa_anulada`. A line with a blank `plate_type` is
+         *     skipped; `unit_price` is in whole pesos.
+         */
+        OrderLineIn: {
+            /**
+             * City
+             * @default null
+             */
+            city: string | null;
+            /**
+             * Line Type
+             * @enum {string}
+             */
+            line_type: "placa" | "rango" | "reposicion" | "anulada_orden" | "muestra" | "placa_anulada";
+            /**
+             * Plate Number
+             * @default null
+             */
+            plate_number: string | null;
+            /**
+             * Plate To
+             * @default null
+             */
+            plate_to: string | null;
+            /**
+             * Plate Type
+             * @default null
+             */
+            plate_type: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Reason
+             * @default null
+             */
+            reason: string | null;
+            /**
+             * Unit Price
+             * @default null
+             */
+            unit_price: number | null;
+            /**
+             * Vehicle Brand
+             * @default null
+             */
+            vehicle_brand: string | null;
+        };
         /** OrderList */
         OrderList: {
             /** Items */
             items: components["schemas"]["OrderSummaryOut"][];
+        };
+        /** OrderNumberExistsDetail */
+        OrderNumberExistsDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Orders */
+            orders: components["schemas"]["ExistingOrderOut"][];
+        };
+        /**
+         * OrderNumberExistsResponse
+         * @description 409 order_number_exists: the orders already carrying the number.
+         */
+        OrderNumberExistsResponse: {
+            error: components["schemas"]["OrderNumberExistsDetail"];
         };
         /**
          * OrderOut
@@ -2824,6 +3084,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_create_order_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description order_number_exists, duplicate_plates, declaration_unusable or order_delivered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

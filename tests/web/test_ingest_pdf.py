@@ -136,7 +136,7 @@ class TestParsedReview:
         def boom(*args, **kwargs):
             raise AssertionError("process_rows must not run during the PDF review step")
 
-        monkeypatch.setattr("app.orders.routes.ingest.process_rows", boom)
+        monkeypatch.setattr("app.orders.service.process_rows", boom)
 
         resp = upload(authenticated_client, build_pedido_pdf())
         assert resp.status_code == 200

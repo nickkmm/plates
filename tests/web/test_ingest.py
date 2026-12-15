@@ -133,7 +133,7 @@ class TestIngestPostRoute:
             "city": [""],
         })
         assert resp.status_code == 200
-        assert "Línea 1: elegí la ciudad" in resp.get_data(as_text=True)
+        assert "Línea 1: elige la ciudad" in resp.get_data(as_text=True)
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders WHERE order_number = '3013'")
             assert cur.fetchone()[0] == 0
@@ -147,7 +147,7 @@ class TestIngestPostRoute:
             "plate_number": ["AAA111", "AAA112"], "plate_to": ["", ""], "quantity": ["1", "1"],
             "city": ["CALI", "  "],
         })
-        assert "Línea 2: elegí la ciudad" in resp.get_data(as_text=True)
+        assert "Línea 2: elige la ciudad" in resp.get_data(as_text=True)
 
     def test_a_voided_order_line_does_not_need_a_city(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/ingest", data={
@@ -170,7 +170,7 @@ class TestIngestPostRoute:
             "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
             "plate_number": ["AAA111"], "plate_to": [""], "quantity": ["1"],
         })
-        assert "Línea 1: elegí la ciudad" in resp.get_data(as_text=True)
+        assert "Línea 1: elige la ciudad" in resp.get_data(as_text=True)
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM plates")
             assert cur.fetchone()[0] == 0
@@ -205,7 +205,7 @@ class TestIngestPostRoute:
             "line_type": [], "plate_type": [], "plate_number": [], "plate_to": [], "quantity": [],
         })
         assert resp.status_code == 200
-        assert "Agregá al menos una placa".encode() in resp.data
+        assert b"Agrega al menos una placa" in resp.data
 
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders")
@@ -221,7 +221,7 @@ class TestIngestPostRoute:
             "plate_number": [""], "plate_to": [""], "quantity": ["1"],
         })
         assert resp.status_code == 200
-        assert b"Error" in resp.data
+        assert b"Revisa ese campo" in resp.data
 
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders")
@@ -696,7 +696,7 @@ class TestIngestPaymentMethodRequired:
             "plate_number": ["PAY100"], "plate_to": [""], "quantity": ["1"], "city": ["BOGOTA"],
         })
         assert resp.status_code == 200
-        assert b"forma de pago" in resp.data.lower()
+        assert b"Elige una forma de pago." in resp.data
 
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders WHERE order_number = '6500'")

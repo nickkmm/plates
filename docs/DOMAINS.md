@@ -31,7 +31,7 @@ It also covers the orders domain, `app/orders/`: the ingestion pipeline
 `app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). Its routes (`app/orders/routes/`: `ingest.py`,
-`records.py`, `review.py`) and its read-only JSON API (`app/orders/api.py`,
+`records.py`, `review.py`) and its JSON API (`app/orders/api.py`,
 `/api/orders`, models in `app/orders/schemas.py`) are in [`WEB.md`](WEB.md),
 "Orders endpoints".
 
@@ -245,7 +245,8 @@ concrete case this closes.
   `plates_inserted`, `blank_preparations`, `possible_duplicates`,
   `voided`, `plate_annulled`, `batch_replacements`, `review_notes`, plus
   `orders_replaced`/`plates_deleted`, which only `replace_order` sets (never
-  `process_rows`, which never deletes anything).
+  `process_rows`, which never deletes anything), and `order_ids`, the ids of
+  the orders the call inserted.
 - **`find_duplicate_plate_numbers(conn, rows)`** — read-only dry run:
   returns the set of plate numbers that *would* be flagged as possible
   duplicates if inserted now. Used by the `/ingest` form to warn before
@@ -316,6 +317,28 @@ concrete case this closes.
 - `process_rows` can insert several orders in a single call (it groups
   a multi-order batch); `replace_order` is deliberately limited to
   a single `order_number` and cannot span several orders.
+
+**`create_order`, the one save flow of a point-of-sale order**, shared by
+the Jinja `POST /ingest` and `POST /api/orders`:
+`create_order(conn, draft, *, created_by, declaration_id=None,
+confirm_order_duplicate=False, confirm_duplicate=False, replace=False) ->
+CreatedOrder`. `draft` is an `OrderDraft` (the header, a `DraftCustomer` and
+`DraftLine`s, as typed). It runs on the caller's `conn`, never commits, and
+stops at the first failing check with nothing written: the declaration
+(`check_declaration`, also used by the `GET /ingest` prefill), the customer's
+document type and number, the header (`_validate_order_header`, also used by
+/records), the payment method and each line's rules, at least one line; then
+either `replace_order` (with `replace`) or the order-number collision check,
+the plate duplicate check (the declaration's own plates exempt) and
+`process_rows`; finally the declaration is linked to the id this call
+inserted (`Summary.order_ids`, which `process_rows` and `replace_order` fill
+in). Each refusal is its own exception (`OrderValidationError` with
+`fields`, `OrderNumberExistsError`, `DuplicatePlatesError`,
+`DeclarationNotFoundError`/`DeclarationUnusableError`,
+`OrderDeliveredError`), which each door maps to its own answer;
+`log_created_order` writes the one log line both doors share. The
+customer fields go through `customer_fields` (`normalize_choice` and
+`app.customers.service.apply_type_rules`).
 
 **The orders JSON API's reads** (`app/orders/api.py`, see [`WEB.md`](WEB.md),
 "Orders endpoints") also live here, each taking `conn` like the rest:
