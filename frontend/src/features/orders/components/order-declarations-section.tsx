@@ -21,7 +21,7 @@ export function OrderDeclarationsSection({ declarations, canReview }: OrderDecla
           return (
             <li key={declaration.id} className="flex flex-wrap items-center gap-2 text-sm">
               {canReview ? (
-                <a href={`/declaraciones/${declaration.id}`} className="font-semibold text-info underline underline-offset-4">
+                <a href={`/declaraciones/${declaration.id}`} className="inline-flex min-h-11 items-center font-semibold text-info underline underline-offset-4">
                   {name}
                 </a>
               ) : (

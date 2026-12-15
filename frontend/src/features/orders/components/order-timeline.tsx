@@ -36,7 +36,7 @@ export function OrderTimeline({ orderId, events, canViewProduction }: OrderTimel
         <p className="text-sm text-muted-foreground">Este pedido todavía no tiene cambios de estado.</p>
       )}
       {canViewProduction && (
-        <a href={`/produccion/${orderId}`} className="self-start text-sm font-semibold text-info underline underline-offset-4">
+        <a href={`/produccion/${orderId}`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-info underline underline-offset-4">
           Ver en Producción
         </a>
       )}
