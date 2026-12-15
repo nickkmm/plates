@@ -15,10 +15,12 @@ serving uploaded files (`resolve_upload_path`, `send_stored_file`,
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
-`/produccion/<id>` order detail and the `/cuadre` routes live in their domain packages,
-`app/production/routes.py` (see [`PRODUCTION.md`](PRODUCTION.md)) and
-`app/cash_summary/routes.py`; their
-templates stay in `app/web/templates/`. The `/ingest`, `/records` and
+`/produccion/<id>` order detail lives in its domain package,
+`app/production/routes.py` (see [`PRODUCTION.md`](PRODUCTION.md)); its
+template stays in `app/web/templates/`. The cash summary has no Flask
+route: it is the Next.js `/cash-summary` screen over `/api/cash-summary`
+(`app/cash_summary/api.py`), and nginx answers the old `/cuadre` and
+`/cuadre/pdf` with a 301 (`deploy/nginx/routes/cash-summary.conf`). The `/ingest`, `/records` and
 `/review` routes live in the orders domain, `app/orders/routes/`
 (`ingest.py`, `records.py`, `review.py`), which also holds the ingestion
 pipeline (`app/orders/service.py`), the pedido parsers and the orders and
@@ -64,8 +66,6 @@ in `app/web/templates/` as well.
 | GET | `/declaraciones/<id>/pdf` | `app/declarations/routes.py` | PDF of the declaration to hand to the customer (printed). With any `PÉRDIDA` card it is the one the customer has authenticated at a notary; for `DETERIORO` it is an additional **optional download** (the detail shows a "Descargar PDF" button and does not require authentication). Available for any **approved** declaration; pending or rejected → 404 with a Spanish message. Reads the declarant's signature with `resolve_upload_path` (no signature or missing file → `signature_png=None`) and calls `pdf.build_declaration_pdf(declaration, cards, signature_png, issued_at)`. Response `attachment` `declaracion-<id>.pdf`, `application/pdf`, `nosniff`, `no-store` | `pdf.build_declaration_pdf`, `declarations_repository.list_declaration_cards` | (file) | `@permission_required("declarations.review")` |
 | POST | `/declaraciones/<id>/notarized` | `app/declarations/routes.py` | Marks that the customer returned the declaration authenticated (`declarations_repository.set_declaration_notarized_received` with the session's `user_id`). Idempotent (marking twice keeps the first mark). Unknown id → list; declaration not approved or without a `PÉRDIDA` card → detail with error (400), no changes | `declarations_repository.set_declaration_notarized_received` | (redirect) | `@permission_required("declarations.review")` |
 | POST | `/declaraciones/<id>/notarized/undo` | `app/declarations/routes.py` | Undoes the previous mark (back to NULL). Rejected (400) if the declaration was already attended by an order | `declarations_repository.set_declaration_notarized_received` | (redirect) | `@permission_required("declarations.review")` |
-| GET | `/cuadre` | `app/cash_summary/routes.py` | Cash reconciliation (cuadre de caja): totals by date/payment method in `[desde, hasta]` (default today, Phase 5b) | `service.build_cash_summary` | `cash_summary.html` | `@permission_required("cash_summary.view")` |
-| GET | `/cuadre/pdf` | `app/cash_summary/routes.py` | Same report, exported to PDF | `service.build_cash_summary`, `render_cash_summary_pdf` | (PDF download) | `@permission_required("cash_summary.view")` |
 | GET | `/records` | `records.py` | Records: recent ones, or search by plate/order | `orders_repository.recent_orders`, `search_plates_by_number`, `search_orders_by_number` | `records.html` | `@permission_required("records.view")` |
 | GET | `/records/<id>` | `records.py` | Order detail (view or edit depending on role); preserves `?q=` for the back link | `orders_repository.order_detail` | `record_detail.html` | `@permission_required("records.view")` |
 | POST | `/records/<id>/save` | `records.py` | Saves header + plates edit (insert/update/delete) in one transaction; re-resolves `customer_id` from `requested_by` (never rewrites attributes of an existing customer, B5) | `orders_repository.update_order`, `delete_plate`, `normalize.normalize_row`, `customers_repository.resolve_or_create_customer`, `update_plate_full`, `insert_plate`, `recalc_inventory` | `record_detail.html` / redirect | `@permission_required("orders.capture")` |
@@ -105,7 +105,7 @@ every plate that already existed), so it appears in `/review` and in the summary
     `role_permissions` stores for it (`effective_permissions`), so no
     admin can end up locked out.
   - `point_of_sale`: `orders.capture` (`/ingest`, `/ingest/pdf`,
-    `/records/<id>/save`), `cash_summary.view` (`/cuadre`),
+    `/records/<id>/save`), `cash_summary.view` (`/cash-summary`, `/api/cash-summary`),
     `declarations.review` (`/declaraciones`), `records.view` and the
     production codes.
   - `production`: `records.view` (read-only) and the production
@@ -469,7 +469,8 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
 **Cash summary endpoints** (`app/cash_summary/api.py`, rules in
-`app/cash_summary/service.py`, the same ones as `/cuadre`). Both need
+`app/cash_summary/service.py`, the same ones as the old Jinja `/cuadre`; the
+Next.js `/cash-summary` screen reads them). Both need
 `cash_summary.view`. Every answer carries `Cache-Control: no-store`; both
 also answer **401** `not_authenticated` without a valid access token and
 **403** `forbidden` without the permission. `from` and `to` are inclusive
@@ -478,7 +479,7 @@ also answer **401** `not_authenticated` without a valid access token and
 | Method | Path | Body | Answers |
 |---|---|---|---|
 | GET | `/api/cash-summary?from=&to=` | — | **200** `{"from", "to", "total", "totals_by_payment_method": [{"payment_method", "total"}], "days": [{"order_date", "subtotal", "rows": [{"payment_method", "plate_count", "quantity", "total"}]}], "missing_price": {"plate_count", "orders": [{"id", "order_number"}]}}`: the days by `order_date` and their rows by payment method, a NULL one as `SIN FORMA DE PAGO`; `totals_by_payment_method` sums each method over the range, ordered by name; voided and annulled plates count nowhere; a plate with no `unit_price` adds 0 to every total and is counted in `missing_price.plate_count`, its order listed once in `missing_price.orders` (first appearance order). Every money value is whole pesos, rounded half up from its own exact `Decimal`; **400** `invalid_filter` for a `from` or `to` that is not a valid `YYYY-MM-DD` date ("La fecha inicial no es válida. Usa el formato AAAA-MM-DD." / "La fecha final no es válida. ...") or a `from` after `to` ("La fecha inicial no puede ser posterior a la final. Cambia una de las dos e intenta de nuevo.") |
-| GET | `/api/cash-summary/pdf?from=&to=` | — | **200** the `/cuadre/pdf` file of the range (`application/pdf`, attachment `cuadre_<from>_<to>.pdf`, `X-Content-Type-Options: nosniff`); **400** `invalid_filter` as above, before any PDF work |
+| GET | `/api/cash-summary/pdf?from=&to=` | — | **200** the cash summary PDF of the range (the same file the old `/cuadre/pdf` served; nginx redirects that URL here) (`application/pdf`, attachment `cuadre_<from>_<to>.pdf`, `X-Content-Type-Options: nosniff`); **400** `invalid_filter` as above, before any PDF work |
 
 **Pricing endpoints** (`app/pricing/api.py`, rules in `app/pricing/service.py`).
 GET needs `pricing.manage` or `orders.capture` (the point of sale suggests
@@ -746,7 +747,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `records.html` | Text search (plate or order) + PDF search (never saves). |
 | `record_detail.html` | Order detail — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as `ingest.html`), read-only summary for everyone else. Both branches preserve `back_query` for the "Volver a Registros" ("Back to Records") link. If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
 | `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
-| `cash_summary.html` (Phase 5b) | `desde`/`hasta` range form (default today) + tables by date/payment method with subtotals and grand total, "SIN FORMA DE PAGO" ("NO PAYMENT METHOD") bucket as a normal row, and a notice section listing every plate with a missing `unit_price`. Export button to `/cuadre/pdf`. |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
 

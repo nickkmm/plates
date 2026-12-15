@@ -56,8 +56,9 @@ each holds its JSON API (`api.py`, models in `schemas.py` and rules in
 The production and cash summary domains add a `service.py` for their
 business rules: `app/production/` holds `routes.py`, `service.py` (the
 status transitions) and `repository.py` (the production-status SQL);
-`app/cash_summary/` holds `routes.py` and `service.py` (the aggregation and
-its PDF). `app/production/` imports `app.orders` for the order data and
+`app/cash_summary/` holds `service.py` (the aggregation and its PDF) and the
+JSON API (`api.py`), with no HTML routes: its screen is the Next.js
+`/cash-summary`. `app/production/` imports `app.orders` for the order data and
 `app.declarations` (its repository and the declaration-file constants of
 `app.declarations.service`), and the cash summary service reads
 `plates` and `production_orders` through `app/orders/service.py`.
