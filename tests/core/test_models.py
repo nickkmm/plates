@@ -150,7 +150,7 @@ class TestDeliveryAndPaymentDateBlankToNone:
 
     def test_delivery_date_accepts_a_future_date(self):
         """Unlike order_date (guarded elsewhere, see
-        app/web/helpers.py._validate_order_header), a future delivery_date is
+        app/orders/service.py._validate_order_header), a future delivery_date is
         normal and expected -- ExtractedRow itself must never reject it."""
         row = make_row(delivery_date=date(2099, 1, 1))
         assert row.delivery_date == date(2099, 1, 1)
