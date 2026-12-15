@@ -21,13 +21,13 @@ export function PhotoThumbnail({ src, label }: PhotoThumbnailProps) {
     <Dialog>
       <DialogTrigger
         aria-label={label}
-        className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white text-xs text-neutral-700 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted text-xs text-muted-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {failed ? (
           <span className="px-2 text-center">{FAILED}</span>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element -- a cookie-authenticated /api file, not a static asset next/image could optimize
-          <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+          <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full bg-white object-cover" />
         )}
       </DialogTrigger>
       <DialogContent closeLabel="Cerrar" className="max-w-3xl">
