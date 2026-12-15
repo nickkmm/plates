@@ -75,12 +75,12 @@ data), and the routes import
 `relink_plates`, which `update_customer` calls, lives in
 `app/customers/repository/ownership_cards.py`.
 
-The declarations domain, `app/declarations/`, holds the staff review screens
-(`routes.py`), the public sworn-declaration form (`public_routes.py`) and its
-anti-spam checks (`antispam.py`), the submission and review rules
+The declarations domain, `app/declarations/`, holds the public
+sworn-declaration form (`public_routes.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:
-the review list, detail and update beside the file downloads), the printable PDF (`pdf.py`) and the
+the review list, detail and update behind the Next.js `/declarations`
+screen, beside the file downloads), the printable PDF (`pdf.py`) and the
 `declarations`/`declaration_cards` SQL (`repository.py`). It imports
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
 `app/production/`, and the routes import `app.web.csrf` until phase 6. Its

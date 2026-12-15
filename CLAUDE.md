@@ -129,8 +129,8 @@ plates is the internal plate-production and point-of-sale app for INGSE
   timezones, models, uploads, `email.py`: the SMTP sender, and `auth.py`:
   `permission_required` from the access-token cookie); depends on no domain
   package.
-- `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
-  public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
+- `app/declarations/`: the sworn declarations (the staff review is the
+  Next.js `/declarations` screen, no HTML route here): the public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
   submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
