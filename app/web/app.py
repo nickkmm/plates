@@ -33,8 +33,8 @@ and in each domain package's routes.py:
                       read-only order detail; the board is the Next.js
                       /production screen, and app/production/api.py
                       serves /api/production-orders for it
-  app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
-                      report, Fase 5b)
+app/cash_summary/api.py serves /api/cash-summary and its PDF for the Next.js
+/cash-summary screen (/cuadre is no longer a Flask route; nginx redirects it),
 and app/customers/api.py serves /api/customers, the JSON API of the customers
 screen, which is the Next.js front end (/customers is no longer a Flask route).
 Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
@@ -90,7 +90,6 @@ from app.auth.roles_api import permissions_bp as permissions_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
-from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
@@ -192,7 +191,6 @@ app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(cash_summary_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(production_bp)
