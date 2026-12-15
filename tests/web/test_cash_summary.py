@@ -152,7 +152,7 @@ class TestMissingPriceWarning:
         assert resp.status_code == 200
         assert "9001" in html
         assert "MOTO PARTICULAR" in html
-        assert f"/records/{order}" in html
+        assert f"/orders?order={order}" in html
         # The bucket total must read as zero, never absent -- confirm the
         # explicit '$0' rendering rather than any nonzero fabricated amount.
         assert "Placas sin precio" in html
@@ -213,13 +213,13 @@ class TestCuadrePdfExport:
 
 class TestCuadreNavLink:
     def test_cuadre_link_visible_for_admin(self, authenticated_client):
-        html = authenticated_client.get("/records").data.decode()
+        html = authenticated_client.get("/records/search-pdf").data.decode()
         assert "Cuadre" in html
 
     def test_cuadre_link_visible_for_point_of_sale(self, punto_venta_client):
-        html = punto_venta_client.get("/records").data.decode()
+        html = punto_venta_client.get("/records/search-pdf").data.decode()
         assert "Cuadre" in html
 
     def test_cuadre_link_hidden_for_production(self, produccion_client):
-        html = produccion_client.get("/records").data.decode()
+        html = produccion_client.get("/records/search-pdf").data.decode()
         assert "Cuadre" not in html

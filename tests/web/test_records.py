@@ -1,6 +1,6 @@
-"""Integration tests for app/orders/routes/records.py -- GET /records (the
-recent-orders list plus its plate-number/order-number search), GET
-/records/<id> (order detail), POST /records/<id>/save (header + line-
+"""Integration tests for app/orders/routes/records.py -- the removed GET
+/records and GET /records/<id>, GET /records/<id>/edit (the edit page the
+Next.js /orders panel links to), POST /records/<id>/save (header + line-
 item edits, including the Fase 3 POS fields -- see
 TestRecordSavePosFields), and POST /records/delete (drops an order and
 all its plates).
@@ -18,160 +18,33 @@ from urllib.parse import urlparse
 
 import pytest
 from psycopg.rows import tuple_row
+from werkzeug.security import generate_password_hash
 
+from app.auth import repository as auth_repository
 from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.shared import db
-from tests.web._helpers import _insert_order, make_row
+from tests.web._helpers import _insert_order, log_in, make_row
 
 
-class TestRecordsRoute:
-    def test_renders_recent_orders(self, authenticated_client, db_conn):
-        _insert_order(db_conn, order_number="2600", order_date=date(2026, 1, 1),
-                         requested_by="PEDRO")
-        db_conn.commit()
+class TestRemovedPages:
+    """The list and the old detail URL moved to the Next.js /orders screen;
+    nginx answers them with redirects, Flask no longer serves them."""
 
-        resp = authenticated_client.get("/records")
-        assert resp.status_code == 200
-        assert b"2600" in resp.data
-        assert b"PEDRO" in resp.data
+    def test_the_list_is_gone(self, authenticated_client):
+        assert authenticated_client.get("/records").status_code in (404, 405)
 
-    def test_empty_db_shows_no_orders_message(self, authenticated_client, clean_db):
-        resp = authenticated_client.get("/records")
-        assert resp.status_code == 200
-        assert "No hay órdenes registradas todavía".encode() in resp.data
-
-    def test_search_query_finds_a_plate_outside_the_recent_orders_page(
-        self, authenticated_client, db_conn
-    ):
-        """The plate lives in an order old enough that recent_orders() alone
-        wouldn't necessarily show it -- the search path is a separate query,
-        not a client-side filter of the 50 recent rows."""
-        order_id = _insert_order(db_conn, order_number="2601", order_date=date(2020, 1, 1),
-                                    requested_by="OLD CLIENT")
-        orders_repository.insert_plate(db_conn, order_id=order_id,
-                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="SRC123"),
-                         is_possible_duplicate=False)
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=SRC123")
-        assert resp.status_code == 200
-        assert b"SRC123" in resp.data
-        assert b"OLD CLIENT" in resp.data
-        # the plain recent-orders table must not render alongside search results
-        assert b"resultado(s) para" in resp.data
-
-    def test_search_with_no_match_shows_a_clear_message(self, authenticated_client, clean_db):
-        resp = authenticated_client.get("/records?q=ZZZ999")
-        assert resp.status_code == 200
-        assert "No se encontró ninguna placa".encode() in resp.data
-
-    def test_search_by_order_number_finds_the_order(self, authenticated_client, db_conn):
-        """A query that matches an order_number (not any plate_number) must
-        still surface that order, via the new order_matches section."""
-        order_id = _insert_order(db_conn, order_number="OLD-2603", order_date=date(2019, 1, 1),
-                                    requested_by="OLD CLIENT 2")
-        orders_repository.insert_plate(db_conn, order_id=order_id,
-                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="NOMATCH1"),
-                         is_possible_duplicate=False)
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=OLD-2603")
-        assert resp.status_code == 200
-        html = resp.data.decode()
-        assert "OLD-2603" in html
-        assert "OLD CLIENT 2" in html
-        assert "Coincidencias por número de orden" in html
-        # the query doesn't match any plate_number, so no plate-results section
-        assert "resultado(s) para" not in html
-
-    def test_order_number_search_does_not_affect_plate_search_results(
-        self, authenticated_client, db_conn
-    ):
-        """Regression guard: adding order-number search must not change the
-        existing plate-search behavior when a query only matches a plate."""
-        order_id = _insert_order(db_conn, order_number="2604", order_date=date(2020, 1, 1),
-                                    requested_by="OLD CLIENT 3")
-        orders_repository.insert_plate(db_conn, order_id=order_id,
-                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="PLT999"),
-                         is_possible_duplicate=False)
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=PLT999")
-        assert resp.status_code == 200
-        html = resp.data.decode()
-        assert "PLT999" in html
-        assert "resultado(s) para" in html
-        # PLT999 doesn't match the order_number "2604", so no order section
-        assert "Coincidencias por número de orden" not in html
-
-    def test_query_matching_both_a_plate_and_an_order_number_shows_both_sections(
-        self, authenticated_client, db_conn
-    ):
-        order_id = _insert_order(db_conn, order_number="2605", order_date=date(2021, 1, 1),
-                                    requested_by="BOTH CLIENT")
-        orders_repository.insert_plate(db_conn, order_id=order_id,
-                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="ABC2605"),
-                         is_possible_duplicate=False)
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=2605")
-        assert resp.status_code == 200
-        html = resp.data.decode()
-        assert "Coincidencias por número de orden" in html
-        assert "resultado(s) para" in html
-
-    def test_blank_query_falls_back_to_recent_orders(self, authenticated_client, db_conn):
-        _insert_order(db_conn, order_number="2602", order_date=date(2026, 1, 1),
-                         requested_by="PEDRO")
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=")
-        assert resp.status_code == 200
-        assert b"2602" in resp.data
-        assert b"resultado(s) para" not in resp.data
-
-    def test_plate_search_result_ver_link_carries_the_query_along(
-        self, authenticated_client, db_conn
-    ):
-        """So record_detail's 'Volver a Registros' can send the person back to
-        this same search instead of always landing on the unfiltered list."""
-        order_id = _insert_order(db_conn, order_number="2606", order_date=date(2021, 1, 1),
-                                    requested_by="LINK CLIENT")
-        orders_repository.insert_plate(db_conn, order_id=order_id,
-                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="LNK606"),
-                         is_possible_duplicate=False)
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=LNK606")
-        assert f"/records/{order_id}?q=LNK606" in resp.data.decode()
-
-    def test_order_search_result_ver_link_carries_the_query_along(
-        self, authenticated_client, db_conn
-    ):
-        order_id = _insert_order(db_conn, order_number="OLD-2607", order_date=date(2019, 1, 1),
-                                    requested_by="OLD CLIENT 4")
-        db_conn.commit()
-
-        resp = authenticated_client.get("/records?q=OLD-2607")
-        assert f"/records/{order_id}?q=OLD-2607" in resp.data.decode()
-
-    def test_recent_orders_ver_link_has_no_query(self, authenticated_client, db_conn):
-        """Regression guard: the default (unfiltered) list has no search to
-        return to, so its 'Ver' link must stay a plain record_detail URL."""
-        order_id = _insert_order(db_conn, order_number="2608", order_date=date(2026, 1, 1),
+    def test_the_old_detail_url_is_gone(self, authenticated_client, db_conn):
+        order_id = _insert_order(db_conn, order_number="2600", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")
         db_conn.commit()
-
-        resp = authenticated_client.get("/records")
-        assert f'href="/records/{order_id}"' in resp.data.decode()
+        assert authenticated_client.get(f"/records/{order_id}").status_code in (404, 405)
 
 
-
-class TestRecordDetailRoute:
+class TestRecordEditRoute:
     def test_existing_order_renders_its_plates(self, authenticated_client, db_conn):
         order_id = _insert_order(db_conn, order_number="2700", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")
@@ -180,34 +53,46 @@ class TestRecordDetailRoute:
                          is_possible_duplicate=False)
         db_conn.commit()
 
-        resp = authenticated_client.get(f"/records/{order_id}")
+        resp = authenticated_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         assert b"DET111" in resp.data
         assert b"2700" in resp.data
 
-    def test_nonexistent_order_redirects_to_records(self, authenticated_client, clean_db):
-        resp = authenticated_client.get("/records/999999")
+    def test_nonexistent_order_redirects_to_orders(self, authenticated_client, clean_db):
+        resp = authenticated_client.get("/records/999999/edit")
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/records"
+        assert urlparse(resp.headers["Location"]).path == "/orders"
 
-    def test_back_link_preserves_the_originating_search_query(self, authenticated_client, db_conn):
-        """Reached via a Registros search's 'Ver' link (?q=... passed through)
-        -- 'Volver a Registros' must return to that same search, not the bare
-        unfiltered list."""
-        order_id = _insert_order(db_conn, order_number="2701", order_date=date(2026, 1, 1),
-                                    requested_by="PEDRO")
+    def test_requires_login(self, client):
+        resp = client.get("/records/1/edit")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/login"
+
+    def test_requires_records_view(self, client, db_conn):
+        auth_repository.create_role(db_conn, name="stock_only", label="Bodega", permissions=["inventory.manage"])
+        auth_repository.create_user(db_conn, username="stockonly", roles=["stock_only"],
+                                    password_hash=generate_password_hash("stockonly-pass"))
         db_conn.commit()
+        log_in(client, "stockonly", "stockonly-pass")
+        assert client.get("/records/1/edit").status_code == 403
 
-        resp = authenticated_client.get(f"/records/{order_id}?q=PEDRO")
-        assert "/records?q=PEDRO" in resp.data.decode()
-
-    def test_back_link_has_no_query_when_reached_without_one(self, authenticated_client, db_conn):
+    def test_back_links_open_the_order_panel(self, authenticated_client, db_conn):
         order_id = _insert_order(db_conn, order_number="2702", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")
         db_conn.commit()
 
-        resp = authenticated_client.get(f"/records/{order_id}")
-        assert 'href="/records"' in resp.data.decode()
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
+        assert html.count(f'href="/orders?order={order_id}"') == 1
+        assert "← Volver a Pedidos" in html
+        assert "Volver a Registros" not in html
+
+    def test_read_only_back_link_opens_the_order_panel(self, produccion_client, db_conn):
+        order_id = _insert_order(db_conn, order_number="2703", order_date=date(2026, 1, 1),
+                                    requested_by="PEDRO")
+        db_conn.commit()
+
+        html = produccion_client.get(f"/records/{order_id}/edit").data.decode()
+        assert f'href="/orders?order={order_id}"' in html and "← Volver a Pedidos" in html
 
     def test_plates_are_rendered_as_editable_inline_forms(self, authenticated_client, db_conn):
         """Smoke test for the inline-edit table: each plate row must expose a
@@ -220,7 +105,7 @@ class TestRecordDetailRoute:
                          is_possible_duplicate=False)
         db_conn.commit()
 
-        resp = authenticated_client.get(f"/records/{order_id}")
+        resp = authenticated_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         html = resp.data.decode()
         assert 'name="plate_number"' in html
@@ -259,7 +144,7 @@ class TestRecordSaveRoute:
             "quantity": ["1"], "is_plate_annulled": [""],
         })
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == f"/records/{order_id}"
+        assert resp.headers["Location"].endswith(f"/orders?order={order_id}")
 
         with db_conn.cursor(row_factory=tuple_row) as cur:
             cur.execute(
@@ -365,7 +250,7 @@ class TestRecordSaveRoute:
                          is_possible_duplicate=False)
         db_conn.commit()
 
-        resp = authenticated_client.get(f"/records/{order_id}")
+        resp = authenticated_client.get(f"/records/{order_id}/edit")
         html = resp.data.decode()
         assert '<input type="checkbox" name="order_voided" checked>' in html
 
@@ -529,14 +414,14 @@ class TestRecordSaveRoute:
         assert resp.status_code == 400
         assert "futura" in resp.get_data(as_text=True)
 
-    def test_nonexistent_order_redirects_to_records(self, authenticated_client, clean_db):
+    def test_nonexistent_order_redirects_to_orders(self, authenticated_client, clean_db):
         resp = authenticated_client.post("/records/999999/save", data={
             "order_number": "X", "order_date": "2026-01-01", "requested_by": "PEDRO",
             "plate_id": [], "plate_type": [], "plate_number": [], "plate_to": [],
             "city": [], "quantity": [], "is_plate_annulled": [],
         })
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/records"
+        assert urlparse(resp.headers["Location"]).path == "/orders"
 
 
 
@@ -689,6 +574,44 @@ class TestRecordSavePosFields:
 
 
 
+class TestDeleteButton:
+    """Delete moved from the old list to the edit page: its own form, outside
+    the save form, shown only with records.delete."""
+
+    def _order(self, db_conn, quantity=3):
+        order_id = _insert_order(db_conn, order_number="4127", order_date=date(2026, 1, 1),
+                                    requested_by="PEDRO")
+        orders_repository.insert_plate(db_conn, order_id=order_id,
+                         row=make_row(plate_type="CARRO PARTICULAR", plate_number="DEL100", quantity=quantity),
+                         is_possible_duplicate=False)
+        db_conn.commit()
+        return order_id
+
+    def test_shown_with_records_delete_and_posts_to_records_delete_with_csrf(self, authenticated_client, db_conn):
+        order_id = self._order(db_conn)
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
+        form = html[html.index('<form class="delete-order"'):]
+        form = form[:form.index("</form>")]
+        assert 'method="post"' in form and 'action="/records/delete"' in form
+        assert 'name="csrf_token"' in form
+        assert f'name="order_id" value="{order_id}"' in form
+        assert "Eliminar pedido" in form
+        assert "¿Eliminar el pedido 4127 (3 placas)?" in form
+        # Outside the save form: no nested forms.
+        assert html.index("</form>", html.index("/save")) < html.index('<form class="delete-order"')
+
+    def test_the_confirmation_uses_the_singular_for_one_plate(self, authenticated_client, db_conn):
+        order_id = self._order(db_conn, quantity=1)
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
+        assert "¿Eliminar el pedido 4127 (1 placa)?" in html
+
+    def test_hidden_without_records_delete(self, punto_venta_client, db_conn):
+        order_id = self._order(db_conn)
+        html = punto_venta_client.get(f"/records/{order_id}/edit").data.decode()
+        assert 'action="/records/delete"' not in html
+        assert "Eliminar pedido" not in html
+
+
 class TestRecordsDeleteRoute:
     @pytest.mark.parametrize("voided", [False, True])
     def test_an_order_delivered_with_a_signature_is_not_deleted(self, authenticated_client, db_conn, voided):
@@ -725,7 +648,7 @@ class TestRecordsDeleteRoute:
 
         resp = authenticated_client.post("/records/delete", data={"order_id": str(order_id)})
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/records"
+        assert urlparse(resp.headers["Location"]).path == "/orders"
 
         with db_conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders WHERE id = %s", (order_id,))
@@ -816,10 +739,10 @@ class TestRecordOwnershipCardLink:
 
     def test_detail_shows_the_licence_of_the_linked_card(self, authenticated_client, db_conn):
         order_id, _plate_id, _card_id = self._setup(db_conn, number="CRD123")
-        html = authenticated_client.get(f"/records/{order_id}").data.decode()
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
         assert "Tarjeta: LIC-WEB" in html
 
     def test_detail_without_link_shows_no_card_note(self, authenticated_client, db_conn):
         order_id, _plate_id, _card_id = self._setup(db_conn)
-        html = authenticated_client.get(f"/records/{order_id}").data.decode()
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
         assert "Tarjeta:" not in html

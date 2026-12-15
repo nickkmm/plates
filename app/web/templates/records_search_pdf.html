@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plates — Buscar por archivo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1040px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.4rem; }
+    .tabs { display:flex; gap:.3rem; margin-bottom:1.4rem; border-bottom:2px solid #eee; }
+    .tabs a { padding:.55rem 1rem; text-decoration:none; color:#555; font-weight:600; border-radius:8px 8px 0 0; }
+    .tabs a:hover { background:#f3f6fb; }
+    .tabs a.on { color:#0b6bcb; border-bottom:3px solid #0b6bcb; margin-bottom:-2px; }
+    .muted { color:#777; font-size:.9rem; }
+    table { border-collapse:collapse; width:100%; font-size:.9rem; }
+    th, td { border:1px solid #e3e3e3; padding:.4rem .55rem; text-align:left; vertical-align:top; }
+    th { background:#f6f6f6; }
+    a.ver { display:inline-block; border:0; border-radius:6px; padding:.38rem .8rem; font-size:.82rem; text-decoration:none; background:#0b6bcb; color:#fff; margin-right:.4rem; }
+    a.ver:hover { background:#095bb0; }
+    .search { display:flex; gap:.5rem; margin-bottom:1.2rem; }
+    .search button { border:0; border-radius:6px; padding:.5rem 1rem; background:#0b6bcb; color:#fff; font-size:.9rem; cursor:pointer; }
+    .error { background:#fdecec; border:1px solid #d33; border-radius:8px; padding:1rem; color:#900; margin-bottom:1rem; }
+  </style>
+</head>
+<body>
+  {% include "_nav.html" %}
+  <h1>Buscar por archivo</h1>
+  <p><a href="/orders">← Volver a Pedidos</a></p>
+
+  <form class="search" method="post" action="{{ url_for('records.records_search_pdf') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="file" aria-label="Pedido (PDF o Excel)" accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx">
+    <button type="submit">Buscar por archivo</button>
+  </form>
+  <p class="muted">Subí el pedido (PDF o Excel) para revisar si esas placas ya existen — no se guarda nada.</p>
+
+  {% if pdf_error %}<div class="error">{{ pdf_error }}</div>{% endif %}
+  {% if pdf_results is not none %}
+    {% if pdf_results %}
+    <p class="muted">Se revisaron {{ pdf_results|length }} placa(s) del archivo "{{ pdf_filename }}".</p>
+    <table>
+      <thead><tr><th>Placa (del archivo)</th><th>Estado</th></tr></thead>
+      <tbody>
+        {% for r in pdf_results %}
+        <tr>
+          <td>{{ r.plate_number }}</td>
+          <td>
+            {% if r.matches %}
+              <span style="color:#b50">Ya existe</span> —
+              {% for o in r.matches %}
+                pedido {{ o.order_number }} ({{ o.order_date }}, {{ o.requested_by }})
+                <a class="ver" href="/orders?order={{ o.order_id }}">ver pedido</a>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            {% else %}
+              <span style="color:#1a9c5b">No encontrada</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p>El archivo no tiene placas para verificar.</p>
+    {% endif %}
+  {% endif %}
+
+</body>
+</html>

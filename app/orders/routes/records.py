@@ -1,9 +1,10 @@
-"""/records/* -- browse/search existing orders, view and edit one order's
-full detail, and a PDF-based consult-only duplicate check."""
+"""/records/* -- the Flask bridges the Next.js /orders screen links to until
+their own tasks replace them: the edit page of one order (with its save and
+delete), and a PDF-based consult-only duplicate check."""
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, redirect, render_template, request
 
 from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
@@ -115,23 +116,6 @@ def _edit_rows_from_form(form, *, order_number: str, order_date: str, requested_
     return rows
 
 
-@bp.get("/records")
-@permission_required("records.view")
-def records():
-    query = (request.args.get("q") or "").strip()
-    with db.get_conn() as conn:
-        if query:
-            results = orders_repository.search_plates_by_number(conn, query)
-            order_matches = orders_repository.search_orders_by_number(conn, query)
-            rows = None
-        else:
-            results = None
-            order_matches = None
-            rows = orders_repository.recent_orders(conn)
-    return render_template("records.html", rows=rows, query=query, results=results,
-                           order_matches=order_matches, pdf_results=None)
-
-
 def _order_voided(plates: list[dict]) -> bool:
     """Whether the ORDER is voided -- stored per-plate in the schema, but
     meant as one whole-order fact (an 'anulada_orden' line always applies to
@@ -139,31 +123,31 @@ def _order_voided(plates: list[dict]) -> bool:
     return any(p["is_voided"] for p in plates)
 
 
-@bp.get("/records/<int:order_id>")
+def _orders_panel_url(order_id: int) -> str:
+    """The order's read-only panel on the Next.js /orders screen."""
+    return f"/orders?order={order_id}"
+
+
+@bp.get("/records/<int:order_id>/edit")
 @permission_required("records.view")
-def record_detail(order_id):
-    # ?q= only ever arrives here as a passthrough from a Registros search
-    # result's own "Ver" link (see records.html/_orders_table.html), so
-    # "Volver a Registros" can send the person back to their actual search
-    # instead of always landing on the unfiltered recent-orders list.
-    back_query = (request.args.get("q") or "").strip()
+def record_edit(order_id):
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
         requesters, cities = _options(conn)
         prices = {pt: str(price) for pt, price in pricing_repository.current_prices(conn).items()}
         production_status = production_repository.get_production_status(conn, order_id)
     if not order:
-        return redirect(url_for("records.records"))
+        return redirect("/orders")
     return render_template("record_detail.html", order=order, plates=plates,
                            cities=cities, requesters=requesters, categories=FORM_PLATE_TYPES,
                            receipt_types=RECEIPT_TYPES, payment_methods=PAYMENT_METHODS,
                            reasons=REASONS, prices=prices,
                            today=today_iso(), order_voided=_order_voided(plates),
-                           production_status=production_status, back_query=back_query)
+                           production_status=production_status)
 
 
 def _record_detail_error(order_id: int, error: str):
-    """Re-render the Registro detail page with a validation error, instead of
+    """Re-render the order's edit page with a validation error, instead of
     losing the person's edits on a bad plate number. Shared by record_save."""
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
@@ -209,7 +193,7 @@ def record_save(order_id):
         with db.get_conn() as conn:
             existing_order, existing_plates = orders_repository.order_detail(conn, order_id)
             if not existing_order:
-                return redirect(url_for("records.records"))
+                return redirect("/orders")
 
             customer_id = customers_repository.resolve_or_create_customer(conn, requested_by)
             orders_repository.update_order(conn, order_id, order_number=order_number,
@@ -260,7 +244,14 @@ def record_save(order_id):
         "record saved: user=%s order_id=%d order_number=%s",
         signed_in_user().username, order_id, order_number,
     )
-    return redirect(url_for("records.record_detail", order_id=order_id))
+    return redirect(_orders_panel_url(order_id))
+
+
+@bp.get("/records/search-pdf")
+@permission_required("records.view")
+def records_search_pdf_page():
+    """The empty upload form; the /orders filter bar links here."""
+    return render_template("records_search_pdf.html")
 
 
 @bp.post("/records/search-pdf")
@@ -272,16 +263,16 @@ def records_search_pdf():
     unreadable -- unlike /ingest/pdf's flow, only the plate lines matter here."""
     upload = request.files.get("file") or request.files.get("pdf")  # "pdf": pages opened before the rename
     if upload is None or not upload.filename:
-        return render_template("records.html", rows=None, query=None,
+        return render_template("records_search_pdf.html",
                                pdf_error="Elegí un archivo (PDF o Excel) para buscar."), 400
 
     try:
         pedido = parse_uploaded_pedido(upload.read())
     except PdfExtractError as e:
-        return render_template("records.html", rows=None, query=None, pdf_error=str(e)), 400
+        return render_template("records_search_pdf.html", pdf_error=str(e)), 400
     except Exception:
         current_app.logger.exception("Unexpected failure parsing uploaded pedido for search")
-        return render_template("records.html", rows=None, query=None,
+        return render_template("records_search_pdf.html",
                                pdf_error="No se pudo procesar el archivo."), 400
 
     candidates: list[str] = []
@@ -299,7 +290,7 @@ def records_search_pdf():
             {"plate_number": pn, "matches": orders_repository.find_orders_for_plate(conn, pn)}
             for pn in candidates
         ]
-    return render_template("records.html", rows=None, query=None,
+    return render_template("records_search_pdf.html",
                            pdf_results=pdf_results, pdf_filename=upload.filename)
 
 
@@ -316,4 +307,4 @@ def records_delete():
         orders_repository.delete_order(conn, order_id)
         inventory_repository.recalc_inventory(conn)  # removing plates changes consumed/waste
         conn.commit()
-    return redirect(url_for("records.records"))
+    return redirect("/orders")

@@ -220,7 +220,7 @@ class TestUpdate:
         target = _user(db_conn, PRODUCCION_USERNAME)
         assert _patch(admin, target.id, {"roles": ["production", "point_of_sale"]}).status_code == 200
         user = _signed_in_client(admin, PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
-        assert user.get("/records").status_code == 200
+        assert user.get("/records/search-pdf").status_code == 200
         assert user.get("/ingest").status_code == 200
         assert user.get(LIST_URL).status_code == 403
 

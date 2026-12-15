@@ -1093,7 +1093,7 @@ class TestIngestFromDeclaration:
         declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
         html = authenticated_client.get(f"/ingest?declaration_id={declaration_id}").data.decode()
         assert f"declaración #{declaration_id} ya fue atendida por la orden 5555" in html
-        assert f'href="/records/{order_id}"' in html
+        assert f'href="/orders?order={order_id}"' in html
         assert 'name="declaration_id"' not in html
         assert 'value="ABC123"' not in html
 

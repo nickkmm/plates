@@ -40,7 +40,14 @@ NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("/prices", "Precios", "pricing.manage", ()),
     ("/customers", "Clientes", "customers.manage", ()),
     ("/users", "Usuarios", "users.manage", ()),
-    ("records.records", "Registros", "records.view", ("records.records", "records.record_detail")),
+    # The Next.js orders list (frontend/src/app/(app)/orders); its Flask
+    # bridges (the edit page and the search by file) still highlight it.
+    (
+        "/orders",
+        "Pedidos",
+        "records.view",
+        ("records.record_edit", "records.records_search_pdf_page", "records.records_search_pdf"),
+    ),
 ]
 
 

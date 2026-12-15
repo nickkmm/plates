@@ -1,5 +1,5 @@
-"""The orders domain: the point of sale (/ingest, /ingest/pdf), the records
-screen (/records) and the duplicates review (/review) in routes/, the
+"""The orders domain: the point of sale (/ingest, /ingest/pdf), the edit and
+search-by-file bridges of the /orders list (/records/...) and the duplicates review (/review) in routes/, the
 read-only orders JSON API (api.py, /api/orders, models in schemas.py), the
 ingestion pipeline and the API's reads (service.py), the pedido parsers
 (pdf_extract.py, xlsx_extract.py, pedido_upload.py) and the SQL for the

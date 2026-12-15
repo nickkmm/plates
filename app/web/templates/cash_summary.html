@@ -92,7 +92,7 @@
         <tbody>
           {% for w in summary.missing_price %}
           <tr>
-            <td><a class="ver" href="{{ url_for('records.record_detail', order_id=w.order_id) }}">{{ w.order_number }}</a></td>
+            <td><a class="ver" href="/orders?order={{ w.order_id }}">{{ w.order_number }}</a></td>
             <td>{{ w.plate_type }}</td>
           </tr>
           {% endfor %}

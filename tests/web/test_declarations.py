@@ -949,7 +949,7 @@ class TestCreateOrder:
         order_id = _attend(db_conn, declaration_id, "7001")
         html = client.get(_detail(declaration_id)).data.decode()
         assert "Atendida" in html
-        assert f'href="/records/{order_id}"' in html and ">7001<" in html
+        assert f'href="/orders?order={order_id}"' in html and ">7001<" in html
         assert "Crear pedido" not in html
         assert _stage_badges(html) == ["attended"]
 

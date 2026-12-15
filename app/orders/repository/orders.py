@@ -24,7 +24,7 @@ from app.shared.normalize import clean_plate
 class OrderSummary:
     """One "order + aggregated plates" row, the shared shape returned by
     recent_orders/find_orders_by_number/search_orders_by_number and rendered
-    by _orders_table.html (twice, via records.html) and ingest.html.
+    by ingest.html.
 
     `cities` is never NULL (COALESCE'd to '{}' in SQL) -- an order with no
     plates, or none with a city, gets an empty list, not None. `plates` CAN be
@@ -353,7 +353,7 @@ def search_orders_by_number(
 class OrderListRow:
     """One order of the orders API list and export (app/orders/api.py).
 
-    `plate_count` is the sum of every plate's quantity (the /records
+    `plate_count` is the sum of every plate's quantity (the /orders
     "Placas" column). `total` is the order's money: unit_price * quantity
     over its live plates (neither voided nor annulled), an unpriced plate
     left out, 0 when nothing counts. `is_possible_duplicate` is true when
@@ -410,7 +410,7 @@ def list_orders(
     `date_from` / `date_to` are inclusive bounds on order_date. `customer`
     keeps the orders whose requested_by contains it (stripped,
     case-insensitive). `payment_method` and `production_status` match
-    exactly. `query` matches like /records: order_number contains it
+    exactly. `query` matches like the old /records search: order_number contains it
     stripped, or any plate's plate_number or plate_to contains it cleaned
     with clean_plate. `plate_number` keeps the orders with a non-voided
     plate of exactly that number (find_orders_for_plate's rule; the caller

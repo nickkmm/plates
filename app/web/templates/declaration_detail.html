@@ -101,7 +101,7 @@
   {% if stage == 'attended' %}
   <div class="next done" id="attended">
     <p><strong>Atendida.</strong> Con esta declaración se creó el pedido
-      {% if attended_order %}<a href="{{ url_for('records.record_detail', order_id=d.production_order_id) }}">{{ attended_order.order_number }}</a>{% else %}<a href="{{ url_for('records.record_detail', order_id=d.production_order_id) }}">#{{ d.production_order_id }}</a>{% endif %}.</p>
+      {% if attended_order %}<a href="/orders?order={{ d.production_order_id }}">{{ attended_order.order_number }}</a>{% else %}<a href="/orders?order={{ d.production_order_id }}">#{{ d.production_order_id }}</a>{% endif %}.</p>
     {% if production_status %}<p>Estado en producción: {{ production.badge(production_status) }}</p>{% endif %}
   </div>
   {% elif stage == 'awaiting_notarization' %}
