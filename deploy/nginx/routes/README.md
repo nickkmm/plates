@@ -37,6 +37,12 @@ folder is where that switch lives.
   and the old order detail `/produccion/<id>` to `/production?order=<id>`
   (the order panel). Nothing else under `/produccion/` is routed: the old
   declaration photo URLs reach Flask and answer 404.
+- `declarations.conf`: it sends exactly `/declarations` (the review inbox)
+  to Next and answers the old Spanish URLs with a 301: `/declaraciones` to
+  `/declarations` and the old detail `/declaraciones/<id>` to
+  `/declarations?declaration=<id>` (the open declaration). Nothing else
+  under `/declaraciones/` is routed: the old file URLs reach Flask and
+  answer 404, the `/api/declarations` downloads replace them.
 - `inventory.conf`: it sends exactly `/inventory` to Next. Flask no longer
   serves `/inventory` or `/inventory/alistado`, and neither gets a redirect.
 - `users.conf`: it sends exactly `/users` to Next and answers the old
