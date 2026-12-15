@@ -9,6 +9,9 @@ In app/declarations/:
                       sworn declarations from the public form)
   public_routes.py -- GET/POST /declaracion (PUBLIC sworn-declaration
                       form, no login; 503 until Turnstile is configured)
+  public_api.py    -- GET /api/public/declaration-form,
+                      POST /api/public/declarations (the same form as a
+                      PUBLIC JSON API; both run submission.py)
 and in app/orders/routes/:
   ingest.py        -- GET/POST /ingest, GET/POST /ingest/pdf (the
                       "Registrar" form, by hand or pre-filled from an
@@ -46,6 +49,7 @@ app/orders/api.py serves the read-only orders API under /api/orders (list,
 detail and Excel export).
 
 All routes except /logout, /healthz, /declaracion,
+/api/public/declaration-form, /api/public/declarations,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
 require a logged-in user, read from the JWT in the `access_token` cookie with
 no database read. Each one requires one permission code of the user's
@@ -93,6 +97,7 @@ from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
 from app.customers.api import bp as customers_api_bp
 from app.declarations.api import bp as declarations_api_bp
+from app.declarations.public_api import bp as public_declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
@@ -173,6 +178,7 @@ csrf.exempt(auth_api_bp)
 csrf.exempt(cash_summary_api_bp)
 csrf.exempt(customers_api_bp)
 csrf.exempt(declarations_api_bp)
+csrf.exempt(public_declarations_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(orders_api_bp)
@@ -186,6 +192,7 @@ app.register_api(auth_api_bp)
 app.register_api(cash_summary_api_bp)
 app.register_api(customers_api_bp)
 app.register_api(declarations_api_bp)
+app.register_api(public_declarations_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(orders_api_bp)

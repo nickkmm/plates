@@ -483,6 +483,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/declaration-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the public declaration form needs: a fresh form token, its options and the legal text */
+        get: operations["public_declarations_api_get_declaration_form_declaration_form_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/declarations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a sworn declaration; the answer never tells its status */
+        post: operations["public_declarations_api_create_public_declaration_declarations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/roles": {
         parameters: {
             query?: never;
@@ -825,6 +859,20 @@ export interface components {
              */
             type: string | null;
         };
+        /**
+         * DataPolicyOut
+         * @description The personal-data authorization (Ley 1581 de 2012). In
+         *     `paragraph_2_parts` the second part is the contact e-mail and the fourth
+         *     the policy URL, to draw as links.
+         */
+        DataPolicyOut: {
+            /** Paragraph 1 */
+            paragraph_1: string;
+            /** Paragraph 2 Parts */
+            paragraph_2_parts: string[];
+            /** Title */
+            title: string;
+        };
         /** DeclarantSummaryOut */
         DeclarantSummaryOut: {
             /** Document Number */
@@ -916,6 +964,31 @@ export interface components {
             /** Signature */
             signature: string | null;
         };
+        /**
+         * DeclarationFormOut
+         * @description What the public form needs. `form_token` goes back in the submission;
+         *     `turnstile_site_key` is null when there is no widget to draw.
+         */
+        DeclarationFormOut: {
+            data_policy: components["schemas"]["DataPolicyOut"];
+            /** Document Types */
+            document_types: string[];
+            /** Form Token */
+            form_token: string;
+            marketing: components["schemas"]["MarketingOut"];
+            /** Max Cards */
+            max_cards: number;
+            /** Max Plates By Type */
+            max_plates_by_type: {
+                [key: string]: number;
+            };
+            /** Reasons */
+            reasons: string[];
+            /** Turnstile Site Key */
+            turnstile_site_key: string | null;
+            /** Vehicle Types */
+            vehicle_types: string[];
+        };
         /** DeclarationList */
         DeclarationList: {
             counts: components["schemas"]["StageCountsOut"];
@@ -975,6 +1048,15 @@ export interface components {
             stage: string;
             /** Status */
             status: string;
+        };
+        /**
+         * DeclarationReceivedOut
+         * @description The same body for every accepted submission: it never tells the status
+         *     of the declaration.
+         */
+        DeclarationReceivedOut: {
+            /** Received */
+            received: boolean;
         };
         /**
          * DeclarationReject
@@ -1159,6 +1241,19 @@ export interface components {
             roles: string[];
             /** Username */
             username: string;
+        };
+        /**
+         * MarketingOut
+         * @description The commercial-information question and the two values
+         *     `marketing_consent` takes.
+         */
+        MarketingOut: {
+            /** Choice No */
+            choice_no: string;
+            /** Choice Yes */
+            choice_yes: string;
+            /** Statement */
+            statement: string;
         };
         /**
          * MatchedPlateOut
@@ -1950,6 +2045,77 @@ export interface components {
             plate_number: string | null;
             /** Plate Type */
             plate_type: string;
+        };
+        /**
+         * PublicDeclarationCreate
+         * @description The multipart body of a public declaration: the declarant, the
+         *     signature (a PNG data URL, not a file), both cédula photos and 1 to
+         *     `max_cards` ownership cards. The fields of each card carry the index the
+         *     browser gave it, which may skip numbers: `card_<i>_plate_number`,
+         *     `card_<i>_transit_license`, `card_<i>_engine_number`,
+         *     `card_<i>_chassis_number`, `card_<i>_vehicle_type`,
+         *     `card_<i>_registered_in`, `card_<i>_vehicle_brand`, `card_<i>_reason`,
+         *     `card_<i>_plate_quantity`, `card_<i>_plates_lost` (any value: no used
+         *     plates to photograph) and the photos `card_<i>_front`, `card_<i>_back` and
+         *     `card_<i>_used_plates`. Field errors use these same names, or `cards` for
+         *     the number of cards. Declared for the contract only: the view reads and
+         *     checks the form by hand.
+         */
+        PublicDeclarationCreate: {
+            /** Accept Data Policy */
+            accept_data_policy: string;
+            /** Accept Terms */
+            accept_terms: string;
+            /** Acting As */
+            acting_as: string;
+            /**
+             * Cf-Turnstile-Response
+             * @default null
+             */
+            "cf-turnstile-response": string | null;
+            /** Declarant Address */
+            declarant_address: string;
+            /** Declarant Document Number */
+            declarant_document_number: string;
+            /** Declarant Document Type */
+            declarant_document_type: string;
+            /**
+             * Declarant Email
+             * @default null
+             */
+            declarant_email: string | null;
+            /**
+             * Declarant Id Back
+             * Format: binary
+             */
+            declarant_id_back: string;
+            /**
+             * Declarant Id Front
+             * Format: binary
+             */
+            declarant_id_front: string;
+            /** Declarant Municipality */
+            declarant_municipality: string;
+            /** Declarant Name */
+            declarant_name: string;
+            /** Declarant Neighborhood */
+            declarant_neighborhood: string;
+            /** Declarant Phone */
+            declarant_phone: string;
+            /** Form Token */
+            form_token: string;
+            /** Marketing Consent */
+            marketing_consent: string;
+            /** Signature */
+            signature: string;
+            /**
+             * Website
+             * @description Leave it empty.
+             * @default null
+             */
+            website: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** ReasonCountOut */
         ReasonCountOut: {
@@ -3681,6 +3847,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusConflictResponse"];
+                };
+            };
+        };
+    };
+    public_declarations_api_get_declaration_form_declaration_form_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationFormOut"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    public_declarations_api_create_public_declaration_declarations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PublicDeclarationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationReceivedOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
