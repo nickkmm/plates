@@ -33,7 +33,7 @@ type ProductionTableProps = {
 const helper = createDataTableColumnHelper<ProductionOrderSummary>();
 
 // The board as a list, for searching: a click or Enter on a row opens the
-// order's detail.
+// order panel.
 export function ProductionTable({ orders, today, loading = false, error = null, onRetry, filtered = false, onClearFilters, onOpen }: ProductionTableProps) {
   const columns = useMemo(
     () =>

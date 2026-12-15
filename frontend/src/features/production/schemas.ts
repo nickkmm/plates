@@ -3,6 +3,9 @@ import type { components } from "@/lib/api/schema";
 
 export type ProductionOrder = components["schemas"]["ProductionOrderOut"];
 export type ProductionPlate = components["schemas"]["ProductionPlateOut"];
+export type ProductionDeclaration = components["schemas"]["ProductionDeclarationOut"];
+export type ProductionDeclarationCard = components["schemas"]["ProductionDeclarationCardOut"];
+export type ProductionDelivery = components["schemas"]["ProductionDeliveryOut"];
 /** One order on the board: its non-voided plates, no order date. */
 export type ProductionOrderSummary = components["schemas"]["ProductionOrderSummary"];
 export type ProductionPlateSummary = components["schemas"]["ProductionPlateSummary"];

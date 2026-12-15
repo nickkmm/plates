@@ -1448,6 +1448,69 @@ export interface components {
             unit_price: number;
         };
         /**
+         * ProductionDeclarationCardOut
+         * @description One ownership card of a linked declaration, in its declared order.
+         *     `is_loss` is true for the PÉRDIDA reason; the `has_*` flags say which
+         *     photos exist (served by /api/declarations/{id}/cards/{card_id}/photos/{side}).
+         */
+        ProductionDeclarationCardOut: {
+            /** Chassis Number */
+            chassis_number: string | null;
+            /** Engine Number */
+            engine_number: string | null;
+            /** Has Back */
+            has_back: boolean;
+            /** Has Front */
+            has_front: boolean;
+            /** Has Used Plates */
+            has_used_plates: boolean;
+            /** Id */
+            id: number;
+            /** Is Loss */
+            is_loss: boolean;
+            /** Plate Number */
+            plate_number: string;
+            /** Plate Quantity */
+            plate_quantity: number;
+            /** Reason */
+            reason: string;
+            /** Registered In */
+            registered_in: string | null;
+            /** Transit License */
+            transit_license: string;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+            /** Vehicle Type */
+            vehicle_type: string | null;
+        };
+        /**
+         * ProductionDeclarationOut
+         * @description A declaration linked to the order: the declarant as submitted, which
+         *     cédula photos exist (served by /api/declarations/{id}/files/{kind}) and
+         *     its cards. `status` only gates the PDF link. No stored file name,
+         *     signature, notarized PDF, review data, IP or owner data.
+         */
+        ProductionDeclarationOut: {
+            /** Cards */
+            cards: components["schemas"]["ProductionDeclarationCardOut"][];
+            /** Declarant Document Number */
+            declarant_document_number: string | null;
+            /** Declarant Document Type */
+            declarant_document_type: string | null;
+            /** Declarant Name */
+            declarant_name: string | null;
+            /** Declarant Phone */
+            declarant_phone: string | null;
+            /** Has Id Back */
+            has_id_back: boolean;
+            /** Has Id Front */
+            has_id_front: boolean;
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+        };
+        /**
          * ProductionDeliveryCreate
          * @description The multipart body of a signed delivery: who received the order, the
          *     signature as a PNG file and the status the person saw. Declared for the
@@ -1531,8 +1594,9 @@ export interface components {
         /**
          * ProductionOrderOut
          * @description One order with every plate (voided ones included), its status history
-         *     oldest first, its linked declarations and, once delivered, its delivery
-         *     (null before). No prices, payment or receipt. `received_by` is the name
+         *     oldest first, its linked declarations (ids and data) and, once
+         *     delivered, its delivery (null before). Each plate's `material` is its
+         *     inventory category. No prices, payment or receipt. `received_by` is the name
          *     typed at the point of sale for who will pick the order up (read-only).
          */
         ProductionOrderOut: {
@@ -1542,6 +1606,8 @@ export interface components {
             customer: string;
             /** Declaration Ids */
             declaration_ids: number[];
+            /** Declarations */
+            declarations: components["schemas"]["ProductionDeclarationOut"][];
             delivery: components["schemas"]["ProductionDeliveryOut"] | null;
             /** Delivery Date */
             delivery_date: string | null;
@@ -1603,6 +1669,8 @@ export interface components {
             is_plate_annulled: boolean;
             /** Is Voided */
             is_voided: boolean;
+            /** Material */
+            material: string | null;
             /** Plate Number */
             plate_number: string | null;
             /** Plate To */

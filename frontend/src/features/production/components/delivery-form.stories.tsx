@@ -17,6 +17,7 @@ const plate = (id: number, plate_type: string, plate_number: string | null): Pro
   is_voided: false,
   is_plate_annulled: false,
   is_batch_replacement: false,
+  material: null,
 });
 
 const ORDER: Pick<ProductionOrder, "order_number" | "customer" | "plates"> = {

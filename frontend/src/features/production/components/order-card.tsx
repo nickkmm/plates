@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CardPlates } from "@/features/production/components/card-plates";
 import { DeclarationIndicator } from "@/features/production/components/declaration-indicator";
 import { DeliveryDateBadge } from "@/features/production/components/delivery-date-badge";
+import { OrderNumberLink } from "@/features/production/components/order-number-link";
 import type { ProductionOrderSummary } from "@/features/production/schemas";
 import { cn } from "@/lib/utils";
 
@@ -20,8 +21,9 @@ type OrderCardProps = {
   className?: string;
 };
 
-// One order on the board. Only the number is a link (a full page load to the
-// Flask detail); the card itself is not, so its buttons stay separate targets.
+// One order on the board. Only the number is a link (it opens the order
+// panel); the card itself is not, so its buttons stay separate targets. On
+// the read-only wall display, where no panel opens, the number is plain text.
 export function OrderCard({ order, today, size = "default", handle, actions, lifted = false, className }: OrderCardProps) {
   const wall = size === "wall";
   return (
@@ -36,16 +38,11 @@ export function OrderCard({ order, today, size = "default", handle, actions, lif
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <a
-            href={`/produccion/${order.id}`}
-            aria-label={`N.º de pedido ${order.order_number}`}
-            className={cn(
-              "-my-2.5 inline-flex min-h-11 items-center self-start rounded-sm font-semibold text-foreground tabular-nums underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
-              wall ? "text-2xl" : "text-base",
-            )}
-          >
-            {order.order_number}
-          </a>
+          {wall ? (
+            <p className="text-2xl font-semibold text-foreground tabular-nums">{order.order_number}</p>
+          ) : (
+            <OrderNumberLink id={order.id} orderNumber={order.order_number} className="text-base" />
+          )}
           <p title={order.customer} className={cn("truncate text-muted-foreground", wall ? "text-lg" : "text-sm")}>
             {order.customer}
           </p>

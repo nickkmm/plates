@@ -66,6 +66,7 @@ function mockApi({ permissions = MANAGE, onEvent }: { permissions?: string[]; on
           plates: [],
           events: [],
           declaration_ids: [],
+          declarations: [],
           delivery: null,
         });
       }
@@ -228,7 +229,22 @@ describe("production board", () => {
   });
 });
 
+describe("order panel from the list", () => {
+  it("opens with a click on a row, with no page load", async () => {
+    mockApi();
+    renderScreen("?view=list");
+    const table = await screen.findByRole("table", { name: "Pedidos en producción" });
+    fireEvent.click(await within(table).findByText("8001"));
+    expect(await screen.findByRole("dialog", { name: "Pedido 8001" })).toBeInTheDocument();
+  });
+});
+
 describe("order card", () => {
+  // The number links through the URL state.
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <NuqsTestingAdapter searchParams="?view=list&q=abc">{children}</NuqsTestingAdapter>
+  );
+
   it("colors the delivery badge by the date", () => {
     const today = todayInBogota();
     const shift = (days: number) => {
@@ -236,7 +252,7 @@ describe("order card", () => {
       date.setUTCDate(date.getUTCDate() + days);
       return date.toISOString().slice(0, 10);
     };
-    const { rerender } = render(<OrderCard order={order(1, "pending", { delivery_date: shift(-1) })} today={today} />);
+    const { rerender } = render(<OrderCard order={order(1, "pending", { delivery_date: shift(-1) })} today={today} />, { wrapper });
     expect(screen.getByText(/^Vencida, /).closest("[data-tone]")).toHaveAttribute("data-tone", "danger");
     rerender(<OrderCard order={order(1, "pending", { delivery_date: today })} today={today} />);
     expect(screen.getByText(/^Hoy, /).closest("[data-tone]")).toHaveAttribute("data-tone", "warning");
@@ -251,11 +267,11 @@ describe("order card", () => {
       { plate_number: null, plate_type: "MOTO PARTICULAR" },
       ...[1, 2, 3, 4].map((n) => ({ plate_number: `XYZ${n}0`, plate_type: "CARRO PARTICULAR" })),
     ];
-    render(<OrderCard order={order(1, "pending", { plates, has_declaration: true })} today="2026-12-14" />);
+    render(<OrderCard order={order(1, "pending", { plates, has_declaration: true })} today="2026-12-14" />, { wrapper });
     const list = screen.getByRole("list", { name: "Placas" });
     expect(list).toHaveTextContent("MOTO PARTICULAR");
     expect(list).toHaveTextContent("y 2 placas más");
     expect(screen.getByText("Con declaración")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "N.º de pedido 8001" })).toHaveAttribute("href", "/produccion/1");
+    expect(screen.getByRole("link", { name: "N.º de pedido 8001" })).toHaveAttribute("href", "/production?view=list&q=abc&order=1");
   });
 });

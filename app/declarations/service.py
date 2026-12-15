@@ -963,8 +963,8 @@ def set_notarized(
 
 
 # --- file downloads ---------------------------------------------------------
-# Shared by the staff screen (routes.py), the production detail
-# (app/production/routes.py) and the JSON API (api.py).
+# Shared by the staff screen (routes.py) and the JSON API (api.py), which
+# also serves the photos the production order panel shows.
 
 REVIEW_PERMISSION = "declarations.review"
 PRODUCTION_VIEW_PERMISSION = "production.view"
