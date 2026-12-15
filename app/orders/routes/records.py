@@ -5,114 +5,58 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
-from app.customers import repository as customers_repository
-from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
+from app.orders import service
 from app.orders.pdf_extract import PdfExtractError
 from app.orders.pedido_upload import parse_uploaded_pedido
-from app.orders.service import _validate_order_header, find_duplicate_plate_numbers
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
-from app.production import service as production_service
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
-from app.shared.models import ExtractedRow
 from app.shared.normalize import (
     PAYMENT_METHODS,
     REASONS,
     RECEIPT_TYPES,
     clean_plate,
     is_real_plate,
-    normalize_choice,
-    normalize_row,
-    validate_plate,
 )
 from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, today_iso
 
 bp = Blueprint("records", __name__)
 
 
-def _order_level_fields_from_form(form) -> dict[str, str | None]:
-    """The Fase 3 POS fields that live on production_orders (one real value
-    per order), read once from the Registro-detail edit form -- same fields
-    /ingest's service.create_order reads, minus payment_method's "required"
-    enforcement: record_save also edits orders that predate this feature
-    (payment_method genuinely NULL), so it stays a plain optional <select>
-    here rather than forcing a guess just to save an unrelated correction
-    (e.g. fixing a typo in a plate number).
-    """
-    return {
-        "receipt_type": normalize_choice(form.get("receipt_type"), RECEIPT_TYPES),
-        "receipt_number": (form.get("receipt_number") or "").strip() or None,
-        "payment_method": normalize_choice(form.get("payment_method"), PAYMENT_METHODS),
-        "tracking_number": (form.get("tracking_number") or "").strip() or None,
-        "client_order_number": (form.get("client_order_number") or "").strip() or None,
-        "delivery_date": (form.get("delivery_date") or "").strip() or None,
-        "payment_date": (form.get("payment_date") or "").strip() or None,
-        "dispatched_by": (form.get("dispatched_by") or "").strip() or None,
-        "received_by": (form.get("received_by") or "").strip() or None,
-        "notes": (form.get("notes") or "").strip() or None,
-    }
+def _edit_from_form(form) -> service.OrderEdit:
+    """The Registro edit form as typed, for service.update_order. A row with
+    no plate_id is a newly-added plate, otherwise it edits that plate; a row
+    removed client-side before saving is simply absent.
 
-
-def _edit_rows_from_form(form, *, order_number: str, order_date: str, requested_by: str,
-                         order_voided: bool,
-                         order_level_fields: dict[str, str | None]) -> list[tuple[int | None, ExtractedRow]]:
-    """Parse the Registro edit form's plate rows into (plate_id, ExtractedRow)
-    pairs -- a None plate_id means a newly-added row (INSERT), otherwise it's
-    an existing plate being saved (UPDATE). The caller infers deletes from
-    which existing ids are simply absent here (removed client-side before
-    saving).
-
-    is_voided means "the whole order was voided" -- a single header-level
-    checkbox (order_voided), applied uniformly to every row here -- not a
-    per-plate choice; the schema just happens to store it on `plates` rather
-    than `production_orders`. is_plate_annulled stays genuinely per-plate
-    (one specific blank was lost during production).
-
-    order_level_fields (Fase 3) is stamped onto every row's ExtractedRow,
-    same as order_number/order_date/requested_by -- it's only actually
-    WRITTEN via orders_repository.update_order (once, at the order level), never re-read off
-    these per-row copies, but ExtractedRow needs a value for every field
-    regardless of which layer ultimately uses it. reason/vehicle_brand/
-    unit_price are genuinely per-line -- read straight off each row's own
-    columns, _padded(...)-wrapped like city already is (an optional per-line
-    text field that's shorter than the required plate_type list would
-    otherwise silently truncate the zip and drop rows).
+    order_voided is a single header-level checkbox: the whole order is
+    voided, not one plate. The optional per-line fields are
+    _padded(...)-wrapped, since a list shorter than plate_type would
+    otherwise silently truncate the zip and drop rows.
     """
     plate_types = form.getlist("plate_type")
     n = len(plate_types)
-    rows: list[tuple[int | None, ExtractedRow]] = []
-    for pid, pt, pn, pto, ct, qty, annulled, rs, vb, up in zip(
-        _padded(form.getlist("plate_id"), n), plate_types,
-        form.getlist("plate_number"), form.getlist("plate_to"),
-        _padded(form.getlist("city"), n), form.getlist("quantity"),
-        form.getlist("is_plate_annulled"),
-        _padded(form.getlist("reason"), n),
-        _padded(form.getlist("vehicle_brand"), n),
-        _padded(form.getlist("unit_price"), n),
-        strict=False,
-    ):
-        if not (pt or "").strip():
-            continue  # skip empty line
-        ptype = pt.strip()
-        plate_number = (pn or "").strip() or None
-        plate_to = (pto or "").strip() or None
-        if plate_number:
-            plate_number = validate_plate(plate_number, ptype)
-        if plate_to:
-            plate_to = validate_plate(plate_to, ptype)
-        row = ExtractedRow(
-            order_number=order_number, order_date=order_date, requested_by=requested_by,
-            city=(ct or "").strip() or None, plate_type=ptype,
-            plate_number=plate_number, plate_to=plate_to, quantity=int(qty or 1),
-            is_voided=order_voided, is_plate_annulled=annulled == "on",
-            reason=normalize_choice(rs, REASONS), vehicle_brand=(vb or "").strip() or None,
-            unit_price=(up or "").strip() or None,
-            **order_level_fields,
-        )
-        rows.append((int(pid) if pid else None, row))
-    return rows
+    return service.OrderEdit(
+        **{name: form.get(name) for name in service.DRAFT_HEADER_FIELDS},
+        is_voided=form.get("order_voided") == "on",
+        lines=[
+            service.OrderEditLine(
+                id=int(pid) if pid else None, plate_type=pt, plate_number=pn, plate_to=pto, city=ct,
+                quantity=qty, is_plate_annulled=annulled == "on", reason=rs, vehicle_brand=vb, unit_price=up,
+            )
+            for pid, pt, pn, pto, ct, qty, annulled, rs, vb, up in zip(
+                _padded(form.getlist("plate_id"), n), plate_types,
+                form.getlist("plate_number"), form.getlist("plate_to"),
+                _padded(form.getlist("city"), n), form.getlist("quantity"),
+                form.getlist("is_plate_annulled"),
+                _padded(form.getlist("reason"), n),
+                _padded(form.getlist("vehicle_brand"), n),
+                _padded(form.getlist("unit_price"), n),
+                strict=False,
+            )
+        ],
+    )
 
 
 @bp.get("/records")
@@ -187,79 +131,17 @@ def record_save(order_id):
     person deleted client-side -- one form, one button, same shape as
     /ingest's "Guardar orden" rather than a separate save per row.
 
-    Fase 3: the customer this order points to is re-resolved from
-    `requested_by` on every save (customers_repository.resolve_or_create_customer, name only)
-    -- per the plan's B5, this may only change WHICH customer the order
-    points to, never rewrite an existing customer's own stored attributes
-    (type/document/phone/etc; that's out of scope here, on purpose -- see
-    /customers, Fase 6, the actual place to fix a customer's own data), so
-    no customer attribute is read from this form at all.
+    The rules are service.update_order's, shared with PUT /api/orders/<id>.
     """
-    order_number = (request.form.get("order_number") or "").strip()
-    order_date = request.form.get("order_date") or ""
-    requested_by = (request.form.get("requested_by") or "").strip()
-    order_voided = request.form.get("order_voided") == "on"
-    order_level_fields = _order_level_fields_from_form(request.form)
-
     try:
-        _validate_order_header(requested_by=requested_by, order_date=order_date)
-        edits = _edit_rows_from_form(request.form, order_number=order_number,
-                                     order_date=order_date, requested_by=requested_by,
-                                     order_voided=order_voided, order_level_fields=order_level_fields)
         with db.get_conn() as conn:
-            existing_order, existing_plates = orders_repository.order_detail(conn, order_id)
-            if not existing_order:
-                return redirect(url_for("records.records"))
-
-            customer_id = customers_repository.resolve_or_create_customer(conn, requested_by)
-            orders_repository.update_order(conn, order_id, order_number=order_number,
-                            order_date=order_date, requested_by=requested_by,
-                            customer_id=customer_id, **order_level_fields)
-
-            submitted_ids = {pid for pid, _row in edits if pid is not None}
-            existing_ids = {p["id"] for p in existing_plates}
-            for removed_id in existing_ids - submitted_ids:
-                orders_repository.delete_plate(conn, removed_id)
-
-            # Snapshot once for the whole save -- only actually used as a
-            # fallback for a brand-new row left without an explicit price
-            # (mirrors app.orders.service._snapshot_unit_price; an edited
-            # EXISTING plate never consults this at all, see update_plate_full).
-            prices = pricing_repository.current_prices(conn)
-
-            for plate_id, row in edits:
-                normalized = normalize_row(row)
-                if plate_id is not None:
-                    orders_repository.update_plate_full(
-                        conn, plate_id, plate_type=normalized.plate_type,
-                        plate_number=normalized.plate_number, plate_to=normalized.plate_to,
-                        city=normalized.city, quantity=normalized.quantity,
-                        is_voided=normalized.is_voided, is_plate_annulled=normalized.is_plate_annulled,
-                        is_batch_replacement=normalized.is_batch_replacement,
-                        reason=normalized.reason, vehicle_brand=normalized.vehicle_brand,
-                    )
-                else:
-                    if normalized.unit_price is None:
-                        normalized = normalized.model_copy(
-                            update={"unit_price": prices.get(normalized.plate_type)}
-                        )
-                    # Route this through ingestion.py's own duplicate-detection helper
-                    # instead of querying orders_repository.existing_plate_numbers directly -- no SQL
-                    # query or business rule should live in a route (docs/DOMAINS.md),
-                    # and duplicating the is_real_plate/is_voided filter inline here risked
-                    # drifting from process_rows'/replace_order's actual definition of
-                    # "possible duplicate".
-                    is_dup = normalized.plate_number in find_duplicate_plate_numbers(conn, [row])
-                    orders_repository.insert_plate(conn, order_id=order_id, row=normalized, is_possible_duplicate=is_dup)
-
-            inventory_repository.recalc_inventory(conn)
+            updated = service.update_order(conn, order_id, _edit_from_form(request.form))
             conn.commit()
+    except service.OrderNotFoundError:
+        return redirect(url_for("records.records"))
     except Exception as e:
         return _record_detail_error(order_id, f"Error: {e}")
-    current_app.logger.info(
-        "record saved: user=%s order_id=%d order_number=%s",
-        signed_in_user().username, order_id, order_number,
-    )
+    service.log_updated_order(current_app.logger, signed_in_user().username, updated)
     return redirect(url_for("records.record_detail", order_id=order_id))
 
 
@@ -307,13 +189,12 @@ def records_search_pdf():
 @permission_required("records.delete")
 def records_delete():
     order_id = int(request.form["order_id"])
-    with db.get_conn() as conn:
-        delivered = production_service.has_delivery(conn, order_id)
-    if delivered:
-        # order_deliveries keeps the signed delivery (ON DELETE RESTRICT).
-        return _record_detail_error(order_id, production_service.MSG_DELIVERED_WITH_SIGNATURE)
-    with db.get_conn() as conn:
-        orders_repository.delete_order(conn, order_id)
-        inventory_repository.recalc_inventory(conn)  # removing plates changes consumed/waste
-        conn.commit()
+    try:
+        with db.get_conn() as conn:
+            service.delete_order(conn, order_id)
+            conn.commit()
+    except service.OrderNotFoundError:
+        pass  # already deleted: the list no longer shows it
+    except service.OrderDeliveredError as e:
+        return _record_detail_error(order_id, str(e))
     return redirect(url_for("records.records"))

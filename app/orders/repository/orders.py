@@ -129,8 +129,8 @@ def update_order(
     resolves to anything) -- to change it; omit it to leave the column
     exactly as it was.
 
-    The 10 POS fields below have no such sentinel: record_save (their only
-    real caller) always submits the record_detail.html form in full, so
+    The 10 POS fields below have no such sentinel: service.update_order
+    (their only real caller) always saves the whole header, so
     "not provided" and "genuinely blank" are the same thing here -- default
     None simply means "clear it", matching every column's own nullability.
     """
