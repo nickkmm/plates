@@ -339,9 +339,14 @@ export interface paths {
         };
         /** One order with its customer, plates, total, production status and declarations */
         get: operations["orders_api_get_order__int_order_id__get"];
-        put?: never;
+        /** Save a whole edited order: its header and every plate (the /records save flow) */
+        put: operations["orders_api_update_order__int_order_id__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete an order that was never delivered with a signature
+         * @description Deletes the order with its plates and its production history. A linked declaration is kept and unlinked from the order. An order with a signed delivery, active or voided, is refused with 409 order_delivered.
+         */
+        delete: operations["orders_api_delete_order__int_order_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1450,6 +1455,66 @@ export interface components {
              */
             vehicle_brand: string | null;
         };
+        /**
+         * OrderLineUpdate
+         * @description One plate line of an edited order: `id` is the plate it edits, null or
+         *     absent for a new one. A new line with a blank `plate_type` is skipped.
+         *     `unit_price` is in whole pesos and only used by a new line (the current
+         *     tariff when blank): an existing plate keeps its price unless its type
+         *     changes.
+         */
+        OrderLineUpdate: {
+            /**
+             * City
+             * @default null
+             */
+            city: string | null;
+            /**
+             * Id
+             * @default null
+             */
+            id: number | null;
+            /**
+             * Is Plate Annulled
+             * @default false
+             */
+            is_plate_annulled: boolean;
+            /**
+             * Plate Number
+             * @default null
+             */
+            plate_number: string | null;
+            /**
+             * Plate To
+             * @default null
+             */
+            plate_to: string | null;
+            /**
+             * Plate Type
+             * @default null
+             */
+            plate_type: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Reason
+             * @default null
+             */
+            reason: string | null;
+            /**
+             * Unit Price
+             * @default null
+             */
+            unit_price: number | null;
+            /**
+             * Vehicle Brand
+             * @default null
+             */
+            vehicle_brand: string | null;
+        };
         /** OrderList */
         OrderList: {
             /** Items */
@@ -1597,6 +1662,77 @@ export interface components {
             production_status: string;
             /** Total */
             total: number;
+        };
+        /**
+         * OrderUpdate
+         * @description A whole saved order as edited: an optional field left out is cleared,
+         *     and a plate of the order missing from `lines` is deleted. `is_voided`
+         *     applies to every plate.
+         */
+        OrderUpdate: {
+            /**
+             * Client Order Number
+             * @default null
+             */
+            client_order_number: string | null;
+            /**
+             * Delivery Date
+             * @default null
+             */
+            delivery_date: string | null;
+            /**
+             * Dispatched By
+             * @default null
+             */
+            dispatched_by: string | null;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Lines */
+            lines: components["schemas"]["OrderLineUpdate"][];
+            /**
+             * Notes
+             * @default null
+             */
+            notes: string | null;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /**
+             * Payment Date
+             * @default null
+             */
+            payment_date: string | null;
+            /**
+             * Payment Method
+             * @default null
+             */
+            payment_method: string | null;
+            /**
+             * Receipt Number
+             * @default null
+             */
+            receipt_number: string | null;
+            /**
+             * Receipt Type
+             * @default null
+             */
+            receipt_type: string | null;
+            /**
+             * Received By
+             * @default null
+             */
+            received_by: string | null;
+            /** Requested By */
+            requested_by: string;
+            /**
+             * Tracking Number
+             * @default null
+             */
+            tracking_number: string | null;
         };
         /** OwnershipCardList */
         OwnershipCardList: {
@@ -3244,6 +3380,124 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_update_order__int_order_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_delete_order__int_order_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,7 +26,7 @@ EXPECTED_OPERATIONS = {
     "/api/declarations/{declaration_id}/photos.zip": {"get"},
     "/api/inventory": {"get"},
     "/api/orders": {"get", "post"},
-    "/api/orders/{order_id}": {"get"},
+    "/api/orders/{order_id}": {"get", "put", "delete"},
     "/api/orders/export.xlsx": {"get"},
     "/api/blank-preparations": {"post"},
     "/api/production-orders": {"get"},
@@ -58,6 +58,7 @@ FIELD_ERROR_RESPONSES = {
     ("/api/roles/{name}", "patch", "400"),
     ("/api/production-orders/{order_id}/delivery", "post", "400"),
     ("/api/orders", "post", "400"),
+    ("/api/orders/{order_id}", "put", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
@@ -144,6 +145,23 @@ def test_order_creation_has_its_body_and_answers():
     assert {"OrderCreate", "OrderNumberExistsResponse", "DuplicatePlatesResponse"} <= set(
         contract["components"]["schemas"]
     )
+
+
+def test_order_edit_and_deletion_have_their_body_and_answers():
+    contract = _contract()
+    item = contract["paths"]["/api/orders/{order_id}"]
+    assert item["put"]["requestBody"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderUpdate"
+    )
+    assert item["put"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderOut"
+    )
+    assert {"200", "400", "401", "403", "404"} <= set(item["put"]["responses"])
+    assert {"204", "401", "403", "404", "409"} <= set(item["delete"]["responses"])
+    assert "declaration is kept" in item["delete"]["description"]
+    update = contract["components"]["schemas"]["OrderUpdate"]
+    assert set(update["required"]) == {"order_date", "order_number", "requested_by", "is_voided", "lines"}
+    assert "OrderLineUpdate" in contract["components"]["schemas"]
 
 
 def test_docs_are_off_by_default(client):

@@ -25,6 +25,13 @@ exception (OrderValidationError, OrderNumberExistsError, DuplicatePlatesError,
 DeclarationUnusableError, OrderDeliveredError) the two doors map to their
 own answer.
 
+update_order() and delete_order() are likewise the only ways to edit or
+delete a saved order, shared by the Jinja /records routes and PUT/DELETE
+/api/orders/<id>: both raise OrderNotFoundError for an unknown order,
+update_order raises OrderValidationError before its first write, and
+delete_order raises OrderDeliveredError for an order delivered with a
+signature.
+
 The orders JSON API's reads live here too (app/orders/api.py): search_orders
 parses its list filters (InvalidFilterError on a bad one), get_order_detail
 gathers one order with its production and declarations data through those
@@ -82,8 +89,12 @@ from app.shared.timezones import BOGOTA_TZ
 
 
 class OrderDeliveredError(ValueError):
-    """replace_order would delete an order delivered with a signature; the
-    message is the Spanish one for the staff."""
+    """replace_order or delete_order would delete an order delivered with a
+    signature; the message is the Spanish one for the staff."""
+
+
+class OrderNotFoundError(Exception):
+    """update_order or delete_order got the id of no order."""
 
 
 class Summary(BaseModel):
@@ -426,7 +437,7 @@ MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para gua
 # never exist and must not reach the database.
 MAX_DECLARATION_ID = 2_147_483_647
 
-# The point-of-sale header fields of an OrderDraft, and its customer fields
+# The point-of-sale header fields of an OrderHeader, and an OrderDraft's customer fields
 # (the /ingest form names them customer_<field>).
 DRAFT_HEADER_FIELDS: tuple[str, ...] = (
     "order_date", "order_number", "requested_by", "receipt_type", "receipt_number", "payment_method",
@@ -523,9 +534,9 @@ class DraftLine:
 
 
 @dataclass
-class OrderDraft:
-    """A point-of-sale order as typed, before any rule: the header (dates as
-    YYYY-MM-DD text), the customer and the plate lines."""
+class OrderHeader:
+    """The point-of-sale header of an order as typed, before any rule (dates
+    as YYYY-MM-DD text)."""
 
     order_date: str | None = None
     order_number: str | None = None
@@ -540,6 +551,13 @@ class OrderDraft:
     dispatched_by: str | None = None
     received_by: str | None = None
     notes: str | None = None
+
+
+@dataclass
+class OrderDraft(OrderHeader):
+    """A point-of-sale order as typed, before any rule: the header, the
+    customer and the plate lines."""
+
     customer: DraftCustomer = field(default_factory=DraftCustomer)
     lines: list[DraftLine] = field(default_factory=list)
 
@@ -680,6 +698,31 @@ def _line_plate(value: str, plate_type: str, key: str) -> str:
         raise OrderValidationError(str(exc), {key: str(exc)}) from None
 
 
+def _header_values(header: OrderHeader) -> dict[str, Any]:
+    """The checked and normalized header of an order, keyed like ExtractedRow
+    and orders_repository.update_order. An unrecognized receipt type or
+    payment method becomes None; raises OrderValidationError
+    (_validate_order_header)."""
+    order_date = header.order_date or ""
+    requested_by = (header.requested_by or "").strip()
+    _validate_order_header(requested_by=requested_by, order_date=order_date)
+    return {
+        "order_number": (header.order_number or "").strip(),
+        "order_date": order_date,
+        "requested_by": requested_by,
+        "receipt_type": normalize_choice(header.receipt_type, RECEIPT_TYPES),
+        "receipt_number": _text(header.receipt_number),
+        "payment_method": normalize_choice(header.payment_method, PAYMENT_METHODS),
+        "tracking_number": _text(header.tracking_number),
+        "client_order_number": _text(header.client_order_number),
+        "delivery_date": _text(header.delivery_date),
+        "payment_date": _text(header.payment_date),
+        "dispatched_by": _text(header.dispatched_by),
+        "received_by": _text(header.received_by),
+        "notes": _text(header.notes),
+    }
+
+
 def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
     """Build ExtractedRow(s) from the order header + plate lines.
 
@@ -700,30 +743,12 @@ def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
     are genuinely per-line (a vehicle brand belongs to one plate, not the
     whole order), so those are read per-row like plate_type/city.
     """
-    order_number = (draft.order_number or "").strip()
-    order_date = draft.order_date or ""
-    requested_by = (draft.requested_by or "").strip()
-    _validate_order_header(requested_by=requested_by, order_date=order_date)
-
+    header = _header_values(draft)
     # payment_method is the one POS field that's genuinely required: it's the
     # key /cuadre groups by, and blank silently defeats that report.
-    payment_method = normalize_choice(draft.payment_method, PAYMENT_METHODS)
-    if not payment_method:
+    if not header["payment_method"]:
         raise OrderValidationError(MSG_PAYMENT_METHOD_REQUIRED, {"payment_method": MSG_PAYMENT_METHOD_REQUIRED})
 
-    header = {
-        "order_number": order_number, "order_date": order_date, "requested_by": requested_by,
-        "receipt_type": normalize_choice(draft.receipt_type, RECEIPT_TYPES),
-        "receipt_number": _text(draft.receipt_number),
-        "payment_method": payment_method,
-        "tracking_number": _text(draft.tracking_number),
-        "client_order_number": _text(draft.client_order_number),
-        "delivery_date": _text(draft.delivery_date),
-        "payment_date": _text(draft.payment_date),
-        "dispatched_by": _text(draft.dispatched_by),
-        "received_by": _text(draft.received_by),
-        "notes": _text(draft.notes),
-    }
     rows: list[ExtractedRow] = []
     for index, line in enumerate(draft.lines):
         if not (line.plate_type or "").strip():
@@ -883,6 +908,173 @@ def log_created_order(logger: logging.Logger, username: str, created: CreatedOrd
         logger.info(
             "order created: user=%s order_number=%s plates=%d", username, created.order_number, created.line_count,
         )
+
+
+# --- Order edit and delete (/records and PUT/DELETE /api/orders/<id>) ------
+
+MSG_PLATE_TYPE_REQUIRED = "Elige el tipo de placa."
+MSG_PLATE_NOT_IN_ORDER = "Esta placa no pertenece a esta orden. Recarga la página e intenta de nuevo."
+MSG_PLATE_REPEATED = "Esta placa está repetida. Recarga la página e intenta de nuevo."
+
+
+@dataclass
+class OrderEditLine:
+    """One plate line of an edited order as typed: `id` is the plate it
+    edits, None for a new plate. A new line with a blank plate_type is
+    skipped."""
+
+    id: int | None = None
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: str | None = None
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: str | None = None
+    is_plate_annulled: bool = False
+
+
+@dataclass
+class OrderEdit(OrderHeader):
+    """A saved order as edited, before any rule: the whole header, whether
+    the order is voided and every plate line it keeps or adds."""
+
+    is_voided: bool = False
+    lines: list[OrderEditLine] = field(default_factory=list)
+
+
+@dataclass
+class UpdatedOrder:
+    """The order update_order saved: its id and number."""
+
+    order_id: int
+    order_number: str
+
+
+def _build_edit_rows(
+    edit: OrderEdit, header: dict[str, Any], existing_ids: set[int],
+) -> list[tuple[int | None, ExtractedRow]]:
+    """Check the lines of an edited order and build their (plate id,
+    ExtractedRow) pairs; the id is None for a new plate. `existing_ids` are
+    the order's plates.
+
+    is_voided is a whole-order fact the schema stores per plate, so it is
+    stamped on every row; is_plate_annulled is genuinely per line. A line
+    can't say it is a reposición, so its is_batch_replacement is only what
+    normalize_row infers.
+    """
+    rows: list[tuple[int | None, ExtractedRow]] = []
+    seen_ids: set[int] = set()
+    for index, line in enumerate(edit.lines):
+        key = f"lines.{index}"
+        plate_type = (line.plate_type or "").strip()
+        if line.id is not None:
+            if line.id not in existing_ids:
+                raise OrderValidationError(MSG_PLATE_NOT_IN_ORDER, {f"{key}.id": MSG_PLATE_NOT_IN_ORDER})
+            if line.id in seen_ids:
+                raise OrderValidationError(MSG_PLATE_REPEATED, {f"{key}.id": MSG_PLATE_REPEATED})
+            seen_ids.add(line.id)
+        if not plate_type:
+            if line.id is None:
+                continue  # skip empty line
+            raise OrderValidationError(MSG_PLATE_TYPE_REQUIRED, {f"{key}.plate_type": MSG_PLATE_TYPE_REQUIRED})
+        plate_number = _text(line.plate_number)
+        plate_to = _text(line.plate_to)
+        if plate_number:
+            plate_number = _line_plate(plate_number, plate_type, f"{key}.plate_number")
+        if plate_to:
+            plate_to = _line_plate(plate_to, plate_type, f"{key}.plate_to")
+        rows.append((line.id, ExtractedRow(
+            **header,
+            city=_text(line.city),
+            plate_type=plate_type, plate_number=plate_number, plate_to=plate_to,
+            quantity=int(line.quantity or 1), is_voided=edit.is_voided,
+            is_plate_annulled=line.is_plate_annulled,
+            reason=normalize_choice(line.reason, REASONS), vehicle_brand=_text(line.vehicle_brand),
+            unit_price=_text(line.unit_price),
+        )))
+    return rows
+
+
+def update_order(conn: psycopg.Connection[DictRow], order_id: int, edit: OrderEdit) -> UpdatedOrder:
+    """Save a whole edited order, the flow both POST /records/<id>/save and
+    PUT /api/orders/<id> run.
+
+    Every check runs before the first write: OrderNotFoundError for an
+    unknown order, then the header and each line (OrderValidationError at the
+    first failure). payment_method stays optional here, unlike in
+    create_order: an order older than that field must still be editable.
+
+    The customer is resolved again from requested_by, by name only: an edit
+    may change WHICH customer the order points to, never a customer's own
+    data. The order's plates missing from the lines are deleted. An existing
+    plate keeps its price unless its type changes
+    (orders_repository.update_plate_full), whatever price its line carries; a
+    new one keeps the price sent or takes the current tariff, and is flagged,
+    not blocked, when it is a possible duplicate.
+
+    Runs entirely on `conn` and never commits: the caller does.
+    """
+    order, plates = orders_repository.order_detail(conn, order_id)
+    if order is None:
+        raise OrderNotFoundError(order_id)
+    existing_ids = {plate["id"] for plate in plates}
+    header = _header_values(edit)
+    rows = _build_edit_rows(edit, header, existing_ids)
+
+    customer_id = customers_repository.resolve_or_create_customer(conn, header["requested_by"])
+    orders_repository.update_order(conn, order_id, customer_id=customer_id, **header)
+
+    for removed_id in existing_ids - {plate_id for plate_id, _row in rows}:
+        orders_repository.delete_plate(conn, removed_id)
+
+    prices = pricing_repository.current_prices(conn)
+    for plate_id, row in rows:
+        normalized = normalize_row(row)
+        if plate_id is not None:
+            orders_repository.update_plate_full(
+                conn, plate_id, plate_type=normalized.plate_type,
+                plate_number=normalized.plate_number, plate_to=normalized.plate_to,
+                city=normalized.city, quantity=normalized.quantity,
+                is_voided=normalized.is_voided, is_plate_annulled=normalized.is_plate_annulled,
+                is_batch_replacement=normalized.is_batch_replacement,
+                reason=normalized.reason, vehicle_brand=normalized.vehicle_brand,
+            )
+        else:
+            is_dup = normalized.plate_number in find_duplicate_plate_numbers(conn, [row])
+            orders_repository.insert_plate(
+                conn, order_id=order_id, row=_snapshot_unit_price(normalized, prices), is_possible_duplicate=is_dup,
+            )
+
+    inventory_repository.recalc_inventory(conn)
+    return UpdatedOrder(order_id=order_id, order_number=header["order_number"])
+
+
+def delete_order(conn: psycopg.Connection[DictRow], order_id: int) -> None:
+    """Delete an order and its plates, the flow both POST /records/delete and
+    DELETE /api/orders/<id> run. Its production events go with it and its
+    declaration is kept, unlinked (the foreign keys in init.sql).
+
+    Raises OrderNotFoundError for an unknown order and OrderDeliveredError
+    for one with an order_deliveries row, active or voided: its signed
+    delivery is kept. Runs entirely on `conn` and never commits: the caller
+    does.
+    """
+    order, _plates = orders_repository.order_detail(conn, order_id)
+    if order is None:
+        raise OrderNotFoundError(order_id)
+    if production_service.has_delivery(conn, order_id):
+        raise OrderDeliveredError(production_service.MSG_DELIVERED_WITH_SIGNATURE)
+    orders_repository.delete_order(conn, order_id)
+    inventory_repository.recalc_inventory(conn)  # removing plates changes consumed/waste
+
+
+def log_updated_order(logger: logging.Logger, username: str, updated: UpdatedOrder) -> None:
+    """The one log line of an edited order, the same from both doors."""
+    logger.info(
+        "record saved: user=%s order_id=%d order_number=%s", username, updated.order_id, updated.order_number,
+    )
 
 
 def orders_with_number(conn: psycopg.Connection[DictRow], order_number: str) -> list[orders_repository.OrderSummary]:

@@ -397,8 +397,8 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
   (they only change the observations, which are not resent).
 - Every path that changes plates or orders calls it (in the `orders`
   service, not per route):
-  - order update, `PUT /api/orders/{id}` (today `record_save`,
-    `app/orders/routes/records.py`);
+  - order update, `service.update_order` (`app/orders/service.py`), which
+    both `PUT /api/orders/{id}` and `/records/<id>/save` run;
   - plate update, `PATCH /api/plates/{id}` (today `/review/update`,
     `app/orders/routes/review.py`, changes `plate_type`, `quantity`,
     `is_voided` through `orders_repository.update_plate`);
@@ -406,16 +406,16 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
     `review.py`).
 - `order_number` is **read-only for any order with a transfer row** (any
   status: retries reuse `siigo_transfers.number`). With the flag on,
-  `record_save` (`records.py`) also rejects setting a numeric
+  `service.update_order` also rejects setting a numeric
   `order_number` above the cutover number on any other order, so old orders
   cannot be renumbered into the new range.
 - `replace_order` (`app/orders/service.py`) deletes and recreates the
   order with a new id: forbidden for an order with any `siigo_transfers` row
   (checked first, Spanish message).
-- Delete (`/records/delete`, `records.py`, and `replace_order`): the
-  orders service checks the transfer **before** deleting and shows a Spanish
-  message; the FK `ON DELETE RESTRICT` is only a backstop (today
-  `records_delete` has no try/except, so an FK error would be a 500).
+- Delete (`service.delete_order`, which both `DELETE /api/orders/{id}` and
+  `/records/delete` run, and `replace_order`): the orders service checks the transfer **before** deleting and shows a Spanish
+  message; the FK `ON DELETE RESTRICT` is only a backstop
+  (neither route catches an FK error, so it would be a 500).
   - `sent` → refused.
   - `error` → allowed; the `siigo` service deletes the transfer row first.
   - `pending` → allowed only after `find_journal` confirms Siigo has no
@@ -463,8 +463,8 @@ Built after the transfer is live. Common parts first.
 
 - `normalize.PAYMENT_METHODS` adds `TARJETA DÉBITO`, `TARJETA CRÉDITO`.
   `OTROS` stays valid for old orders but leaves the select for new ones and
-  cannot be billed. `PAYMENT_METHODS` also validates `record_save`
-  (`records.py:41`), so keep it complete and add a separate
+  cannot be billed. `PAYMENT_METHODS` also validates
+  `service.update_order` (`_header_values`), so keep it complete and add a separate
   `PAYMENT_METHODS_FOR_NEW_ORDERS` tuple for the select.
 - Migration: `production_orders.transfer_account TEXT` (CHECK in
   `AHORROS 7716`, `CORRIENTE 9655`, `BANCO BOGOTÁ`), required in the form
@@ -585,7 +585,7 @@ point-of-sale roles, `siigo.manage` to admin).
   by name to `TABLES` (`tests/conftest.py:145`).
 - Sending: `201`, `already_exists` (found / not found), other `400`,
   timeout, `401` → token refresh, `429`. The order is saved in every case.
-- Locks: `record_save`, `/review/update`, `/review/delete`, `replace_order`,
+- Locks: `service.update_order`, `/review/update`, `/review/delete`, `replace_order`,
   delete with `sent` / `error` / `pending` transfers, renumbering into the new
   range, the reposición-batch recovery that must stay allowed.
 - `POST /api/orders` with the flag on: one order per request, ALISTAMIENTO
@@ -637,7 +637,7 @@ turn the flag on again.
 | 2 | Order-number counter + cutover command (`--last-number`, `--advance-to`); `POST /api/orders` + Next point of sale behind `SIIGO_TRANSFERS_ENABLED`: number assigned in the create service, one order per request, ALISTAMIENTO rejected, collision check / Reemplazar / PDF-preview check off, declaration linked by `order_id` (no Siigo calls yet) | none |
 | 3 | `plate_types.siigo_product_code`, payload builder + observations formatter (pure, tested); quantity unit settled first (§5.4) | 1 |
 | 4 | `siigo_transfers` table (incl. `skipped`), send on save (5 s budget), retry button with row lock, transfer state in the order resource and the Next order detail, `already_exists` handling, delete/replace checks in the orders service | 2, 3 |
-| 5 | `assert_transfer_unchanged` on `record_save`, `/review/update`, `/review/delete`; `order_number` read-only / no renumbering into the new range; "Traslados pendientes" list; `siigo.manage` permission | 4 |
+| 5 | `assert_transfer_unchanged` on `service.update_order`, `/review/update`, `/review/delete`; `order_number` read-only / no renumbering into the new range; "Traslados pendientes" list; `siigo.manage` permission | 4 |
 | 6 | Payment methods (cards), `transfer_account`, `due_date` | none |
 | 7 | Siigo customer lookup/creation + preview fields, `customers.siigo_id` | 1 |
 | 8 | `siigo_documents`, cash receipt RC-2 (preview, confirm, locks), `siigo.bill` permission | 6, 7 |
