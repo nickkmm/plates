@@ -8,6 +8,8 @@ type FormFieldProps = {
   error?: string;
   /** A line of help under the control; the error takes its place while there is one. */
   hint?: string;
+  /** Marks the label; the control carries its own required or aria-required. */
+  required?: boolean;
   /** The control, with aria-describedby={describedByOf(id, error, hint)}. */
   children: ReactNode;
 };
@@ -27,10 +29,13 @@ export function describedByOf(id: string, error?: string, hint?: string): string
 }
 
 // A label, its control and, under it, the control's error or its hint.
-export function FormField({ id, label, error, hint, children }: FormFieldProps) {
+export function FormField({ id, label, error, hint, required = false, children }: FormFieldProps) {
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={required ? "gap-1" : undefined}>
+        {label}
+        {required && <span aria-hidden="true">*</span>}
+      </Label>
       {children}
       {error ? (
         <p id={errorIdOf(id)} className="text-sm leading-normal text-danger">

@@ -27,6 +27,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Plain: Story = {};
 
+export const Required: Story = { args: { required: true } };
+
 export const WithHint: Story = {
   args: { hint: "De 3 a 50 caracteres: letras, números, punto, guion o guion bajo." },
 };

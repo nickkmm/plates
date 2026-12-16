@@ -55,7 +55,7 @@ export function deleteBlockedReason(role: Pick<RoleDetail, "is_system" | "user_c
 
 // The sidebar's groups (features/shell/nav.ts), by permission code prefix.
 const GROUPS: readonly { label: string; prefixes: readonly string[] }[] = [
-  { label: "Ventas", prefixes: ["orders", "records", "duplicates", "customers"] },
+  { label: "Ventas", prefixes: ["orders", "records", "duplicates", "customers", "customer_pedidos"] },
   { label: "Producción", prefixes: ["production", "inventory"] },
   { label: "Declaraciones", prefixes: ["declarations"] },
   { label: "Administración", prefixes: ["pricing", "cash_summary", "users"] },

@@ -55,7 +55,7 @@ def find_orders_for_plate(conn: psycopg.Connection[DictRow], plate_number: str) 
         cur.execute(
             """
             SELECT o.id AS order_id, o.order_number, o.order_date, o.requested_by,
-                   p.plate_type, p.quantity, p.city
+                   o.production_status, p.plate_type, p.quantity, p.city
             FROM plates p
             JOIN production_orders o ON o.id = p.order_id
             WHERE p.plate_number = %s AND p.is_voided = false

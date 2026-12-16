@@ -181,7 +181,9 @@ string is a prop, with a generic Spanish default where one makes sense
 - **Toasts:** one `Toaster` (`components/toaster.tsx`, themed with the
   tokens) is mounted in `src/app/providers.tsx`. Success messages go
   through `toastSuccess(message, { undo: { onUndo } })`, which adds the
-  "Deshacer" button for reversible actions; errors through `toastError`.
+  "Deshacer" button for reversible actions, or with
+  `{ link: { label, href } }`, a link that opens in a new tab; errors
+  through `toastError`.
 - **PageHeader**, **EmptyState** (one line and one optional action),
   **Skeleton variants** (`SkeletonText`, `SkeletonTableRows`,
   `SkeletonBlock`, announced once as loading) and **KeyboardHint** (one
@@ -207,14 +209,23 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   removes only whitespace. `validate(value)` returns the error message or
   `null`; the message shows under the field (`aria-describedby`,
   `aria-invalid`). A valid value is also drawn as `<Plate>` with
-  `plateType`. Plate formats, plate types and their messages belong to the
+  `plateType`, unless `preview` is false (a screen that validates on blur
+  uses it to draw only complete plates). Plate formats, plate types and their messages belong to the
   feature that passes `validate`, never to `components/`.
 - **Combobox** (`components/combobox`): generic over the option type;
   the screen passes `search(query) => Promise<Option[]>`,
   `getOptionLabel` / `getOptionValue`, `value` / `onChange` and `label`.
   The search is debounced (`debounceMs`, 300 by default) and a response to
   an older query is dropped. `createLabel` with `onCreate` adds an item that
-  creates what was typed. Arrows move, `Enter` picks, `Esc` closes.
+  creates what was typed. Arrows move, `Enter` picks, `Esc` closes. With
+  `errorText`, a search that rejects shows it and hides both the list and the
+  create item, so a failure never looks like "Sin resultados". `id`, `error`,
+  `required` and `onBlur` (focus left with the list closed) make it a form
+  field like the others.
+- **SuggestInput** (`components/suggest-input.tsx`): a text field with a list
+  of suggestions (`suggestions`, best first, matched without accents) that
+  still accepts any text. `Enter` picks only while an option is active, and
+  then marks the event as handled.
 - **DateRangePicker**: the value is `{ from, to }` with date-only
   `YYYY-MM-DD` days (both included) or `null`, shown as
   `dd/mm/yyyy - dd/mm/yyyy`. The presets are props (`label` and
@@ -227,8 +238,9 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   under it, the control's error, or its `hint` while there is no error (one
   slot: the error replaces the help line). `errorIdOf(id)` and
   `hintIdOf(id)` give their ids, and `describedByOf(id, error, hint)` the
-  control's `aria-describedby`. Inventory and users build their forms with
-  it.
+  control's `aria-describedby`. `required` adds a `*` to the label, hidden
+  from screen readers, so the control also needs `aria-required`. Inventory,
+  users and the point of sale build their forms with it.
 - **FileDropzone**: a file is dropped or chosen (click, `Enter` or
   `Space`); `accept` (MIME types and extensions) and `maxSizeBytes` refuse
   the rest with a message under the zone (`role="alert"`) built from those
@@ -314,7 +326,8 @@ around every signed-in Next page.
 - **Top bar** (`ink-800` with light text in both themes, the
   `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
-  calls `POST /api/auth/logout` and then loads `/login`.
+  calls `POST /api/auth/logout`, removes the point-of-sale draft and then
+  loads `/login`.
 - **Command palette (`Ctrl+K` / `Cmd+K`):** "Ir a" lists *Inicio* and every entry the
   user may open and "Acciones" holds "Nuevo pedido" and "Cuadre de hoy", each
   behind its permission. Searching a plate, order number or customer comes
@@ -371,23 +384,68 @@ focus; a failed refresh keeps the last data.
   attention and activity; chart and láminas). With blocks for only one
   column, it takes the full width.
 
-### Point of sale (`/ingest` today)
+### Point of sale (`/orders/new`, not routed yet)
 
-Reference: Shopify POS and Square checkout.
+Reference: Shopify POS and Square checkout. The screen is
+`src/app/(app)/orders/new/` and `src/features/orders/`, for
+`orders.capture`. nginx, the menu and the palette's "Nuevo pedido" still
+open Flask's `/ingest`, which keeps working; a later task moves them.
 
-- One screen, two columns: the order form and plate lines on the left, a
-  sticky **summary** on the right (customer, lines, total, payment method,
-  Save button).
-- **Customer combobox** with search against the API and "Crear cliente
-  nuevo" inline (today the whole customer list is embedded in the page).
-- **Plate lines editor:** `Enter` adds a line, plate input normalizes as you
-  type (`abc 123` → `ABC123`), price prefilled from the tariff and editable.
-  Duplicate plate or order number shows an inline warning with a link to
-  the existing order, before saving.
-- **Upload pedido (PDF/Excel)** as a drop zone on the same screen; it fills
-  the form instead of being a separate page.
-- **Draft kept locally** so a refresh or a closed tab doesn't lose the order.
-- Shortcuts: `Ctrl+Enter` save, `Alt+N` new line, `/` focus customer.
+- **Layout** (form pattern, page variant): the form on the left (*Pedido*,
+  *Cliente*, *Placas*, set apart by hairlines, not cards) and a sticky
+  **summary** on the right (customer, payment method, lines, total, *Guardar
+  pedido*, *Descartar borrador*). Below `xl` it is one column and a sticky
+  bottom bar keeps the total and *Guardar pedido* in reach; `scroll-margin`
+  keeps it off the focused field.
+- **One owner of the typed values:** a reducer (`draft-reducer.ts`) behind
+  `OrderDraftProvider` (`context/order-draft-context.tsx`), not React Hook
+  Form, because the lines, the customer and the totals depend on each other.
+  Each part has its own context, so typing in the header doesn't render the
+  lines. Server data (tariffs, the stored customer, lookups) stays in
+  TanStack Query. `draft-schema.ts` is the Zod shape of the draft and
+  `validate-draft.ts` what it has to meet to be saved.
+- **Draft kept locally** (`draft-storage.ts`, key `orders.draft`): saved
+  400 ms after the last change and at once when the page is hidden or left.
+  It holds personal data, so it carries the user id and a format version, and
+  a draft of another user, of another version or unreadable is deleted
+  without being shown. It is removed by a save, by *Descartar borrador* and
+  by logging out, here and in the Jinja pages (`_nav.html`), through
+  `lib/order-draft-storage.ts`; its event drops a pending write, which would
+  bring the draft back. An expired session keeps it. Raise `DRAFT_VERSION`
+  when the shape changes.
+- **Date:** today in Bogotá until someone picks one, read again when saving,
+  so a draft left overnight isn't dated yesterday.
+- **Customer:** the combobox searches `GET /api/customers?q=`; a failed
+  search says so and offers no creation. *Crear cliente nuevo* opens the
+  fields inline, and a name that only differs from a found customer in case
+  or accents chooses that customer. Nothing is created until the order is
+  saved. A stored value is locked, because an order never overwrites it, and
+  is still sent; the save waits for the stored customer.
+- **Plate lines** (`line-rules.ts` mirrors `app/shared/normalize.py` and
+  `_build_rows`): six types, each with only its own fields. `Enter` in a text
+  field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*
+  is free text with the suggestions of `GET /api/orders/cities`, and a
+  nationwide plate type gets an editable `COLOMBIA`. *Valor* is the tariff
+  until someone types a price.
+- **Total** (`totals.ts`): price times quantity, without *Pedido anulado* and
+  *Placa anulada*; a blank price counts as the tariff, which is what the save
+  stores. Lines with no price at all are left out and counted in one line.
+- **Early warnings:** an exact, debounced `GET /api/orders?plate_number=` or
+  `?order_number=` shows "Ya está en el pedido 4127" under the field, with a
+  link in a new tab for `records.view`. They block nothing, and a failed
+  lookup is silent: the save checks again.
+- **Saving** (`hooks/use-save-order.ts`): one request at a time. A
+  `409 order_number_exists` or `duplicate_plates` opens a dialog whose
+  confirmations add up within one attempt and are forgotten on cancel.
+  *Reemplazar* asks again, naming every order it deletes and its plates,
+  counted at that moment; without the count it can't be confirmed. A `400`
+  goes under its field (`lines.<i>` to that line) and anything else to one
+  banner at the top. Every failure keeps what was typed.
+- **Shortcuts:** `Ctrl+Enter` saves, `Alt+N` adds a line, `/` opens the
+  customer search. They do nothing while a dialog, a list or the palette is
+  open.
+- **Later:** the pedido upload (PDF/Excel) as a drop zone that fills this
+  form.
 
 - **Siigo** (phase 8, last; [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md)):
   the order number becomes read-only ("Se asigna al guardar"); payment method includes

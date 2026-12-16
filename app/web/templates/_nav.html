@@ -18,6 +18,12 @@
   // a form filled in slowly is not lost to a redirect to /login. A failed
   // refresh lets the submission go ahead; the server then asks to sign in.
   (function () {
+    // Signing out removes the point of sale's draft, which holds personal data
+    // (ORDER_DRAFT_STORAGE_KEY in frontend/src/lib/order-draft-storage.ts).
+    document.querySelector("form.logout").addEventListener("submit", function () {
+      try { localStorage.removeItem("orders.draft"); } catch (e) {}
+    });
+
     var nav = document.querySelector("nav[data-token-seconds]");
     var deadline = Date.now() + Number(nav.getAttribute("data-token-seconds")) * 1000;
 

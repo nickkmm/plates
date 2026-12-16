@@ -31,7 +31,7 @@ MAX_ZIP_ENTRIES = 1000
 MAX_ROWS = 500   # a pedido is ~45 rows; the plate table has 20
 MAX_COLUMNS = 40  # the template uses 14
 
-_NOT_XLSX = "No se pudo leer el archivo. Verificá que sea un Excel (.xlsx) del formato de pedido."
+_NOT_XLSX = "No se pudo leer el archivo. Verifica que sea un Excel (.xlsx) del formato de pedido."
 
 
 def _check_zip(data: bytes) -> None:
@@ -43,7 +43,7 @@ def _check_zip(data: bytes) -> None:
             if "xl/workbook.xml" not in names:
                 raise PdfExtractError(_NOT_XLSX)
             if len(infos) > MAX_ZIP_ENTRIES or sum(i.file_size for i in infos) > MAX_UNCOMPRESSED_BYTES:
-                raise PdfExtractError("El archivo Excel es demasiado grande para ser un pedido.")
+                raise PdfExtractError("El archivo Excel es demasiado grande para ser un pedido. Sube solo el Excel del pedido.")
     except zipfile.BadZipFile as e:
         raise PdfExtractError(_NOT_XLSX) from e
 

@@ -167,6 +167,12 @@ dark.
 reload: search, edit and save, the `/customers/<id>` redirect, a `409`
 under Nombre and `axe` on the list and the open panel in light and dark.
 
+**Point of sale e2e.** `e2e/orders-new.spec.ts` runs the same way, with
+`/api/orders*`, `/api/customers*` and the prices stubbed: an order with a new
+customer, the early warnings, both conflicts and *Reemplazar*, the draft
+(reload, discard, another user, logout), the shortcuts, failed saves, the
+permissions, 375px and `axe` in light and dark.
+
 ## Dependency direction (boundaries)
 
 `eslint.config.mjs` enforces the rule from FRONTEND.md with

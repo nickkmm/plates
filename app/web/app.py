@@ -46,9 +46,11 @@ app/declarations/api.py serves /api/declarations: the staff review list,
 detail and update (approve, reject, notarized) and the declaration file
 downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
 app/orders/api.py serves the orders API under /api/orders (list, detail,
-Excel export, creation, edit and deletion). app/dashboard/api.py serves
-/api/dashboard for the Next.js home screen *Inicio* (`/`), each block only
-with its permission.
+Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
+/api/order-drafts (an uploaded pedido or an approved declaration as a draft
+order) and /api/plate-lookups (the orders holding each plate of a pedido).
+app/dashboard/api.py serves /api/dashboard for the Next.js home screen
+*Inicio* (`/`), each block only with its permission.
 
 All routes except /logout, /healthz, /declaracion,
 /api/public/declaration-form, /api/public/declarations,
@@ -107,6 +109,7 @@ from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
+from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
@@ -188,6 +191,7 @@ csrf.exempt(public_declarations_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(orders_api_bp)
+csrf.exempt(order_drafts_api_bp)
 csrf.exempt(production_api_bp)
 csrf.exempt(users_api_bp)
 csrf.exempt(roles_api_bp)
@@ -203,6 +207,7 @@ app.register_api(public_declarations_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(orders_api_bp)
+app.register_api(order_drafts_api_bp)
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)

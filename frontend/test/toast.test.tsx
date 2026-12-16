@@ -18,6 +18,17 @@ describe("toasts", () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a link that opens in another tab", async () => {
+    render(<Toaster />);
+    act(() => {
+      toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/records/598" } });
+    });
+
+    const link = await screen.findByRole("link", { name: /Ver pedido/ });
+    expect(link).toHaveAttribute("href", "/records/598");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
   it("shows an error toast", async () => {
     render(<Toaster />);
     act(() => {

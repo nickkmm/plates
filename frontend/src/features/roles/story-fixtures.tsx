@@ -18,6 +18,7 @@ export const PERMISSIONS: Permission[] = [
   { code: "pricing.manage", label: "Editar precios" },
   { code: "customers.manage", label: "Gestionar clientes" },
   { code: "users.manage", label: "Gestionar usuarios y roles" },
+  { code: "customer_pedidos.review", label: "Revisar pedidos de clientes" },
 ];
 
 export const ADMIN: RoleDetail = {

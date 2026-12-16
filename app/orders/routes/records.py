@@ -7,8 +7,9 @@ from flask import Blueprint, current_app, redirect, render_template, request, ur
 
 from app.orders import repository as orders_repository
 from app.orders import service
+from app.orders.drafts import lookup_plates
 from app.orders.pdf_extract import PdfExtractError
-from app.orders.pedido_upload import parse_uploaded_pedido
+from app.orders.pedido_upload import read_uploaded_pedido
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.shared import db
@@ -17,8 +18,6 @@ from app.shared.normalize import (
     PAYMENT_METHODS,
     REASONS,
     RECEIPT_TYPES,
-    clean_plate,
-    is_real_plate,
 )
 from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, today_iso
 
@@ -158,29 +157,12 @@ def records_search_pdf():
                                pdf_error="Elegí un archivo (PDF o Excel) para buscar."), 400
 
     try:
-        pedido = parse_uploaded_pedido(upload.read())
+        pedido = read_uploaded_pedido(upload.read(), current_app.logger)
     except PdfExtractError as e:
         return render_template("records.html", rows=None, query=None, pdf_error=str(e)), 400
-    except Exception:
-        current_app.logger.exception("Unexpected failure parsing uploaded pedido for search")
-        return render_template("records.html", rows=None, query=None,
-                               pdf_error="No se pudo procesar el archivo."), 400
-
-    candidates: list[str] = []
-    seen: set[str] = set()
-    for line in pedido.lines:
-        for raw in (line.plate_number, line.plate_to):
-            if raw and is_real_plate(raw):
-                cleaned = clean_plate(raw)
-                if cleaned not in seen:
-                    seen.add(cleaned)
-                    candidates.append(cleaned)
 
     with db.get_conn() as conn:
-        pdf_results = [
-            {"plate_number": pn, "matches": orders_repository.find_orders_for_plate(conn, pn)}
-            for pn in candidates
-        ]
+        pdf_results = lookup_plates(conn, pedido)
     return render_template("records.html", rows=None, query=None,
                            pdf_results=pdf_results, pdf_filename=upload.filename)
 

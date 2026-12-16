@@ -12,11 +12,13 @@ function Field({
   type,
   withValidate = true,
   disabled = false,
+  preview,
 }: {
   initial?: string;
   type?: string;
   withValidate?: boolean;
   disabled?: boolean;
+  preview?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -29,6 +31,7 @@ function Field({
         validate={withValidate ? validate : undefined}
         plateType={type}
         disabled={disabled}
+        preview={preview}
       />
     </div>
   );
@@ -47,6 +50,11 @@ export const Empty: Story = { render: () => <Field /> };
 
 /** What was typed as "abc 12", already normalized; no validation yet. */
 export const RawTyped: Story = { render: () => <Field initial="ABC12" withValidate={false} /> };
+
+/** The screen says when a value is worth drawing as the plate. */
+export const WithoutPreview: Story = {
+  render: () => <Field initial="ABC12" withValidate={false} preview={false} />,
+};
 
 export const Invalid: Story = { render: () => <Field initial="AB12" /> };
 

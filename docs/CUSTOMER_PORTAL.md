@@ -1,7 +1,10 @@
 # Customer portal
 
-Status: **proposal**, decisions taken with the owner in November 2026 (see
-"Decisions"). Not implemented.
+Status: **in progress**, decisions taken with the owner in November 2026 (see
+"Decisions"). The tables (`customer_pedidos`, `customer_pedido_lines`), the
+permission `customer_pedidos.review` and the domain base (`app/portal/`: SQL
+and state rules) exist. The rest (accounts, API, screens, *Crear pedido*) is
+not implemented.
 
 ## Problem
 
@@ -104,7 +107,7 @@ for the walk-in, one-to-one customer.
   from the tariff.
 - **Crear pedido** opens the point of sale prefilled with the lines and
   header, exactly as uploading a pedido PDF does today
-  (`ingest._form_from_pedido`), carrying the portal pedido's id the way
+  (`app.orders.drafts.draft_from_pedido`), carrying the portal pedido's id the way
   `declaration_id` is carried today. Saving the order sets the portal
   pedido's `production_order_id`: it becomes *Atendido*.
 - **Devolver para corregir** asks what to fix; the pedido goes back to the
@@ -113,17 +116,26 @@ for the walk-in, one-to-one customer.
 - Everything after that (prices, receipts, payment, production, Siigo) is
   the normal order flow; the portal adds no second path into production.
 
-## Data model (sketch)
+## Data model
+
+The two pedido tables exist (migration `0022`; every column is in
+[`DATABASE.md`](DATABASE.md)). `users.customer_id` and the `customer` role
+are still to be added.
 
 | Table | Purpose | Key columns |
 |---|---|---|
 | `users` (existing) | Add `customer_id` (nullable FK). Null = staff, set = portal user | |
-| `customer_pedidos` | One batch | `id`, `customer_id`, `created_by` (user), `status` (`open`, `submitted`, `returned`; *attended* = submitted with `production_order_id` set, as for declarations), `number`, `payment_method`, `submitted_at`, `returned_at`, `returned_by`, `return_note`, `production_order_id` |
-| `customer_pedido_lines` | Its lines | `customer_pedido_id`, `line_type` (`placa`/`rango`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`, `added_at` |
+| `customer_pedidos` | One batch | `id`, `customer_id`, `created_by` (user), `status` (`open`, `submitted`, `returned`; *attended* = submitted with `production_order_id` set, as for declarations), `number`, `payment_method`, `submitted_at`, `submitted_by`, `returned_at`, `returned_by`, `return_note`, `attended_at`, `attended_by`, `production_order_id`, `created_at`, `updated_at` |
+| `customer_pedido_lines` | Its lines | `id`, `customer_pedido_id`, `line_type` (`placa`/`rango`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`, `added_at` |
 
 A partial unique index enforces one `open` pedido per user (`created_by`). Line columns
 match `ParsedLine` in `pdf_extract.py`, so the Excel import and the
-point-of-sale prefill reuse the same shape. New role `customer` with
+point-of-sale prefill reuse the same shape.
+
+Deleting or replacing the linked production order keeps the pedido: its
+`production_order_id` becomes `NULL`, so it is *submitted* again and can be
+attended by another order or returned, as for declarations. `attended_at` and
+`attended_by` keep the last values. New role `customer` with
 `portal.*` permissions.
 
 ## API (sketch)
