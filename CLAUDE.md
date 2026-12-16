@@ -107,7 +107,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   ingestion pipeline, `create_order` (the one order save flow of `POST /ingest`
   and `POST /api/orders`), `update_order` and `delete_order` (the one edit and
   delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
-  `pedido_upload.py`) and the orders and plates SQL (`repository/`).
+  `pedido_upload.py`) and the orders and plates SQL (`repository/`). The Next.js
+  point of sale (`/orders/new`, `frontend/src/features/orders/`) exists but is
+  not routed yet: nginx and the menu still open `/ingest`.
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
   see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the
