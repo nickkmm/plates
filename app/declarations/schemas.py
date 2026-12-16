@@ -1,5 +1,6 @@
-"""The models of the declarations JSON API (app/declarations/api.py): the
-file download paths and the staff review list, detail and update.
+"""The models of the declarations JSON APIs: the file download paths and the
+staff review list, detail and update (app/declarations/api.py), and the public
+form and its submission (app/declarations/public_api.py).
 
 Plain types in the path and query models: an unknown kind, side, stage or
 reason is decided in the view (404 or 400 invalid_filter), so flask-openapi3's
@@ -12,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DeclarationPath(BaseModel):
@@ -235,3 +236,80 @@ class DeclarationNotarized(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     notarized: bool
+
+
+class DataPolicyOut(BaseModel):
+    """The personal-data authorization (Ley 1581 de 2012). In
+    `paragraph_2_parts` the second part is the contact e-mail and the fourth
+    the policy URL, to draw as links."""
+
+    title: str
+    paragraph_1: str
+    paragraph_2_parts: list[str]
+
+
+class MarketingOut(BaseModel):
+    """The commercial-information question and the two values
+    `marketing_consent` takes."""
+
+    statement: str
+    choice_yes: str
+    choice_no: str
+
+
+class DeclarationFormOut(BaseModel):
+    """What the public form needs. `form_token` goes back in the submission;
+    `turnstile_site_key` is null when there is no widget to draw."""
+
+    form_token: str
+    turnstile_site_key: str | None
+    document_types: list[str]
+    reasons: list[str]
+    vehicle_types: list[str]
+    max_plates_by_type: dict[str, int]
+    max_cards: int
+    data_policy: DataPolicyOut
+    marketing: MarketingOut
+
+
+class PublicDeclarationCreate(BaseModel):
+    """The multipart body of a public declaration: the declarant, the
+    signature (a PNG data URL, not a file), both cédula photos and 1 to
+    `max_cards` ownership cards. The fields of each card carry the index the
+    browser gave it, which may skip numbers: `card_<i>_plate_number`,
+    `card_<i>_transit_license`, `card_<i>_engine_number`,
+    `card_<i>_chassis_number`, `card_<i>_vehicle_type`,
+    `card_<i>_registered_in`, `card_<i>_vehicle_brand`, `card_<i>_reason`,
+    `card_<i>_plate_quantity`, `card_<i>_plates_lost` (any value: no used
+    plates to photograph) and the photos `card_<i>_front`, `card_<i>_back` and
+    `card_<i>_used_plates`. Field errors use these same names, or `cards` for
+    the number of cards. Declared for the contract only: the view reads and
+    checks the form by hand."""
+
+    model_config = ConfigDict(extra="allow")
+
+    form_token: str
+    turnstile_response: str | None = Field(default=None, alias="cf-turnstile-response")
+    website: str | None = Field(default=None, description="Leave it empty.")
+    acting_as: str
+    declarant_name: str
+    declarant_document_type: str
+    declarant_document_number: str
+    declarant_address: str
+    declarant_neighborhood: str
+    declarant_municipality: str
+    declarant_phone: str
+    declarant_email: str | None = None
+    declarant_id_front: bytes
+    declarant_id_back: bytes
+    signature: str
+    accept_terms: str
+    accept_data_policy: str
+    marketing_consent: str
+
+
+class DeclarationReceivedOut(BaseModel):
+    """The same body for every accepted submission: it never tells the status
+    of the declaration."""
+
+    received: bool

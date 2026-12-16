@@ -1,15 +1,17 @@
 """/api/orders -- the JSON orders API: the filtered list, one order's detail,
-the list's Excel export and the creation of an order.
+the list's Excel export, and the creation, edit and deletion of an order.
 
 Routes stay thin: read the query or body, call app/orders/service.py (the
-filters, the totals in whole pesos, the workbook, and create_order, the save
-flow the Jinja POST /ingest runs too), return a schema from
+filters, the totals in whole pesos, the workbook, create_order, the save
+flow the Jinja POST /ingest runs too, and update_order and delete_order, which
+the Jinja /records runs too), return a schema from
 app/orders/schemas.py. Reading needs records.view; the point of sale's
 orders.capture alone may only call the list with an exact `plate_number` or
-`order_number` lookup (the /ingest duplicate warnings) and create orders.
+`order_number` lookup (the /ingest duplicate warnings), create orders and edit
+them. Deleting needs records.delete.
 Production and declarations data come through those domains' services. Every
-response is `Cache-Control: no-store`. The POST must send
-`X-Requested-With: XMLHttpRequest` (app/shared/api.py).
+response is `Cache-Control: no-store`. The POST, PUT and
+DELETE must send `X-Requested-With: XMLHttpRequest` (app/shared/api.py).
 
 See docs/WEB.md, "API", "Orders endpoints".
 """
@@ -42,6 +44,7 @@ from app.orders.schemas import (
     OrderPlateOut,
     OrderQuery,
     OrderSummaryOut,
+    OrderUpdate,
 )
 from app.production.schemas import ProductionDeliveryOut, ProductionEventOut
 from app.shared import db
@@ -56,19 +59,21 @@ from app.shared.auth import permission_required, signed_in_user
 
 bp = APIBlueprint("orders_api", __name__, url_prefix="/api/orders", abp_tags=[Tag(name="orders")])
 
-# The create body and the 409 bodies are declared for the contract only: the
-# view validates the body by hand, so every bad body answers invalid_body
+# The request bodies and the create's 409 bodies are declared for the contract
+# only: the views validate the body by hand, so every bad body answers invalid_body
 # (flask-openapi3's own validation would answer its 422 body). Their nested
 # models are registered beside them.
-for _model in (OrderCreate, OrderNumberExistsResponse, DuplicatePlatesResponse):
+for _model in (OrderCreate, OrderUpdate, OrderNumberExistsResponse, DuplicatePlatesResponse):
     _schema = _model.model_json_schema(ref_template="#/components/schemas/{model}")
     for _name, _definition in _schema.pop("$defs", {}).items():
         bp.components_schemas[_name] = Schema(**_definition)
     bp.components_schemas[_model.__name__] = Schema(**_schema)
-_CREATE_BODY = {
-    "required": True,
-    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OrderCreate"}}},
-}
+
+
+def _body(name: str) -> dict:
+    return {"required": True, "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{name}"}}}}
+
+
 _CREATE_CONFLICT = {
     "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered",
     "content": {"application/json": {"schema": {"oneOf": [
@@ -79,6 +84,7 @@ _CREATE_CONFLICT = {
 
 READ_PERMISSION = "records.view"
 CAPTURE_PERMISSION = "orders.capture"
+DELETE_PERMISSION = "records.delete"
 MSG_INVALID_BODY = "No pudimos leer los datos del pedido. Recarga la página e intenta de nuevo."
 XLSX_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _XLSX_FILE = {
@@ -210,7 +216,7 @@ def _order_out(detail: service.OrderDetail) -> OrderOut:
 
 
 def _draft_text(value: str | int | date | None) -> str | None:
-    """A body value as the text create_order reads (dates as YYYY-MM-DD)."""
+    """A body value as the text the service reads (dates as YYYY-MM-DD)."""
     if value is None:
         return None
     return value.isoformat() if isinstance(value, date) else str(value)
@@ -237,7 +243,7 @@ def _existing(order_id: int, order_number: str, order_date: date, requested_by: 
     responses={
         201: OrderOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 409: _CREATE_CONFLICT,
     },
-    openapi_extensions={"requestBody": _CREATE_BODY},
+    openapi_extensions={"requestBody": _body("OrderCreate")},
 )
 @permission_required(CAPTURE_PERMISSION)
 def create_order() -> Response:
@@ -285,3 +291,75 @@ def create_order() -> Response:
     service.log_created_order(current_app.logger, user.username, created)
     assert detail is not None
     return _json(_order_out(detail), 201)
+
+
+def _edit(body: OrderUpdate) -> service.OrderEdit:
+    return service.OrderEdit(
+        **{name: _draft_text(getattr(body, name)) for name in service.DRAFT_HEADER_FIELDS},
+        is_voided=body.is_voided,
+        lines=[
+            service.OrderEditLine(
+                id=line.id, is_plate_annulled=line.is_plate_annulled,
+                **{
+                    name: _draft_text(value)
+                    for name, value in line.model_dump(exclude={"id", "is_plate_annulled"}).items()
+                },
+            )
+            for line in body.lines
+        ],
+    )
+
+
+@bp.put(
+    "/<int:order_id>",
+    summary="Save a whole edited order: its header and every plate (the /records save flow)",
+    responses={
+        200: OrderOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _body("OrderUpdate")},
+)
+@permission_required(CAPTURE_PERMISSION)
+def update_order(path: OrderPath) -> Response:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response(400, "invalid_body", MSG_INVALID_BODY)
+    try:
+        body = OrderUpdate.model_validate(data)
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_INVALID_BODY)
+
+    try:
+        with db.get_conn() as conn:
+            updated = service.update_order(conn, path.order_id, _edit(body))
+            detail = service.get_order_detail(conn, path.order_id)
+            conn.commit()
+    except service.OrderNotFoundError:
+        return http_error_response(404)
+    except service.OrderValidationError as exc:
+        return field_error_response(exc.fields)
+    service.log_updated_order(current_app.logger, signed_in_user().username, updated)
+    assert detail is not None
+    return _json(_order_out(detail))
+
+
+@bp.delete(
+    "/<int:order_id>",
+    summary="Delete an order that was never delivered with a signature",
+    description=(
+        "Deletes the order with its plates and its production history. A linked declaration is kept and "
+        "unlinked from the order. An order with a signed delivery, active or voided, is refused with 409 "
+        "order_delivered."
+    ),
+    responses={204: None, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse},
+)
+@permission_required(DELETE_PERMISSION)
+def delete_order(path: OrderPath) -> Response:
+    try:
+        with db.get_conn() as conn:
+            service.delete_order(conn, path.order_id)
+            conn.commit()
+    except service.OrderNotFoundError:
+        return http_error_response(404)
+    except service.OrderDeliveredError as exc:
+        return error_response(409, "order_delivered", str(exc))
+    return Response(status=204)

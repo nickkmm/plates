@@ -6,7 +6,7 @@ rolls back after each test (tests/conftest.py's transactional clean_db).
 
 Two kinds of test live here:
 
-* Parse-level tests (the `stub` fixture) replace `validate_declaration` and
+* Parse-level tests (the `stub` fixture) replace `declaration_errors` and
   `submit_declaration` with recorders, so they only exercise this blueprint:
   field parsing into `DeclarationInput`, the card-count bound, file saving and
   cleanup, the sticky re-render. They do not depend on the core rewrite.
@@ -29,9 +29,15 @@ import pytest
 from app.auth import repository
 from app.customers import repository as customers_repository
 from app.declarations import antispam
-from app.declarations import public_routes as pd
 from app.declarations import repository as declarations_repository
-from app.declarations.service import MAX_CARDS, DeclarationInput, SubmitResult, approve_declaration
+from app.declarations import submission as pd
+from app.declarations.service import (
+    MAX_CARDS,
+    DeclarationError,
+    DeclarationInput,
+    SubmitResult,
+    approve_declaration,
+)
 from app.orders import repository as orders_repository
 from app.web.app import app as flask_app
 from tests.conftest import TEST_USERNAME
@@ -164,9 +170,9 @@ class Stub:
 def stub(enabled, monkeypatch) -> Stub:
     st = Stub()
 
-    def fake_validate(inp: DeclarationInput) -> list[str]:
+    def fake_validate(inp: DeclarationInput) -> list[DeclarationError]:
         st.validated.append(inp)
-        return list(st.validate_errors)
+        return [DeclarationError("acting_as", message) for message in st.validate_errors]
 
     def fake_submit(conn, inp: DeclarationInput) -> SubmitResult:
         st.submitted.append(inp)
@@ -174,7 +180,7 @@ def stub(enabled, monkeypatch) -> Stub:
             raise st.submit_error
         return SubmitResult(declaration_id=1, status="pending_review", flags=[])
 
-    monkeypatch.setattr(pd, "validate_declaration", fake_validate)
+    monkeypatch.setattr(pd, "declaration_errors", fake_validate)
     monkeypatch.setattr(pd, "submit_declaration", fake_submit)
     return st
 

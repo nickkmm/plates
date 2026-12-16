@@ -76,7 +76,9 @@ data), and the routes import
 `app/customers/repository/ownership_cards.py`.
 
 The declarations domain, `app/declarations/`, holds the public
-sworn-declaration form (`public_routes.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
+sworn-declaration form (`public_routes.py`) and its JSON API
+(`public_api.py`, `/api/public`), the submission pipeline both run
+(`submission.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:
 the review list, detail and update behind the Next.js `/declarations`
@@ -85,6 +87,12 @@ screen, beside the file downloads), the printable PDF (`pdf.py`) and the
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
 `app/production/`, and the routes import `app.web.csrf` until phase 6. Its
 templates stay in `app/web/templates/`.
+
+The customer portal domain, `app/portal/`, has only its base: the customer
+pedido state rules (`service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL (`repository.py`), with no
+routes or API yet. It imports `app/shared/` and `app/orders/`, and no other
+package imports it. See [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md).
 
 This is what lets the historical Excel migration (`app/migrate.py`) reuse
 exactly the same normalization and duplicate detection that the web form

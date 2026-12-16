@@ -24,9 +24,11 @@ EXPECTED_OPERATIONS = {
     "/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}": {"get"},
     "/api/declarations/{declaration_id}/pdf": {"get"},
     "/api/declarations/{declaration_id}/photos.zip": {"get"},
+    "/api/public/declaration-form": {"get"},
+    "/api/public/declarations": {"post"},
     "/api/inventory": {"get"},
     "/api/orders": {"get", "post"},
-    "/api/orders/{order_id}": {"get"},
+    "/api/orders/{order_id}": {"get", "put", "delete"},
     "/api/orders/export.xlsx": {"get"},
     "/api/blank-preparations": {"post"},
     "/api/production-orders": {"get"},
@@ -49,6 +51,7 @@ FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 FIELD_ERROR_RESPONSES = {
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/declarations/{declaration_id}", "patch", "400"),
+    ("/api/public/declarations", "post", "400"),
     ("/api/plate-type-prices/{plate_type}", "put", "400"),
     ("/api/blank-preparations", "post", "400"),
     ("/api/users", "post", "400"),
@@ -58,6 +61,7 @@ FIELD_ERROR_RESPONSES = {
     ("/api/roles/{name}", "patch", "400"),
     ("/api/production-orders/{order_id}/delivery", "post", "400"),
     ("/api/orders", "post", "400"),
+    ("/api/orders/{order_id}", "put", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
@@ -118,7 +122,7 @@ def test_contract_error_responses_use_error_response():
                     else:
                         expected = ERROR_REF
                     assert response["content"]["application/json"]["schema"]["$ref"] == expected
-    assert statuses == {"400", "401", "403", "404", "409"}
+    assert statuses == {"400", "401", "403", "404", "409", "413", "429"}
     assert {"ErrorResponse", "FieldErrorResponse", "StatusConflictResponse"} <= set(contract["components"]["schemas"])
 
 
@@ -129,6 +133,19 @@ def test_delivery_takes_a_multipart_body_and_the_detail_has_the_delivery():
     signature = contract["paths"]["/api/production-orders/{order_id}/delivery/signature"]["get"]
     assert signature["responses"]["200"]["content"]["image/png"]["schema"]["format"] == "binary"
     assert "delivery" in contract["components"]["schemas"]["ProductionOrderOut"]["properties"]
+
+
+def test_public_declaration_takes_a_multipart_body_and_documents_every_status():
+    contract = _contract()
+    form = contract["paths"]["/api/public/declaration-form"]["get"]
+    assert set(form["responses"]) == {"200", "503"}
+    submit = contract["paths"]["/api/public/declarations"]["post"]
+    assert set(submit["responses"]) == {"201", "400", "403", "413", "429", "500", "503"}
+    body = submit["requestBody"]["content"]["multipart/form-data"]["schema"]
+    assert body["$ref"] == "#/components/schemas/PublicDeclarationCreate"
+    schema = contract["components"]["schemas"]["PublicDeclarationCreate"]
+    assert schema["additionalProperties"] is True and "card_<i>_plate_number" in schema["description"]
+    assert "cf-turnstile-response" in schema["properties"]
 
 
 def test_order_creation_has_its_body_and_answers():
@@ -144,6 +161,23 @@ def test_order_creation_has_its_body_and_answers():
     assert {"OrderCreate", "OrderNumberExistsResponse", "DuplicatePlatesResponse"} <= set(
         contract["components"]["schemas"]
     )
+
+
+def test_order_edit_and_deletion_have_their_body_and_answers():
+    contract = _contract()
+    item = contract["paths"]["/api/orders/{order_id}"]
+    assert item["put"]["requestBody"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderUpdate"
+    )
+    assert item["put"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/OrderOut"
+    )
+    assert {"200", "400", "401", "403", "404"} <= set(item["put"]["responses"])
+    assert {"204", "401", "403", "404", "409"} <= set(item["delete"]["responses"])
+    assert "declaration is kept" in item["delete"]["description"]
+    update = contract["components"]["schemas"]["OrderUpdate"]
+    assert set(update["required"]) == {"order_date", "order_number", "requested_by", "is_voided", "lines"}
+    assert "OrderLineUpdate" in contract["components"]["schemas"]
 
 
 def test_docs_are_off_by_default(client):

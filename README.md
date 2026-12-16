@@ -91,9 +91,12 @@ domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 holds the point of sale, records and review blueprints (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
-JSON API (`api.py`), the public form (`public_routes.py`, `antispam.py`),
+JSON API (`api.py`), the public form (`public_routes.py`, its JSON API
+`public_api.py`, and the pipeline they share, `submission.py` and `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
-declarations SQL (`repository.py`).
+declarations SQL (`repository.py`). `app/portal/` holds the base of the
+customer portal: the customer pedido state rules (`service.py`) and SQL
+(`repository.py`), with no blueprint yet.
 Business rules live in each domain's `service.py` as pure, strictly typed
 Python with no Flask dependency, and data access in each domain package's
 repository. Code every domain needs (the connection

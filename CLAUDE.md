@@ -103,9 +103,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
 - `app/orders/`: the point of sale, records and duplicates review
   (`routes/`: `ingest.py`, `records.py`, `review.py`), the orders JSON API
-  (`api.py`, `/api/orders`: reads and `POST`, models in `schemas.py`), the
+  (`api.py`, `/api/orders`: reads, `POST`, `PUT` and `DELETE`, models in `schemas.py`), the
   ingestion pipeline, `create_order` (the one order save flow of `POST /ingest`
-  and `POST /api/orders`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  and `POST /api/orders`), `update_order` and `delete_order` (the one edit and
+  delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`) and the orders and plates SQL (`repository/`).
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
@@ -130,11 +131,19 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `permission_required` from the access-token cookie); depends on no domain
   package.
 - `app/declarations/`: the sworn declarations (the staff review is the
-  Next.js `/declarations` screen, no HTML route here): the public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules, the flag explanations and the download helpers
+  Next.js `/declarations` screen, no HTML route here): the
+  public form (`public_routes.py`) and its public JSON API (`public_api.py`,
+  `/api/public`), both running the one submission pipeline (`submission.py`)
+  with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
   downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+- `app/portal/`: the base of the customer portal, with no routes or API yet:
+  the customer pedido state rules (`service.py`) and the SQL of
+  `customer_pedidos` and `customer_pedido_lines` (`repository.py`, every
+  customer-side query filtered by `customer_id`). It imports only
+  `app/orders/` and `app/shared/`, and no other package imports it; see
+  `docs/CUSTOMER_PORTAL.md`.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates

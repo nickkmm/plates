@@ -201,6 +201,47 @@ class OrderCreate(BaseModel):
     replace: bool = False
 
 
+class OrderLineUpdate(BaseModel):
+    """One plate line of an edited order: `id` is the plate it edits, null or
+    absent for a new one. A new line with a blank `plate_type` is skipped.
+    `unit_price` is in whole pesos and only used by a new line (the current
+    tariff when blank): an existing plate keeps its price unless its type
+    changes."""
+
+    id: int | None = None
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: int = Field(default=1, ge=0)
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: int | None = Field(default=None, ge=0)
+    is_plate_annulled: bool = False
+
+
+class OrderUpdate(BaseModel):
+    """A whole saved order as edited: an optional field left out is cleared,
+    and a plate of the order missing from `lines` is deleted. `is_voided`
+    applies to every plate."""
+
+    order_date: date
+    order_number: str
+    requested_by: str
+    is_voided: bool
+    receipt_type: str | None = None
+    receipt_number: str | None = None
+    payment_method: str | None = None
+    tracking_number: str | None = None
+    client_order_number: str | None = None
+    delivery_date: date | None = None
+    payment_date: date | None = None
+    dispatched_by: str | None = None
+    received_by: str | None = None
+    notes: str | None = None
+    lines: list[OrderLineUpdate]
+
+
 class ExistingOrderOut(BaseModel):
     """An order that already holds the number or the plate; `customer` is its
     requested_by."""

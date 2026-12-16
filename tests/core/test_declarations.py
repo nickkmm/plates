@@ -326,6 +326,47 @@ class TestValidate:
 
 # --------------------------------------------- submit (always pending) + approve
 
+class TestDeclarationErrors:
+    """The form field and card position of each error; the messages are
+    TestValidate's."""
+
+    @staticmethod
+    def _keys(inp: DeclarationInput) -> list[tuple[str, int | None]]:
+        errors = decl.declaration_errors(inp)
+        assert [error.message for error in errors] == decl.validate_declaration(inp)
+        for error in errors:
+            assert error.message.startswith("Tarjeta ") is (error.card is not None)
+        return [(error.field, error.card) for error in errors]
+
+    def test_every_declaration_field(self):
+        assert self._keys(DeclarationInput(cards=[_card()])) == [
+            ("acting_as", None), ("declarant_name", None), ("declarant_document_number", None),
+            ("declarant_address", None), ("declarant_neighborhood", None), ("declarant_municipality", None),
+            ("declarant_phone", None), ("declarant_document_type", None), ("declarant_id_front", None),
+            ("declarant_id_back", None), ("signature", None), ("accept_terms", None),
+            ("accept_data_policy", None), ("marketing_consent", None),
+        ]
+
+    def test_every_card_field_with_its_position(self):
+        assert self._keys(_input(cards=[_card(), OwnershipCardInput(plate_quantity=0)])) == [
+            (leaf, 1) for leaf in ("reason", "transit_license", "vehicle_type", "registered_in", "front", "back",
+                                   "used_plates", "plate_number", "plate_quantity")
+        ]
+
+    def test_a_repeated_plate_or_licence_is_the_later_cards_error(self):
+        assert self._keys(_input(cards=[_card(), _card()])) == [("plate_number", 1), ("transit_license", 1)]
+
+    @pytest.mark.parametrize("cards", [[], [_card()] * (decl.MAX_CARDS + 1)])
+    def test_the_number_of_cards_is_a_general_error(self, cards):
+        assert self._keys(_input(cards=cards)) == [("cards", None)]
+
+    def test_a_gestor_cards_owner(self):
+        assert self._keys(_gestor_input(cards=[_gcard(owner=_owner(phone=""), relation="")])) == [
+            ("owner_phone", 0), ("owner_relation", 0),
+        ]
+        assert self._keys(_gestor_input(cards=[_card(owner=None, owner_relation="DUEÑO")])) == [("owner", 0)]
+
+
 def _submit_pending(db_conn, inp: DeclarationInput | None = None, *,
                     flags: list[str] | None = None, today: date = TODAY) -> int:
     """Submit and check the contract of EVERY submission: it is stored

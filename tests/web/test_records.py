@@ -22,9 +22,11 @@ from psycopg.rows import tuple_row
 from app.customers import repository as customers_repository
 from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
+from app.orders import service
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.shared import db
+from tests.api._helpers import XHR
 from tests.web._helpers import _insert_order, make_row
 
 
@@ -823,3 +825,73 @@ class TestRecordOwnershipCardLink:
         order_id, _plate_id, _card_id = self._setup(db_conn)
         html = authenticated_client.get(f"/records/{order_id}").data.decode()
         assert "Tarjeta:" not in html
+
+
+class TestSharedService:
+    """The rules live in app.orders.service: /records and /api/orders run the
+    same update_order and delete_order."""
+
+    def _order_with_plate(self, db_conn, order_number, plate_number):
+        order_id = _insert_order(db_conn, order_number=order_number, order_date=date(2026, 1, 1),
+                                 requested_by="PEDRO")
+        orders_repository.insert_plate(db_conn, order_id=order_id,
+                        row=make_row(plate_type="CARRO PARTICULAR", plate_number=plate_number),
+                        is_possible_duplicate=False)
+        db_conn.commit()
+        return order_id
+
+    def _form(self, **overrides):
+        return {
+            "order_number": "4000", "order_date": "2026-01-01", "requested_by": "PEDRO",
+            "plate_id": [], "plate_type": [], "plate_number": [], "plate_to": [],
+            "city": [], "quantity": [], "is_plate_annulled": [], **overrides,
+        }
+
+    def test_another_orders_plate_id_is_refused(self, authenticated_client, db_conn):
+        order_id = self._order_with_plate(db_conn, "4000", "SHR100")
+        other_id = self._order_with_plate(db_conn, "4001", "SHR200")
+        before = [orders_repository.order_detail(db_conn, i) for i in (order_id, other_id)]
+        foreign_plate = before[1][1][0]["id"]
+        db_conn.commit()
+
+        resp = authenticated_client.post(f"/records/{order_id}/save", data=self._form(
+            order_number="NO", plate_id=[str(foreign_plate)], plate_type=["CARRO PARTICULAR"],
+            plate_number=["SHR999"], plate_to=[""], city=[""], quantity=["1"], is_plate_annulled=[""],
+        ))
+        assert resp.status_code == 400
+        assert (
+            "Error: Esta placa no pertenece a esta orden. Recarga la página e intenta de nuevo."
+            in resp.data.decode()
+        )
+        assert [orders_repository.order_detail(db_conn, i) for i in (order_id, other_id)] == before
+
+    def test_deleting_an_unknown_order_redirects_to_records(self, authenticated_client, clean_db):
+        resp = authenticated_client.post("/records/delete", data={"order_id": "999999"})
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/records"
+
+    def test_both_doors_save_through_update_order(self, authenticated_client, db_conn, monkeypatch):
+        order_id = self._order_with_plate(db_conn, "4000", "SHR100")
+        calls = []
+        real = service.update_order
+        monkeypatch.setattr(service, "update_order", lambda conn, id_, edit: calls.append(id_) or real(conn, id_, edit))
+
+        assert authenticated_client.post(f"/records/{order_id}/save", data=self._form()).status_code == 302
+        assert calls == [order_id]
+        resp = authenticated_client.put(f"/api/orders/{order_id}", headers=XHR, json={
+            "order_number": "4000", "order_date": "2026-01-01", "requested_by": "PEDRO", "is_voided": False,
+            "lines": [],
+        })
+        assert resp.status_code == 200
+        assert calls == [order_id, order_id]
+
+    def test_both_doors_delete_through_delete_order(self, authenticated_client, db_conn, monkeypatch):
+        first = self._order_with_plate(db_conn, "4000", "SHR100")
+        second = self._order_with_plate(db_conn, "4001", "SHR200")
+        calls = []
+        real = service.delete_order
+        monkeypatch.setattr(service, "delete_order", lambda conn, id_: calls.append(id_) or real(conn, id_))
+
+        assert authenticated_client.post("/records/delete", data={"order_id": str(first)}).status_code == 302
+        assert authenticated_client.delete(f"/api/orders/{second}", headers=XHR).status_code == 204
+        assert calls == [first, second]
