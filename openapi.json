@@ -1,6 +1,43 @@
 {
   "components": {
     "schemas": {
+      "ActivityItemOut": {
+        "description": "One event. `text` is Spanish: it continues the name of `actor` (a\nusername), or stands alone when that is null. `at` carries its UTC offset.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "text",
+          "at",
+          "href"
+        ],
+        "title": "ActivityItemOut",
+        "type": "object"
+      },
       "AttendedOrderOut": {
         "description": "The production order that attended the declaration.",
         "properties": {
@@ -23,6 +60,61 @@
           "production_status"
         ],
         "title": "AttendedOrderOut",
+        "type": "object"
+      },
+      "AttentionItemOut": {
+        "description": "Something to attend to. `kind` is an open list: a client skips the ones\nit doesn't know. `category` and `available` are set only for low_blanks,\nwhose `count` is null.",
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "href",
+          "category",
+          "available"
+        ],
+        "title": "AttentionItemOut",
         "type": "object"
       },
       "BlankPreparationCreate": {
@@ -123,6 +215,30 @@
           "created_at"
         ],
         "title": "BlankPreparationOut",
+        "type": "object"
+      },
+      "BlankStockOut": {
+        "description": "One lámina category's stock (negative when Alistamientos are missing)\nand the threshold under which it is low.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "available",
+          "threshold"
+        ],
+        "title": "BlankStockOut",
         "type": "object"
       },
       "CardPhotosOut": {
@@ -326,6 +442,42 @@
           "total"
         ],
         "title": "CashSummaryRowOut",
+        "type": "object"
+      },
+      "CashTodayOut": {
+        "description": "Today's cash summary: its total in whole pesos and its orders.",
+        "properties": {
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "orders"
+        ],
+        "title": "CashTodayOut",
+        "type": "object"
+      },
+      "CityList": {
+        "description": "The cities of the saved plates, most used first.",
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CityList",
         "type": "object"
       },
       "CustomerList": {
@@ -704,6 +856,47 @@
           }
         },
         "title": "CustomerUpdate",
+        "type": "object"
+      },
+      "DashboardOut": {
+        "description": "Each block is present only when the user holds its permission.",
+        "properties": {
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityItemOut"
+            },
+            "title": "Activity",
+            "type": "array"
+          },
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionItemOut"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "blanks": {
+            "items": {
+              "$ref": "#/components/schemas/BlankStockOut"
+            },
+            "title": "Blanks",
+            "type": "array"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/KpisOut"
+          },
+          "plates_by_day": {
+            "items": {
+              "$ref": "#/components/schemas/PlatesDayOut"
+            },
+            "title": "Plates By Day",
+            "type": "array"
+          },
+          "production": {
+            "$ref": "#/components/schemas/ProductionCountsOut"
+          }
+        },
+        "title": "DashboardOut",
         "type": "object"
       },
       "DataPolicyOut": {
@@ -1394,6 +1587,66 @@
         "title": "DeclarationSummaryOut",
         "type": "object"
       },
+      "DeclarationUnusableDetail": {
+        "properties": {
+          "attended_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftAttendedOrderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "attended_order"
+        ],
+        "title": "DeclarationUnusableDetail",
+        "type": "object"
+      },
+      "DeclarationUnusableResponse": {
+        "description": "409 declaration_unusable: `attended_order` is the order that attended\nthe declaration, null when it is refused for another reason.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DeclarationUnusableDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "DeclarationUnusableResponse",
+        "type": "object"
+      },
+      "DraftAttendedOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "DraftAttendedOrderOut",
+        "type": "object"
+      },
       "DuplicatePlateOut": {
         "description": "A plate that already exists (`orders` holding it) or repeats in the\nsubmission (`orders` empty).",
         "properties": {
@@ -1649,6 +1902,24 @@
           "recent_blank_preparations"
         ],
         "title": "InventoryOut",
+        "type": "object"
+      },
+      "KpisOut": {
+        "properties": {
+          "cash_today": {
+            "$ref": "#/components/schemas/CashTodayOut"
+          },
+          "orders_today": {
+            "$ref": "#/components/schemas/OrdersTodayOut"
+          },
+          "overdue_deliveries": {
+            "$ref": "#/components/schemas/OverdueDeliveriesOut"
+          },
+          "plates_to_deliver": {
+            "$ref": "#/components/schemas/PlatesToDeliverOut"
+          }
+        },
+        "title": "KpisOut",
         "type": "object"
       },
       "LoginRequest": {
@@ -2387,6 +2658,477 @@
           "status"
         ],
         "title": "OrderDeclarationOut",
+        "type": "object"
+      },
+      "OrderDraftCustomerOut": {
+        "description": "The fields of OrderCustomerIn, null when unknown.",
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "document_relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Relation"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "municipality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipality"
+          },
+          "neighborhood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Neighborhood"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "type",
+          "document_type",
+          "document_number",
+          "document_relation",
+          "phone",
+          "email",
+          "address",
+          "neighborhood",
+          "municipality"
+        ],
+        "title": "OrderDraftCustomerOut",
+        "type": "object"
+      },
+      "OrderDraftHeaderOut": {
+        "description": "The order-level fields of OrderCreate, null when unknown.",
+        "properties": {
+          "client_order_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Order Number"
+          },
+          "delivery_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Date"
+          },
+          "dispatched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched By"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "order_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "order_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Number"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "receipt_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Number"
+          },
+          "receipt_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Type"
+          },
+          "received_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received By"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By"
+          },
+          "tracking_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Number"
+          }
+        },
+        "required": [
+          "order_date",
+          "order_number",
+          "requested_by",
+          "receipt_type",
+          "receipt_number",
+          "payment_method",
+          "tracking_number",
+          "client_order_number",
+          "delivery_date",
+          "payment_date",
+          "dispatched_by",
+          "received_by",
+          "notes"
+        ],
+        "title": "OrderDraftHeaderOut",
+        "type": "object"
+      },
+      "OrderDraftLineOut": {
+        "description": "The fields of OrderLineIn, null when unknown; `unit_price` in whole\npesos.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "line_type": {
+            "enum": [
+              "placa",
+              "rango",
+              "reposicion",
+              "anulada_orden",
+              "muestra",
+              "placa_anulada"
+            ],
+            "title": "Line Type",
+            "type": "string"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Type"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Brand"
+          }
+        },
+        "required": [
+          "line_type",
+          "plate_type",
+          "plate_number",
+          "plate_to",
+          "quantity",
+          "city",
+          "reason",
+          "vehicle_brand",
+          "unit_price"
+        ],
+        "title": "OrderDraftLineOut",
+        "type": "object"
+      },
+      "OrderDraftOut": {
+        "description": "An order pre-filled from a pedido or a declaration, not saved. With\nthe nulls filled in, the header's fields, `customer`, `lines` and\n`declaration_id` are an OrderCreate. `notices` say in Spanish what to\ncomplete, `existing_orders` already carry the order number, and\n`exempt_plates` are the declaration's plates, which the save doesn't count\nas duplicates.",
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/OrderDraftCustomerOut"
+          },
+          "declaration_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaration Id"
+          },
+          "exempt_plates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exempt Plates",
+            "type": "array"
+          },
+          "existing_orders": {
+            "items": {
+              "$ref": "#/components/schemas/ExistingOrderOut"
+            },
+            "title": "Existing Orders",
+            "type": "array"
+          },
+          "header": {
+            "$ref": "#/components/schemas/OrderDraftHeaderOut"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderDraftLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "customer",
+          "lines",
+          "notices",
+          "existing_orders",
+          "declaration_id",
+          "exempt_plates"
+        ],
+        "title": "OrderDraftOut",
+        "type": "object"
+      },
+      "OrderDraftRequest": {
+        "description": "The approved declaration to draft an order from. Declared for the\ncontract only: the view checks it by hand.",
+        "properties": {
+          "declaration_id": {
+            "title": "Declaration Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "declaration_id"
+        ],
+        "title": "OrderDraftRequest",
         "type": "object"
       },
       "OrderLineIn": {
@@ -3268,6 +4010,39 @@
         "title": "OrderUpdate",
         "type": "object"
       },
+      "OrdersTodayOut": {
+        "description": "Orders dated today; `difference` is today's count minus yesterday's.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "difference"
+        ],
+        "title": "OrdersTodayOut",
+        "type": "object"
+      },
+      "OverdueDeliveriesOut": {
+        "description": "Undelivered orders whose delivery date is before today.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "OverdueDeliveriesOut",
+        "type": "object"
+      },
       "OwnershipCardList": {
         "properties": {
           "items": {
@@ -3427,6 +4202,21 @@
         "title": "PaymentMethodTotalOut",
         "type": "object"
       },
+      "PedidoUpload": {
+        "description": "The multipart body of an uploaded pedido: the PDF or Excel (.xlsx),\nrecognised by its content. Declared for the contract only: the views read\nthe file by hand.",
+        "properties": {
+          "file": {
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "PedidoUpload",
+        "type": "object"
+      },
       "PermissionList": {
         "properties": {
           "items": {
@@ -3510,6 +4300,79 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "PlateLookupList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlateLookupOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlateLookupList",
+        "type": "object"
+      },
+      "PlateLookupOut": {
+        "description": "One plate of the pedido and the live orders that hold it ([] when none).",
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/PlateOrderOut"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "plate_number": {
+            "title": "Plate Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate_number",
+          "orders"
+        ],
+        "title": "PlateLookupOut",
+        "type": "object"
+      },
+      "PlateOrderOut": {
+        "description": "An order that holds the plate, with its production status.",
+        "properties": {
+          "customer": {
+            "title": "Customer",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number",
+          "order_date",
+          "customer",
+          "production_status"
+        ],
+        "title": "PlateOrderOut",
+        "type": "object"
+      },
       "PlateTypePriceList": {
         "properties": {
           "items": {
@@ -3590,6 +4453,73 @@
           "unit_price"
         ],
         "title": "PlateTypePriceUpdate",
+        "type": "object"
+      },
+      "PlatesDayOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "count"
+        ],
+        "title": "PlatesDayOut",
+        "type": "object"
+      },
+      "PlatesToDeliverOut": {
+        "description": "The plates of undelivered orders and how many orders they belong to.",
+        "properties": {
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "plates": {
+            "title": "Plates",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plates",
+          "orders"
+        ],
+        "title": "PlatesToDeliverOut",
+        "type": "object"
+      },
+      "ProductionCountsOut": {
+        "description": "Orders in each board column; delivered ones only from today.",
+        "properties": {
+          "delivered_today": {
+            "title": "Delivered Today",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "in_progress",
+          "ready",
+          "delivered_today"
+        ],
+        "title": "ProductionCountsOut",
         "type": "object"
       },
       "ProductionDeclarationCardOut": {
@@ -5490,6 +6420,37 @@
         ]
       }
     },
+    "/api/dashboard": {
+      "get": {
+        "operationId": "dashboard_api_get_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "summary": "The home dashboard: only the blocks and KPIs the user's permissions open",
+        "tags": [
+          "dashboard"
+        ]
+      }
+    },
     "/api/declarations": {
       "get": {
         "operationId": "declarations_api_list_declarations_get",
@@ -6106,6 +7067,102 @@
         ]
       }
     },
+    "/api/order-drafts": {
+      "post": {
+        "operationId": "order_drafts_api_create_order_draft_order_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderDraftRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDraftOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclarationUnusableResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          }
+        },
+        "summary": "Draft an order from an uploaded pedido or an approved declaration, saving nothing",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/orders": {
       "get": {
         "operationId": "orders_api_list_orders_get",
@@ -6386,6 +7443,47 @@
           }
         },
         "summary": "Create an order from the point of sale (the /ingest save flow)",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/cities": {
+      "get": {
+        "operationId": "orders_api_list_cities_cities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cities of the saved plates, most used first (the point of sale's suggestions)",
         "tags": [
           "orders"
         ]
@@ -6825,6 +7923,77 @@
         "summary": "Every permission in the catalog by code and label, in display order",
         "tags": [
           "permissions"
+        ]
+      }
+    },
+    "/api/plate-lookups": {
+      "post": {
+        "operationId": "order_drafts_api_create_plate_lookup_plate_lookups_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlateLookupList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          }
+        },
+        "summary": "The orders that already hold each plate of an uploaded pedido",
+        "tags": [
+          "orders"
         ]
       }
     },
@@ -8209,6 +9378,9 @@
     },
     {
       "name": "customers"
+    },
+    {
+      "name": "dashboard"
     },
     {
       "name": "declarations"

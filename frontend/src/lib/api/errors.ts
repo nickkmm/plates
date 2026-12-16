@@ -12,8 +12,18 @@ export class ApiError extends Error {
   readonly fields?: Readonly<Record<string, string>>;
   // The status the resource is in now, on a 409 StatusConflictResponse.
   readonly currentStatus?: string;
+  // Whatever else the error body carries (the orders or plates of a 409), as
+  // received: the feature that reads it checks its shape.
+  readonly details?: Readonly<Record<string, unknown>>;
 
-  constructor(status: number, code: string, message: string, fields?: Record<string, string>, currentStatus?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fields?: Record<string, string>,
+    currentStatus?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -21,6 +31,7 @@ export class ApiError extends Error {
     this.message = message;
     if (fields) this.fields = fields;
     if (currentStatus !== undefined) this.currentStatus = currentStatus;
+    if (details) this.details = details;
   }
 }
 
@@ -50,12 +61,27 @@ function currentStatusOf(detail: object): string | undefined {
   return "current_status" in detail && typeof detail.current_status === "string" ? detail.current_status : undefined;
 }
 
+const KNOWN_KEYS = new Set(["code", "message", "fields", "current_status"]);
+
+// The rest of the error body, when there is any.
+function detailsOf(detail: object): Record<string, unknown> | undefined {
+  const entries = Object.entries(detail).filter(([key]) => !KNOWN_KEYS.has(key));
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 // Any other body (HTML from a proxy, empty, unexpected JSON) gets the generic
 // message: the raw body never reaches the user.
 export function apiErrorFromBody(status: number, body: unknown): ApiError {
   if (isErrorBody(body)) {
     const detail = body.error;
-    return new ApiError(status, detail.code, detail.message, fieldsOf(detail), currentStatusOf(detail));
+    return new ApiError(
+      status,
+      detail.code,
+      detail.message,
+      fieldsOf(detail),
+      currentStatusOf(detail),
+      detailsOf(detail),
+    );
   }
   return new ApiError(status, "unexpected_response", UNEXPECTED_MESSAGE);
 }

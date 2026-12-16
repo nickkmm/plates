@@ -4,8 +4,8 @@ The Next.js front end that replaces the Jinja screens, one domain at a time
 (see [`docs/MIGRATION_PLAN.md`](../docs/MIGRATION_PLAN.md)). The stack, the
 folder structure and the rules are in [`docs/FRONTEND.md`](../docs/FRONTEND.md).
 It serves the login page, `/login` (`src/app/(auth)/login/` and
-`src/features/auth/`), and `/`, the app shell's landing (`src/app/(app)/` and
-`src/features/shell/`), which sends the user to their first permitted screen,
+`src/features/auth/`), and `/`, the home dashboard *Inicio* (`src/app/(app)/` and
+`src/features/dashboard/`) inside the app shell (`src/features/shell/`),
 and `/customers`, the first migrated domain screen (`src/app/(app)/customers/`
 and `src/features/customers/`); every other path is still a Flask page.
 It ships as the `plates-front` container, built from
@@ -152,14 +152,26 @@ E2E_BASE_URL=http://localhost:8090 E2E_USERNAME=... E2E_PASSWORD=... npm run e2e
 `/api/auth/me`, `/api/auth/refresh` and `/api/auth/logout` with
 `page.route`, so it needs no backend: the sidebar per permission, the
 `Control+K` palette, the not-found state (with `axe` in light and dark), the
-`/` landing, "Cerrar sesión", the drawer at 375px and the collapsed sidebar.
+*Inicio* entry and its link to the first screen, "Cerrar sesión", the drawer at 375px and the collapsed sidebar.
 With `E2E_BASE_URL` set the config starts no dev server and this spec is
 skipped.
+
+**Dashboard e2e.** `e2e/dashboard.spec.ts` runs the same way, with
+`/api/dashboard` answering only the blocks the stubbed permissions open: the
+login landing, the blocks per user, the links to the filtered board, the
+chart by keyboard and as a table, and `axe` and the page width in light and
+dark.
 
 **Customers e2e.** `e2e/customers.spec.ts` runs the same way, with
 `/api/customers*` stubbed by an in-memory store, so a save is seen after a
 reload: search, edit and save, the `/customers/<id>` redirect, a `409`
 under Nombre and `axe` on the list and the open panel in light and dark.
+
+**Point of sale e2e.** `e2e/orders-new.spec.ts` runs the same way, with
+`/api/orders*`, `/api/customers*` and the prices stubbed: an order with a new
+customer, the early warnings, both conflicts and *Reemplazar*, the draft
+(reload, discard, another user, logout), the shortcuts, failed saves, the
+permissions, 375px and `axe` in light and dark.
 
 ## Dependency direction (boundaries)
 

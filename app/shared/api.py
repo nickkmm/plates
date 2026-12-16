@@ -27,6 +27,8 @@ HTTP_ERRORS: dict[int, tuple[str, str]] = {
     404: ("not_found", "No encontramos lo que buscas."),
     405: ("method_not_allowed", "Esta acción no está permitida aquí."),
     409: ("conflict", "Alguien más cambió estos datos. Recarga la página e intenta de nuevo."),
+    # The limit is MAX_CONTENT_LENGTH in app/web/app.py.
+    413: ("payload_too_large", "Lo que enviaste pesa más de 12 MB. Sube un archivo más liviano."),
     429: ("rate_limited", "Hiciste demasiadas solicitudes. Espera un momento e intenta de nuevo."),
     500: ("internal_error", "Algo salió mal. Intenta de nuevo en unos minutos."),
 }

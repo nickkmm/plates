@@ -2,7 +2,8 @@
 
 _nav.html renders the entries the current user's permissions open (the
 `nav_items` context variable in app.py), and landing_url() sends a user
-to the first of them. An entry's target is a Flask endpoint, or a literal
+to the first of them. The home screen, *Inicio* (`/`), is Next.js and is not
+listed here. An entry's target is a Flask endpoint, or a literal
 path for a screen the Next.js front end serves (nav_url()).
 """
 
@@ -41,8 +42,10 @@ def nav_url(target: str) -> str:
 
 
 def landing_url(permissions: Iterable[str] | None = None) -> str:
-    """Where a logged-in user lands with no specific ?next= target: the first
-    NAV_ITEMS entry their permissions open. With none, `/` -- which answers
+    """The first screen a user may open after *Inicio*: the first NAV_ITEMS
+    entry their permissions open, in the order of LANDING_ORDER in
+    frontend/src/features/shell/nav.ts. Behind the proxy `/` is the Next.js
+    *Inicio*; Flask's index() uses this when it runs alone. With none, `/` -- which answers
     the 403 "no permissions" page itself instead of redirecting again, so
     there is no redirect loop. `permissions` defaults to the request's access
     token."""

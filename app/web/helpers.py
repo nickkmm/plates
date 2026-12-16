@@ -3,9 +3,10 @@ an /ingest-side route and a /records-side route (or by nearly all of them),
 so it doesn't belong to either blueprint specifically.
 
 Route-local helpers used by only ONE future blueprint (e.g.
-_sticky_lines_from_form, _form_from_pedido) stay with their routes instead
+_sticky_lines_from_form, _form_from_draft) stay with their routes instead
 of moving here -- see the Fase 1d plan. The order rules (header, lines,
-customer fields) live in app/orders/service.py.
+customer fields) live in app/orders/service.py, the drafts in
+app/orders/drafts.py.
 """
 
 from __future__ import annotations

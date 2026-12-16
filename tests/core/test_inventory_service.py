@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 
 from app.inventory import service
+from app.shared.normalize import INVENTORY_CATEGORIES
 
 
 def test_a_full_body_is_an_alistamiento():
@@ -61,3 +62,12 @@ def test_a_bad_field_is_reported(change, fields):
 def test_a_bad_body_is_refused_before_any_query():
     with pytest.raises(service.BlankPreparationValidationError):
         service.create_blank_preparation(None, {"category": "PÚBLICO"})  # type: ignore[arg-type]
+
+
+def test_every_category_has_a_low_stock_threshold():
+    assert service.LOW_STOCK_THRESHOLDS == dict.fromkeys(INVENTORY_CATEGORIES, 50)
+
+
+@pytest.mark.parametrize(("available", "low"), [(-3, True), (0, True), (49, True), (50, False), (51, False)])
+def test_the_stock_is_low_strictly_under_its_threshold(available, low):
+    assert service.BlankStock(category="PÚBLICO", available=available, threshold=50).is_low is low

@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontalIcon } from "lucide-react";
+import { SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 import { DateRangePicker, type DateRangePreset } from "@/components/date-range-picker";
 import { FilterBar } from "@/components/filter-bar";
@@ -22,6 +22,9 @@ type ProductionFiltersProps = {
   /** The delivery-date range, or null. */
   range: DateRange | null;
   onRangeChange: (range: DateRange) => void;
+  /** The status or overdue filter a link to the board set, in words, or null. */
+  linkedFilter: string | null;
+  onRemoveLinkedFilter: () => void;
   /** The customer and delivery-date fields are shown. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -29,11 +32,25 @@ type ProductionFiltersProps = {
 };
 
 // The search, always shown, and "Filtros", which shows the customer and the
-// delivery date. Every value comes from the screen, which keeps it in the URL.
-export function ProductionFilters({ search, onSearchChange, customer, onCustomerChange, range, onRangeChange, open, onOpenChange, onClear }: ProductionFiltersProps) {
+// delivery date. A status or overdue filter has no control of its own: it
+// shows as text with a button to remove it. Every value comes from the screen,
+// which keeps it in the URL.
+export function ProductionFilters({
+  search,
+  onSearchChange,
+  customer,
+  onCustomerChange,
+  range,
+  onRangeChange,
+  linkedFilter,
+  onRemoveLinkedFilter,
+  open,
+  onOpenChange,
+  onClear,
+}: ProductionFiltersProps) {
   const panelId = useId();
   const customerId = useId();
-  const active = search !== "" || customer !== "" || range !== null;
+  const active = search !== "" || customer !== "" || range !== null || linkedFilter !== null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -49,6 +66,20 @@ export function ProductionFilters({ search, onSearchChange, customer, onCustomer
           <SlidersHorizontalIcon aria-hidden="true" />
           Filtros
         </Button>
+        {linkedFilter && (
+          <div className="flex h-11 items-center rounded-md border bg-card pl-3 text-sm font-medium">
+            {linkedFilter}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="border-transparent"
+              aria-label={`Quitar filtro ${linkedFilter}`}
+              onClick={onRemoveLinkedFilter}
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          </div>
+        )}
       </FilterBar>
       {open && (
         <div id={panelId} className="flex flex-wrap items-end gap-3">

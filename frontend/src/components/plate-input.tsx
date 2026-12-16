@@ -16,6 +16,8 @@ type PlateInputProps = Omit<
   onChange: (value: string) => void;
   /** The error message for a value, or null when it is valid. */
   validate?: (value: string) => string | null;
+  /** Whether a valid value is also drawn as the plate; true by default. */
+  preview?: boolean;
   /** The plate type the preview is drawn with; empty draws the neutral style. */
   plateType?: string;
 };
@@ -28,6 +30,7 @@ export function PlateInput({
   onChange,
   validate,
   plateType,
+  preview = true,
   className,
   "aria-describedby": describedBy,
   ...props
@@ -50,7 +53,7 @@ export function PlateInput({
           aria-describedby={[describedBy, error && errorId].filter(Boolean).join(" ") || undefined}
           className={cn("h-11 w-40 font-mono uppercase", className)}
         />
-        {value && !error && <Plate number={value} type={plateType ?? ""} />}
+        {preview && value && !error && <Plate number={value} type={plateType ?? ""} />}
       </div>
       {error && (
         <p id={errorId} className="text-sm text-danger">

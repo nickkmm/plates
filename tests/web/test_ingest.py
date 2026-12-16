@@ -1022,7 +1022,7 @@ class TestIngestFromDeclaration:
         assert html.count('name="unit_price" step="1" min="0" value=""') == 1  # MOTO: no tariff
         # the city of each line is the card's "matriculado en" (MEDELLÍN in the fixture)
         assert html.count('name="city" list="cities" value="MEDELLÍN"') == 2
-        assert "Completá la ciudad" not in html
+        assert "Completa la ciudad" not in html
 
         with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
             cur.execute("SELECT count(*) FROM production_orders")
@@ -1034,7 +1034,7 @@ class TestIngestFromDeclaration:
         html = authenticated_client.get(f"/ingest?declaration_id={declaration_id}").data.decode()
         assert 'name="city" list="cities" value=""' in html
         # CARRO PARTICULAR is city-specific -> notice on line 1
-        assert "Completá la ciudad de la(s) línea(s) 1:" in html
+        assert "Completa la ciudad de la(s) línea(s) 1:" in html
 
     def test_get_for_a_gestor_declaration_uses_the_gestor_customer(self, authenticated_client, db_conn):
         declaration_id = _two_card_declaration(db_conn, gestor=True)

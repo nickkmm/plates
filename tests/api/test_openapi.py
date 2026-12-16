@@ -15,6 +15,7 @@ EXPECTED_OPERATIONS = {
     "/api/auth/refresh": {"post"},
     "/api/cash-summary": {"get"},
     "/api/cash-summary/pdf": {"get"},
+    "/api/dashboard": {"get"},
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
@@ -29,7 +30,10 @@ EXPECTED_OPERATIONS = {
     "/api/inventory": {"get"},
     "/api/orders": {"get", "post"},
     "/api/orders/{order_id}": {"get", "put", "delete"},
+    "/api/orders/cities": {"get"},
     "/api/orders/export.xlsx": {"get"},
+    "/api/order-drafts": {"post"},
+    "/api/plate-lookups": {"post"},
     "/api/blank-preparations": {"post"},
     "/api/production-orders": {"get"},
     "/api/production-orders/{order_id}": {"get"},
@@ -115,7 +119,9 @@ def test_contract_error_responses_use_error_response():
                     if key == ("/api/orders", "post", "409"):
                         assert response["content"]["application/json"]["schema"] == CREATE_ORDER_CONFLICT
                         continue
-                    if key in FIELD_ERROR_RESPONSES:
+                    if key == ("/api/order-drafts", "post", "409"):
+                        expected = "#/components/schemas/DeclarationUnusableResponse"
+                    elif key in FIELD_ERROR_RESPONSES:
                         expected = FIELD_ERROR_REF
                     elif key in STATUS_CONFLICT_RESPONSES:
                         expected = STATUS_CONFLICT_REF
@@ -178,6 +184,18 @@ def test_order_edit_and_deletion_have_their_body_and_answers():
     update = contract["components"]["schemas"]["OrderUpdate"]
     assert set(update["required"]) == {"order_date", "order_number", "requested_by", "is_voided", "lines"}
     assert "OrderLineUpdate" in contract["components"]["schemas"]
+
+
+def test_order_drafts_and_plate_lookups_have_their_bodies_and_answers():
+    paths = _contract()["paths"]
+    draft = paths["/api/order-drafts"]["post"]
+    content = draft["requestBody"]["content"]
+    assert content["multipart/form-data"]["schema"]["$ref"] == "#/components/schemas/PedidoUpload"
+    assert content["application/json"]["schema"]["$ref"] == "#/components/schemas/OrderDraftRequest"
+    assert set(draft["responses"]) == {"200", "400", "401", "403", "404", "409", "413"}
+    lookup = paths["/api/plate-lookups"]["post"]
+    assert set(lookup["requestBody"]["content"]) == {"multipart/form-data"}
+    assert set(lookup["responses"]) == {"200", "400", "401", "403", "413"}
 
 
 def test_docs_are_off_by_default(client):

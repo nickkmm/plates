@@ -10,7 +10,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { fieldTriggerClass } from "@/components/field-trigger";
-import { Label } from "@/components/ui/label";
+import { describedByOf, FormField } from "@/components/form-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useDebouncedSearch } from "./use-debounced-search";
@@ -33,6 +33,15 @@ type ComboboxProps<Option> = {
   onCreate?: (query: string) => void;
   loadingText?: string;
   emptyText?: string;
+  /** Shown instead of the list when the search fails; creating is then off. */
+  errorText?: string;
+  /** The button's id, so a screen can focus the field from outside. */
+  id?: string;
+  /** The field's own error, under it. */
+  error?: string;
+  required?: boolean;
+  /** Focus left the field with its list closed. */
+  onBlur?: () => void;
   disabled?: boolean;
   defaultOpen?: boolean;
 };
@@ -53,14 +62,21 @@ export function Combobox<Option>({
   onCreate,
   loadingText = "Buscando…",
   emptyText = "Sin resultados",
+  errorText,
+  id: givenId,
+  error,
+  required = false,
+  onBlur,
   disabled = false,
   defaultOpen = false,
 }: ComboboxProps<Option>) {
-  const id = useId();
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const [open, setOpen] = useState(defaultOpen);
   const [query, setQuery] = useState("");
-  const { loading, options } = useDebouncedSearch(search, query, open, debounceMs);
-  const canCreate = Boolean(createLabel && onCreate && query.trim() && !loading);
+  const { loading, options, failed } = useDebouncedSearch(search, query, open, debounceMs);
+  const searchError = failed ? errorText : undefined;
+  const canCreate = Boolean(createLabel && onCreate && query.trim() && !loading && !searchError);
 
   const close = () => {
     setOpen(false);
@@ -68,15 +84,20 @@ export function Combobox<Option>({
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <FormField id={id} label={label} error={error} required={required}>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverTrigger
           id={id}
           role="combobox"
           aria-expanded={open}
           aria-haspopup="listbox"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedByOf(id, error)}
+          aria-required={required || undefined}
           disabled={disabled}
+          onBlur={() => {
+            if (!open) onBlur?.();
+          }}
           className={fieldTriggerClass}
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
@@ -96,7 +117,12 @@ export function Combobox<Option>({
                 {loadingText}
               </p>
             )}
-            <CommandList label={label} hidden={loading}>
+            {searchError && (
+              <p role="alert" className="px-3 py-6 text-center text-sm text-danger">
+                {searchError}
+              </p>
+            )}
+            <CommandList label={label} hidden={loading || Boolean(searchError)}>
               <CommandEmpty>{emptyText}</CommandEmpty>
               {options.map((option) => (
                 <CommandItem
@@ -126,6 +152,6 @@ export function Combobox<Option>({
           </Command>
         </PopoverContent>
       </Popover>
-    </div>
+    </FormField>
   );
 }

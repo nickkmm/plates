@@ -11,7 +11,7 @@ ingestion pipeline (covered elsewhere)."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -770,3 +770,37 @@ class TestPlateOwnershipCardLink:
         card_id = _make_card(db_conn)
         assert customers_repository.resolve_card_id_for_plate(db_conn, " abc 123 ", "CLIENTE") == card_id
         assert customers_repository.resolve_card_id_for_plate(db_conn, "ABC123", "EMPRESA") is None
+
+
+class TestDashboardCounts:
+    def _order(self, db_conn, number: str, *plates: dict) -> int:
+        order_id = _insert_order(db_conn, order_number=number, order_date=date(2026, 11, 26), requested_by="PEDRO")
+        for plate in plates:
+            _insert_plate_get_id(db_conn, order_id, **plate)
+        return order_id
+
+    def test_cash_summary_order_count_needs_a_live_plate_priced_or_not(self, db_conn):
+        self._order(db_conn, "1", {"unit_price": Decimal(1000)}, {"unit_price": Decimal(1000)})
+        self._order(db_conn, "2", {"unit_price": None}, {"is_voided": True})
+        self._order(db_conn, "3", {"is_voided": True})
+        self._order(db_conn, "4", {"is_plate_annulled": True})
+        self._order(db_conn, "5")
+        day, before = date(2026, 11, 26), date(2026, 11, 25)
+        assert orders_repository.cash_summary_order_count(db_conn, desde=day, hasta=day) == 2
+        assert orders_repository.cash_summary_order_count(db_conn, desde=before, hasta=before) == 0
+
+    def test_plates_registered_by_day_groups_by_colombia_day(self, db_conn):
+        for moment, plate in (
+            (datetime(2026, 11, 26, 4, 59), {"quantity": 2}), (datetime(2026, 11, 26, 5), {"quantity": 3}),
+            (datetime(2026, 11, 26, 6), {"quantity": 4, "is_voided": True}), (datetime(2026, 11, 27, 5), {}),
+        ):
+            order_id = self._order(db_conn, "1", plate)
+            db_conn.execute("UPDATE plates SET created_at = %s WHERE order_id = %s", (moment, order_id))
+        assert orders_repository.plates_registered_by_day(
+            db_conn, since=datetime(2026, 11, 25, 5), until=datetime(2026, 11, 27, 5),
+        ) == {date(2026, 11, 25): 2, date(2026, 11, 26): 3}
+
+    def test_count_possible_duplicates_matches_review_rows(self, db_conn):
+        self._order(db_conn, "1", {"is_possible_duplicate": True}, {"is_possible_duplicate": True}, {})
+        assert orders_repository.count_possible_duplicates(db_conn) == 2
+        assert len(orders_repository.review_rows(db_conn)) == 2

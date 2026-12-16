@@ -45,7 +45,7 @@ import io
 import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -596,8 +596,8 @@ def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | N
     """Re-read the declaration and decide if it is usable: it must exist, be
     `approved`, not yet attended (production_order_id NULL) and, when any card
     is a PÉRDIDA, have its notarized copy received. Used by the GET /ingest
-    prefill AND, again, by create_order -- the server never trusts the
-    hidden input."""
+    prefill and the order drafts AND, again, by create_order (all through
+    usable_declaration) -- the server never trusts the hidden input."""
     declaration = None
     if declaration_id is not None and 0 < declaration_id <= MAX_DECLARATION_ID:
         declaration = declarations_repository.get_declaration(conn, declaration_id)
@@ -611,14 +611,18 @@ def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | N
         )
     if declaration.status != STATUS_APPROVED:
         return DeclarationCheck(
-            declaration, error=f"{label} fue rechazada: no se puede crear una orden desde ella.",
+            declaration,
+            error=(
+                f"{label} fue rechazada: no se puede crear una orden desde ella. "
+                "Pide al cliente que envíe una nueva."
+            ),
         )
     if declaration.production_order_id is not None:
         order, _ = orders_repository.order_detail(conn, declaration.production_order_id)
         order_number = order["order_number"] if order else str(declaration.production_order_id)
         return DeclarationCheck(
             declaration,
-            error=f"{label} ya fue atendida por la orden {order_number}.",
+            error=f"{label} ya fue atendida por la orden {order_number}. Abre esa orden para revisarla.",
             attended_order={"id": declaration.production_order_id, "order_number": order_number},
         )
     cards = declarations_repository.list_declaration_cards(conn, declaration.id)
@@ -634,7 +638,26 @@ def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | N
     return DeclarationCheck(declaration, cards=cards)
 
 
-def _today_iso() -> str:
+def usable_declaration(
+    conn: psycopg.Connection[DictRow], declaration_id: int,
+) -> tuple[DeclarationRecord, list[DeclarationCardRecord]]:
+    """The declaration and its cards when check_declaration accepts it;
+    DeclarationNotFoundError / DeclarationUnusableError otherwise."""
+    check = check_declaration(conn, declaration_id)
+    if check.declaration is None:
+        raise DeclarationNotFoundError()
+    if check.error:
+        raise DeclarationUnusableError(check.error, check.attended_order)
+    return check.declaration, check.cards
+
+
+def declaration_plates(cards: list[DeclarationCardRecord]) -> list[str]:
+    """The cleaned plates of a declaration's cards, each once and in card
+    order: the ones its order may repeat without being a duplicate."""
+    return list(dict.fromkeys(clean_plate(card.plate_number) for card in cards))
+
+
+def today_iso() -> str:
     # Colombia's date, not the container's UTC one.
     return datetime.now(BOGOTA_TZ).date().isoformat()
 
@@ -645,7 +668,7 @@ def _validate_order_header(*, requested_by: str, order_date: str) -> None:
     if any(ch.isdigit() for ch in requested_by):
         message = "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo."
         raise OrderValidationError(message, {"requested_by": message})
-    if order_date and order_date > _today_iso():
+    if order_date and order_date > today_iso():
         message = f"La fecha {order_date} es futura. Corrige la fecha."
         raise OrderValidationError(message, {"order_date": message})
 
@@ -831,7 +854,7 @@ def create_order(
     /api/orders run. The checks run in this order and the first failure
     raises with nothing written:
 
-    1. the declaration, when `declaration_id` is given (check_declaration):
+    1. the declaration, when `declaration_id` is given (usable_declaration):
        DeclarationNotFoundError / DeclarationUnusableError;
     2. the customer's document type and number (both reported together),
        then the header, the payment method and each line's rules:
@@ -850,12 +873,8 @@ def create_order(
     """
     exempt_plates: frozenset[str] = frozenset()
     if declaration_id is not None:
-        check = check_declaration(conn, declaration_id)
-        if check.declaration is None:
-            raise DeclarationNotFoundError()
-        if check.error:
-            raise DeclarationUnusableError(check.error, check.attended_order)
-        exempt_plates = frozenset(clean_plate(card.plate_number) for card in check.cards)
+        _declaration, cards = usable_declaration(conn, declaration_id)
+        exempt_plates = frozenset(declaration_plates(cards))
 
     missing = _missing_customer_document(draft.customer)
     if missing:
@@ -1078,8 +1097,8 @@ def log_updated_order(logger: logging.Logger, username: str, updated: UpdatedOrd
 
 
 def orders_with_number(conn: psycopg.Connection[DictRow], order_number: str) -> list[orders_repository.OrderSummary]:
-    """The orders already carrying this exact order number (the /ingest/pdf
-    preview's "esta orden ya existe" warning)."""
+    """The orders already carrying this exact order number (the "esta orden ya
+    existe" warning of a pedido's draft)."""
     return orders_repository.find_orders_by_number(conn, order_number)
 
 
@@ -1300,12 +1319,45 @@ def export_orders(
     return OrderExport(content=_workbook(rows), filename=f"pedidos_{start}_{end}.xlsx")
 
 
+def order_cities(conn: psycopg.Connection[DictRow]) -> list[str]:
+    """The cities already used on plates, most used first: the point of
+    sale's suggestions (orders_repository.distinct_cities)."""
+    return orders_repository.distinct_cities(conn)
+
+
 def cash_summary_buckets(
     conn: psycopg.Connection[DictRow], *, desde: date, hasta: date, missing_label: str
 ) -> list[DictRow]:
     """The cuadre de caja buckets of [desde, hasta], for app/cash_summary/service.py
     (orders_repository.cash_summary_buckets)."""
     return orders_repository.cash_summary_buckets(conn, desde=desde, hasta=hasta, missing_label=missing_label)
+
+
+def cash_summary_order_count(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> int:
+    """How many orders the cuadre de caja of [desde, hasta] includes, for
+    app/cash_summary/service.py (orders_repository.cash_summary_order_count)."""
+    return orders_repository.cash_summary_order_count(conn, desde=desde, hasta=hasta)
+
+
+def plates_by_day(conn: psycopg.Connection[DictRow], *, today: date, days: int) -> list[tuple[date, int]]:
+    """(day, plates) for the `days` Colombia days ending `today`, oldest first
+    and zeros included, by when the plates were entered (not by order date)."""
+    first = today - timedelta(days=days - 1)
+    counts = orders_repository.plates_registered_by_day(
+        conn, since=production_service.bogota_day_start(first),
+        until=production_service.bogota_day_start(today + timedelta(days=1)),
+    )
+    return [(day, counts.get(day, 0)) for day in (first + timedelta(days=n) for n in range(days))]
+
+
+def count_possible_duplicates(conn: psycopg.Connection[DictRow]) -> int:
+    """How many plates wait in the duplicates review (/review)."""
+    return orders_repository.count_possible_duplicates(conn)
+
+
+def latest_created_orders(conn: psycopg.Connection[DictRow], limit: int) -> list[orders_repository.CreatedOrderRow]:
+    """The latest orders entered, newest first, with who entered them."""
+    return orders_repository.latest_created_orders(conn, limit)
 
 
 def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:

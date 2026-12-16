@@ -83,6 +83,7 @@ from app.declarations.repository import (
     FLAG_PLATE_MADE_RECENTLY,
     REASON_DETERIORATION,
     REASON_LOSS,
+    STAGE_TO_REVIEW,
     STAGES,
     STATUS_APPROVED,
     STATUS_PENDING_REVIEW,
@@ -1024,6 +1025,18 @@ def order_declarations(
 ) -> list[declarations_repository.DeclarationRecord]:
     """The declarations attended by this production order, by id ([] for none)."""
     return declarations_repository.list_declarations_by_production_order(conn, order_id)
+
+
+def count_to_review(conn: psycopg.Connection[DictRow]) -> int:
+    """How many declarations wait for a review (stage to_review)."""
+    return declarations_repository.count_declarations_by_stage(conn)[STAGE_TO_REVIEW]
+
+
+def latest_received(
+    conn: psycopg.Connection[DictRow], limit: int,
+) -> list[declarations_repository.ReceivedDeclaration]:
+    """The latest declarations submitted, newest first."""
+    return declarations_repository.latest_received_declarations(conn, limit)
 
 
 def may_download(*, can_review: bool, can_view_production: bool, linked: bool, download: str) -> bool:

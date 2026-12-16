@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-// Runs against the full stack behind the proxy, so that the page after the
-// login is the real Flask one: see "End-to-end tests" in frontend/README.md.
+// Runs against the full stack behind the proxy, so that the pages after the
+// login are the real ones: see "End-to-end tests" in frontend/README.md.
 const { E2E_BASE_URL, E2E_USERNAME, E2E_PASSWORD } = process.env;
 
 test.skip(
@@ -16,13 +16,12 @@ async function signIn(page: Page, password = E2E_PASSWORD ?? "") {
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 
-test("signing in lands on the user's first Flask screen", async ({ page }) => {
+test("signing in lands on Inicio", async ({ page }) => {
   await page.goto("/login");
   await signIn(page);
 
-  await expect(page).not.toHaveURL(/\/login/);
-  // The Flask nav, only rendered for a signed-in user.
-  await expect(page.getByRole("button", { name: "Salir" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Buen(os días|as tardes|as noches), / })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/");
 });
 
 test("signing in from /login?next=/records lands on /records", async ({ page }) => {

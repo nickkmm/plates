@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { NavItem } from "@/features/shell/nav";
+import type { NavEntry } from "@/features/shell/nav";
 
 type NavLinkProps = {
-  item: NavItem;
+  item: NavEntry;
   active: boolean;
   collapsed?: boolean;
   onNavigate?: () => void;

@@ -63,10 +63,17 @@ JSON API (`api.py`), with no HTML routes: its screen is the Next.js
 `app.declarations.service`), and the cash summary service reads
 `plates` and `production_orders` through `app/orders/service.py`.
 
+The dashboard package, `app/dashboard/`, holds only the JSON API of the home
+screen (`api.py`, `schemas.py` and `service.py`), with no SQL and no
+repository: it composes the answer from the `service` modules of the orders,
+production, cash summary, declarations, inventory and pricing domains, and
+none of them imports it.
+
 The orders domain, `app/orders/`, holds the point of sale, records and
 duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,
 `routes/review.py`), the ingestion pipeline (`service.py`), the pedido
-parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`) and the
+parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
+drafts and plate lookups (`drafts.py`) and the
 `production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
 and `plates.py`). It imports `app/shared/`, `app/auth/`, `app/customers/`,
 `app/pricing/`, `app/inventory/` and `app/declarations/` (the declarations

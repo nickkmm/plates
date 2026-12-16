@@ -7,8 +7,8 @@ flow the Jinja POST /ingest runs too, and update_order and delete_order, which
 the Jinja /records runs too), return a schema from
 app/orders/schemas.py. Reading needs records.view; the point of sale's
 orders.capture alone may only call the list with an exact `plate_number` or
-`order_number` lookup (the /ingest duplicate warnings), create orders and edit
-them. Deleting needs records.delete.
+`order_number` lookup (the /ingest duplicate warnings), read the city
+suggestions, create orders and edit them. Deleting needs records.delete.
 Production and declarations data come through those domains' services. Every
 response is `Cache-Control: no-store`. The POST, PUT and
 DELETE must send `X-Requested-With: XMLHttpRequest` (app/shared/api.py).
@@ -27,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.orders import service
 from app.orders.schemas import (
+    CityList,
     DuplicatePlateOut,
     DuplicatePlatesDetail,
     DuplicatePlatesResponse,
@@ -174,6 +175,18 @@ def export_orders(query: OrderExportQuery) -> Response:
     except service.InvalidFilterError as exc:
         return error_response(400, "invalid_filter", str(exc))
     return send_file(io.BytesIO(export.content), mimetype=XLSX_MIMETYPE, as_attachment=True, download_name=export.filename)
+
+
+@bp.get(
+    "/cities",
+    summary="The cities of the saved plates, most used first (the point of sale's suggestions)",
+    responses={200: CityList, 401: ErrorResponse, 403: ErrorResponse},
+)
+@permission_required(CAPTURE_PERMISSION)
+def list_cities() -> Response:
+    with db.get_conn() as conn:
+        items = service.order_cities(conn)
+    return _json(CityList(items=items))
 
 
 @bp.get(

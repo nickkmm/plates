@@ -531,3 +531,15 @@ class TestDeleteOrder:
             cur.execute("SELECT count(*) FROM production_order_events WHERE order_id = %s", (order_id,))
             assert cur.fetchone()[0] == 0
 
+
+class TestLatestCreatedOrders:
+    def test_newest_entered_first_whatever_the_order_date(self, db_conn):
+        old = _insert_order(db_conn, order_number="1", order_date=date(2026, 6, 1), requested_by="PEDRO")
+        new = _insert_order(db_conn, order_number="2", order_date=date(2026, 1, 1), requested_by="PEDRO")
+        undated = _insert_order(db_conn, order_number="3", order_date=date(2026, 1, 1), requested_by="PEDRO")
+        db_conn.execute("UPDATE production_orders SET created_at = '2026-06-01 10:00' WHERE id = %s", (old,))
+        db_conn.execute("UPDATE production_orders SET created_at = '2026-06-02 10:00' WHERE id = %s", (new,))
+        db_conn.execute("UPDATE production_orders SET created_at = NULL WHERE id = %s", (undated,))
+        rows = orders_repository.latest_created_orders(db_conn, 10)
+        assert [(row.id, row.order_number, row.username) for row in rows] == [(new, "2", None), (old, "1", None)]
+        assert len(orders_repository.latest_created_orders(db_conn, 1)) == 1

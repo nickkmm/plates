@@ -467,3 +467,12 @@ class TestSetNotarizedReceived:
         declarations_repository.set_declaration_notarized_received(db_conn, mine, received_by=None)
         record = declarations_repository.get_declaration(db_conn, other)
         assert record is not None and record.notarized_received_at is None
+
+
+class TestLatestReceivedDeclarations:
+    def test_newest_first_up_to_the_limit(self, db_conn):
+        first, second, undated = _insert(db_conn), _insert(db_conn, status="rejected"), _insert(db_conn)
+        db_conn.execute("UPDATE declarations SET created_at = NULL WHERE id = %s", (undated,))
+        rows = declarations_repository.latest_received_declarations(db_conn, 10)
+        assert [row.id for row in rows] == [second, first]
+        assert len(declarations_repository.latest_received_declarations(db_conn, 1)) == 1

@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import HomePage from "@/app/(app)/page";
 import { Providers } from "@/app/providers";
 import { AppShell, registerCommands } from "@/features/shell";
 
-const router = { push: vi.fn(), replace: vi.fn() };
+const router = { push: vi.fn() };
+const route = { pathname: "/no-existe" };
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/no-existe",
+  usePathname: () => route.pathname,
   useRouter: () => router,
 }));
 
@@ -20,7 +20,6 @@ let requests: Request[];
 let pending: number;
 const COUNTS = { awaiting_notarization: 1, ready: 2, attended: 4, rejected: 0 };
 let assign: ReturnType<typeof vi.fn>;
-let replace: ReturnType<typeof vi.fn>;
 
 // /api/auth/me answers the user with these permissions; /api/auth/logout
 // answers `logout` (204 by default).
@@ -67,9 +66,9 @@ beforeEach(() => {
   requests = [];
   pending = 3;
   assign = vi.fn();
-  replace = vi.fn();
   router.push.mockClear();
-  vi.stubGlobal("location", { ...window.location, pathname: "/no-existe", search: "", assign, replace });
+  route.pathname = "/no-existe";
+  vi.stubGlobal("location", { ...window.location, pathname: "/no-existe", search: "", assign });
   window.localStorage.clear();
 });
 
@@ -143,7 +142,8 @@ describe("app shell", () => {
     expect(await within(dialog).findByText("Sin resultados.")).toBeInTheDocument();
   });
 
-  it("logs out through the API and then loads /login", async () => {
+  it("logs out through the API, removes the order draft and then loads /login", async () => {
+    window.localStorage.setItem("orders.draft", "{}");
     mockApi(["records.view"]);
     renderShell();
 
@@ -153,9 +153,11 @@ describe("app shell", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
     const logout = requests.find((request) => new URL(request.url).pathname === "/api/auth/logout");
     expect(logout?.method).toBe("POST");
+    expect(window.localStorage.getItem("orders.draft")).toBeNull();
   });
 
-  it("stays on the page with a toast when the logout fails", async () => {
+  it("stays on the page with a toast, and keeps the draft, when the logout fails", async () => {
+    window.localStorage.setItem("orders.draft", "{}");
     mockApi(["records.view"], () => json(500, { error: { code: "internal", message: "x" } }));
     renderShell();
 
@@ -164,6 +166,7 @@ describe("app shell", () => {
 
     expect(await screen.findByText("No pudimos cerrar la sesión. Inténtalo de nuevo.")).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("orders.draft")).toBe("{}");
   });
 
   it("keeps the sidebar collapsed in localStorage across a reload", async () => {
@@ -260,22 +263,38 @@ describe("registerCommands", () => {
   });
 });
 
-describe("/ landing", () => {
-  it("replaces the location with the first permitted screen", async () => {
-    mockApi(["records.view", "production.view"]);
-    renderShell(<HomePage />);
+describe("Inicio in the navigation", () => {
+  it("is the first sidebar entry, outside the groups, and active only on /", async () => {
+    mockApi(["production.view"]);
+    const other = renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Inicio", "Tablero"]);
+    expect(links[0]).toHaveAttribute("href", "/");
+    expect(links[0]).not.toHaveAttribute("aria-current");
+    other.unmount();
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/production"));
+    route.pathname = "/";
+    renderShell();
+    expect(await screen.findByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("says Sin permisos to a user with none", async () => {
-    mockApi([]);
-    renderShell(<HomePage />);
+  it("is in the palette's Ir a and goes through the router", async () => {
+    mockApi(["production.view"]);
+    renderShell();
+    await screen.findByRole("navigation", { name: "Principal" });
 
-    expect(await screen.findByRole("heading", { name: "Sin permisos" })).toBeInTheDocument();
-    expect(
-      screen.getByText("Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol."),
-    ).toBeInTheDocument();
-    expect(replace).not.toHaveBeenCalled();
+    pressCtrlK();
+    const dialog = await screen.findByRole("dialog", { name: "Buscar" });
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "Ir a" })).getByRole("option", { name: "Inicio" }));
+    expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("is hidden from a user who can open no screen", async () => {
+    mockApi(["records.delete"]);
+    renderShell();
+
+    expect(await screen.findByText("Contenido")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Inicio" })).not.toBeInTheDocument();
   });
 });

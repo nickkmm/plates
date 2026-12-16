@@ -3,6 +3,7 @@ import {
   CalculatorIcon,
   CopyCheckIcon,
   FileSignatureIcon,
+  HouseIcon,
   type LucideIcon,
   ReceiptTextIcon,
   ShoppingCartIcon,
@@ -12,22 +13,28 @@ import {
   UsersIcon,
 } from "lucide-react";
 
-// The shell's only navigation config: the sidebar, the palette's "Ir a" group
-// and the / landing all read it. While legacy is true, href is today's Flask
-// URL and the entry is a plain <a> (a full page load), never next/link; a
-// screen task flips its own entry when the screen moves to Next.
-export type NavItem = {
+// The shell's only navigation config: the sidebar, the palette's "Ir a" group,
+// the first screen after Inicio and every AppLink read it. While legacy is
+// true, href is today's Flask URL and the entry is a plain <a> (a full page
+// load), never next/link; a screen task flips its own entry when the screen
+// moves to Next.
+export type NavEntry = {
   id: string;
   label: string;
   href: string;
-  permission: string;
   icon: LucideIcon;
   legacy: boolean;
   /** What the entry's count counts ("por revisar"), for entries that show one. */
   countLabel?: string;
 };
 
+export type NavItem = NavEntry & { permission: string };
+
 export type NavGroup = { id: string; label: string; items: readonly NavItem[] };
+
+// The home screen: above the groups, with no permission of its own. Whoever can
+// open at least one entry below sees it.
+export const HOME_ITEM: NavEntry = { id: "home", label: "Inicio", href: "/", icon: HouseIcon, legacy: false };
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -66,8 +73,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
 ];
 
-// Where / sends the user: the first entry they may open, in this order. It
-// mirrors NAV_ITEMS in app/web/navigation.py (landing_url()); keep both equal.
+// The first screen after Inicio: the first entry the user may open, in this
+// order, linked from Inicio when it has no block for them. It mirrors NAV_ITEMS
+// in app/web/navigation.py (landing_url()); keep both equal.
 export const LANDING_ORDER: readonly string[] = [
   "ingest",
   "cash-summary",
@@ -100,12 +108,18 @@ export function landingItem(permissions: ReadonlySet<string>): NavItem | null {
   return null;
 }
 
-export function landingHref(permissions: ReadonlySet<string>): string | null {
-  return landingItem(permissions)?.href ?? null;
-}
-
-/** True when the entry's href is the pathname or a prefix of it at a "/". */
+/** True when the entry's href is the pathname or a prefix of it at a "/"; "/" only matches itself. */
 export function isActiveHref(href: string, pathname: string | null): boolean {
   if (!pathname) return false;
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * True when an href (its query or hash included) must be a full page load: it
+ * is under a legacy entry, or under none, so Next may not serve it.
+ */
+export function isLegacyHref(href: string): boolean {
+  const pathname = href.split(/[?#]/)[0];
+  const item = [HOME_ITEM, ...NAV_ITEMS].find((entry) => isActiveHref(entry.href, pathname));
+  return item?.legacy ?? true;
 }
