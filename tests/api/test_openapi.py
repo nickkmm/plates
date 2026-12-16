@@ -24,6 +24,8 @@ EXPECTED_OPERATIONS = {
     "/api/declarations/{declaration_id}/cards/{card_id}/photos/{side}": {"get"},
     "/api/declarations/{declaration_id}/pdf": {"get"},
     "/api/declarations/{declaration_id}/photos.zip": {"get"},
+    "/api/public/declaration-form": {"get"},
+    "/api/public/declarations": {"post"},
     "/api/inventory": {"get"},
     "/api/orders": {"get", "post"},
     "/api/orders/{order_id}": {"get", "put", "delete"},
@@ -51,6 +53,7 @@ FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 FIELD_ERROR_RESPONSES = {
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/declarations/{declaration_id}", "patch", "400"),
+    ("/api/public/declarations", "post", "400"),
     ("/api/plate-type-prices/{plate_type}", "put", "400"),
     ("/api/blank-preparations", "post", "400"),
     ("/api/users", "post", "400"),
@@ -123,7 +126,7 @@ def test_contract_error_responses_use_error_response():
                     else:
                         expected = ERROR_REF
                     assert response["content"]["application/json"]["schema"]["$ref"] == expected
-    assert statuses == {"400", "401", "403", "404", "409", "413"}
+    assert statuses == {"400", "401", "403", "404", "409", "413", "429"}
     assert {"ErrorResponse", "FieldErrorResponse", "StatusConflictResponse"} <= set(contract["components"]["schemas"])
 
 
@@ -134,6 +137,19 @@ def test_delivery_takes_a_multipart_body_and_the_detail_has_the_delivery():
     signature = contract["paths"]["/api/production-orders/{order_id}/delivery/signature"]["get"]
     assert signature["responses"]["200"]["content"]["image/png"]["schema"]["format"] == "binary"
     assert "delivery" in contract["components"]["schemas"]["ProductionOrderOut"]["properties"]
+
+
+def test_public_declaration_takes_a_multipart_body_and_documents_every_status():
+    contract = _contract()
+    form = contract["paths"]["/api/public/declaration-form"]["get"]
+    assert set(form["responses"]) == {"200", "503"}
+    submit = contract["paths"]["/api/public/declarations"]["post"]
+    assert set(submit["responses"]) == {"201", "400", "403", "413", "429", "500", "503"}
+    body = submit["requestBody"]["content"]["multipart/form-data"]["schema"]
+    assert body["$ref"] == "#/components/schemas/PublicDeclarationCreate"
+    schema = contract["components"]["schemas"]["PublicDeclarationCreate"]
+    assert schema["additionalProperties"] is True and "card_<i>_plate_number" in schema["description"]
+    assert "cf-turnstile-response" in schema["properties"]
 
 
 def test_order_creation_has_its_body_and_answers():

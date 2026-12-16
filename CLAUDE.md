@@ -133,8 +133,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `permission_required` from the access-token cookie); depends on no domain
   package.
 - `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
-  public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules, the flag explanations and the download helpers
+  public form (`public_routes.py`) and its public JSON API (`public_api.py`,
+  `/api/public`), both running the one submission pipeline (`submission.py`)
+  with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
   downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
