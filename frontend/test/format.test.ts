@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCurrency, formatDate, formatDateTime, formatPlate } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime, formatDayMonth, formatLongDate, formatNumber, formatPlate, formatRelativeTime } from "@/lib/format";
 
 describe("formatCurrency", () => {
   it("formats COP with no decimals and dots as thousands separator", () => {
@@ -39,5 +39,49 @@ describe("formatPlate", () => {
   it("trims, uppercases and collapses inner whitespace", () => {
     expect(formatPlate("  abc123 ")).toBe("ABC123");
     expect(formatPlate("abc   12d")).toBe("ABC 12D");
+  });
+});
+
+describe("formatNumber", () => {
+  it("groups thousands with dots", () => {
+    expect([0, 999, 1234, -1234567].map(formatNumber)).toEqual(["0", "999", "1.234", "-1.234.567"]);
+  });
+});
+
+describe("formatLongDate", () => {
+  it("writes the Bogota day in words", () => {
+    expect(formatLongDate("2025-11-26")).toBe("Miércoles 26 de noviembre");
+    expect(formatLongDate("2026-03-01T03:00:00Z")).toBe("Sábado 28 de febrero");
+    expect(formatLongDate("2026-03-01")).toBe("Domingo 1 de marzo");
+  });
+});
+
+describe("formatDayMonth", () => {
+  it("shows dd/mm of the Bogota day", () => {
+    expect(formatDayMonth("2026-11-26")).toBe("26/11");
+    expect(formatDayMonth("2026-03-01T03:00:00Z")).toBe("28/02");
+  });
+});
+
+describe("formatRelativeTime", () => {
+  // 10:30 in Bogota.
+  const now = new Date("2026-11-26T15:30:00Z");
+
+  it.each([
+    ["2026-11-26T15:30:20Z", "hace un momento"],
+    ["2026-11-26T15:29:01Z", "hace un momento"],
+    ["2026-11-26T15:29:00Z", "hace 1 min"],
+    ["2026-11-26T14:30:01Z", "hace 59 min"],
+    ["2026-11-26T14:30:00Z", "hace 1 h"],
+    ["2026-11-26T05:00:00Z", "hace 10 h"],
+    ["2026-11-26T04:59:59Z", "ayer"],
+    ["2026-11-25T05:00:00Z", "ayer"],
+    ["2026-11-25T04:59:59Z", "24/11/2026"],
+  ])("shows %s as %s", (at, text) => {
+    expect(formatRelativeTime(at, now)).toBe(text);
+  });
+
+  it("keeps the minutes just after midnight", () => {
+    expect(formatRelativeTime("2026-11-26T04:55:00Z", new Date("2026-11-26T05:05:00Z"))).toBe("hace 10 min");
   });
 });

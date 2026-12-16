@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { NavLink } from "@/features/shell/components/nav-link";
-import { isActiveHref, type NavGroup } from "@/features/shell/nav";
+import { HOME_ITEM, isActiveHref, type NavGroup } from "@/features/shell/nav";
 
 type SidebarNavProps = {
   groups: readonly NavGroup[];
@@ -10,14 +10,23 @@ type SidebarNavProps = {
   id?: string;
 };
 
-// The navigation, grouped by work area: the sidebar and the mobile drawer
-// render the same component. Collapsed, the headings stay for screen readers
-// and a rule separates the groups.
+// The navigation: Inicio, for whoever can open some screen, then the entries
+// grouped by work area. The sidebar and the mobile drawer render the same
+// component. Collapsed, the headings stay for screen readers and a rule
+// separates the groups.
 export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id }: SidebarNavProps) {
   return (
     <nav id={id} aria-label="Principal" className="flex flex-col gap-4">
-      {groups.map((group, index) => (
-        <div key={group.id} className={cn("flex flex-col gap-1", collapsed && index > 0 && "border-t pt-4")}>
+      {groups.length > 0 && (
+        <NavLink
+          item={HOME_ITEM}
+          active={isActiveHref(HOME_ITEM.href, pathname)}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+        />
+      )}
+      {groups.map((group) => (
+        <div key={group.id} className={cn("flex flex-col gap-1", collapsed && "border-t pt-4")}>
           <h2 className={cn("px-3 text-xs font-medium text-muted-foreground", collapsed && "sr-only")}>
             {group.label}
           </h2>
