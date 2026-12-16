@@ -10,6 +10,8 @@ The contract under test:
   its price, count and total, production status, history and delivery, and
   its linked declarations.
 - GET /api/orders/export.xlsx gives the filtered list as an Excel workbook.
+- GET /api/orders/cities lists the cities of the saved plates, most used
+  first, for orders.capture.
 - Reading needs records.view; orders.capture alone may only make an exact
   lookup on the list. Every answer has Cache-Control: no-store.
 
@@ -37,6 +39,7 @@ from tests.web.test_declarations import _approved
 
 LIST_URL = "/api/orders"
 EXPORT_URL = "/api/orders/export.xlsx"
+CITIES_URL = "/api/orders/cities"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ITEM_KEYS = {
     "id", "order_number", "order_date", "customer", "cities", "plate_count", "total", "payment_method",
@@ -388,6 +391,31 @@ class TestExport:
         order_id = _order(db_conn)
         assert admin.get(EXPORT_URL).content_type == XLSX
         assert admin.get(_url(order_id)).get_json()["id"] == order_id
+
+
+class TestCities:
+    def test_most_used_first(self, admin, db_conn):
+        _order(db_conn, "1001", plates=({"plate_number": "ABC123", "city": "CALI"},))
+        _order(db_conn, "1002", plates=(
+            {"plate_number": "ABC124", "city": "PALMIRA"}, {"plate_number": "ABC125", "city": "CALI"},
+        ))
+        resp = admin.get(CITIES_URL)
+        assert resp.status_code == 200
+        assert resp.headers["Cache-Control"] == "no-store"
+        assert resp.get_json() == {"items": ["CALI", "PALMIRA"]}
+
+    def test_capture_alone_may_read_them(self, capture_only):
+        resp = capture_only.get(CITIES_URL)
+        assert resp.status_code == 200
+        assert resp.get_json() == {"items": []}
+
+    def test_needs_a_token(self, client, clean_db):
+        _assert_error(client.get(CITIES_URL), 401, "not_authenticated")
+
+    def test_needs_orders_capture(self, client, db_conn):
+        _custom_role_user(db_conn, ("records.view",))
+        assert api_login(client, PUNTO_VENTA_USERNAME, PUNTO_VENTA_PASSWORD).status_code == 200
+        _assert_error(client.get(CITIES_URL), 403, "forbidden")
 
 
 class TestPermissions:

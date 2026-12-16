@@ -1300,6 +1300,12 @@ def export_orders(
     return OrderExport(content=_workbook(rows), filename=f"pedidos_{start}_{end}.xlsx")
 
 
+def order_cities(conn: psycopg.Connection[DictRow]) -> list[str]:
+    """The cities already used on plates, most used first: the point of
+    sale's suggestions (orders_repository.distinct_cities)."""
+    return orders_repository.distinct_cities(conn)
+
+
 def cash_summary_buckets(
     conn: psycopg.Connection[DictRow], *, desde: date, hasta: date, missing_label: str
 ) -> list[DictRow]:

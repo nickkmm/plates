@@ -313,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cities of the saved plates, most used first (the point of sale's suggestions) */
+        get: operations["orders_api_list_cities_cities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/export.xlsx": {
         parameters: {
             query?: never;
@@ -750,6 +767,14 @@ export interface components {
             quantity: number;
             /** Total */
             total: number;
+        };
+        /**
+         * CityList
+         * @description The cities of the saved plates, most used first.
+         */
+        CityList: {
+            /** Items */
+            items: string[];
         };
         /** CustomerList */
         CustomerList: {
@@ -3446,6 +3471,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_list_cities_cities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CityList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -43,6 +43,12 @@ class OrderList(BaseModel):
     items: list[OrderSummaryOut]
 
 
+class CityList(BaseModel):
+    """The cities of the saved plates, most used first."""
+
+    items: list[str]
+
+
 class OrderCustomerOut(BaseModel):
     id: int
     name: str | None
