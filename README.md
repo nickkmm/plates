@@ -93,7 +93,9 @@ ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the staff review
 screens (`routes.py`), the public form (`public_routes.py`, `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
-declarations SQL (`repository.py`).
+declarations SQL (`repository.py`). `app/portal/` holds the base of the
+customer portal: the customer pedido state rules (`service.py`) and SQL
+(`repository.py`), with no blueprint yet.
 Business rules live in each domain's `service.py` as pure, strictly typed
 Python with no Flask dependency, and data access in each domain package's
 repository. Code every domain needs (the connection
