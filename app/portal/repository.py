@@ -1,0 +1,312 @@
+"""customer_pedidos / customer_pedido_lines reads/writes.
+
+A pedido is stored as open, submitted or returned; "attended" is a submitted
+pedido with a production order (app/portal/service.py derives it). This
+module is only the data layer.
+
+**Customer isolation**: every customer-side function takes the caller's
+`customer_id` (and `user_id`, since an open pedido belongs to the user who
+created it) and applies them in the SQL. A pedido the caller may not see gives
+the same result as one that doesn't exist. Only return_pedido and
+attend_pedido, the staff actions, take no `customer_id`.
+
+See app/shared/db.py for the module-wide connection/transaction
+contract that applies to every function here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+import psycopg
+from psycopg.rows import DictRow, class_row
+
+from app.orders.pdf_extract import ParsedLine
+
+# customer_pedidos.status values.
+STATUS_OPEN = "open"
+STATUS_SUBMITTED = "submitted"
+STATUS_RETURNED = "returned"
+
+
+@dataclass
+class CustomerPedidoRecord:
+    """One `customer_pedidos` row."""
+
+    id: int
+    customer_id: int
+    created_by: int
+    status: str
+    number: str | None
+    payment_method: str | None
+    submitted_at: datetime | None
+    submitted_by: int | None
+    returned_at: datetime | None
+    returned_by: int | None
+    return_note: str | None
+    attended_at: datetime | None
+    attended_by: int | None
+    production_order_id: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass
+class CustomerPedidoLineRecord:
+    """One `customer_pedido_lines` row. `plate_type` is "" when the imported
+    document marked none (see ParsedLine)."""
+
+    id: int
+    customer_pedido_id: int
+    line_type: str
+    plate_type: str
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    added_at: datetime
+
+
+_PEDIDO_COLUMNS = """p.id, p.customer_id, p.created_by, p.status, p.number, p.payment_method,
+    p.submitted_at, p.submitted_by, p.returned_at, p.returned_by, p.return_note,
+    p.attended_at, p.attended_by, p.production_order_id, p.created_at, p.updated_at"""
+
+_LINE_COLUMNS = """l.id, l.customer_pedido_id, l.line_type, l.plate_type, l.plate_number, l.plate_to,
+    l.quantity, l.city, l.added_at"""
+
+# What a customer's user may see: their customer's pedidos, except the open
+# ones of other users. Params: customer_id, user_id.
+_VISIBLE = "p.customer_id = %s AND (p.status <> 'open' OR p.created_by = %s)"
+
+# The lines and payment method change only in these statuses.
+_EDITABLE = "p.status IN ('open', 'returned')"
+
+
+# --- Pedidos ---------------------------------------------------------------
+
+
+def create_open_pedido(conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int) -> int:
+    """Create the user's open pedido and return its id. Raises
+    psycopg.errors.UniqueViolation when the user already has one."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO customer_pedidos (customer_id, created_by, status) VALUES (%s, %s, %s) RETURNING id",
+            (customer_id, user_id, STATUS_OPEN),
+        )
+        row = cur.fetchone()
+        assert row is not None
+        return int(row["id"])
+
+
+def get_open_pedido(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int,
+) -> CustomerPedidoRecord | None:
+    """The user's open pedido, or None when they have none."""
+    with conn.cursor(row_factory=class_row(CustomerPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_PEDIDO_COLUMNS} FROM customer_pedidos p "
+            "WHERE p.status = %s AND p.customer_id = %s AND p.created_by = %s",
+            (STATUS_OPEN, customer_id, user_id),
+        )
+        return cur.fetchone()
+
+
+def get_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> CustomerPedidoRecord | None:
+    """One pedido the user may see, or None."""
+    with conn.cursor(row_factory=class_row(CustomerPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_PEDIDO_COLUMNS} FROM customer_pedidos p WHERE p.id = %s AND {_VISIBLE}",
+            (pedido_id, customer_id, user_id),
+        )
+        return cur.fetchone()
+
+
+def list_sent_pedidos(conn: psycopg.Connection[DictRow], *, customer_id: int) -> list[CustomerPedidoRecord]:
+    """Every pedido the customer's users have sent (all but the open ones),
+    the last sent first."""
+    with conn.cursor(row_factory=class_row(CustomerPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_PEDIDO_COLUMNS} FROM customer_pedidos p "
+            "WHERE p.customer_id = %s AND p.status <> %s ORDER BY p.submitted_at DESC, p.id DESC",
+            (customer_id, STATUS_OPEN),
+        )
+        return cur.fetchall()
+
+
+def update_payment_method(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+    payment_method: str | None,
+) -> bool:
+    """Set the payment method of an open or returned pedido. False when
+    nothing changed."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE customer_pedidos p SET payment_method = %s, updated_at = now() "
+            f"WHERE p.id = %s AND {_VISIBLE} AND {_EDITABLE}",
+            (payment_method, pedido_id, customer_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+def delete_open_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> bool:
+    """Delete the user's open pedido and its lines. False when nothing was
+    deleted."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM customer_pedidos WHERE id = %s AND customer_id = %s AND created_by = %s AND status = %s",
+            (pedido_id, customer_id, user_id, STATUS_OPEN),
+        )
+        return cur.rowcount == 1
+
+
+# --- Lines -----------------------------------------------------------------
+
+
+def list_lines(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> list[CustomerPedidoLineRecord]:
+    """The pedido's lines in the order they were added; [] when the user may
+    not see it."""
+    with conn.cursor(row_factory=class_row(CustomerPedidoLineRecord)) as cur:
+        cur.execute(
+            f"SELECT {_LINE_COLUMNS} FROM customer_pedido_lines l "
+            "JOIN customer_pedidos p ON p.id = l.customer_pedido_id "
+            f"WHERE p.id = %s AND {_VISIBLE} ORDER BY l.id",
+            (pedido_id, customer_id, user_id),
+        )
+        return cur.fetchall()
+
+
+def add_lines(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+    lines: Sequence[ParsedLine],
+) -> bool:
+    """Add the lines to an open or returned pedido. False, with nothing
+    added, when the user may not change it.
+
+    The UPDATE locks the pedido until the transaction ends, so a submit
+    running at the same time either waits for these lines or refuses them.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE customer_pedidos p SET updated_at = now() WHERE p.id = %s AND {_VISIBLE} AND {_EDITABLE}",
+            (pedido_id, customer_id, user_id),
+        )
+        if cur.rowcount != 1:
+            return False
+        cur.executemany(
+            "INSERT INTO customer_pedido_lines "
+            "(customer_pedido_id, line_type, plate_type, plate_number, plate_to, quantity, city) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            [
+                (pedido_id, line.line_type, line.plate_type, line.plate_number, line.plate_to, line.quantity,
+                 line.city)
+                for line in lines
+            ],
+        )
+    return True
+
+
+def _lock_line_pedido(
+    conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int,
+) -> bool:
+    """Lock the pedido of a line about to change, as add_lines does, and set
+    its updated_at. False when the user may not change that line."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE customer_pedidos p SET updated_at = now() FROM customer_pedido_lines l "
+            f"WHERE l.id = %s AND p.id = l.customer_pedido_id AND {_VISIBLE} AND {_EDITABLE}",
+            (line_id, customer_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+def update_line(
+    conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int, line: ParsedLine,
+) -> bool:
+    """Replace the values of one line (added_at stays) of an open or returned
+    pedido. False when nothing changed."""
+    if not _lock_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id):
+        return False
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE customer_pedido_lines SET line_type = %s, plate_type = %s, plate_number = %s, "
+            "plate_to = %s, quantity = %s, city = %s WHERE id = %s",
+            (line.line_type, line.plate_type, line.plate_number, line.plate_to, line.quantity, line.city, line_id),
+        )
+        return cur.rowcount == 1
+
+
+def delete_line(
+    conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int,
+) -> bool:
+    """Delete one line of an open or returned pedido. False when nothing was
+    deleted."""
+    if not _lock_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id):
+        return False
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM customer_pedido_lines WHERE id = %s", (line_id,))
+        return cur.rowcount == 1
+
+
+# --- Transitions -----------------------------------------------------------
+
+
+def submit_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> bool:
+    """Send an open or returned pedido to INGSE. The first submit gives it
+    its number, P- plus at least four digits (P-0001, P-10000); a resend keeps
+    it. False when nothing changed."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            UPDATE customer_pedidos p
+            SET status = %s, submitted_at = now(), submitted_by = %s, updated_at = now(),
+                number = COALESCE(p.number, (
+                    SELECT 'P-' || lpad(n::text, GREATEST(4, length(n::text)), '0')
+                    FROM nextval('customer_pedido_number_seq') AS n
+                ))
+            WHERE p.id = %s AND {_VISIBLE} AND {_EDITABLE}
+            """,
+            (STATUS_SUBMITTED, user_id, pedido_id, customer_id, user_id),
+        )
+        return cur.rowcount == 1
+
+
+def return_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, returned_by: int, return_note: str,
+) -> bool:
+    """Send a submitted pedido with no production order back to the customer
+    to fix. False when nothing changed. A staff action: it takes no
+    customer_id, so a customer endpoint must never call it."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE customer_pedidos SET status = %s, returned_at = now(), returned_by = %s, return_note = %s, "
+            "updated_at = now() WHERE id = %s AND status = %s AND production_order_id IS NULL",
+            (STATUS_RETURNED, returned_by, return_note, pedido_id, STATUS_SUBMITTED),
+        )
+        return cur.rowcount == 1
+
+
+def attend_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, production_order_id: int, attended_by: int,
+) -> bool:
+    """Link a submitted pedido to the production order made from it; its
+    status stays submitted. False when nothing changed (it already has an
+    order, for one). Raises psycopg.errors.UniqueViolation when the order
+    already belongs to another pedido. A staff action: it takes no
+    customer_id, so a customer endpoint must never call it."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE customer_pedidos SET production_order_id = %s, attended_at = now(), attended_by = %s, "
+            "updated_at = now() WHERE id = %s AND status = %s AND production_order_id IS NULL",
+            (production_order_id, attended_by, pedido_id, STATUS_SUBMITTED),
+        )
+        return cur.rowcount == 1
