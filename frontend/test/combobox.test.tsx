@@ -96,6 +96,24 @@ describe("Combobox", () => {
     expect(screen.queryByRole("option", { name: "Ana Gómez" })).not.toBeInTheDocument();
   });
 
+  it("asks again when it reopens with the same text", async () => {
+    const search = vi.fn(async (): Promise<Option[]> => []);
+    setup(search);
+    const input = () => screen.getByPlaceholderText("Buscar");
+    await open();
+    fireEvent.change(input(), { target: { value: "ana" } });
+    await wait(300);
+    fireEvent.keyDown(input(), { key: "Escape" });
+    await wait(0);
+
+    search.mockResolvedValue([OPTIONS[0]]);
+    await open();
+    fireEvent.change(input(), { target: { value: "ana" } });
+    expect(screen.queryByText("Sin resultados")).not.toBeVisible();
+    await wait(300);
+    expect(screen.getByRole("option", { name: "Ana Gómez" })).toBeInTheDocument();
+  });
+
   it("shows the empty text", async () => {
     setup(async () => []);
     await open();

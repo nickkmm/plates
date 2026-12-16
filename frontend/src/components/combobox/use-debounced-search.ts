@@ -29,6 +29,8 @@ export function useDebouncedSearch<Option>(
     return () => {
       stale = true;
       clearTimeout(timer);
+      // Closing forgets the answer too: searching the same text again later asks again.
+      setResult(null);
     };
   }, [enabled, query, debounceMs]);
 
