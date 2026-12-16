@@ -295,6 +295,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/order-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draft an order from an uploaded pedido or an approved declaration, saving nothing */
+        post: operations["order_drafts_api_create_order_draft_order_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders": {
         parameters: {
             query?: never;
@@ -380,6 +397,23 @@ export interface paths {
         get: operations["permissions_api_list_permissions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plate-lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The orders that already hold each plate of an uploaded pedido */
+        post: operations["order_drafts_api_create_plate_lookup_plate_lookups_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -633,17 +667,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * AttendedOrderOut
-         * @description The production order that attended the declaration.
-         */
+        /** AttendedOrderOut */
         AttendedOrderOut: {
             /** Id */
             id: number;
             /** Order Number */
             order_number: string;
-            /** Production Status */
-            production_status: string;
         };
         /**
          * BlankPreparationCreate
@@ -1122,6 +1151,22 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** DeclarationUnusableDetail */
+        DeclarationUnusableDetail: {
+            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * DeclarationUnusableResponse
+         * @description 409 declaration_unusable: `attended_order` is the order that attended
+         *     the declaration, null when it is refused for another reason.
+         */
+        DeclarationUnusableResponse: {
+            error: components["schemas"]["DeclarationUnusableDetail"];
+        };
         /**
          * DuplicatePlateOut
          * @description A plate that already exists (`orders` holding it) or repeats in the
@@ -1522,6 +1567,122 @@ export interface components {
             status: string;
         };
         /**
+         * OrderDraftCustomerOut
+         * @description The fields of OrderCustomerIn, null when unknown.
+         */
+        OrderDraftCustomerOut: {
+            /** Address */
+            address: string | null;
+            /** Document Number */
+            document_number: string | null;
+            /** Document Relation */
+            document_relation: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Email */
+            email: string | null;
+            /** Municipality */
+            municipality: string | null;
+            /** Neighborhood */
+            neighborhood: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Type */
+            type: string | null;
+        };
+        /**
+         * OrderDraftHeaderOut
+         * @description The order-level fields of OrderCreate, null when unknown.
+         */
+        OrderDraftHeaderOut: {
+            /** Client Order Number */
+            client_order_number: string | null;
+            /** Delivery Date */
+            delivery_date: string | null;
+            /** Dispatched By */
+            dispatched_by: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Order Date */
+            order_date: string | null;
+            /** Order Number */
+            order_number: string | null;
+            /** Payment Date */
+            payment_date: string | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Receipt Number */
+            receipt_number: string | null;
+            /** Receipt Type */
+            receipt_type: string | null;
+            /** Received By */
+            received_by: string | null;
+            /** Requested By */
+            requested_by: string | null;
+            /** Tracking Number */
+            tracking_number: string | null;
+        };
+        /**
+         * OrderDraftLineOut
+         * @description The fields of OrderLineIn, null when unknown; `unit_price` in whole
+         *     pesos.
+         */
+        OrderDraftLineOut: {
+            /** City */
+            city: string | null;
+            /**
+             * Line Type
+             * @enum {string}
+             */
+            line_type: "placa" | "rango" | "reposicion" | "anulada_orden" | "muestra" | "placa_anulada";
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Unit Price */
+            unit_price: number | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
+        };
+        /**
+         * OrderDraftOut
+         * @description An order pre-filled from a pedido or a declaration, not saved. With
+         *     the nulls filled in, the header's fields, `customer`, `lines` and
+         *     `declaration_id` are an OrderCreate. `notices` say in Spanish what to
+         *     complete, `existing_orders` already carry the order number, and
+         *     `exempt_plates` are the declaration's plates, which the save doesn't count
+         *     as duplicates.
+         */
+        OrderDraftOut: {
+            customer: components["schemas"]["OrderDraftCustomerOut"];
+            /** Declaration Id */
+            declaration_id: number | null;
+            /** Exempt Plates */
+            exempt_plates: string[];
+            /** Existing Orders */
+            existing_orders: components["schemas"]["ExistingOrderOut"][];
+            header: components["schemas"]["OrderDraftHeaderOut"];
+            /** Lines */
+            lines: components["schemas"]["OrderDraftLineOut"][];
+            /** Notices */
+            notices: string[];
+        };
+        /**
+         * OrderDraftRequest
+         * @description The approved declaration to draft an order from. Declared for the
+         *     contract only: the view checks it by hand.
+         */
+        OrderDraftRequest: {
+            /** Declaration Id */
+            declaration_id: number;
+        };
+        /**
          * OrderLineIn
          * @description One plate line of a new order: `placa` (one plate), `rango` (desde
          *     `plate_number`, hasta `plate_to`), `reposicion`, `anulada_orden`,
@@ -1901,6 +2062,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * PedidoUpload
+         * @description The multipart body of an uploaded pedido: the PDF or Excel (.xlsx),
+         *     recognised by its content. Declared for the contract only: the views read
+         *     the file by hand.
+         */
+        PedidoUpload: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** PermissionList */
         PermissionList: {
             /** Items */
@@ -1934,6 +2108,40 @@ export interface components {
             neighborhood: string;
             /** Phone */
             phone: string;
+        };
+        /** PlateLookupList */
+        PlateLookupList: {
+            /** Items */
+            items: components["schemas"]["PlateLookupOut"][];
+        };
+        /**
+         * PlateLookupOut
+         * @description One plate of the pedido and the live orders that hold it ([] when none).
+         */
+        PlateLookupOut: {
+            /** Orders */
+            orders: components["schemas"]["PlateOrderOut"][];
+            /** Plate Number */
+            plate_number: string;
+        };
+        /**
+         * PlateOrderOut
+         * @description An order that holds the plate, with its production status.
+         */
+        PlateOrderOut: {
+            /** Customer */
+            customer: string;
+            /** Id */
+            id: number;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Production Status */
+            production_status: string;
         };
         /** PlateTypePriceList */
         PlateTypePriceList: {
@@ -3358,6 +3566,85 @@ export interface operations {
             };
         };
     };
+    order_drafts_api_create_order_draft_order_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderDraftRequest"];
+                "multipart/form-data": components["schemas"]["PedidoUpload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDraftOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclarationUnusableResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     orders_api_list_orders_get: {
         parameters: {
             query?: {
@@ -3765,6 +4052,66 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    order_drafts_api_create_plate_lookup_plate_lookups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PedidoUpload"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlateLookupList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
