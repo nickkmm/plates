@@ -1,10 +1,11 @@
-"""The cash summary domain: the JSON API of the daily cash-reconciliation
-report and its PDF (api.py, /api/cash-summary, models in schemas.py) and the
-aggregation behind them (service.py). It has no HTML routes: the screen is
-the Next.js /cash-summary.
+"""The dashboard package: the JSON API of the home screen (api.py,
+/api/dashboard, models in schemas.py) and the composition behind it
+(service.py). It has no HTML routes and no SQL: the screen is the Next.js
+*Inicio* (`/`).
 
-Dependency rule: other code may import app.cash_summary. app.cash_summary
-imports app.shared, app.auth and app.orders (whose service runs the plates
-queries); app.orders never imports app.cash_summary. Stdlib and third-party
-libraries are always fine.
+Dependency rule: no other domain imports app.dashboard, only app/web/app.py,
+which registers it. app.dashboard imports app.shared and the service modules
+of app.orders, app.production, app.cash_summary, app.declarations,
+app.inventory and app.pricing, never their repositories. Stdlib and
+third-party libraries are always fine.
 """
