@@ -28,12 +28,15 @@ JSON APIs are in [`WEB.md`](WEB.md).
 
 It also covers the orders domain, `app/orders/`: the ingestion pipeline
 (`app/orders/service.py`), the pedido parsers (`app/orders/pdf_extract.py`,
-`app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`) and the
+`app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`), the order
+drafts and plate lookups (`app/orders/drafts.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). Its routes (`app/orders/routes/`: `ingest.py`,
-`records.py`, `review.py`) and its JSON API (`app/orders/api.py`,
-`/api/orders`, models in `app/orders/schemas.py`) are in [`WEB.md`](WEB.md),
-"Orders endpoints".
+`records.py`, `review.py`) and its JSON APIs (`app/orders/api.py`,
+`/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
+`/api/plate-lookups`, models in `app/orders/schemas.py`) are in
+[`WEB.md`](WEB.md), "Orders endpoints" and "Order draft and plate lookup
+endpoints".
 
 It also covers the declarations domain, `app/declarations/`: the submission
 and review rules (`app/declarations/service.py`), the printable PDF
@@ -148,7 +151,7 @@ reaches `process_rows`.
 |---|---|
 | `PdfExtractError` | Exception with a Spanish message ("this is not a readable order") — never lets a bad PDF bring the app down with a 500. |
 | `ParsedLine` | One line of the plate table: `line_type` (`"placa"`/`"rango"`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`. |
-| `ParsedPedido` | Header (`order_number`, `order_date`, `requested_by`) + `lines`; `.to_rows()` converts to `ExtractedRow`, warning in Spanish which header field is missing if it is incomplete — the plate lines are never held hostage by a bad header. **Phase 4** added 10 more fields, all raw text with no business interpretation (`customer_document_number`, `tracking_number`, `client_order_number`, `delivery_date`, `payment_date`, `dispatched_by`, `customer_phone`, `received_by`, `payment_method`, `notes`) — mapping vocabularies (`normalize_choice`) and deciding what is required is the job of `app/orders/routes/ingest.py::_form_from_pedido`, not of this module. |
+| `ParsedPedido` | Header (`order_number`, `order_date`, `requested_by`) + `lines`; `.to_rows()` converts to `ExtractedRow`, warning in Spanish which header field is missing if it is incomplete — the plate lines are never held hostage by a bad header. **Phase 4** added 10 more fields, all raw text with no business interpretation (`customer_document_number`, `tracking_number`, `client_order_number`, `delivery_date`, `payment_date`, `dispatched_by`, `customer_phone`, `received_by`, `payment_method`, `notes`) — mapping vocabularies (`normalize_choice`) and deciding what is required is the job of `app/orders/drafts.py::draft_from_pedido`, not of this module. |
 | `parse_order_date(value)` | Tries ISO, then numeric day-first (Colombian convention), then Spanish month names; returns `None` instead of guessing. |
 | `parse_pedido_pdf(source)` | Main parser: extracts tables from all pages, locates the `ITEM \| PLACA \| ...` header row, reads the fields above (`_find_header_value`), and parses the lines below up to the `TOTAL PEDIDO` row. |
 | `extract_rows_from_pdf(source)` | Shortcut: `parse_pedido_pdf(source).to_rows()` for non-interactive callers. The web flow uses `parse_pedido_pdf` directly so it can tolerate a partial header and let the person fill in what is missing. |
@@ -163,7 +166,19 @@ to text and passes them to `pdf_extract.parse_pedido_rows` (the same label logic
 |---|---|
 | `parse_pedido_rows(rows)` (in `pdf_extract.py`) | Shared core: finds the header, the header and footer fields, and the lines. `parse_pedido_pdf` = PDF tables + this core. |
 | `parse_pedido_xlsx(source)` | Validates that it is a real `.xlsx` (zip with `xl/workbook.xml`, cap of 50 MB uncompressed and 1000 entries: the file comes from outsiders), opens it with `openpyxl` read-only (`data_only`, max. 500 rows × 40 columns) and uses the first sheet that has the plate table (ignores auxiliary sheets such as the template v3's hidden `LISTAS`). Dates → ISO, `1117521679.0` → `"1117521679"`. |
-| `parse_uploaded_pedido(data)` | Single entry point for the routes: decides by content (`%PDF` → PDF; `PK` zip → xlsx; old `.xls` → "save it as .xlsx"; anything else → error). Always `PdfExtractError` with a Spanish message. |
+| `parse_uploaded_pedido(data)` | Decides by content (`%PDF` → PDF; `PK` zip → xlsx; old `.xls` → "save it as .xlsx"; anything else → error). `PdfExtractError` with a Spanish message. |
+| `read_uploaded_pedido(data, logger)` | Single entry point for the pages and the JSON API: `parse_uploaded_pedido`, with an unexpected parser failure logged and raised as a `PdfExtractError`, and the characters PostgreSQL can't store (NUL, lone surrogates) dropped from every text. |
+
+### Order drafts and plate lookups (`drafts.py`)
+
+What a pedido or a declaration says, before anything is saved. Shared by the
+Jinja pages and the JSON API; everything takes `conn` and only reads.
+
+| Function | What it does |
+|---|---|
+| `draft_from_pedido(conn, pedido)` | A `ParsedPedido` as a `PrefilledOrder`: header, customer, lines, the Spanish notices for what is missing or ambiguous (left `None`, never guessed) and `existing_orders`, the orders already using its number. |
+| `draft_from_declaration(conn, declaration_id)` | An approved declaration as a `PrefilledOrder`, one line per card with the current tariff, plus its `exempt_plates` (`service.declaration_plates`, the rule `create_order` uses). Raises `DeclarationNotFoundError` / `DeclarationUnusableError`. |
+| `lookup_plates(conn, pedido)` | One `PlateLookup` per distinct real plate, in document order and with both ends of a range: `matches` are the rows of `find_orders_for_plate`, `orders` the same with each order once. |
 
 **The hardest parts to understand:**
 
@@ -325,7 +340,7 @@ confirm_order_duplicate=False, confirm_duplicate=False, replace=False) ->
 CreatedOrder`. `draft` is an `OrderDraft` (the header, a `DraftCustomer` and
 `DraftLine`s, as typed). It runs on the caller's `conn`, never commits, and
 stops at the first failing check with nothing written: the declaration
-(`check_declaration`, also used by the `GET /ingest` prefill), the customer's
+(`usable_declaration`, also used by the declaration drafts), the customer's
 document type and number, the header (`_header_values`, also used by
 `update_order`), the payment method and each line's rules, at least one line; then
 either `replace_order` (with `replace`) or the order-number collision check,

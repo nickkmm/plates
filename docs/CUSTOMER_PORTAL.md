@@ -104,7 +104,7 @@ for the walk-in, one-to-one customer.
   from the tariff.
 - **Crear pedido** opens the point of sale prefilled with the lines and
   header, exactly as uploading a pedido PDF does today
-  (`ingest._form_from_pedido`), carrying the portal pedido's id the way
+  (`app.orders.drafts.draft_from_pedido`), carrying the portal pedido's id the way
   `declaration_id` is carried today. Saving the order sets the portal
   pedido's `production_order_id`: it becomes *Atendido*.
 - **Devolver para corregir** asks what to fix; the pedido goes back to the
