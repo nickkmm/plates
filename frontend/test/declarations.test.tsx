@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/toaster";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { type Declaration, DeclarationsScreen } from "@/features/declarations";
 import { SessionProvider } from "@/lib/auth";
 
@@ -275,6 +276,41 @@ describe("the review", () => {
     fireEvent.keyDown(note, { key: "a" });
     fireEvent.keyDown(note, { key: "r" });
     fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+    expect(patches).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("ignores the shortcuts in the Motivo list, open or closed", async () => {
+    mockApi();
+    renderScreen("?declaration=1");
+    await heading(1);
+    const trigger = screen.getByRole("combobox", { name: "Motivo" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "a" });
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list).toContainElement(document.activeElement as HTMLElement));
+    fireEvent.keyDown(document.activeElement!, { key: "a" });
+    fireEvent.keyDown(document.activeElement!, { key: "r" });
+    expect(patches).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("ignores the shortcuts in an open menu", async () => {
+    mockApi();
+    renderScreen("?declaration=1");
+    await heading(1);
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuTrigger>ana</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Cerrar sesión</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    const item = await screen.findByRole("menuitem", { name: "Cerrar sesión" });
+    fireEvent.keyDown(item, { key: "a" });
+    fireEvent.keyDown(item, { key: "r" });
     expect(patches).toEqual([]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

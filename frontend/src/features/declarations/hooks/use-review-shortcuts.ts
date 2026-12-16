@@ -10,13 +10,14 @@ type Shortcuts = {
 };
 
 // Typing never triggers a shortcut, and neither does a key inside a dialog
-// (the reject dialog, a photo zoom, the palette or the mobile menu).
+// (the reject dialog, a photo zoom, the palette or the mobile menu) or in a
+// dropdown (the Motivo select, the user menu), where letters jump to an option.
 function ignored(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.defaultPrevented) return true;
   const target = event.target;
   if (!(target instanceof Element)) return false;
   if (target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return true;
-  return target.closest("[role='dialog'], [role='alertdialog']") !== null;
+  return target.closest("[role='dialog'], [role='alertdialog'], [role='listbox'], [role='menu'], [role='combobox']") !== null;
 }
 
 // A approves and R opens the reject dialog, on the open pending declaration.

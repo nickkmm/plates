@@ -536,8 +536,9 @@ answers the old `/declaraciones` with a 301, and the old detail
   "Reasignar esta tarjeta" boxes at once, with no confirmation and no
   *Deshacer* (the API can't undo a review). *Rechazar* (`R`) opens a dialog
   that requires *Motivo del rechazo*. The shortcuts work only on a pending
-  declaration, never while typing, inside a dialog, with a modifier key or
-  during a save.
+  declaration, never while typing, inside a dialog, with the focus in a
+  dropdown or menu (*Motivo*, the user menu), with a modifier key or during a
+  save.
 - **Auto-advance:** after a review, the pending declaration after it in the
   list that was on screen opens, else the first other pending one, else
   "No quedan declaraciones por revisar" (`nextPendingId` in `schemas.ts`).
