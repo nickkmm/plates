@@ -42,6 +42,12 @@ and review rules (`app/declarations/service.py`), the printable PDF
 screens; `public_routes.py`, `public_api.py`, `submission.py` and
 `antispam.py` for the public form) are in [`WEB.md`](WEB.md).
 
+It also covers the customer portal domain, `app/portal/`: the state rules of
+the customer pedidos (`app/portal/service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL
+(`app/portal/repository.py`). It has no routes or API yet (see
+[`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)).
+
 ## Full ingestion pipeline
 
 ```mermaid
@@ -402,10 +408,10 @@ and `roles.py`, re-exported by its `__init__.py`), and is called as
 The SQL for `production_orders`, `plates`, `customers`, `ownership_cards`, `plate_type_prices`,
 `blank_preparations`, `inventory_categories`,
 `production_orders.production_status`, `production_order_events`,
-`declarations` and `declaration_cards` lives in
-the orders, customers, pricing, inventory, production and declarations domains (`app/orders/`,
+`declarations`, `declaration_cards`, `customer_pedidos` and `customer_pedido_lines` lives in
+the orders, customers, pricing, inventory, production, declarations and portal domains (`app/orders/`,
 `app/customers/`, `app/pricing/`, `app/inventory/`, `app/production/`,
-`app/declarations/`, each with its routes). Code outside a domain calls it through the module, as
+`app/declarations/`, each with its routes, and `app/portal/`, with none yet). Code outside a domain calls it through the module, as
 `orders_repository.<function>(conn, ...)`, `customers_repository.<function>(conn, ...)`,
 `pricing_repository.<function>(...)`, `inventory_repository.<function>(...)`,
 `production_repository.<function>(...)` and
@@ -425,6 +431,7 @@ packages, each re-exported by its `__init__.py`.
 | `app/inventory/repository.py` | `blank_preparations`/`inventory_categories`: `insert_blank_preparation`, `recent_blank_preparations`, `recalc_inventory`, `inventory_view`, `ornamental_count`. Its rules (the stock overview and what a valid Alistamiento is) are in `app/inventory/service.py`, which the JSON API (`app/inventory/api.py`, see [`WEB.md`](WEB.md), "Inventory endpoints") calls. |
 | `app/production/repository.py` | `production_orders.production_status`/`production_order_events` — see details below. |
 | `app/declarations/repository.py` (Phase 3 declarations) | Read/write of `declarations` and `declaration_cards` — see details below. |
+| `app/portal/repository.py` | Read/write of `customer_pedidos` and `customer_pedido_lines` — see details below. |
 
 Connection config from environment variables (`DB_HOST` default `"db"` —
 **never use that default in Docker Compose**, see
@@ -617,6 +624,41 @@ Flow: **all declarations arrive as «Por revisar» (pending review)**; the point
 must **never** show them to the anonymous person submitting (nor anything about the previous owner or
 the manufacturing date); only "Recibimos tu declaración" (We received your declaration).
 
+### `app/portal/repository.py` (customer pedidos)
+
+Data layer only. Every customer-side function takes the caller's
+`customer_id` (and `user_id`, except `list_sent_pedidos`) and applies them in the SQL: an `open`
+pedido exists only for the user who created it, the rest for every user of
+the customer, and a pedido the caller may not see behaves like one that
+doesn't exist. Only `return_pedido` and `attend_pedido`, the staff actions,
+take no `customer_id`. Every write returns whether it changed something and
+sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
+
+| Function | What it does |
+|---|---|
+| `create_open_pedido(conn, *, customer_id, user_id)` | Creates the user's open pedido and returns its `id`. `UniqueViolation` when they already have one. |
+| `get_open_pedido(conn, *, customer_id, user_id)` / `get_pedido(conn, pedido_id, *, customer_id, user_id)` | `CustomerPedidoRecord` or `None`. |
+| `list_sent_pedidos(conn, *, customer_id)` | Every pedido of the customer except the open ones, last sent first. |
+| `update_payment_method(...)` | Only while `open` or `returned`. |
+| `delete_open_pedido(...)` | Deletes the user's open pedido and its lines. |
+| `list_lines(...)`, `add_lines(..., lines)`, `update_line(conn, line_id, ..., line)`, `delete_line(conn, line_id, ...)` | The lines, from `ParsedLine` values. The writes work only while `open` or `returned`, and lock the pedido first, so a submit at the same time can't let a late edit through. |
+| `submit_pedido(conn, pedido_id, *, customer_id, user_id)` | `open`/`returned` → `submitted`. The first submit assigns the number; a resend keeps it. |
+| `return_pedido(conn, pedido_id, *, returned_by, return_note)` | `submitted` with no order → `returned`. |
+| `attend_pedido(conn, pedido_id, *, production_order_id, attended_by)` | Links a `submitted` pedido with no order to its production order. |
+
+### `app/portal/service.py` (customer pedido state rules)
+
+Pure rules, no Flask or database. `pedido_state(status, production_order_id)`
+derives the state (`open`, `submitted`, `returned` or `attended`), and
+`check_transition(from_state, to_state)` raises `InvalidTransitionError` (a
+`ValueError` with a Spanish message) for anything but `open` → `submitted`,
+`submitted` → `returned`, `returned` → `submitted` and `submitted` →
+`attended`. Deleting the linked order makes an attended pedido `submitted`
+again (`ON DELETE SET NULL`).
+
+`app/portal/` imports only `app/orders/` and `app/shared/`, and no other
+package imports it.
+
 ### `app/auth/repository/users.py` (Phase 2)
 
 Real backend of the login — replaces the `AUTH_USERS`/`AUTH_ROLES` env vars.
@@ -645,7 +687,7 @@ user management screen.
 ### `app/auth/permissions.py` (permission catalog)
 
 Pure Python, no Flask or database. `PERMISSIONS` is the ordered tuple
-of the 13 `(code, label)` pairs: the code is an English identifier
+of the 14 `(code, label)` pairs: the code is an English identifier
 (`orders.capture`, `records.view`, `users.manage`, ...) stored
 in `role_permissions.permission`, and the label is the Spanish text
 that staff will see. `PERMISSION_CODES` is the `frozenset` of those codes and
@@ -655,7 +697,7 @@ table (same codes, labels and order; see
 code requires a new migration and an entry in the tuple.
 
 `effective_permissions(roles, stored)` returns the real permissions of a
-user with those roles: if `ADMIN_ROLE` is among them, always all 13
+user with those roles: if `ADMIN_ROLE` is among them, always all 14
 codes (regardless of what is stored, so no admin is left without
 access to a new permission); otherwise, the stored codes that still
 exist in the catalog (unknown ones are discarded). `stored` is the

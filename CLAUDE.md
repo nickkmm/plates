@@ -137,6 +137,12 @@ plates is the internal plate-production and point-of-sale app for INGSE
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
   downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+- `app/portal/`: the base of the customer portal, with no routes or API yet:
+  the customer pedido state rules (`service.py`) and the SQL of
+  `customer_pedidos` and `customer_pedido_lines` (`repository.py`, every
+  customer-side query filtered by `customer_id`). It imports only
+  `app/orders/` and `app/shared/`, and no other package imports it; see
+  `docs/CUSTOMER_PORTAL.md`.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates

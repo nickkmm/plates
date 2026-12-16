@@ -87,6 +87,12 @@ the review list, detail and update beside the file downloads), the printable PDF
 `app/production/`, and the routes import `app.web.csrf` until phase 6. Its
 templates stay in `app/web/templates/`.
 
+The customer portal domain, `app/portal/`, has only its base: the customer
+pedido state rules (`service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL (`repository.py`), with no
+routes or API yet. It imports `app/shared/` and `app/orders/`, and no other
+package imports it. See [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md).
+
 This is what lets the historical Excel migration (`app/migrate.py`) reuse
 exactly the same normalization and duplicate detection that the web form
 uses — a single path for validating business rules, not two parallel

@@ -22,6 +22,11 @@ describe("groupPermissions", () => {
     ]);
   });
 
+  it("puts the customer pedidos under Ventas", () => {
+    const review = { code: "customer_pedidos.review", label: "Revisar pedidos de clientes" };
+    expect(groupPermissions([review])).toEqual([{ label: "Ventas", permissions: [review] }]);
+  });
+
   it("puts an unknown prefix under Otros, last, and leaves empty groups out", () => {
     const groups = groupPermissions([
       { code: "reports.view", label: "Ver informes" },
