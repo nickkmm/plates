@@ -13,10 +13,10 @@ type KpiTileProps = { label: string; value: string; danger?: boolean; children: 
 
 function KpiTile({ label, value, danger = false, children }: KpiTileProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4">
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card px-4 pt-4 pb-1">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className={cn("text-xl font-semibold break-words tabular-nums sm:text-2xl", danger && "text-danger")}>{value}</dd>
-      <dd className="-mb-3 flex min-h-11 items-center text-sm text-muted-foreground">{children}</dd>
+      <dd className="flex min-h-11 items-center text-sm text-muted-foreground">{children}</dd>
     </div>
   );
 }
