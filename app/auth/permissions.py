@@ -29,6 +29,7 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("pricing.manage", "Editar precios"),
     ("customers.manage", "Gestionar clientes"),
     ("users.manage", "Gestionar usuarios y roles"),
+    ("customer_pedidos.review", "Revisar pedidos de clientes"),
 )
 
 PERMISSION_CODES: frozenset[str] = frozenset(code for code, _ in PERMISSIONS)
