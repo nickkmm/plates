@@ -104,6 +104,29 @@ describe("Combobox", () => {
     expect(screen.getByText("Sin resultados")).toBeInTheDocument();
   });
 
+  it("says a search failed and offers no creation", async () => {
+    const creating = { createLabel: (query: string) => `Crear "${query}"`, onCreate: vi.fn() };
+    setup(async () => Promise.reject(new Error("down")), { ...creating, errorText: "No pudimos buscar." });
+    await open();
+    fireEvent.change(screen.getByPlaceholderText("Buscar"), { target: { value: "Luis" } });
+    await wait(300);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("No pudimos buscar.");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(screen.getByText("Sin resultados")).not.toBeVisible();
+  });
+
+  it("shows the field's error and tells when focus leaves it closed", () => {
+    const onBlur = vi.fn();
+    setup(async () => [], { id: "person", error: "Elige una persona.", required: true, onBlur });
+
+    expect(trigger()).toHaveAttribute("id", "person");
+    expect(trigger()).toHaveAccessibleDescription("Elige una persona.");
+    expect(trigger()).toHaveAttribute("aria-required", "true");
+    fireEvent.blur(trigger());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
   it("selects with ArrowDown and Enter", async () => {
     const { onChange } = setup(async () => OPTIONS);
     await open();
