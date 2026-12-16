@@ -15,7 +15,7 @@ import { WallDisplay } from "@/features/production/components/wall-display";
 import { useBoardActions, useBoardState } from "@/features/production/context/production-board-context";
 import { useDebouncedText } from "@/features/production/hooks/use-debounced-text";
 import type { ProductionOrderSummary } from "@/features/production/schemas";
-import { PRODUCTION_URL_STATE } from "@/features/production/url-state";
+import { linkedFilterLabel, PRODUCTION_URL_STATE, statusAndDateFilters } from "@/features/production/url-state";
 import { useSession } from "@/lib/auth";
 import { todayInBogota } from "@/lib/dates";
 
@@ -36,12 +36,13 @@ export function ProductionContent() {
 
   const wall = params.display === "wall";
   const range = params.from && params.to ? { from: params.from, to: params.to } : null;
-  const filtered = params.q !== "" || params.customer !== "" || range !== null;
+  const linkedFilter = linkedFilterLabel(params);
+  const filtered = params.q !== "" || params.customer !== "" || range !== null || linkedFilter !== null;
+  const today = todayInBogota();
   const list = useProductionOrders(
-    { q: params.q, customer: params.customer, delivery_from: range?.from, delivery_to: range?.to },
+    { q: params.q, customer: params.customer, ...statusAndDateFilters(params, range, today) },
     { background: wall },
   );
-  const today = todayInBogota();
 
   // The last opened order stays mounted while the panel closes.
   const [shownOrder, setShownOrder] = useState(params.order);
@@ -50,7 +51,7 @@ export function ProductionContent() {
   const clearFilters = () => {
     setSearch("");
     setCustomer("");
-    void setParams({ q: null, customer: null, from: null, to: null });
+    void setParams({ q: null, customer: null, from: null, to: null, status: null, overdue: null });
   };
   const forward = (order: ProductionOrderSummary) =>
     order.status === "ready" ? setDeliveringId(order.id) : move.mutate({ order, type: "advance" });
@@ -91,6 +92,8 @@ export function ProductionContent() {
         onCustomerChange={setCustomer}
         range={range}
         onRangeChange={(next) => void setParams({ from: next.from, to: next.to })}
+        linkedFilter={linkedFilter}
+        onRemoveLinkedFilter={() => void setParams({ status: null, overdue: null })}
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         onClear={clearFilters}
