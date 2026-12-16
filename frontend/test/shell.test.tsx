@@ -137,7 +137,8 @@ describe("app shell", () => {
     expect(await within(dialog).findByText("Sin resultados.")).toBeInTheDocument();
   });
 
-  it("logs out through the API and then loads /login", async () => {
+  it("logs out through the API, removes the order draft and then loads /login", async () => {
+    window.localStorage.setItem("orders.draft", "{}");
     mockApi(["records.view"]);
     renderShell();
 
@@ -147,9 +148,11 @@ describe("app shell", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
     const logout = requests.find((request) => new URL(request.url).pathname === "/api/auth/logout");
     expect(logout?.method).toBe("POST");
+    expect(window.localStorage.getItem("orders.draft")).toBeNull();
   });
 
-  it("stays on the page with a toast when the logout fails", async () => {
+  it("stays on the page with a toast, and keeps the draft, when the logout fails", async () => {
+    window.localStorage.setItem("orders.draft", "{}");
     mockApi(["records.view"], () => json(500, { error: { code: "internal", message: "x" } }));
     renderShell();
 
@@ -158,6 +161,7 @@ describe("app shell", () => {
 
     expect(await screen.findByText("No pudimos cerrar la sesión. Inténtalo de nuevo.")).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("orders.draft")).toBe("{}");
   });
 
   it("keeps the sidebar collapsed in localStorage across a reload", async () => {
