@@ -326,8 +326,8 @@ CreatedOrder`. `draft` is an `OrderDraft` (the header, a `DraftCustomer` and
 `DraftLine`s, as typed). It runs on the caller's `conn`, never commits, and
 stops at the first failing check with nothing written: the declaration
 (`check_declaration`, also used by the `GET /ingest` prefill), the customer's
-document type and number, the header (`_validate_order_header`, also used by
-/records), the payment method and each line's rules, at least one line; then
+document type and number, the header (`_header_values`, also used by
+`update_order`), the payment method and each line's rules, at least one line; then
 either `replace_order` (with `replace`) or the order-number collision check,
 the plate duplicate check (the declaration's own plates exempt) and
 `process_rows`; finally the declaration is linked to the id this call
@@ -339,6 +339,32 @@ in). Each refusal is its own exception (`OrderValidationError` with
 `log_created_order` writes the one log line both doors share. The
 customer fields go through `customer_fields` (`normalize_choice` and
 `app.customers.service.apply_type_rules`).
+
+**`update_order` and `delete_order`, the only ways to edit or delete a
+saved order**, shared by the Jinja `/records/<id>/save` and `/records/delete`
+and by `PUT` and `DELETE /api/orders/{order_id}`. Both run on the caller's
+`conn`, never commit, and raise `OrderNotFoundError` for an unknown order
+before any other check:
+
+- `update_order(conn, order_id, edit) -> UpdatedOrder` takes an `OrderEdit`
+  (the header, `is_voided` and `OrderEditLine`s with an optional plate `id`,
+  as typed). Every check runs before the first write and the first failure
+  raises `OrderValidationError`: the header (`payment_method` is optional
+  here), then each line: an `id` that is not a plate of this order, a repeated
+  `id`, a blank type on a line with an `id` (a new line with a blank type is
+  skipped) and the plate formats. Then it resolves the customer by name only,
+  writes the header, deletes the plates missing from the lines, updates or
+  inserts each line after `normalize_row` and recalculates the inventory. An
+  existing plate's price follows only the re-snapshot rule of
+  `update_plate_full`; a new plate keeps the price sent or takes the current
+  tariff, and is flagged when it is a possible duplicate, never blocked.
+  Saving a reposición row without a real number still clears its
+  `is_batch_replacement`, because no line carries that mark.
+  `log_updated_order` writes the one log line both doors share.
+- `delete_order(conn, order_id)` raises `OrderDeliveredError` when
+  `production_service.has_delivery` is true; otherwise it deletes the order
+  with its plates (its production events cascade, its declaration is unlinked)
+  and recalculates the inventory.
 
 **The orders JSON API's reads** (`app/orders/api.py`, see [`WEB.md`](WEB.md),
 "Orders endpoints") also live here, each taking `conn` like the rest:
@@ -476,7 +502,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 
 | Function | What it does |
 |---|---|
-| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`) and `record_save` call this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `app/orders/routes/ingest.py` calls it with the attributes typed in the "cliente" fieldset. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
+| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`/`update_order`) calls this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `app/orders/routes/ingest.py` calls it with the attributes typed in the "cliente" fieldset. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
 | `get_customer(conn, customer_id)` / `get_customer_by_name(conn, name)` | Point lookups. |
 | `list_customers(conn)` | All customers, alphabetical — embedded whole as JSON in `ingest.html` (Phase 3) so the JS auto-fills the customer fieldset when a typed name matches, same pattern as `distinct_requested_by`/`distinct_cities` (this app has no AJAX endpoints); also used by `GET /api/customers` (through `service.search_customers`). |
 | `update_customer(conn, customer_id, *, name, type, document_type, ...)` | REAL overwrite, no `COALESCE` — unlike `resolve_or_create_customer`, this one does replace (or delete, if `None` is passed) an attribute the customer already had. It is the only function that can do so (including `address`/`neighborhood`/`municipality`; `transit_license` no longer exists in `customers`); it is used exclusively by `PATCH /api/customers/<id>` (the Next.js `/customers` screen), the admin screen for manually correcting a mistyped value or completing one of the 191 customers from the historical backfill. No uniqueness pre-check on `name` — a rename that collides with another existing customer raises `psycopg.errors.UniqueViolation`, which the service turns into a 409 `customer_name_exists` with a Spanish message instead of a 500. The service (`app/customers/service.py::update_customer`) validates the merged customer first: a `document_number` with no `document_type` is refused (`CustomerValidationError` on `document_type`, "Elige el tipo de documento para este número."); a type with no number is allowed. |
@@ -805,8 +831,8 @@ same colour; `UploadError` with a Spanish message otherwise).
 `advance_order` is unchanged; it no longer reaches `delivered` from any
 screen, since the Jinja board that delivered unsigned is retired and the API's
 `/events` answers `signature_required` for an advance from `ready`. `has_delivery(conn, order_id)` (any row, active or voided) is
-what `app/orders` calls before deleting an order: `records_delete` and
-`replace_order` (which raises `OrderDeliveredError`) refuse such an order
+what `app/orders/service.py` calls before deleting an order: `delete_order` and
+`replace_order` refuse such an order by raising `OrderDeliveredError`
 with `MSG_DELIVERED_WITH_SIGNATURE` («Este pedido ya se entregó con firma; no
 se puede eliminar.»).
 

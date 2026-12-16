@@ -134,7 +134,7 @@ def insert_plate(conn: psycopg.Connection[DictRow], *, order_id: int, row: Extra
     ownership_card_id is NOT taken from `row`: it is resolved here from the
     order's customer type and the plate (see
     ownership_cards.card_id_for_order_plate), so every insert path
-    (ingestion, replace_order, record_save) applies the same rule.
+    (ingestion, replace_order, update_order) applies the same rule.
     """
     with conn.cursor() as cur:
         card_id = card_id_for_order_plate(

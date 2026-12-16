@@ -42,9 +42,10 @@ for the Next.js /inventory screen (/inventory is no longer a Flask route).
 app/declarations/api.py serves /api/declarations: the staff review list,
 detail and update (approve, reject, notarized) and the declaration file
 downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
-app/orders/api.py serves the read-only orders API under /api/orders (list,
-detail and Excel export). app/dashboard/api.py serves /api/dashboard for the
-Next.js home screen *Inicio* (`/`), each block only with its permission.
+app/orders/api.py serves the orders API under /api/orders (list, detail,
+Excel export, creation, edit and deletion). app/dashboard/api.py serves
+/api/dashboard for the Next.js home screen *Inicio* (`/`), each block only
+with its permission.
 
 All routes except /logout, /healthz, /declaracion,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
