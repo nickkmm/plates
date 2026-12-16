@@ -13,7 +13,8 @@ export function replacementText(orderNumber: string, orders: readonly OrderSumma
     (order) =>
       `el pedido ${order.order_number} de ${order.customer} del ${formatDate(order.order_date)}, con ${plateCountText(order.plate_count)}`,
   );
-  return `Se borra para siempre ${names.join("; y ")}. Este pedido queda en su lugar. No se puede deshacer.`;
+  const verb = orders.length === 1 ? "Se borra" : "Se borran";
+  return `${verb} para siempre ${names.join("; ")}. Este pedido queda en su lugar. No se puede deshacer.`;
 }
 
 function ReplaceOrderConfirm({ orderNumber }: { orderNumber: string }) {
