@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import psycopg
@@ -417,6 +417,58 @@ def cash_summary_buckets(
             {"missing_label": missing_label, "desde": desde, "hasta": hasta},
         )
         return cur.fetchall()
+
+
+def cash_summary_order_count(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> int:
+    """How many orders of [desde, hasta] have at least one plate in
+    cash_summary_buckets (neither voided nor annulled, priced or not)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT count(DISTINCT o.id) AS n
+            FROM plates p
+            JOIN production_orders o ON o.id = p.order_id
+            WHERE o.order_date BETWEEN %(desde)s AND %(hasta)s
+              AND p.is_voided = false
+              AND p.is_plate_annulled = false
+            """,
+            {"desde": desde, "hasta": hasta},
+        )
+        row = cur.fetchone()
+        assert row is not None, "an aggregate without GROUP BY always yields a row"
+        return int(row["n"])
+
+
+def plates_registered_by_day(
+    conn: psycopg.Connection[DictRow], *, since: datetime, until: datetime
+) -> dict[date, int]:
+    """{Colombia day: summed quantity} of the plates entered in [since, until)
+    (naive UTC), voided and annulled ones left out; a day with none is absent."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT (p.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Bogota')::date AS day,
+                   SUM(p.quantity) AS total_qty
+            FROM plates p
+            WHERE p.created_at >= %s AND p.created_at < %s
+              AND p.is_voided IS NOT TRUE AND p.is_plate_annulled IS NOT TRUE
+            GROUP BY day
+            """,
+            (since, until),
+        )
+        return {row["day"]: int(row["total_qty"]) for row in cur.fetchall()}
+
+
+def count_possible_duplicates(conn: psycopg.Connection[DictRow]) -> int:
+    """How many plates review_rows lists."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT count(*) AS n FROM plates p JOIN production_orders o ON o.id = p.order_id "
+            "WHERE p.is_possible_duplicate = true"
+        )
+        row = cur.fetchone()
+        assert row is not None, "an aggregate without GROUP BY always yields a row"
+        return int(row["n"])
 
 
 def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:

@@ -1,7 +1,7 @@
 """Who the request's user is and what they may open, from the access token.
 
 Every protected route is decorated with @permission_required("<code>") (or
-@authenticated for `/` alone). Both read only the `access_token` cookie: a
+@authenticated for `/` and `/api/dashboard` alone). Both read only the `access_token` cookie: a
 JWT of app/shared/tokens.py whose claims carry the user id, the username and
 the effective permissions computed at login or refresh. Nothing here reads the
 database, so a deactivation or a role change takes effect when the user's
@@ -124,8 +124,10 @@ def _refuse() -> Response:
 
 
 def authenticated(view: View) -> View:
-    """Any valid access token, whatever its permissions. Only for `/`,
-    which itself decides where (or whether) the user may go."""
+    """Any valid access token, whatever its permissions. Only for `/`, which
+    itself decides where (or whether) the user may go, and for
+    `/api/dashboard`, which computes only the blocks the token's permissions
+    open."""
 
     @wraps(view)
     def wrapped(*args: Any, **kwargs: Any) -> Any:

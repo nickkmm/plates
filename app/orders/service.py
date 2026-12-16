@@ -38,7 +38,7 @@ import io
 import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -1114,6 +1114,33 @@ def cash_summary_buckets(
     """The cuadre de caja buckets of [desde, hasta], for app/cash_summary/service.py
     (orders_repository.cash_summary_buckets)."""
     return orders_repository.cash_summary_buckets(conn, desde=desde, hasta=hasta, missing_label=missing_label)
+
+
+def cash_summary_order_count(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> int:
+    """How many orders the cuadre de caja of [desde, hasta] includes, for
+    app/cash_summary/service.py (orders_repository.cash_summary_order_count)."""
+    return orders_repository.cash_summary_order_count(conn, desde=desde, hasta=hasta)
+
+
+def plates_by_day(conn: psycopg.Connection[DictRow], *, today: date, days: int) -> list[tuple[date, int]]:
+    """(day, plates) for the `days` Colombia days ending `today`, oldest first
+    and zeros included, by when the plates were entered (not by order date)."""
+    first = today - timedelta(days=days - 1)
+    counts = orders_repository.plates_registered_by_day(
+        conn, since=production_service.bogota_day_start(first),
+        until=production_service.bogota_day_start(today + timedelta(days=1)),
+    )
+    return [(day, counts.get(day, 0)) for day in (first + timedelta(days=n) for n in range(days))]
+
+
+def count_possible_duplicates(conn: psycopg.Connection[DictRow]) -> int:
+    """How many plates wait in the duplicates review (/review)."""
+    return orders_repository.count_possible_duplicates(conn)
+
+
+def latest_created_orders(conn: psycopg.Connection[DictRow], limit: int) -> list[orders_repository.CreatedOrderRow]:
+    """The latest orders entered, newest first, with who entered them."""
+    return orders_repository.latest_created_orders(conn, limit)
 
 
 def unpriced_plates(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> list[DictRow]:

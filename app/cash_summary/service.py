@@ -152,6 +152,12 @@ def build_cash_summary(conn: psycopg.Connection[DictRow], *, desde: date, hasta:
     return CashSummary(days=days, missing_price=missing_price, grand_total=grand_total)
 
 
+def order_count(conn: psycopg.Connection[DictRow], *, desde: date, hasta: date) -> int:
+    """How many orders build_cash_summary includes: those with at least one
+    plate neither voided nor annulled; an unpriced plate still counts its order."""
+    return orders_service.cash_summary_order_count(conn, desde=desde, hasta=hasta)
+
+
 def _parse_day(raw: str | None, message: str) -> date:
     """One end of the range: today in Bogota when blank, else exactly YYYY-MM-DD."""
     value = (raw or "").strip()

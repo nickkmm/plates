@@ -241,3 +241,56 @@ class TestCountByProductionStatus:
         assert production_repository.count_by_production_status(db_conn) == {
             "pending": 0, "in_progress": 0, "ready": 0, "delivered": 0,
         }
+
+    def test_delivered_since_keeps_only_the_orders_delivered_from_then_on(self, db_conn):
+        since = datetime(2026, 11, 26, 5)
+        for number, moment in (("1", since), ("2", datetime(2026, 11, 26, 4, 59))):
+            order_id = _order(db_conn, number, status="delivered")
+            db_conn.execute(
+                "INSERT INTO production_order_events (order_id, from_status, to_status, created_at) "
+                "VALUES (%s, 'ready', 'delivered', %s)",
+                (order_id, moment),
+            )
+        _order(db_conn, "3", status="ready")
+        assert production_repository.count_by_production_status(db_conn, delivered_since=since) == {
+            "pending": 0, "in_progress": 0, "ready": 1, "delivered": 1,
+        }
+
+
+class TestDashboardCounts:
+    def test_count_orders_by_date_has_every_day_and_skips_fully_voided(self, db_conn):
+        day, empty = date(2026, 11, 26), date(2026, 11, 25)
+        _order(db_conn, "1", day)
+        _order(db_conn, "2", day, plates=({"is_voided": True}, {}))
+        _order(db_conn, "3", day, plates=({"is_voided": True},))
+        _order(db_conn, "4", date(2026, 11, 24))
+        assert production_repository.count_orders_by_date(db_conn, (day, empty)) == {day: 2, empty: 0}
+
+    def test_count_overdue_orders(self, db_conn):
+        today = date(2026, 11, 26)
+        for number, delivery, status in (
+            ("1", date(2026, 11, 25), "ready"), ("2", today, "ready"),
+            ("3", date(2026, 11, 25), "delivered"), ("4", None, "pending"),
+        ):
+            order_id = _order(db_conn, number, status=status)
+            db_conn.execute("UPDATE production_orders SET delivery_date = %s WHERE id = %s", (delivery, order_id))
+        assert production_repository.count_overdue_orders(db_conn, today) == 1
+
+    def test_undelivered_plates(self, db_conn):
+        assert production_repository.undelivered_plates(db_conn) == (0, 0)
+        _order(db_conn, "1", plates=({"quantity": 3}, {"quantity": 2}, {"is_voided": True}))
+        _order(db_conn, "2", plates=({"is_plate_annulled": True},))
+        _order(db_conn, "3", status="delivered", plates=({"quantity": 8},))
+        assert production_repository.undelivered_plates(db_conn) == (5, 1)
+
+    def test_recent_production_events_are_the_newest_of_every_order(self, db_conn):
+        first, second = _order(db_conn, "1"), _order(db_conn, "2")
+        for order_id, user_id in ((first, None), (second, _user_id(db_conn))):
+            production_repository.set_production_status(
+                db_conn, order_id, from_status="pending", to_status="in_progress", user_id=user_id,
+            )
+        events = production_repository.recent_production_events(db_conn, 10)
+        assert [(e.order_id, e.order_number, e.to_status, e.username) for e in events] == [
+            (second, "2", "in_progress", TEST_USERNAME), (first, "1", "in_progress", None),
+        ]
+        assert len(production_repository.recent_production_events(db_conn, 1)) == 1
