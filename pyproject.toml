@@ -52,6 +52,7 @@ no_implicit_optional = true
 [[tool.mypy.overrides]]
 module = [
     "app.declarations.service",
+    "app.declarations.submission",
     "app.declarations.repository",
     "app.declarations.pdf",
     "app.declarations.antispam",

@@ -27,7 +27,8 @@ pipeline (`app/orders/service.py`), the pedido parsers and the orders and
 plates SQL (`app/orders/repository/`); their templates stay in
 `app/web/templates/` too. The `/declaraciones` and `/declaracion` routes live
 in the declarations domain, `app/declarations/` (`routes.py` for the staff
-screens, `public_routes.py` and `antispam.py` for the public form), which
+screens; `public_routes.py`, `public_api.py`, `submission.py` and
+`antispam.py` for the public form), which
 also holds the submission and review rules (`service.py`), the PDF
 (`pdf.py`) and the declarations SQL (`repository.py`); its templates stay
 in `app/web/templates/` as well.
@@ -46,7 +47,7 @@ in `app/web/templates/` as well.
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
 | GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Jinja only: rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
 | GET | `/api/auth/logout/continue` | `app/auth/api.py` | Jinja only: revokes the refresh cookie's token, clears both cookies and redirects to `/login` | `login.sign_out` | (redirect) | open |
-| GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST: honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as "Solicitado por" ("Requested by") in `/ingest`, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `declarations.validate_declaration`, `submit_declaration`, `declarations_repository.count_recent_by_ip` | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
+| GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST (the pipeline of `submission.py`, shared with `POST /api/public/declarations`): honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as "Solicitado por" ("Requested by") in `/ingest`, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `submission.submit_form` (`declaration_errors`, `submit_declaration`, `declarations_repository.count_recent_by_ip`) | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
 | GET | `/ingest` | `ingest.py` | "Registrar" ("Register") form — full capture of a POS order (Phase 3). With `?declaration_id=N` (the button in `/declaraciones`) it arrives **pre-filled from an approved declaration not yet attended** (`production_order_id` NULL), just like the PDF: **it saves nothing**. Header: today's date, order no. and payment method empty (staff decide those), customer = the declarant (the gestor if a gestor acted; otherwise, the customer linked to the cards) with all their data. One `placa` line per ownership card, in order: the card's plate type (empty if not recognized), plate, quantity, reason, brand and value = current rate for the type (empty if none); the city is the card's «matriculado en» ("registered in") (uppercased); if the card does not have it, it stays empty and a notice asks for it for `CARRO PARTICULAR`/`CARRO PÚBLICO` lines. Nonexistent or malformed id → 404; pending, rejected, already attended or **approved with some `PÉRDIDA` card whose notarial authentication has not yet been marked as received** → the normal form with a Spanish error (if already attended, it says with which order and links to its detail; `DETERIORO`-only declarations are never blocked this way) | `orders_repository.distinct_requested_by/cities`, `pricing_repository.current_prices`, `customers_repository.list_customers`, `declarations_repository.get_declaration`, `declarations_repository.list_declaration_cards`, `customers_repository.get_customer` | `ingest.html` | `@permission_required("orders.capture")` |
 | POST | `/ingest` | `ingest.py` | Reads the form into a `service.OrderDraft` and saves it through `service.create_order`, the same save flow as `POST /api/orders`: order+plates (resolves/creates customer, snapshots prices); handles the duplicate order/plate notices and the opt-in "Reemplazar" ("Replace"). **The customer's document type and number are mandatory**: right after the declaration re-check and before any line validation, duplicate check or write (normal path, "Reemplazar" and declaration-backed orders alike), a type outside `DOCUMENT_TYPES` or a blank number saves nothing and returns the form as typed with the banner "Completa el tipo y el número de documento del cliente antes de guardar." and a field error under each missing control ("Elige el tipo de documento del cliente.", "Escribe el número de documento del cliente."). A number the matched customer already has is locked in the form but still posted, through the hidden mirror `documentNumberLocked`. **The city is mandatory on every line** (except "Orden anulada" ("Voided order")): the browser requires it (`required`) and the server rejects a line without a city with "Línea N: elige la ciudad…" ("Line N: choose the city…") and saves nothing. The save-flow messages use tú ("Elige una forma de pago.", "Agrega al menos una placa.") and validation banners carry no `Error: ` prefix; an unexpected error still shows `Error: <exc>`. Only `CARRO PARTICULAR` / `CARRO PÚBLICO` depend on a city (left blank so it is chosen); for the other types the form suggests `COLOMBIA` (editable). If it carries the hidden field `declaration_id`, the server **re-validates** the declaration (exists, approved, not attended and, if it has a `PÉRDIDA` card, with the notarial authentication received; otherwise it saves nothing and returns the form as is with the error); the plates of its cards are **not blocked** as "already exists" (the case is replacing a lost or deteriorated plate; typing the same plate twice in the submission still blocks) and, in the **same transaction** as the save (normal path and "Reemplazar"), the declaration is marked attended by the id of the order this save inserted (`declarations_repository.set_declaration_production_order`), never looked up again by number. The hidden field travels in all re-renders (duplicate order/plate notices, errors). Without `declaration_id` the behavior does not change | `service.create_order` (`process_rows`, `replace_order`, `find_duplicate_plate_numbers`, `customers_repository.resolve_or_create_customer`, `orders_repository.find_orders_by_number`, `declarations_repository.set_declaration_production_order`) | `ingest.html` | `@permission_required("orders.capture")` |
 | GET | `/ingest/pdf` | `ingest.py` | Order upload form (PDF or Excel `.xlsx`; field `file`) | — | `ingest_pdf.html` | `@permission_required("orders.capture")` |
@@ -315,12 +316,15 @@ fixed English `code`, a Spanish `message` and `Cache-Control: no-store`
 (`error_response` and the `ErrorDetail`/`ErrorResponse` models). The HTTP
 codes map to `bad_request` (400), `not_authenticated` (401), `forbidden`
 (403), `not_found` (404), `method_not_allowed` (405, with `Allow`),
-`conflict` (409), `rate_limited` (429, nothing raises it yet) and
+`conflict` (409), `rate_limited` (429; only `POST /api/public/declarations`
+answers it, with its own message) and
 `internal_error` (500, registered on `InternalServerError`, so Flask's
 exception logging and Sentry still see the error). The endpoints add
 `invalid_body`, `invalid_credentials`, `missing_requested_with`,
 `invalid_filter` (an unknown list filter), `invalid_fields` (400 with a
-`fields` object, see "Domain API pattern"), `customer_name_exists` (409), and
+`fields` object, see "Domain API pattern"), `customer_name_exists` (409),
+`unavailable` (503), `payload_too_large` (413), `invalid_form_token` and
+`turnstile_failed` (400) of the public declaration form, and
 the users API's 409s: `username_exists`, `cannot_deactivate_self`,
 `cannot_remove_own_admin` and `last_active_admin`. Outside
 `/api/` every error keeps its usual response (the 404 page, the CSRF page,
@@ -625,6 +629,30 @@ link works (no `X-Requested-With`).
 | GET | `/api/declarations/{declaration_id}/pdf` | — | **200** the generated sworn declaration, `attachment` `declaracion-<id>.pdf`, `application/pdf`; **404** `pdf_not_available` "El PDF solo está disponible para declaraciones aprobadas." for a declaration that is not approved; **404** `not_found` for an unknown one |
 | GET | `/api/declarations/{declaration_id}/photos.zip` | — | **200** every photo of the declaration, `attachment` `declaracion-<id>-fotos.zip`, `application/zip`, the same entries as the Jinja ZIP (`cedula-frente`, `cedula-atras`, `tarjeta-N-PLACA-frente|atras|placas-usadas`, each with its file's extension; files gone from disk skipped); **404** `not_found` when no photo is left |
 
+**Public declaration endpoints** (`app/declarations/public_api.py`, models in
+`app/declarations/schemas.py`): the `/declaracion` form as JSON, with **no
+login**. Both routes run the same pipeline, `app/declarations/submission.py`,
+so the protections, rules, limits and messages are one copy. Every answer,
+errors included, carries `Cache-Control: no-store`, `X-Content-Type-Options:
+nosniff`, `Referrer-Policy: same-origin` and `X-Frame-Options: DENY`. Both
+answer **503** `unavailable` "El formulario no está disponible por ahora.
+Acércate al mostrador de INGSE." exactly when `/declaracion` shows
+`declaration_unavailable.html`.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/public/declaration-form` | — | **200** `{"form_token", "turnstile_site_key", "document_types", "reasons", "vehicle_types", "max_plates_by_type", "max_cards", "data_policy": {"title", "paragraph_1", "paragraph_2_parts"}, "marketing": {"statement", "choice_yes", "choice_no"}}`: a fresh form token, the Turnstile site key (`null` when not set: draw no widget), the options (`vehicle_types` without `ORNAMENTAL`) and the legal text of `app/declarations/service.py` |
+| POST | `/api/public/declarations` | `multipart/form-data` with the fields and files of `POST /declaracion` (see "Public declaration form"), without `csrf_token`; up to 40 MB | **201** `{"received": true}`, the same for a declaration with or without alerts and for a honeypot hit (which stores nothing): it never carries an id, status or alert. Refusals, in the order of the checks: **403** `missing_requested_with`; **503** `unavailable`; **413** `payload_too_large`; **400** `invalid_form_token` (missing, invalid, sent too fast or expired: ask for a new form token); **400** `turnstile_failed` (reset the widget); **429** `rate_limited` (20 submissions from the IP in the last hour); **400** `invalid_fields`; **500** `internal_error` when saving fails. A refusal leaves no row and no file |
+
+The keys of `fields` are the names the form posts: `acting_as`,
+`declarant_<field>`, `declarant_id_front`, `declarant_id_back`, `signature`,
+`accept_terms`, `accept_data_policy`, `marketing_consent` and, for a card,
+`card_<i>_<field>` with the index `<i>` the browser sent, while its message
+counts the cards from 1 ("Tarjeta 2: ..."). `cards` is the general key, for
+no cards or more than `MAX_CARDS`. Too many cards, no cards and a `GESTOR`
+(`acting_as`) are each answered alone; otherwise every bad field comes at once,
+each with its first message, an upload error before a validation one.
+
 **Users endpoints** (`app/auth/users_api.py`, rules and messages in
 `app/auth/service.py`; the Next.js `/users` screen is built on them). Every endpoint needs
 `users.manage`. Every answer carries `Cache-Control: no-store`; every
@@ -696,7 +724,8 @@ no doc route is registered, so `/api/docs` (and everything under it) is the
 ## Public routes
 
 Only these routes respond without an access token: `/logout`, `/healthz`,
-`/declaracion` (plus `/static`), the JSON auth routes `/api/auth/login`,
+`/declaracion` (plus `/static`), its JSON API
+(`/api/public/declaration-form` and `/api/public/declarations`), the JSON auth routes `/api/auth/login`,
 `/api/auth/refresh` and `/api/auth/logout` (`/api/auth/me` answers 401
 without an access token), and the Jinja-only `/api/auth/refresh/continue`
 and `/api/auth/logout/continue` (without a refresh cookie they only clear
@@ -706,8 +735,8 @@ anonymous request; adding a public route requires editing its list on purpose.
 The login page `/login` is public too, but it is the Next.js screen behind
 the proxy, not a Flask route.
 
-`/declaracion` switches itself off: without Turnstile keys (nor `TURNSTILE_BYPASS`)
-it responds 503, so production exposes nothing until the owner configures
+`/declaracion` and `/api/public` switch themselves off: without Turnstile keys
+(nor `TURNSTILE_BYPASS`) they respond 503, so production exposes nothing until the owner configures
 Cloudflare. `app.py` sets `MAX_CONTENT_LENGTH` to 12 MB for the whole app (the
 PDFs of `/ingest/pdf` need it; the public form no longer uploads a PDF, only
 the PNG signature in base64, about 270 KB); a larger body gets a friendly
@@ -770,7 +799,8 @@ approving it, the customer and the cards are created. The sender always sees the
 page («Recibimos tu declaración», "We received your declaration"), with no status or alerts.
 
 Per-IP limit: `MAX_SUBMISSIONS_PER_IP_PER_HOUR` = 20 (single constant in
-`app/declarations/public_routes.py`).
+`app/declarations/submission.py`), shared by `/declaracion` and
+`POST /api/public/declarations`: both count the same stored declarations.
 
 POST fields (`application/x-www-form-urlencoded`): `form_token`, `website` (honeypot),
 `cf-turnstile-response`, `acting_as`, `declarant_<field>`, `signature` (PNG data

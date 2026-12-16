@@ -698,6 +698,33 @@
         "title": "CustomerUpdate",
         "type": "object"
       },
+      "DataPolicyOut": {
+        "description": "The personal-data authorization (Ley 1581 de 2012). In\n`paragraph_2_parts` the second part is the contact e-mail and the fourth\nthe policy URL, to draw as links.",
+        "properties": {
+          "paragraph_1": {
+            "title": "Paragraph 1",
+            "type": "string"
+          },
+          "paragraph_2_parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paragraph 2 Parts",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "paragraph_1",
+          "paragraph_2_parts"
+        ],
+        "title": "DataPolicyOut",
+        "type": "object"
+      },
       "DeclarantSummaryOut": {
         "properties": {
           "document_number": {
@@ -981,6 +1008,77 @@
         "title": "DeclarationFilesOut",
         "type": "object"
       },
+      "DeclarationFormOut": {
+        "description": "What the public form needs. `form_token` goes back in the submission;\n`turnstile_site_key` is null when there is no widget to draw.",
+        "properties": {
+          "data_policy": {
+            "$ref": "#/components/schemas/DataPolicyOut"
+          },
+          "document_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Document Types",
+            "type": "array"
+          },
+          "form_token": {
+            "title": "Form Token",
+            "type": "string"
+          },
+          "marketing": {
+            "$ref": "#/components/schemas/MarketingOut"
+          },
+          "max_cards": {
+            "title": "Max Cards",
+            "type": "integer"
+          },
+          "max_plates_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Max Plates By Type",
+            "type": "object"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "turnstile_site_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnstile Site Key"
+          },
+          "vehicle_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vehicle Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "form_token",
+          "turnstile_site_key",
+          "document_types",
+          "reasons",
+          "vehicle_types",
+          "max_plates_by_type",
+          "max_cards",
+          "data_policy",
+          "marketing"
+        ],
+        "title": "DeclarationFormOut",
+        "type": "object"
+      },
       "DeclarationList": {
         "properties": {
           "counts": {
@@ -1190,6 +1288,20 @@
           "attended_order"
         ],
         "title": "DeclarationOut",
+        "type": "object"
+      },
+      "DeclarationReceivedOut": {
+        "description": "The same body for every accepted submission: it never tells the status\nof the declaration.",
+        "properties": {
+          "received": {
+            "title": "Received",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "received"
+        ],
+        "title": "DeclarationReceivedOut",
         "type": "object"
       },
       "DeclarationReject": {
@@ -1628,6 +1740,30 @@
           "created_at"
         ],
         "title": "ManagedUserOut",
+        "type": "object"
+      },
+      "MarketingOut": {
+        "description": "The commercial-information question and the two values\n`marketing_consent` takes.",
+        "properties": {
+          "choice_no": {
+            "title": "Choice No",
+            "type": "string"
+          },
+          "choice_yes": {
+            "title": "Choice Yes",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement",
+          "choice_yes",
+          "choice_no"
+        ],
+        "title": "MarketingOut",
         "type": "object"
       },
       "MatchedPlateOut": {
@@ -4187,6 +4323,130 @@
           "plate_type"
         ],
         "title": "ProductionPlateSummary",
+        "type": "object"
+      },
+      "PublicDeclarationCreate": {
+        "additionalProperties": true,
+        "description": "The multipart body of a public declaration: the declarant, the\nsignature (a PNG data URL, not a file), both cédula photos and 1 to\n`max_cards` ownership cards. The fields of each card carry the index the\nbrowser gave it, which may skip numbers: `card_<i>_plate_number`,\n`card_<i>_transit_license`, `card_<i>_engine_number`,\n`card_<i>_chassis_number`, `card_<i>_vehicle_type`,\n`card_<i>_registered_in`, `card_<i>_vehicle_brand`, `card_<i>_reason`,\n`card_<i>_plate_quantity`, `card_<i>_plates_lost` (any value: no used\nplates to photograph) and the photos `card_<i>_front`, `card_<i>_back` and\n`card_<i>_used_plates`. Field errors use these same names, or `cards` for\nthe number of cards. Declared for the contract only: the view reads and\nchecks the form by hand.",
+        "properties": {
+          "accept_data_policy": {
+            "title": "Accept Data Policy",
+            "type": "string"
+          },
+          "accept_terms": {
+            "title": "Accept Terms",
+            "type": "string"
+          },
+          "acting_as": {
+            "title": "Acting As",
+            "type": "string"
+          },
+          "cf-turnstile-response": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cf-Turnstile-Response"
+          },
+          "declarant_address": {
+            "title": "Declarant Address",
+            "type": "string"
+          },
+          "declarant_document_number": {
+            "title": "Declarant Document Number",
+            "type": "string"
+          },
+          "declarant_document_type": {
+            "title": "Declarant Document Type",
+            "type": "string"
+          },
+          "declarant_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Declarant Email"
+          },
+          "declarant_id_back": {
+            "format": "binary",
+            "title": "Declarant Id Back",
+            "type": "string"
+          },
+          "declarant_id_front": {
+            "format": "binary",
+            "title": "Declarant Id Front",
+            "type": "string"
+          },
+          "declarant_municipality": {
+            "title": "Declarant Municipality",
+            "type": "string"
+          },
+          "declarant_name": {
+            "title": "Declarant Name",
+            "type": "string"
+          },
+          "declarant_neighborhood": {
+            "title": "Declarant Neighborhood",
+            "type": "string"
+          },
+          "declarant_phone": {
+            "title": "Declarant Phone",
+            "type": "string"
+          },
+          "form_token": {
+            "title": "Form Token",
+            "type": "string"
+          },
+          "marketing_consent": {
+            "title": "Marketing Consent",
+            "type": "string"
+          },
+          "signature": {
+            "title": "Signature",
+            "type": "string"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Leave it empty.",
+            "title": "Website"
+          }
+        },
+        "required": [
+          "form_token",
+          "acting_as",
+          "declarant_name",
+          "declarant_document_type",
+          "declarant_document_number",
+          "declarant_address",
+          "declarant_neighborhood",
+          "declarant_municipality",
+          "declarant_phone",
+          "declarant_id_front",
+          "declarant_id_back",
+          "signature",
+          "accept_terms",
+          "accept_data_policy",
+          "marketing_consent"
+        ],
+        "title": "PublicDeclarationCreate",
         "type": "object"
       },
       "ReasonCountOut": {
@@ -7147,6 +7407,128 @@
         ]
       }
     },
+    "/api/public/declaration-form": {
+      "get": {
+        "operationId": "public_declarations_api_get_declaration_form_declaration_form_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclarationFormOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "What the public declaration form needs: a fresh form token, its options and the legal text",
+        "tags": [
+          "public declarations"
+        ]
+      }
+    },
+    "/api/public/declarations": {
+      "post": {
+        "operationId": "public_declarations_api_create_public_declaration_declarations_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicDeclarationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeclarationReceivedOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Submit a sworn declaration; the answer never tells its status",
+        "tags": [
+          "public declarations"
+        ]
+      }
+    },
     "/api/roles": {
       "get": {
         "operationId": "roles_api_list_roles_get",
@@ -7822,6 +8204,9 @@
     },
     {
       "name": "declarations"
+    },
+    {
+      "name": "public declarations"
     },
     {
       "name": "pricing"

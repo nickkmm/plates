@@ -339,11 +339,16 @@ receipt or electronic invoice. Built in the final architecture as the
   client; a few Playwright end-to-end tests for the critical flows (login,
   point-of-sale order, production state change).
 
+## Decided questions
+
+- **Public declaration form.** It has no login and stays on the same domain,
+  protected by Turnstile plus the form token, with the honeypot and the
+  per-IP rate limit kept (`app/declarations/submission.py`, shared by
+  `/declaracion` and `/api/public`).
+
 ## Open questions
 
 - **Refresh token lifetime.** 30 days is the default here; staff on shared
   computers may need something shorter.
-- **Public declaration form.** It has no login; confirm it stays on the
-  same domain and keeps Turnstile + the form token as its only protection.
 - **Offline / slow connections at the point of sale.** Not handled today
   either; out of scope unless it becomes a requirement.
