@@ -70,6 +70,7 @@ module = [
     "app.production.repository",
     "app.cash_summary.service",
     "app.orders.service",
+    "app.orders.drafts",
     "app.orders.pedido_upload",
     "app.orders.pdf_extract",
     "app.orders.xlsx_extract",

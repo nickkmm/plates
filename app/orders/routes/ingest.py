@@ -6,15 +6,14 @@ from __future__ import annotations
 from flask import Blueprint, abort, current_app, render_template, request
 
 from app.customers import repository as customers_repository
-from app.declarations import repository as declarations_repository
-from app.declarations.service import ACTING_AS_GESTOR
-from app.orders import service
-from app.orders.pdf_extract import ParsedPedido, PdfExtractError
-from app.orders.pedido_upload import parse_uploaded_pedido
+from app.orders.drafts import PrefilledOrder, draft_from_declaration, draft_from_pedido
+from app.orders.pdf_extract import PdfExtractError
+from app.orders.pedido_upload import read_uploaded_pedido
 from app.orders.service import (
     DRAFT_CUSTOMER_FIELDS,
     DRAFT_HEADER_FIELDS,
     MAX_DECLARATION_ID,
+    DeclarationNotFoundError,
     DeclarationUnusableError,
     DraftCustomer,
     DraftLine,
@@ -23,7 +22,6 @@ from app.orders.service import (
     OrderDraft,
     OrderNumberExistsError,
     OrderValidationError,
-    check_declaration,
     create_order,
     log_created_order,
 )
@@ -31,17 +29,12 @@ from app.pricing import repository as pricing_repository
 from app.shared import db
 from app.shared.auth import permission_required, signed_in_user
 from app.shared.normalize import (
-    _CITY_SPECIFIC_TYPES,
     CUSTOMER_TYPES,
     DOCUMENT_RELATIONS,
     DOCUMENT_TYPES,
     PAYMENT_METHODS,
     REASONS,
     RECEIPT_TYPES,
-    normalize_choice,
-    normalize_city,
-    normalize_plate_type,
-    normalize_requested_by,
 )
 from app.web.helpers import FORM_PLATE_TYPES, _options, _padded, today_iso
 
@@ -50,11 +43,10 @@ bp = Blueprint("ingest", __name__)
 # Order-level fields the "sticky" header dict carries (Fase 3): the original
 # order_date/order_number/requested_by plus every POS field added on top.
 # Single source of truth for this key set, used by _sticky_header_from_form
-# (rebuilds it from a bounced POST) AND _form_from_pedido (builds it from a
-# parsed PDF) -- these two used to drift independently (three separate
-# hand-written dicts before this refactor: two inline in ingest_post, one in
-# _form_from_pedido), which is exactly how a field silently stops
-# round-tripping as more of them get added.
+# (rebuilds it from a bounced POST) AND _form_from_draft (builds it from a
+# pedido's or a declaration's draft) -- these used to drift independently
+# (three separate hand-written dicts), which is exactly how a field silently
+# stops round-tripping as more of them get added.
 _STICKY_HEADER_FIELDS: tuple[str, ...] = (
     "order_date", "order_number", "requested_by",
     "receipt_type", "receipt_number",
@@ -127,84 +119,23 @@ def _sticky_lines_from_form(form) -> list[dict]:
     ]
 
 
-def _form_from_pedido(pedido: ParsedPedido) -> tuple[dict, list[dict], list[str]]:
-    """Turn a parsed PDF into (header, lines, notices) for the /ingest form.
-
-    Deliberately produces the exact same `header`/`lines` shapes the duplicate-
-    warning path builds (see `_sticky_header_from_form`/`_sticky_lines_from_form`),
-    so the review step is the real form, pre-filled — not a second UI that could
-    drift from it. header uses the SAME key set as _sticky_header_from_form
-    (_STICKY_HEADER_FIELDS). Fase 4 fills in every footer/extra-header field
-    `pdf_extract` now parses (customer_document_number/tracking_number/
-    client_order_number/delivery_date/payment_date/dispatched_by/
-    customer_phone/received_by/payment_method/notes); the remaining keys
-    (receipt_type/receipt_number/customer_type/customer_document_type/
-    customer_document_relation/customer_email/customer_address/
-    customer_neighborhood/customer_municipality) have
-    no printed field anywhere on the document and stay blank, left for the
-    person to fill by hand, same as an unrecognized plate_type already is.
-
-    Anything the PDF left ambiguous is surfaced as a notice and left BLANK
-    rather than guessed, so a wrong value can't ride along unnoticed.
-    """
-    notices: list[str] = []
-    if not pedido.order_number:
-        notices.append("No se pudo leer el N° de orden de producción — completalo antes de guardar.")
-    if pedido.order_date is None:
-        notices.append("No se pudo leer la fecha del pedido — completala antes de guardar.")
-    elif pedido.order_date.isoformat() > today_iso():
-        notices.append(
-            f"La fecha del PDF ({pedido.order_date.isoformat()}) es futura — corregila antes de guardar."
-        )
-    if not pedido.requested_by:
-        notices.append("No se pudo leer el cliente — completalo antes de guardar.")
-
-    # normalize_choice never invents a value: blank OR an unrecognized value
-    # both come back None here, and both cases get the same notice -- the
-    # person always picks it from the dropdown themselves rather than trust
-    # a guess.
-    payment_method = normalize_choice(pedido.payment_method, PAYMENT_METHODS)
-    if not payment_method:
-        notices.append("El PDF no indica la forma de pago — elegila antes de guardar.")
-
-    no_type = [str(i) for i, line in enumerate(pedido.lines, start=1) if not line.plate_type]
-    if no_type:
-        notices.append(
-            f"El PDF no marca el tipo de placa en la(s) línea(s) {', '.join(no_type)} — "
-            "elegilo antes de guardar."
-        )
-
-    # City is stored per plate, so a pedido listing several cities needs no
-    # disambiguation: each line just carries its own, exactly as the PDF has it.
-    header = dict.fromkeys(_STICKY_HEADER_FIELDS, "")
-    header["order_date"] = pedido.order_date.isoformat() if pedido.order_date else ""
-    header["order_number"] = pedido.order_number
-    header["requested_by"] = pedido.requested_by
-    header["customer_document_number"] = pedido.customer_document_number
-    header["tracking_number"] = pedido.tracking_number
-    header["client_order_number"] = pedido.client_order_number
-    header["delivery_date"] = pedido.delivery_date.isoformat() if pedido.delivery_date else ""
-    header["payment_date"] = pedido.payment_date.isoformat() if pedido.payment_date else ""
-    header["dispatched_by"] = pedido.dispatched_by
-    header["customer_phone"] = pedido.customer_phone
-    header["received_by"] = pedido.received_by
-    header["payment_method"] = payment_method or ""
-    header["notes"] = pedido.notes
+def _form_from_draft(draft: PrefilledOrder) -> tuple[dict, list[dict]]:
+    """A draft (app/orders/drafts.py) as the (header, lines) of the /ingest
+    form: the same shapes the duplicate-warning path builds (see
+    _sticky_header_from_form/_sticky_lines_from_form), so the review step is
+    the real form, pre-filled -- not a second UI that could drift from it.
+    What the draft doesn't know is blank."""
+    values = {
+        **vars(draft.header),
+        **{f"customer_{name}": value for name, value in vars(draft.customer).items()},
+    }
+    header = {name: values[name] or "" for name in _STICKY_HEADER_FIELDS}
     lines = [
-        {
-            "line_type": line.line_type,
-            "plate_type": line.plate_type,
-            "plate_number": line.plate_number,
-            "plate_to": line.plate_to,
-            "quantity": line.quantity,
-            "city": line.city or "",
-            "reason": "",
-            "vehicle_brand": "",
-            "unit_price": "",
-        }
-        for line in pedido.lines
+        {name: "" if value is None else value for name, value in vars(line).items()}
+        | {"unit_price": "" if line.unit_price is None else str(line.unit_price)}
+        for line in draft.lines
     ]
-    return header, lines, notices
+    return header, lines
 
 
 def _pricing_context(conn) -> dict[str, str]:
@@ -263,87 +194,6 @@ def _parse_declaration_id(raw: str | None) -> int | None:
     return value if 0 < value <= MAX_DECLARATION_ID else None
 
 
-def _declaration_customer(conn, declaration: declarations_repository.DeclarationRecord,
-                          cards: list[declarations_repository.DeclarationCardRecord]) -> customers_repository.CustomerRecord | None:
-    """The declarant as a customer record: the gestor when a gestor filled the
-    form in, otherwise the customer the cards were linked to on approval (the
-    owner / possessor who declared)."""
-    if declaration.acting_as == ACTING_AS_GESTOR:
-        return customers_repository.get_customer(conn, declaration.gestor_id) if declaration.gestor_id else None
-    for card in cards:
-        if card.customer_id:
-            return customers_repository.get_customer(conn, card.customer_id)
-    return None
-
-
-def _form_from_declaration(
-    conn, declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
-    prices: dict[str, str],
-) -> tuple[dict, list[dict], list[str]]:
-    """Turn an approved declaration into (header, lines, notices) for the
-    /ingest form -- the same shapes as _form_from_pedido, so the person reviews
-    the real form pre-filled and nothing is saved by the GET.
-
-    order_number and payment_method stay blank (staff decide them); the city of
-    each line is the card's "matriculado en" (blank when the card has none, and
-    staff fill it in); unit_price is the current tariff for the card's type
-    when there is one.
-    """
-    notices = ["Completá el N° de orden y elegí la forma de pago."]
-    header = dict.fromkeys(_STICKY_HEADER_FIELDS, "")
-    header["order_date"] = today_iso()
-
-    customer = _declaration_customer(conn, declaration, cards)
-    if customer is not None:
-        header["requested_by"] = customer.name
-        header["customer_type"] = customer.type or ""
-        header["customer_document_type"] = customer.document_type or ""
-        header["customer_document_number"] = customer.document_number or ""
-        header["customer_document_relation"] = customer.document_relation or ""
-        header["customer_phone"] = customer.phone or ""
-        header["customer_email"] = customer.email or ""
-        header["customer_address"] = customer.address or ""
-        header["customer_neighborhood"] = customer.neighborhood or ""
-        header["customer_municipality"] = customer.municipality or ""
-    else:
-        declarant = declaration.submitted_data.get("declarant") or {}
-        header["requested_by"] = normalize_requested_by(str(declarant.get("name") or ""))
-        notices.append(
-            "No se encontró el cliente de esta declaración entre los clientes guardados: "
-            "revisá el nombre y completá sus datos."
-        )
-
-    lines: list[dict] = []
-    unknown_type: list[str] = []
-    city_specific: list[str] = []
-    for number, card in enumerate(cards, start=1):
-        plate_type = normalize_plate_type(card.vehicle_type) or ""
-        city = normalize_city(card.registered_in) or ""
-        if plate_type not in FORM_PLATE_TYPES:
-            plate_type = ""
-            unknown_type.append(str(number))
-        elif plate_type in _CITY_SPECIFIC_TYPES and not city:
-            city_specific.append(str(number))
-        lines.append({
-            "line_type": "placa", "plate_type": plate_type,
-            "plate_number": card.plate_number, "plate_to": "",
-            "quantity": card.plate_quantity, "city": city,
-            "reason": card.reason, "vehicle_brand": card.vehicle_brand or "",
-            "unit_price": prices.get(plate_type, ""),
-        })
-    if unknown_type:
-        notices.append(
-            f"La tarjeta de propiedad de la(s) línea(s) {', '.join(unknown_type)} no tiene un tipo "
-            "de placa reconocido — elegilo antes de guardar."
-        )
-    if city_specific:
-        notices.append(
-            f"Completá la ciudad de la(s) línea(s) {', '.join(city_specific)}: las placas de "
-            "CARRO PARTICULAR y CARRO PÚBLICO son específicas de una ciudad."
-        )
-    return header, lines, notices
-
-
 @bp.get("/ingest")
 @permission_required("orders.capture")
 def ingest():
@@ -357,18 +207,17 @@ def ingest():
         context = _form_context(conn)
         if declaration_id is None:
             return render_template("ingest.html", **context)
-        check = check_declaration(conn, declaration_id)
-        if check.declaration is None:
+        try:
+            draft = draft_from_declaration(conn, declaration_id)
+        except DeclarationNotFoundError:
             abort(404)
-        if check.error:
+        except DeclarationUnusableError as e:
             return render_template(
-                "ingest.html", **context, error=check.error, attended_order=check.attended_order,
+                "ingest.html", **context, error=e.message, attended_order=e.attended_order,
             )
-        header, lines, notices = _form_from_declaration(
-            conn, check.declaration, check.cards, context["prices"],
-        )
+    header, lines = _form_from_draft(draft)
     return render_template(
-        "ingest.html", **context, header=header, lines=lines, notices=notices,
+        "ingest.html", **context, header=header, lines=lines, notices=draft.notices,
         notices_title=(
             f"Revisá esto antes de guardar — los datos vienen de la declaración "
             f"#{declaration_id}, todavía no se guardó nada."
@@ -463,26 +312,18 @@ def ingest_pdf():
         return render_template("ingest_pdf.html", error="Elegí un archivo (PDF o Excel) para subir."), 400
 
     try:
-        pedido = parse_uploaded_pedido(upload.read())
+        pedido = read_uploaded_pedido(upload.read(), current_app.logger)
     except PdfExtractError as e:
         return render_template("ingest_pdf.html", error=str(e)), 400
-    except Exception:  # never 500 on a bad upload — always offer manual entry
-        current_app.logger.exception("Unexpected failure parsing uploaded pedido")
-        return render_template(
-            "ingest_pdf.html",
-            error="No se pudo procesar el archivo. Ingresá la orden manualmente.",
-        ), 400
 
-    header, lines, notices = _form_from_pedido(pedido)
     with db.get_conn() as conn:
-        # Read-only: surface "esta orden ya existe" as soon as the file is
-        # previewed, not only after a first failed POST /ingest save attempt.
-        # This route never writes to the DB either way.
-        order_duplicates = (
-            service.orders_with_number(conn, pedido.order_number) if pedido.order_number else []
-        )
+        # Read-only: the draft's existing_orders surface "esta orden ya
+        # existe" as soon as the file is previewed, not only after a first
+        # failed POST /ingest save attempt.
+        draft = draft_from_pedido(conn, pedido)
         context = _form_context(conn)
+    header, lines = _form_from_draft(draft)
     return render_template(
         "ingest.html", **context,
-        header=header, lines=lines, notices=notices, order_duplicates=order_duplicates,
+        header=header, lines=lines, notices=draft.notices, order_duplicates=draft.existing_orders,
     )
