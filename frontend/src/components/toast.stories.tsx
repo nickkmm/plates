@@ -34,6 +34,11 @@ export const Buttons: Story = {
       >
         Éxito con Deshacer
       </Button>
+      <Button
+        onClick={() => toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/records/598" } })}
+      >
+        Éxito con enlace
+      </Button>
       <Button variant="destructive" onClick={() => toastError("No pudimos guardar el pedido. Intenta de nuevo.")}>
         Error
       </Button>

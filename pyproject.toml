@@ -77,6 +77,8 @@ module = [
     "app.orders.xlsx_extract",
     "app.orders.repository",
     "app.orders.repository.*",
+    "app.portal.repository",
+    "app.portal.service",
 ]
 disallow_untyped_defs = true
 

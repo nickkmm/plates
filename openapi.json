@@ -314,6 +314,23 @@
         "title": "CashSummaryRowOut",
         "type": "object"
       },
+      "CityList": {
+        "description": "The cities of the saved plates, most used first.",
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CityList",
+        "type": "object"
+      },
       "CustomerList": {
         "properties": {
           "items": {
@@ -7069,6 +7086,47 @@
           }
         },
         "summary": "Create an order from the point of sale (the /ingest save flow)",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/cities": {
+      "get": {
+        "operationId": "orders_api_list_cities_cities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cities of the saved plates, most used first (the point of sale's suggestions)",
         "tags": [
           "orders"
         ]

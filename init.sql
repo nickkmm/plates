@@ -136,7 +136,8 @@ INSERT INTO permissions (code, label, sort_order) VALUES
     ('inventory.manage', 'Gestionar inventario', 10),
     ('pricing.manage', 'Editar precios', 11),
     ('customers.manage', 'Gestionar clientes', 12),
-    ('users.manage', 'Gestionar usuarios y roles', 13)
+    ('users.manage', 'Gestionar usuarios y roles', 13),
+    ('customer_pedidos.review', 'Revisar pedidos de clientes', 15)
 ON CONFLICT DO NOTHING;
 
 CREATE TABLE role_permissions (
@@ -166,12 +167,14 @@ INSERT INTO role_permissions (role, permission) VALUES
     ('admin', 'pricing.manage'),
     ('admin', 'customers.manage'),
     ('admin', 'users.manage'),
+    ('admin', 'customer_pedidos.review'),
     ('point_of_sale', 'orders.capture'),
     ('point_of_sale', 'cash_summary.view'),
     ('point_of_sale', 'declarations.review'),
     ('point_of_sale', 'records.view'),
     ('point_of_sale', 'production.view'),
     ('point_of_sale', 'production.deliver'),
+    ('point_of_sale', 'customer_pedidos.review'),
     ('production', 'records.view'),
     ('production', 'production.view'),
     ('production', 'production.manage'),
@@ -350,7 +353,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0018_user_roles.sql'),
     ('0019_refresh_tokens.sql'),
     ('0020_fill_customer_document_type.sql'),
-    ('0021_order_deliveries.sql');
+    ('0021_order_deliveries.sql'),
+    ('0022_customer_pedidos.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this
@@ -432,3 +436,45 @@ CREATE TABLE order_deliveries (
 );
 CREATE UNIQUE INDEX order_deliveries_active_order_idx
     ON order_deliveries (production_order_id) WHERE voided_at IS NULL;
+
+-- The pedidos the customers build and send from the portal, and their lines
+-- (see app/migrations/0022_customer_pedidos.sql, docs/DATABASE.md and
+-- docs/CUSTOMER_PORTAL.md). At most one open pedido per user (the partial
+-- unique index). "Attended" is not a status: it is a submitted pedido with a
+-- production order, so deleting the order (SET NULL) makes it submitted again.
+CREATE TABLE customer_pedidos (
+    id SERIAL PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers(id),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL,                   -- open / submitted / returned
+    number TEXT UNIQUE,                     -- P-0001, given by the first submit
+    payment_method TEXT,
+    submitted_at TIMESTAMP,
+    submitted_by INTEGER REFERENCES users(id),
+    returned_at TIMESTAMP,
+    returned_by INTEGER REFERENCES users(id),
+    return_note TEXT,
+    attended_at TIMESTAMP,
+    attended_by INTEGER REFERENCES users(id),
+    production_order_id INTEGER UNIQUE REFERENCES production_orders(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX customer_pedidos_open_user_idx
+    ON customer_pedidos (created_by) WHERE status = 'open';
+CREATE INDEX customer_pedidos_customer_id_idx ON customer_pedidos (customer_id);
+CREATE SEQUENCE customer_pedido_number_seq OWNED BY customer_pedidos.number;
+
+CREATE TABLE customer_pedido_lines (
+    id SERIAL PRIMARY KEY,
+    customer_pedido_id INTEGER NOT NULL REFERENCES customer_pedidos(id) ON DELETE CASCADE,
+    line_type TEXT NOT NULL,                -- placa / rango
+    plate_type TEXT NOT NULL,               -- no FK: '' when the document marked none
+    plate_number TEXT,
+    plate_to TEXT,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    city TEXT,
+    added_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX customer_pedido_lines_customer_pedido_id_idx
+    ON customer_pedido_lines (customer_pedido_id);

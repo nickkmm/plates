@@ -109,7 +109,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`), the order drafts and plate lookups shared by the pages
   and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
-  `/api/plate-lookups`) and the orders and plates SQL (`repository/`).
+  `/api/plate-lookups`) and the orders and plates SQL (`repository/`). The Next.js
+  point of sale (`/orders/new`, `frontend/src/features/orders/`) exists but is
+  not routed yet: nginx and the menu still open `/ingest`.
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
   see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the
@@ -139,6 +141,12 @@ plates is the internal plate-production and point-of-sale app for INGSE
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
   downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+- `app/portal/`: the base of the customer portal, with no routes or API yet:
+  the customer pedido state rules (`service.py`) and the SQL of
+  `customer_pedidos` and `customer_pedido_lines` (`repository.py`, every
+  customer-side query filtered by `customer_id`). It imports only
+  `app/orders/` and `app/shared/`, and no other package imports it; see
+  `docs/CUSTOMER_PORTAL.md`.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates
