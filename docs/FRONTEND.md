@@ -299,7 +299,9 @@ actions).
 The shell is `src/features/shell/`, rendered by `src/app/(app)/layout.tsx`
 around every signed-in Next page.
 
-- **Sidebar** grouped by work area instead of today's flat row of tabs:
+- **Sidebar:** *Inicio* (`/`) first, outside the groups, for every user who
+  can open at least one screen and active only on `/` exactly; then the
+  entries grouped by work area instead of today's flat row of tabs:
   *Ventas* (Punto de venta, Pedidos, Revisión, Clientes), *Producción*
   (Tablero, Inventario), *Declaraciones*, *Administración* (Precios, Cuadre
   de caja, Usuarios). It shows only what the user's permissions allow and
@@ -309,19 +311,24 @@ around every signed-in Next page.
   it is hidden and the top bar's menu button opens it in a drawer.
 - **One navigation config:** `src/features/shell/nav.ts` holds every entry
   (Spanish label, `href`, permission code, icon) and is read by the sidebar,
-  the palette and the `/` landing. An entry with `legacy: true` points at
+  the palette and *Inicio*. An entry with `legacy: true` points at
   today's Flask URL and is a plain `<a>` (a full page load); a screen task
   sets its own entry's `legacy` to `false` and its new `href` when the
-  screen moves to Next, and nothing else in the shell changes. The file also
-  holds the landing order (`LANDING_ORDER`), which mirrors `NAV_ITEMS` in
-  `app/web/navigation.py`: `/` sends the user to the first entry they may
-  open in that order (`landingHref`), or shows "Sin permisos".
+  screen moves to Next, and nothing else in the shell changes. A link whose
+  `href` is data or belongs to another feature is an `AppLink`
+  (`@/features/shell`): a plain `<a>` or the Next router, by those same
+  `legacy` flags (`isLegacyHref`).
+- **Landing:** every sign-in without `next` lands on `/`, which is *Inicio*
+  (below), or "Sin permisos" for a user who can open no screen. The file also
+  holds `LANDING_ORDER`, which mirrors `NAV_ITEMS` in
+  `app/web/navigation.py`: the first screen after *Inicio* (`landingItem`),
+  linked from it when it has no block for the user.
 - **Top bar** (`ink-800` with light text in both themes, the
   `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
   calls `POST /api/auth/logout`, removes the point-of-sale draft and then
   loads `/login`.
-- **Command palette (`Ctrl+K` / `Cmd+K`):** "Ir a" lists every entry the
+- **Command palette (`Ctrl+K` / `Cmd+K`):** "Ir a" lists *Inicio* and every entry the
   user may open and "Acciones" holds "Nuevo pedido" and "Cuadre de hoy", each
   behind its permission. Searching a plate, order number or customer comes
   from the domains: a feature adds a group with
@@ -338,6 +345,44 @@ around every signed-in Next page.
   as "Página no encontrada". The not-found, no-permission, error and loading
   states are full-content states of the shell's main area: a heading, one
   line and at most one action.
+
+### Inicio (home dashboard) (`/`)
+
+`src/features/dashboard/`, a Dashboard / Overview page: read-only, no filters,
+and every block links to the screen where the work is done. One request,
+`GET /api/dashboard` (`useDashboard()`), again every 60 s and on window
+focus; a failed refresh keeps the last data.
+
+| Block | Permission | Content |
+|---|---|---|
+| *Pedidos hoy*, *Placas por entregar* | `records.view` or `production.view` | today's orders against yesterday's; the plates of the undelivered orders |
+| *Entregas vencidas* | `production.view` | undelivered orders with a delivery date before today, linking to `/production?overdue=true` |
+| *Caja de hoy* | `cash_summary.view` | today's `GET /api/cash-summary` total and its orders |
+| *Producción* | `production.view` | the orders of each step, linking to `/production?status=<status>` |
+| *Requiere atención* | `production.view`, `declarations.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, possible duplicates and low láminas, each only when there is something to do |
+| *Actividad reciente* | `records.view`, `production.view`, `declarations.review` or `pricing.manage` | the 10 newest events of the sources the user may see |
+| *Placas registradas* | `records.view` | plates registered on each of the last 14 days |
+| *Láminas* | `inventory.manage` | the stock of each category against its threshold |
+
+- **Permissions:** the API leaves out what the user may not see.
+  `visibleBlocks()` (`blocks.ts`) mirrors its rules only to know which
+  skeletons and errors to show. A user whose screens have no block (only
+  `orders.capture`, for example) sees the greeting and "Ir a <screen>", and
+  no request is made.
+- **Thresholds:** a lámina is low strictly under `LOW_STOCK_THRESHOLDS`
+  (`app/inventory/service.py`), 50 for every category. The bar is full at the
+  threshold: there is no maximum stock to measure against.
+- **Chart:** 14 bars in plain SVG with the tokens, no chart library: one
+  series doesn't justify a dependency. Widths are percentages and heights are
+  pixels, so the text is 12 px on every screen. It is one tab stop: the arrow
+  keys, `Home` and `End` move between bars, each with its value and date as
+  accessible name and tooltip. *Ver como tabla* shows the same days as a table.
+- **States:** each block has its own skeleton, its own error with
+  *Reintentar* and its own error boundary, so one that fails leaves the
+  others on screen. An attention `kind` the front end doesn't know is skipped.
+- **Layout:** the KPIs on top, then two columns from `lg` (production,
+  attention and activity; chart and láminas). With blocks for only one
+  column, it takes the full width.
 
 ### Point of sale (`/orders/new`, not routed yet)
 
@@ -456,8 +501,11 @@ with a 301 to `/production?order=<id>`, the order panel.
   window focus.
 - **URL state** (`nuqs`): `order` (the open order panel), `view` (`board` by default, or `list`), `q`
   (the always-visible search by order number or plate), `customer`, `from`
-  and `to` (the delivery-date range) and `display=wall`. The filters apply
-  to both views. "Filtros" shows the customer field and the
+  and `to` (the delivery-date range), `status` (one step), `overdue=true`
+  (undelivered with a delivery date before today; it wins over `status`) and
+  `display=wall`. The filters apply to both views. `status` and `overdue`
+  are set by links (*Inicio*), with no control to choose them: the active one
+  shows as text with a button to remove it, and *Limpiar filtros* clears it. "Filtros" shows the customer field and the
   `DateRangePicker`; it starts open when the URL holds one of them.
 - **Client state:** `ProductionBoardProvider`
   (`features/production/context/`) holds what is not server data nor URL

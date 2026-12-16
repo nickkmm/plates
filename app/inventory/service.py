@@ -31,6 +31,8 @@ MSG_PREPARED_BY_TOO_LONG = "El nombre es demasiado largo."
 MAX_QUANTITY = 100_000
 MAX_PREPARED_BY_LENGTH = 100
 RECENT_LIMIT = 20
+# The stock of each lámina category under which it is low (strictly less than).
+LOW_STOCK_THRESHOLDS = dict.fromkeys(INVENTORY_CATEGORIES, 50)
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -49,6 +51,19 @@ class Overview:
     ornamental_count: int
     categories: list[str]
     recent_blank_preparations: list[DictRow]
+
+
+@dataclass(frozen=True)
+class BlankStock:
+    """One lámina category's stock against its low-stock threshold."""
+
+    category: str
+    available: int
+    threshold: int
+
+    @property
+    def is_low(self) -> bool:
+        return self.available < self.threshold
 
 
 @dataclass(frozen=True)
@@ -122,6 +137,14 @@ def inventory_overview(conn: psycopg.Connection[DictRow]) -> Overview:
         categories=list(INVENTORY_CATEGORIES),
         recent_blank_preparations=repository.recent_blank_preparations(conn, RECENT_LIMIT),
     )
+
+
+def blank_stock(conn: psycopg.Connection[DictRow]) -> list[BlankStock]:
+    """The stock of each lámina category (negative as is) and its threshold."""
+    return [
+        BlankStock(category=row["category"], available=row["available"], threshold=LOW_STOCK_THRESHOLDS[row["category"]])
+        for row in repository.inventory_view(conn)
+    ]
 
 
 def create_blank_preparation(conn: psycopg.Connection[DictRow], body: dict) -> DictRow:

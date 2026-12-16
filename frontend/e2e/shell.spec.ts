@@ -63,14 +63,14 @@ test("a Producción-only user sees only the Producción group", async ({ page })
   }
 });
 
-test("an admin sees the four groups and the ten entries", async ({ page }) => {
+test("an admin sees Inicio, the four groups and their ten entries", async ({ page }) => {
   await signIn(page, ADMIN);
   await page.goto("/no-existe");
 
   for (const group of GROUPS) {
     await expect(sidebar(page).getByRole("heading", { name: group, exact: true })).toBeVisible();
   }
-  await expect(sidebar(page).getByRole("link")).toHaveCount(10);
+  await expect(sidebar(page).getByRole("link")).toHaveCount(11);
 });
 
 test("Control+K opens the palette and Enter goes to the chosen screen", async ({ page }) => {
@@ -113,18 +113,13 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("/ lands an admin on /ingest", async ({ page }) => {
-  await signIn(page, ADMIN);
+test("/ stays on Inicio, the active entry, and links a user with no block to their first screen", async ({ page }) => {
+  await signIn(page, ["orders.capture"]);
   await page.goto("/");
 
-  await expect(page).toHaveURL(/\/ingest$/);
-});
-
-test("/ lands a Producción-only user on /production", async ({ page }) => {
-  await signIn(page, PRODUCTION_ONLY);
-  await page.goto("/");
-
-  await expect(page).toHaveURL(/\/production$/);
+  await expect(page.getByRole("link", { name: "Ir a Punto de venta" })).toHaveAttribute("href", "/ingest");
+  await expect(sidebar(page).getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("/ says Sin permisos to a user without permissions", async ({ page }) => {

@@ -15,6 +15,7 @@ EXPECTED_OPERATIONS = {
     "/api/auth/refresh": {"post"},
     "/api/cash-summary": {"get"},
     "/api/cash-summary/pdf": {"get"},
+    "/api/dashboard": {"get"},
     "/api/customers": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},

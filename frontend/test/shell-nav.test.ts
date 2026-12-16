@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANDING_ORDER, NAV_GROUPS, landingHref, visibleNavGroups } from "@/features/shell";
+import { HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
 
 const ALL = new Set([
   "orders.capture",
@@ -20,6 +20,10 @@ const ALL = new Set([
 const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.manage", "production.deliver"]);
 
 describe("nav config", () => {
+  it("has Inicio on / apart from the groups", () => {
+    expect([HOME_ITEM.label, HOME_ITEM.href, HOME_ITEM.legacy]).toEqual(["Inicio", "/", false]);
+  });
+
   it("lists every entry with its URL and permission, all legacy but Clientes and Precios", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
@@ -94,16 +98,28 @@ describe("visibleNavGroups", () => {
   });
 });
 
-describe("landingHref", () => {
+describe("isLegacyHref", () => {
+  it.each(["/records", "/records/41", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
+    "is a full page load for %s",
+    (href) => expect(isLegacyHref(href)).toBe(true),
+  );
+
+  it.each(["/", "/production?overdue=true", "/production?order=4", "/inventory", "/prices", "/cash-summary#total"])(
+    "goes through the router for %s",
+    (href) => expect(isLegacyHref(href)).toBe(false),
+  );
+});
+
+describe("landingItem", () => {
   it("follows the NAV_ITEMS order", () => {
-    expect(landingHref(ALL)).toBe("/ingest");
-    expect(landingHref(PRODUCTION_ROLE)).toBe("/production");
-    expect(landingHref(new Set(["records.view"]))).toBe("/records");
-    expect(landingHref(new Set(["cash_summary.view", "declarations.review"]))).toBe("/cash-summary");
+    expect(landingItem(ALL)?.href).toBe("/ingest");
+    expect(landingItem(PRODUCTION_ROLE)?.href).toBe("/production");
+    expect(landingItem(new Set(["records.view"]))?.href).toBe("/records");
+    expect(landingItem(new Set(["cash_summary.view", "declarations.review"]))?.href).toBe("/cash-summary");
   });
 
   it("is null without any permission", () => {
-    expect(landingHref(new Set())).toBeNull();
-    expect(landingHref(new Set(["records.delete"]))).toBeNull();
+    expect(landingItem(new Set())).toBeNull();
+    expect(landingItem(new Set(["records.delete"]))).toBeNull();
   });
 });

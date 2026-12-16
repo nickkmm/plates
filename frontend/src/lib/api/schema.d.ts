@@ -175,6 +175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The home dashboard: only the blocks and KPIs the user's permissions open */
+        get: operations["dashboard_api_get_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/declarations": {
         parameters: {
             query?: never;
@@ -667,12 +684,48 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActivityItemOut
+         * @description One event. `text` is Spanish: it continues the name of `actor` (a
+         *     username), or stands alone when that is null. `at` carries its UTC offset.
+         */
+        ActivityItemOut: {
+            /** Actor */
+            actor: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Href */
+            href: string;
+            /** Text */
+            text: string;
+        };
         /** AttendedOrderOut */
         AttendedOrderOut: {
             /** Id */
             id: number;
             /** Order Number */
             order_number: string;
+        };
+        /**
+         * AttentionItemOut
+         * @description Something to attend to. `kind` is an open list: a client skips the ones
+         *     it doesn't know. `category` and `available` are set only for low_blanks,
+         *     whose `count` is null.
+         */
+        AttentionItemOut: {
+            /** Available */
+            available: number | null;
+            /** Category */
+            category: string | null;
+            /** Count */
+            count: number | null;
+            /** Href */
+            href: string;
+            /** Kind */
+            kind: string;
         };
         /**
          * BlankPreparationCreate
@@ -715,6 +768,19 @@ export interface components {
             prepared_by: string | null;
             /** Quantity */
             quantity: number;
+        };
+        /**
+         * BlankStockOut
+         * @description One lámina category's stock (negative when Alistamientos are missing)
+         *     and the threshold under which it is low.
+         */
+        BlankStockOut: {
+            /** Available */
+            available: number;
+            /** Category */
+            category: string;
+            /** Threshold */
+            threshold: number;
         };
         /**
          * CardPhotosOut
@@ -794,6 +860,16 @@ export interface components {
             plate_count: number;
             /** Quantity */
             quantity: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * CashTodayOut
+         * @description Today's cash summary: its total in whole pesos and its orders.
+         */
+        CashTodayOut: {
+            /** Orders */
+            orders: number;
             /** Total */
             total: number;
         };
@@ -917,6 +993,22 @@ export interface components {
              * @default null
              */
             type: string | null;
+        };
+        /**
+         * DashboardOut
+         * @description Each block is present only when the user holds its permission.
+         */
+        DashboardOut: {
+            /** Activity */
+            activity?: components["schemas"]["ActivityItemOut"][];
+            /** Attention */
+            attention?: components["schemas"]["AttentionItemOut"][];
+            /** Blanks */
+            blanks?: components["schemas"]["BlankStockOut"][];
+            kpis?: components["schemas"]["KpisOut"];
+            /** Plates By Day */
+            plates_by_day?: components["schemas"]["PlatesDayOut"][];
+            production?: components["schemas"]["ProductionCountsOut"];
         };
         /**
          * DataPolicyOut
@@ -1282,6 +1374,13 @@ export interface components {
             ornamental_count: number;
             /** Recent Blank Preparations */
             recent_blank_preparations: components["schemas"]["BlankPreparationOut"][];
+        };
+        /** KpisOut */
+        KpisOut: {
+            cash_today?: components["schemas"]["CashTodayOut"];
+            orders_today?: components["schemas"]["OrdersTodayOut"];
+            overdue_deliveries?: components["schemas"]["OverdueDeliveriesOut"];
+            plates_to_deliver?: components["schemas"]["PlatesToDeliverOut"];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -2015,6 +2114,24 @@ export interface components {
              */
             tracking_number: string | null;
         };
+        /**
+         * OrdersTodayOut
+         * @description Orders dated today; `difference` is today's count minus yesterday's.
+         */
+        OrdersTodayOut: {
+            /** Count */
+            count: number;
+            /** Difference */
+            difference: number;
+        };
+        /**
+         * OverdueDeliveriesOut
+         * @description Undelivered orders whose delivery date is before today.
+         */
+        OverdueDeliveriesOut: {
+            /** Count */
+            count: number;
+        };
         /** OwnershipCardList */
         OwnershipCardList: {
             /** Items */
@@ -2170,6 +2287,40 @@ export interface components {
         PlateTypePriceUpdate: {
             /** Unit Price */
             unit_price: number;
+        };
+        /** PlatesDayOut */
+        PlatesDayOut: {
+            /** Count */
+            count: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+        };
+        /**
+         * PlatesToDeliverOut
+         * @description The plates of undelivered orders and how many orders they belong to.
+         */
+        PlatesToDeliverOut: {
+            /** Orders */
+            orders: number;
+            /** Plates */
+            plates: number;
+        };
+        /**
+         * ProductionCountsOut
+         * @description Orders in each board column; delivered ones only from today.
+         */
+        ProductionCountsOut: {
+            /** Delivered Today */
+            delivered_today: number;
+            /** In Progress */
+            in_progress: number;
+            /** Pending */
+            pending: number;
+            /** Ready */
+            ready: number;
         };
         /**
          * ProductionDeclarationCardOut
@@ -3144,6 +3295,35 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    dashboard_api_get_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

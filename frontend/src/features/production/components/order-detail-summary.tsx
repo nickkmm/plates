@@ -1,7 +1,7 @@
 import { StatusBadge } from "@/components/status-badge";
 import { DetailList } from "@/features/production/components/detail-list";
-import { STATUS_TONES } from "@/features/production/components/production-table";
 import { PRODUCTION_STATUS_LABELS, type ProductionOrder } from "@/features/production/schemas";
+import { STATUS_TONES } from "@/features/production/status-tones";
 import { formatDate } from "@/lib/format";
 
 export type OrderSummaryData = Pick<

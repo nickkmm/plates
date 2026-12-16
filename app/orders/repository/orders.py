@@ -7,7 +7,7 @@ contract that applies to every function here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -278,6 +278,35 @@ _ORDER_SUMMARY_GROUP_ORDER = sql.SQL(
     ORDER BY o.order_date DESC, o.created_at DESC, o.id DESC
     """
 )
+
+
+@dataclass
+class CreatedOrderRow:
+    """One order with when and by whom it was entered (None when unknown),
+    for an activity feed."""
+
+    id: int
+    order_number: str
+    username: str | None
+    created_at: datetime
+
+
+def latest_created_orders(conn: psycopg.Connection[DictRow], limit: int) -> list[CreatedOrderRow]:
+    """The latest orders entered, newest first (by created_at, unlike
+    recent_orders); orders with no created_at are left out."""
+    with conn.cursor(row_factory=class_row(CreatedOrderRow)) as cur:
+        cur.execute(
+            """
+            SELECT o.id, o.order_number, u.username, o.created_at
+            FROM production_orders o
+            LEFT JOIN users u ON u.id = o.created_by
+            WHERE o.created_at IS NOT NULL
+            ORDER BY o.created_at DESC, o.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return cur.fetchall()
 
 
 def recent_orders(conn: psycopg.Connection[DictRow], limit: int = 50) -> list[OrderSummary]:

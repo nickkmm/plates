@@ -49,6 +49,8 @@ app/orders/api.py serves the orders API under /api/orders (list, detail,
 Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
 /api/order-drafts (an uploaded pedido or an approved declaration as a draft
 order) and /api/plate-lookups (the orders holding each plate of a pedido).
+app/dashboard/api.py serves /api/dashboard for the Next.js home screen
+*Inicio* (`/`), each block only with its permission.
 
 All routes except /logout, /healthz, /declaracion,
 /api/public/declaration-form, /api/public/declarations,
@@ -56,9 +58,11 @@ All routes except /logout, /healthz, /declaracion,
 require a logged-in user, read from the JWT in the `access_token` cookie with
 no database read. Each one requires one permission code of the user's
 roles -- see app.shared.auth.permission_required and app/auth/permissions.py. `/` only
-requires a logged-in user (app.shared.auth.authenticated) and sends them to the
-first nav entry they may open (app/web/navigation.py), or answers a 403 page
-when their role has no permissions.
+requires a logged-in user (app.shared.auth.authenticated), as /api/dashboard
+does. Behind the proxy it is the Next.js *Inicio*; Flask's own index(), reached
+only when Flask runs alone, sends the user to the first nav entry they may
+open (app/web/navigation.py), or answers a 403 page when their role has no
+permissions.
 
 Every POST/PUT/PATCH/DELETE also needs a valid CSRF token (Flask-WTF
 CSRFProtect, app/web/csrf.py); a missing or invalid one answers the 400 page
@@ -98,6 +102,7 @@ from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
 from app.customers.api import bp as customers_api_bp
+from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
@@ -180,6 +185,7 @@ csrf.init_app(app)
 csrf.exempt(auth_api_bp)
 csrf.exempt(cash_summary_api_bp)
 csrf.exempt(customers_api_bp)
+csrf.exempt(dashboard_api_bp)
 csrf.exempt(declarations_api_bp)
 csrf.exempt(public_declarations_api_bp)
 csrf.exempt(pricing_api_bp)
@@ -195,6 +201,7 @@ init_api(app)
 app.register_api(auth_api_bp)
 app.register_api(cash_summary_api_bp)
 app.register_api(customers_api_bp)
+app.register_api(dashboard_api_bp)
 app.register_api(declarations_api_bp)
 app.register_api(public_declarations_api_bp)
 app.register_api(pricing_api_bp)

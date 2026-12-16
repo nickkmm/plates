@@ -60,6 +60,7 @@ app/                         Flask API (back end)
   production/
   orders/                    point of sale (/ingest), records, review
   cash_summary/
+  dashboard/                 what Inicio shows, from the other domains' services (no SQL)
   declarations/              staff screens + the public form
   siigo/                     Siigo client, transfers and billing (docs/SIIGO_INTEGRATION.md)
   portal/                    customer portal: customer pedidos (docs/CUSTOMER_PORTAL.md)
@@ -100,6 +101,7 @@ end are.
 | orders | `GET /api/plates?possible_duplicate=true`, `PATCH /api/plates/{id}` (edit fields, or `{"is_possible_duplicate": false}` to resolve), `DELETE /api/plates/{id}` | `/review`, `/review/update`, `/review/resolve`, `/review/delete` |
 | production | `GET /api/production-orders?status=`, `GET /api/production-orders/{id}`, `POST /api/production-orders/{id}/events` (`{"type": "advance"}` or `{"type": "undo"}`, stored in `production_order_events`); `POST /api/production-orders/{id}/delivery` (multipart: recipient name, optional document, signature PNG; the only way to reach *Entregada*, see "Delivery signature"), `GET /api/production-orders/{id}/delivery/signature` | `/produccion`, `/produccion/<id>`, `/produccion/<id>/advance`, `/produccion/<id>/undo` (all retired: nginx redirects `/produccion` to `/production` and `/produccion/<id>` to `/production?order=<id>`) |
 | cash_summary | `GET /api/cash-summary?from=&to=`, `GET /api/cash-summary/pdf?from=&to=` | `/cuadre`, `/cuadre/pdf` |
+| dashboard | `GET /api/dashboard` | new: the home dashboard (*Inicio*, `/`), each block only for users with its permission |
 | declarations | `GET /api/declarations`, `GET /api/declarations/{id}`, `PATCH /api/declarations/{id}` (`status`: approved/rejected; `notarized`: true/false) | `/declaraciones`, `/declaraciones/<id>`, `.../approve`, `.../reject`, `.../notarized`, `.../notarized/undo` |
 | declarations | `GET /api/declarations/{id}/pdf`, `GET /api/declarations/{id}/files/{kind}`, `GET /api/declarations/{id}/cards/{card_id}/photos/{side}`, `GET /api/declarations/{id}/photos.zip` | the matching `/declaraciones/...` and `/produccion/<id>/declarations/...` downloads (one endpoint; the permission check accepts production staff for a declaration linked to an order they can see) |
 | declarations (public) | `GET /api/public/declaration-form` (form token + options), `POST /api/public/declarations` (multipart) | `/declaracion` |
@@ -236,11 +238,11 @@ safety net: it must pass unchanged apart from import paths.
   by `deploy/nginx/routes/login.conf`, and Flask's `login.html` and
   `GET`/`POST /login` are deleted. The layout is done too: the app shell
   (`frontend/src/features/shell/`, see `docs/FRONTEND.md`, "App shell")
-  serves `/`, routed by `deploy/nginx/routes/shell.conf`, and sends the
-  user to their first permitted screen; its entries are plain links to the
+  serves `/`, routed by `deploy/nginx/routes/shell.conf`, the home
+  dashboard (*Inicio*); its entries are plain links to the
   Flask screens until each one migrates.
 - nginx sends a path to Next only once that screen is migrated (or, for `/`,
-  once the shell's landing replaced Flask's `index`); everything else keeps
+  once the shell's home replaced Flask's `index`); everything else keeps
   going to Flask.
 
 ### Phase 4: API + screen, one domain at a time

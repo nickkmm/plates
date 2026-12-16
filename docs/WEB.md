@@ -37,7 +37,7 @@ in `app/web/templates/` as well.
 
 | Method | Path | Blueprint | What it does | Calls from `core` | Template | Auth |
 |---|---|---|---|---|---|---|
-| GET | `/` | — (Next.js) / `app.py` | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the app shell sends the user to the first entry of `LANDING_ORDER` in `frontend/src/features/shell/nav.ts` they may open (the same order as `NAV_ITEMS`), or shows "Sin permisos". Flask's `index` is no longer reached through the proxy; on Flask alone it still redirects to `landing_url()`, or responds 403 with `no_permissions.html` | — | (redirect) / `no_permissions.html` | `@authenticated` |
+| GET | `/` | — (Next.js) / `app.py` | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the home dashboard, *Inicio* (`frontend/src/features/dashboard/`, fed by `GET /api/dashboard`), or "Sin permisos" for a user who can open no screen. Flask's `index` is no longer reached through the proxy; on Flask alone it still redirects to `landing_url()`, or responds 403 with `no_permissions.html` | — | (redirect) / `no_permissions.html` | `@authenticated` |
 | GET | `/healthz` | `app.py` | Liveness probe | — | — | open |
 | GET | `/login` | — (Next.js) | Not a Flask route: the Next.js login screen, sent to `plates-front` by `deploy/nginx/routes/login.conf` (see "Login" below). Flask alone answers 404 | — | — | open |
 | POST | `/logout` | `app/auth/routes.py` | Clears the `access_token` cookie and the session, then redirects to `/api/auth/logout/continue` (POST only: a GET responds 405 and closes nothing) | `login.clear_access_cookie` | (redirect) | open |
@@ -151,8 +151,7 @@ every plate that already existed), so it appears in `/review` and in the summary
   `/` is routed to Next too, by `shell.conf`, so Flask's `index` is no longer
   reached through the proxy).
   It signs in through `POST /api/auth/login`, then makes a full navigation
-  to the safe `next` or to `/`, where the app shell picks the first screen
-  the user may open (the `landing_url()` order); a user already signed in (`/api/auth/me`) is sent there
+  to the safe `next` or to `/`, the home dashboard (*Inicio*); a user already signed in (`/api/auth/me`) is sent there
   at once. Flask alone answers 404 to `/login`. The redirects to it are the
   plain path `/login?next=...` built by `login_url()` in
   `app/shared/auth.py`. `app/auth/login.py` holds the sign-in code that the
@@ -216,8 +215,11 @@ every plate that already existed), so it appears in `/review` and in the summary
   processor exposes `nav_items` (only those the user can
   open) and `can`; `_nav.html` iterates over them. Later tasks add
   their tabs to that list.
-- `landing_url()` (where a login without `?next=` lands, and `/`): the first
-  entry of `NAV_ITEMS` the user can open. If they have none,
+- `landing_url()`: the first entry of `NAV_ITEMS` the user can open. Behind
+  the proxy a login without `?next=` lands on Next's *Inicio*, so this is the
+  first screen after it (`LANDING_ORDER` in
+  `frontend/src/features/shell/nav.ts`, the same order) and where Flask's own
+  `/` redirects when it runs without the proxy. If they have none, that
   `/` responds **403** with `no_permissions.html` ("Tu usuario no tiene
   permisos asignados. Pide a un administrador que te asigne un rol." ("Your user has no permissions assigned. Ask an administrator to assign you a role."), with
   the Salir ("Log out") button), with no redirect loop.
@@ -488,6 +490,42 @@ also answer **401** `not_authenticated` without a valid access token and
 |---|---|---|---|
 | GET | `/api/cash-summary?from=&to=` | — | **200** `{"from", "to", "total", "totals_by_payment_method": [{"payment_method", "total"}], "days": [{"order_date", "subtotal", "rows": [{"payment_method", "plate_count", "quantity", "total"}]}], "missing_price": {"plate_count", "orders": [{"id", "order_number"}]}}`: the days by `order_date` and their rows by payment method, a NULL one as `SIN FORMA DE PAGO`; `totals_by_payment_method` sums each method over the range, ordered by name; voided and annulled plates count nowhere; a plate with no `unit_price` adds 0 to every total and is counted in `missing_price.plate_count`, its order listed once in `missing_price.orders` (first appearance order). Every money value is whole pesos, rounded half up from its own exact `Decimal`; **400** `invalid_filter` for a `from` or `to` that is not a valid `YYYY-MM-DD` date ("La fecha inicial no es válida. Usa el formato AAAA-MM-DD." / "La fecha final no es válida. ...") or a `from` after `to` ("La fecha inicial no puede ser posterior a la final. Cambia una de las dos e intenta de nuevo.") |
 | GET | `/api/cash-summary/pdf?from=&to=` | — | **200** the cash summary PDF of the range (the same file the old `/cuadre/pdf` served; nginx redirects that URL here) (`application/pdf`, attachment `cuadre_<from>_<to>.pdf`, `X-Content-Type-Options: nosniff`); **400** `invalid_filter` as above, before any PDF work |
+
+**Dashboard endpoint** (`app/dashboard/api.py`, rules in
+`app/dashboard/service.py`, which only calls the other domains' services; the
+Next.js *Inicio* reads it). Any signed-in user may call it (`@authenticated`):
+a block or KPI the user may not see is neither computed nor a key of the
+answer, and a user with none gets `{}`. It carries `Cache-Control: no-store`
+and answers **401** `not_authenticated` without a valid access token. "Today"
+is the Colombia day, taken once per request.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/dashboard` | — | **200** `{"kpis": {"orders_today": {"count", "difference"}, "plates_to_deliver": {"plates", "orders"}, "overdue_deliveries": {"count"}, "cash_today": {"total", "orders"}}, "production": {"pending", "in_progress", "ready", "delivered_today"}, "plates_by_day": [{"date", "count"}], "attention": [{"kind", "count", "href", "category", "available"}], "blanks": [{"category", "available", "threshold"}], "activity": [{"actor", "text", "at", "href"}]}` |
+
+- `kpis`: `orders_today` and `plates_to_deliver` need `records.view` or
+  `production.view`, `overdue_deliveries` needs `production.view` and
+  `cash_today` `cash_summary.view`; its `total` is the one of
+  `GET /api/cash-summary` for today, and `orders` those with a plate neither
+  voided nor annulled, priced or not. Fully voided orders count nowhere, like
+  on the board.
+- `production` (`production.view`): the board's counts, with the orders
+  delivered today in `delivered_today`.
+- `plates_by_day` (`records.view`): the last 14 Colombia days, oldest first,
+  zeros included, by the plates' `created_at` and adding up `quantity`.
+- `attention`: `overdue_deliveries` (`production.view`),
+  `declarations_to_review` (`declarations.review`), `possible_duplicates`
+  (`duplicates.review`) and one `low_blanks` per category under its
+  threshold (`inventory.manage`), with `category` and `available` instead of
+  `count`. An item is there only when there is something to attend to; a
+  client skips a `kind` it doesn't know.
+- `blanks` (`inventory.manage`): `available` can be negative; `threshold` is
+  `LOW_STOCK_THRESHOLDS` in `app/inventory/service.py`.
+- `activity`: the 10 newest of the orders created (`records.view`), the
+  production steps (`production.view`), the declarations received
+  (`declarations.review`) and the price changes (`pricing.manage`). `actor` is
+  the username or `null`; `text` is Spanish and continues it. `at` is ISO 8601
+  with its UTC offset.
 
 **Pricing endpoints** (`app/pricing/api.py`, rules in `app/pricing/service.py`).
 GET needs `pricing.manage` or `orders.capture` (the point of sale suggests

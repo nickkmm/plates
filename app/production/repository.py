@@ -313,23 +313,89 @@ def list_production_plates(conn: psycopg.Connection[DictRow], order_id: int) -> 
         return cur.fetchall()
 
 
-def count_by_production_status(conn: psycopg.Connection[DictRow]) -> dict[str, int]:
+def count_by_production_status(
+    conn: psycopg.Connection[DictRow], *, delivered_since: datetime | None = None,
+) -> dict[str, int]:
     """How many orders are in each status (every PRODUCTION_STATUSES key, 0
     when none), with the same fully-voided exclusion as
-    list_production_orders."""
+    list_production_orders. With `delivered_since` (naive UTC), a delivered
+    order counts only when its status changed at or after it, as in
+    search_production_orders."""
+    where = [_NOT_FULLY_VOIDED]
+    params: list[Any] = []
+    if delivered_since is not None:
+        where.append(f"(o.production_status <> %s OR {_STATUS_CHANGED_AT} >= %s)")
+        params.extend([STATUS_DELIVERED, delivered_since])
     counts = dict.fromkeys(PRODUCTION_STATUSES, 0)
     with conn.cursor() as cur:
         cur.execute(
             f"""
             SELECT o.production_status, count(*) AS n
             FROM production_orders o
-            WHERE {_NOT_FULLY_VOIDED}
+            WHERE {' AND '.join(where)}
             GROUP BY o.production_status
-            """
+            """,
+            params,
         )
         for row in cur.fetchall():
             counts[row["production_status"]] = int(row["n"])
     return counts
+
+
+def count_orders_by_date(conn: psycopg.Connection[DictRow], days: Collection[date]) -> dict[date, int]:
+    """How many orders have each of `days` as their order_date (0 when none),
+    fully voided orders excluded."""
+    counts = dict.fromkeys(days, 0)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT o.order_date, count(*) AS n
+            FROM production_orders o
+            WHERE o.order_date = ANY(%s) AND {_NOT_FULLY_VOIDED}
+            GROUP BY o.order_date
+            """,
+            (list(days),),
+        )
+        for row in cur.fetchall():
+            counts[row["order_date"]] = int(row["n"])
+    return counts
+
+
+def count_overdue_orders(conn: psycopg.Connection[DictRow], today: date) -> int:
+    """How many undelivered orders have a delivery_date before `today`, fully
+    voided orders excluded."""
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT count(*) AS n
+            FROM production_orders o
+            WHERE o.production_status <> %s AND o.delivery_date < %s AND {_NOT_FULLY_VOIDED}
+            """,
+            (STATUS_DELIVERED, today),
+        )
+        row = cur.fetchone()
+        assert row is not None, "an aggregate without GROUP BY always yields a row"
+        return int(row["n"])
+
+
+def undelivered_plates(conn: psycopg.Connection[DictRow]) -> tuple[int, int]:
+    """(plates, orders) still to deliver: the summed quantity of the live
+    plates (neither voided nor annulled) of undelivered orders, and how many
+    orders they belong to."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(p.quantity), 0) AS plates, count(DISTINCT o.id) AS orders
+            FROM production_orders o
+            JOIN plates p ON p.order_id = o.id
+            WHERE o.production_status <> %s
+              AND p.is_voided IS NOT TRUE AND p.is_plate_annulled IS NOT TRUE
+            """,
+            (STATUS_DELIVERED,),
+        )
+        row = cur.fetchone()
+        assert row is not None, "an aggregate without GROUP BY always yields a row"
+        return int(row["plates"]), int(row["orders"])
 
 
 def get_production_status(conn: psycopg.Connection[DictRow], order_id: int) -> str | None:
@@ -377,6 +443,35 @@ def list_production_events(conn: psycopg.Connection[DictRow], order_id: int) -> 
             ORDER BY e.created_at, e.id
             """,
             (order_id,),
+        )
+        return cur.fetchall()
+
+
+@dataclass
+class RecentProductionEvent:
+    """One status change with its order's number, for an activity feed."""
+
+    order_id: int
+    order_number: str
+    from_status: str
+    to_status: str
+    username: str | None
+    created_at: datetime
+
+
+def recent_production_events(conn: psycopg.Connection[DictRow], limit: int) -> list[RecentProductionEvent]:
+    """The latest status changes of every order, newest first."""
+    with conn.cursor(row_factory=class_row(RecentProductionEvent)) as cur:
+        cur.execute(
+            """
+            SELECT e.order_id, o.order_number, e.from_status, e.to_status, u.username, e.created_at
+            FROM production_order_events e
+            JOIN production_orders o ON o.id = e.order_id
+            LEFT JOIN users u ON u.id = e.user_id
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT %s
+            """,
+            (limit,),
         )
         return cur.fetchall()
 

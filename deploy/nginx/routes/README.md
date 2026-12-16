@@ -22,8 +22,8 @@ folder is where that switch lives.
 
 - `login.conf`, the first routed screen: it sends `/login` (exact match,
   query string included) to Next, and Flask no longer serves that path.
-- `shell.conf`: it sends exactly `/` to Next, the app shell's landing, which
-  sends the user to their first permitted screen (Flask's `index` is no
+- `shell.conf`: it sends exactly `/` to Next, the home dashboard (*Inicio*)
+  inside the app shell (Flask's `index` is no
   longer reached through the proxy).
 - `customers.conf`, the first migrated domain screen (the phase-4 pilot): it
   sends `/customers` and everything under `/customers/` to Next, where

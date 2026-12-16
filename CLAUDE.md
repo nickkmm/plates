@@ -94,6 +94,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   Next.js front end): its JSON API (`api.py`, `/api/cash-summary` and its
   PDF, models in `schemas.py`) and its rules and PDF (`service.py`); its
   plates queries (the SQL) run through `app/orders/service.py`.
+- `app/dashboard/`: no HTML routes and no SQL: the JSON API of the Next.js home
+  screen *Inicio* (`api.py`, `/api/dashboard`, models in `schemas.py`);
+  `service.py` builds each block from the other domains' `service` modules,
+  only for the permissions of the user, and no domain imports it.
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL

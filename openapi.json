@@ -1,6 +1,43 @@
 {
   "components": {
     "schemas": {
+      "ActivityItemOut": {
+        "description": "One event. `text` is Spanish: it continues the name of `actor` (a\nusername), or stands alone when that is null. `at` carries its UTC offset.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "text",
+          "at",
+          "href"
+        ],
+        "title": "ActivityItemOut",
+        "type": "object"
+      },
       "AttendedOrderOut": {
         "properties": {
           "id": {
@@ -17,6 +54,61 @@
           "order_number"
         ],
         "title": "AttendedOrderOut",
+        "type": "object"
+      },
+      "AttentionItemOut": {
+        "description": "Something to attend to. `kind` is an open list: a client skips the ones\nit doesn't know. `category` and `available` are set only for low_blanks,\nwhose `count` is null.",
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "href",
+          "category",
+          "available"
+        ],
+        "title": "AttentionItemOut",
         "type": "object"
       },
       "BlankPreparationCreate": {
@@ -117,6 +209,30 @@
           "created_at"
         ],
         "title": "BlankPreparationOut",
+        "type": "object"
+      },
+      "BlankStockOut": {
+        "description": "One lámina category's stock (negative when Alistamientos are missing)\nand the threshold under which it is low.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "available",
+          "threshold"
+        ],
+        "title": "BlankStockOut",
         "type": "object"
       },
       "CardPhotosOut": {
@@ -312,6 +428,25 @@
           "total"
         ],
         "title": "CashSummaryRowOut",
+        "type": "object"
+      },
+      "CashTodayOut": {
+        "description": "Today's cash summary: its total in whole pesos and its orders.",
+        "properties": {
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "orders"
+        ],
+        "title": "CashTodayOut",
         "type": "object"
       },
       "CityList": {
@@ -707,6 +842,47 @@
           }
         },
         "title": "CustomerUpdate",
+        "type": "object"
+      },
+      "DashboardOut": {
+        "description": "Each block is present only when the user holds its permission.",
+        "properties": {
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityItemOut"
+            },
+            "title": "Activity",
+            "type": "array"
+          },
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionItemOut"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "blanks": {
+            "items": {
+              "$ref": "#/components/schemas/BlankStockOut"
+            },
+            "title": "Blanks",
+            "type": "array"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/KpisOut"
+          },
+          "plates_by_day": {
+            "items": {
+              "$ref": "#/components/schemas/PlatesDayOut"
+            },
+            "title": "Plates By Day",
+            "type": "array"
+          },
+          "production": {
+            "$ref": "#/components/schemas/ProductionCountsOut"
+          }
+        },
+        "title": "DashboardOut",
         "type": "object"
       },
       "DataPolicyOut": {
@@ -1694,6 +1870,24 @@
           "recent_blank_preparations"
         ],
         "title": "InventoryOut",
+        "type": "object"
+      },
+      "KpisOut": {
+        "properties": {
+          "cash_today": {
+            "$ref": "#/components/schemas/CashTodayOut"
+          },
+          "orders_today": {
+            "$ref": "#/components/schemas/OrdersTodayOut"
+          },
+          "overdue_deliveries": {
+            "$ref": "#/components/schemas/OverdueDeliveriesOut"
+          },
+          "plates_to_deliver": {
+            "$ref": "#/components/schemas/PlatesToDeliverOut"
+          }
+        },
+        "title": "KpisOut",
         "type": "object"
       },
       "LoginRequest": {
@@ -3784,6 +3978,39 @@
         "title": "OrderUpdate",
         "type": "object"
       },
+      "OrdersTodayOut": {
+        "description": "Orders dated today; `difference` is today's count minus yesterday's.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "difference": {
+            "title": "Difference",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "difference"
+        ],
+        "title": "OrdersTodayOut",
+        "type": "object"
+      },
+      "OverdueDeliveriesOut": {
+        "description": "Undelivered orders whose delivery date is before today.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "OverdueDeliveriesOut",
+        "type": "object"
+      },
       "OwnershipCardList": {
         "properties": {
           "items": {
@@ -4194,6 +4421,73 @@
           "unit_price"
         ],
         "title": "PlateTypePriceUpdate",
+        "type": "object"
+      },
+      "PlatesDayOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "count"
+        ],
+        "title": "PlatesDayOut",
+        "type": "object"
+      },
+      "PlatesToDeliverOut": {
+        "description": "The plates of undelivered orders and how many orders they belong to.",
+        "properties": {
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "plates": {
+            "title": "Plates",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plates",
+          "orders"
+        ],
+        "title": "PlatesToDeliverOut",
+        "type": "object"
+      },
+      "ProductionCountsOut": {
+        "description": "Orders in each board column; delivered ones only from today.",
+        "properties": {
+          "delivered_today": {
+            "title": "Delivered Today",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "in_progress",
+          "ready",
+          "delivered_today"
+        ],
+        "title": "ProductionCountsOut",
         "type": "object"
       },
       "ProductionDeclarationCardOut": {
@@ -6091,6 +6385,37 @@
         "summary": "A customer's ownership cards",
         "tags": [
           "customers"
+        ]
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "operationId": "dashboard_api_get_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "summary": "The home dashboard: only the blocks and KPIs the user's permissions open",
+        "tags": [
+          "dashboard"
         ]
       }
     },
@@ -9021,6 +9346,9 @@
     },
     {
       "name": "customers"
+    },
+    {
+      "name": "dashboard"
     },
     {
       "name": "declarations"
