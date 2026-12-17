@@ -132,7 +132,7 @@ def record_save(order_id):
 @permission_required("records.view")
 def records_search_pdf_page():
     """The empty upload form; the header of /orders links here."""
-    return render_template("records_search_pdf.html")
+    return render_template("records_search_pdf.html", pdf_results=None)
 
 
 @bp.post("/records/search-pdf")
@@ -144,13 +144,13 @@ def records_search_pdf():
     unreadable -- unlike /ingest/pdf's flow, only the plate lines matter here."""
     upload = request.files.get("file") or request.files.get("pdf")  # "pdf": pages opened before the rename
     if upload is None or not upload.filename:
-        return render_template("records_search_pdf.html",
+        return render_template("records_search_pdf.html", pdf_results=None,
                                pdf_error="Elegí un archivo (PDF o Excel) para buscar."), 400
 
     try:
         pedido = read_uploaded_pedido(upload.read(), current_app.logger)
     except PdfExtractError as e:
-        return render_template("records_search_pdf.html", pdf_error=str(e)), 400
+        return render_template("records_search_pdf.html", pdf_results=None, pdf_error=str(e)), 400
 
     with db.get_conn() as conn:
         pdf_results = lookup_plates(conn, pedido)

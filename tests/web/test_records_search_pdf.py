@@ -99,6 +99,36 @@ class TestUploadForm:
         assert '<a href="/orders" class="on">Pedidos</a>' in html
 
 
+class TestNoPlatesMessage:
+    """«El archivo no tiene placas para verificar.» is about a file that was
+    read: never shown before an upload or beside an upload error."""
+
+    MESSAGE = "El archivo no tiene placas para verificar."
+
+    def test_the_empty_form_does_not_say_it(self, authenticated_client):
+        resp = authenticated_client.get("/records/search-pdf")
+        assert resp.status_code == 200
+        assert self.MESSAGE not in resp.get_data(as_text=True)
+
+    def test_no_file_chosen_shows_only_its_own_error(self, authenticated_client):
+        resp = authenticated_client.post("/records/search-pdf", data={}, content_type="multipart/form-data")
+        assert resp.status_code == 400
+        html = resp.get_data(as_text=True)
+        assert 'class="error"' in html and self.MESSAGE not in html
+
+    def test_an_unreadable_file_shows_only_its_own_error(self, authenticated_client):
+        resp = upload(authenticated_client, build_pdf_without_table())
+        assert resp.status_code == 400
+        html = resp.get_data(as_text=True)
+        assert 'class="error"' in html and self.MESSAGE not in html
+
+    def test_a_pedido_without_real_plates_still_says_it(self, authenticated_client, monkeypatch):
+        monkeypatch.setattr("app.orders.routes.records.lookup_plates", lambda conn, pedido: [])
+        resp = upload(authenticated_client, build_pedido_pdf())
+        assert resp.status_code == 200
+        assert self.MESSAGE in resp.get_data(as_text=True)
+
+
 class TestConsultOnly:
     """The payoff: this door must never write to the database."""
 
