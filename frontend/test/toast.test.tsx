@@ -21,11 +21,11 @@ describe("toasts", () => {
   it("shows a link that opens in another tab", async () => {
     render(<Toaster />);
     act(() => {
-      toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/records/598" } });
+      toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/orders?order=598" } });
     });
 
     const link = await screen.findByRole("link", { name: /Ver pedido/ });
-    expect(link).toHaveAttribute("href", "/records/598");
+    expect(link).toHaveAttribute("href", "/orders?order=598");
     expect(link).toHaveAttribute("target", "_blank");
   });
 

@@ -35,7 +35,7 @@ export const Buttons: Story = {
         Éxito con Deshacer
       </Button>
       <Button
-        onClick={() => toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/records/598" } })}
+        onClick={() => toastSuccess("Pedido 598 guardado", { link: { label: "Ver pedido", href: "/orders?order=598" } })}
       >
         Éxito con enlace
       </Button>

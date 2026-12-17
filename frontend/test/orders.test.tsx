@@ -122,7 +122,7 @@ describe("orders screen", () => {
     renderScreen("?order=42");
     const dialog = await screen.findByRole("dialog", { name: "Pedido 4127" });
     expect(within(dialog).getByRole("link", { name: "Declaración 12" })).toHaveAttribute("href", "/declaraciones/12");
-    expect(within(dialog).getByRole("link", { name: "Ver en Producción" })).toHaveAttribute("href", "/produccion/42");
+    expect(within(dialog).getByRole("link", { name: "Ver en Producción" })).toHaveAttribute("href", "/production?order=42");
   });
 
   it("says when the order has no customer", async () => {

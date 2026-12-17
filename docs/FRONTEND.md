@@ -603,7 +603,7 @@ the screen says "Sin permiso para esta pantalla".
   Cliente; Placas, one row per plate with `<Plate>` (or the type), its range,
   type, city, quantity, unit price ("Sin tarifa" when unpriced) and the flags
   as text badges; Totales; Producción, the status changes oldest first, with
-  "Ver en Producción" (`/produccion/<id>`) for `production.view`; Entrega
+  "Ver en Producción" (`/production?order=<id>`) for `production.view`; Entrega
   when delivered (the signature image when there is one); and Declaración,
   linked to `/declaraciones/<id>` for `declarations.review`. Its footer's
   only action is *Editar pedido*, a full page load to the Flask edit page.
@@ -668,10 +668,10 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
 - **Missing-price notice:** when plates have no price, one warning line
   above the cards, "2 placas sin precio no están en el total." (singular
   "1 placa sin precio no está en el total."), and *Ver pedidos*, a popover
-  listing "Pedido <N.º>" links to the Flask `/records/<id>` (a full page
-  load). The plate type of each missing plate is not shown: the API lists
-  orders only. A filtered Pedidos link replaces the popover once Pedidos
-  moves to Next.
+  listing "Pedido <N.º>" links to the order's panel, `/orders?order=<id>`.
+  The plate type of each missing plate is not shown: the API lists
+  orders only. A filtered Pedidos link could replace the popover once
+  `/orders` has a filter for plates without a price.
 - **Detail:** one section per day (`formatDate` heading) with a table of
   Forma de pago, Placas, Cantidad and Total (numbers right-aligned) and a
   "Subtotal" row. Below `sm` the Cantidad column is hidden, so Forma de

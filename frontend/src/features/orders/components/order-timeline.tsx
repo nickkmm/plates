@@ -1,13 +1,14 @@
 import { PanelSection } from "@/features/orders/components/panel-section";
 import { eventText, type OrderEvent } from "@/features/orders/schemas";
-import { PRODUCTION_STATUS_LABELS } from "@/features/production";
+import { PRODUCTION_STATUS_LABELS, productionUrl } from "@/features/production";
+import { AppLink } from "@/features/shell";
 import { formatDateTime } from "@/lib/format";
 
 type OrderTimelineProps = {
   orderId: number;
   /** Oldest first, as the API sends them. */
   events: OrderEvent[];
-  /** Links the Flask order detail, which needs production.view. */
+  /** Links the order's panel on /production, which needs production.view. */
   canViewProduction: boolean;
 };
 
@@ -36,9 +37,12 @@ export function OrderTimeline({ orderId, events, canViewProduction }: OrderTimel
         <p className="text-sm text-muted-foreground">Este pedido todavía no tiene cambios de estado.</p>
       )}
       {canViewProduction && (
-        <a href={`/produccion/${orderId}`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-info underline underline-offset-4">
+        <AppLink
+          href={productionUrl("/production", { order: orderId })}
+          className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-info underline underline-offset-4"
+        >
           Ver en Producción
-        </a>
+        </AppLink>
       )}
     </PanelSection>
   );

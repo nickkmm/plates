@@ -116,7 +116,7 @@ def _order_items(conn: psycopg.Connection[DictRow]) -> list[ActivityItemOut]:
     return [
         _item(
             order.username, f"guardó el pedido {order.order_number}", f"Pedido {order.order_number} guardado",
-            order.created_at, f"/records/{order.id}",
+            order.created_at, f"/orders?order={order.id}",
         )
         for order in orders_service.latest_created_orders(conn, ACTIVITY_LIMIT)
     ]

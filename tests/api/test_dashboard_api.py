@@ -159,8 +159,8 @@ class TestPermissions:
         assert {item["kind"] for item in body["attention"]} == {
             "overdue_deliveries", "declarations_to_review", "possible_duplicates", "low_blanks",
         }
-        assert {item["href"].split("?")[0].rsplit("/", 1)[0] for item in body["activity"]} == {
-            "/records", "", "/declaraciones",
+        assert {item["href"].rstrip("0123456789") for item in body["activity"]} == {
+            "/orders?order=", "/production?order=", "/declaraciones/", "/prices",
         }
 
     def test_the_production_codes_open_only_production_data(self, user_with):
@@ -342,8 +342,8 @@ class TestActivity:
         items = _get(admin)["activity"]
 
         assert {(item["actor"], item["text"], item["href"]) for item in items} == {
-            (TEST_USERNAME, "guardó el pedido 4127", f"/records/{known}"),
-            (None, "Pedido 4128 guardado", f"/records/{unknown}"),
+            (TEST_USERNAME, "guardó el pedido 4127", f"/orders?order={known}"),
+            (None, "Pedido 4128 guardado", f"/orders?order={unknown}"),
             (TEST_USERNAME, "pasó el pedido 4127 a Lista para entregar", f"/production?order={known}"),
             (None, "Pedido 4128 pasó a En realización", f"/production?order={unknown}"),
             (TEST_USERNAME, "devolvió el pedido 4127 a En realización", f"/production?order={known}"),

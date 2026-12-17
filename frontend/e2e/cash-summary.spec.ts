@@ -94,7 +94,7 @@ test.describe("a cash_summary.view user", () => {
     await page.goto("/cash-summary");
     await expect(page.getByText("1 placa sin precio no está en el total")).toBeVisible();
     await page.getByRole("button", { name: "Ver pedidos" }).click();
-    await expect(page.getByRole("link", { name: "Pedido 4127" })).toHaveAttribute("href", "/records/41");
+    await expect(page.getByRole("link", { name: "Pedido 4127" })).toHaveAttribute("href", "/orders?order=41");
   });
 
   test("the Total info button shows its tooltip on hover and on focus", async ({ page }) => {
