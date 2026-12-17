@@ -8,6 +8,8 @@ It serves the login page, `/login` (`src/app/(auth)/login/` and
 `src/features/dashboard/`) inside the app shell (`src/features/shell/`),
 and `/customers`, the first migrated domain screen (`src/app/(app)/customers/`
 and `src/features/customers/`); every other path is still a Flask page.
+`/declaration`, the public declaration form (`src/app/(public)/declaration/` and
+`src/features/declarations/`, no login), exists but is not routed yet.
 It ships as the `plates-front` container, built from
 [`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
 `plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
@@ -48,7 +50,7 @@ refreshes would revoke the session. A retry that answers `401` again is
 returned as is (no second refresh). A `401` from `/api/auth/refresh`,
 `/api/auth/login` or `/api/auth/logout` never triggers a refresh. When the
 refresh is refused, the browser goes to `/login?next=<current path and query>`
-(once, and not when already on `/login`); `next` is kept only when it is a
+(once, and never from `/login` or the public `/declaration`); `next` is kept only when it is a
 same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`,
 the same rule as `is_safe_next` on the Flask side), otherwise it is `/`. A
 refresh that fails at the network level does not log the user out: the request
@@ -172,6 +174,12 @@ under Nombre and `axe` on the list and the open panel in light and dark.
 customer, the early warnings, both conflicts and *Reemplazar*, the draft
 (reload, discard, another user, logout), the shortcuts, failed saves, the
 permissions, 375px and `axe` in light and dark.
+
+**Declaration e2e.** `e2e/declaration.spec.ts` runs the same way at 375px, with
+`/api/public/declaration-form` stubbed and the session refused (`401`): no
+redirect to the login, the reload that restores what was typed without the
+consents, errors and focus, *Borrar mis datos*, the form that is off or fails to
+load, and `axe` in light and dark.
 
 ## Dependency direction (boundaries)
 
