@@ -321,6 +321,26 @@ test("a later refetch that fails leaves the form and what was typed", async ({ p
   await expect(page.getByText(UNAVAILABLE)).toHaveCount(0);
 });
 
+for (const width of [320, 375]) {
+  test(`every step label fits in its own column at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await open(page);
+    const steps = page.getByRole("list", { name: "Pasos de la declaración" }).getByRole("listitem");
+    await expect(steps).toHaveCount(5);
+    const overflowing = await steps.evaluateAll((items) =>
+      items
+        .filter((item) => {
+          const text = document.createRange();
+          text.selectNodeContents(item);
+          return text.getBoundingClientRect().right > item.getBoundingClientRect().right + 0.5;
+        })
+        .map((item) => item.textContent),
+    );
+    expect(overflowing).toEqual([]);
+    await expectNoSidewaysScroll(page);
+  });
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(colorScheme, () => {
     test.use({ colorScheme });
