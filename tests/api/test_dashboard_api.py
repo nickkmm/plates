@@ -160,7 +160,7 @@ class TestPermissions:
             "overdue_deliveries", "declarations_to_review", "possible_duplicates", "low_blanks",
         }
         assert {item["href"].split("?")[0].split("/")[1] for item in body["activity"]} == {
-            "/records", "", "/declaraciones",
+            "records", "production", "prices", "declarations",
         }
 
     def test_the_production_codes_open_only_production_data(self, user_with):
