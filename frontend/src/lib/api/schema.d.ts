@@ -471,6 +471,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plates flagged as possible duplicates, each with its order and the plates it collides with */
+        get: operations["plates_api_list_plates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plates/{plate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a plate
+         * @description Deletes the plate and recalculates the inventory. When exactly one other flagged plate with its number remains, that one's flag is cleared.
+         */
+        delete: operations["plates_api_delete_plate__int_plate_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit a plate, or only set or clear its possible-duplicate flag */
+        patch: operations["plates_api_update_plate__int_plate_id__patch"];
+        trace?: never;
+    };
     "/api/production-orders": {
         parameters: {
             query?: never;
@@ -880,6 +918,37 @@ export interface components {
         CityList: {
             /** Items */
             items: string[];
+        };
+        /**
+         * CollidingPlateOut
+         * @description A plate and the order that holds it.
+         */
+        CollidingPlateOut: {
+            /** City */
+            city: string | null;
+            /** Id */
+            id: number;
+            /** Is Batch Replacement */
+            is_batch_replacement: boolean;
+            /** Is Plate Annulled */
+            is_plate_annulled: boolean;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            order: components["schemas"]["PlateOrderOut"];
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
         };
         /** CustomerList */
         CustomerList: {
@@ -2226,6 +2295,23 @@ export interface components {
             /** Phone */
             phone: string;
         };
+        /**
+         * PlateEdit
+         * @description A partial edit of a plate, with at least one field: an omitted one
+         *     keeps its stored value, a null or blank `plate_number` clears it. It also
+         *     clears the review flag. A null `plate_type`, `quantity` or `is_voided`
+         *     is refused.
+         */
+        PlateEdit: {
+            /** Is Voided */
+            is_voided?: boolean | null;
+            /** Plate Number */
+            plate_number?: string | null;
+            /** Plate Type */
+            plate_type?: string | null;
+            /** Quantity */
+            quantity?: number;
+        };
         /** PlateLookupList */
         PlateLookupList: {
             /** Items */
@@ -2259,6 +2345,15 @@ export interface components {
             order_number: string;
             /** Production Status */
             production_status: string;
+        };
+        /**
+         * PlateReviewMark
+         * @description The review flag alone: false marks the plate as reviewed (not a
+         *     duplicate), true puts it back in the queue. Nothing else changes.
+         */
+        PlateReviewMark: {
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
         };
         /** PlateTypePriceList */
         PlateTypePriceList: {
@@ -2643,6 +2738,46 @@ export interface components {
             count: number;
             /** Reason */
             reason: string;
+        };
+        /** ReviewPlateList */
+        ReviewPlateList: {
+            /** Items */
+            items: components["schemas"]["ReviewPlateOut"][];
+        };
+        /**
+         * ReviewPlateOut
+         * @description A plate of the duplicates review. `collisions` are the other plates
+         *     with exactly its number that are not voided, flagged or not ([] when
+         *     none), by order date.
+         */
+        ReviewPlateOut: {
+            /** City */
+            city: string | null;
+            /** Collisions */
+            collisions: components["schemas"]["CollidingPlateOut"][];
+            /** Id */
+            id: number;
+            /** Is Batch Replacement */
+            is_batch_replacement: boolean;
+            /** Is Plate Annulled */
+            is_plate_annulled: boolean;
+            /** Is Possible Duplicate */
+            is_possible_duplicate: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            order: components["schemas"]["PlateOrderOut"];
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Reason */
+            reason: string | null;
+            /** Vehicle Brand */
+            vehicle_brand: string | null;
         };
         /** RoleCreate */
         RoleCreate: {
@@ -4361,6 +4496,164 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlateTypePriceOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plates_api_list_plates_get: {
+        parameters: {
+            query?: {
+                possible_duplicate?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPlateList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plates_api_delete_plate__int_plate_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    plates_api_update_plate__int_plate_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plate_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlateEdit"] | components["schemas"]["PlateReviewMark"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPlateOut"];
                 };
             };
             /** @description Bad Request */
