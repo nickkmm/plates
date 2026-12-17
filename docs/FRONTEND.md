@@ -729,12 +729,42 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
 
 ### Public declaration form (`/declaracion` today)
 
-Used by customers on their phones.
+Used by customers on their phones. The Next screen is `/declaration`
+(`src/app/(public)/declaration/`, `src/features/declarations/`): outside the
+app shell, with no login. Its first two steps are built; nothing links or
+routes to it yet, and customers still use the Jinja `/declaracion`.
 
-- **Mobile-first, step by step** with a progress indicator (datos,
-  vehículos, fotos, firma, confirmación).
-- Camera capture for the ownership-card photos, with a preview before
-  upload; per-field errors; progress kept if the connection drops.
+- **No login redirect.** `SessionProvider` still asks for the session on this
+  page, but `loginRedirectPath` (`lib/api/login-redirect.ts`) answers null for
+  `/declaration`, so an anonymous visitor is never sent to `/login`. Another
+  public page must be added to the same list.
+- **Options** come from `GET /api/public/declaration-form` (`docs/WEB.md`,
+  "Public declaration endpoints") through TanStack Query. A 503 `unavailable`
+  shows the API's message and is not retried; any other failure, being offline
+  included, offers *Reintentar*. A later refetch never hides a form that is on
+  screen.
+- **Mobile-first, step by step** (Form page pattern, a 640px column): *Datos*,
+  *Vehículos*, *Fotos*, *Firma*, *Confirmación*. *Siguiente* stays at the bottom
+  of the screen, is always enabled, validates only its step and focuses the
+  first bad field; *Atrás* never validates. After *Vehículos* a placeholder says
+  the declaration was not sent.
+- **State:** `DeclarationFormProvider` holds the React Hook Form form and the
+  step. The step is not in the URL: it means nothing without its data.
+- **Rules:** `schemas.ts` mirrors `declaration_errors`
+  (`app/declarations/service.py`). `mapServerErrors` (`server-errors.ts`) turns
+  the API's `fields` into a step, a field and a message; a card is found by the
+  index of `card_<i>_*`, which is stable and may skip numbers, not by its
+  position.
+- **Saved data.** What the user types in *Datos* and *Vehículos* is kept in
+  `localStorage` under `declaration.draft`, with a format version, and restored
+  after a reload, which always opens on *Datos*. **Never saved:** the form
+  token, the Turnstile data, the data-policy and marketing choices, the photos
+  and the signature. A draft that can't be read is removed. Every step offers
+  *Borrar mis datos*. It has no expiry.
+- **Pending:** the photos (camera capture with a preview, and "Perdí mis
+  placas"), the legal notice with `accept_terms`, the signature, Turnstile, the
+  honeypot and the submission, which must call `clearSavedDraft` when it
+  succeeds; then the `/declaracion` route.
 
 ### Users, roles, prices, inventory, customers
 

@@ -7,4 +7,5 @@ export const declarationKeys = {
   list: (filters: DeclarationFilters) => [...declarationKeys.lists(), filters] as const,
   details: () => [...declarationKeys.all, "detail"] as const,
   detail: (id: number) => [...declarationKeys.details(), id] as const,
+  publicForm: () => [...declarationKeys.all, "public-form"] as const,
 };
