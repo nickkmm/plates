@@ -5,12 +5,14 @@ STATUS: READY
 ## Summary
 - `/declarations` is a Next split-pane inbox: stage tabs with counts, the list, the open declaration with zoomable photos, `A` approve, `R` reject with a reason, auto-advance, the notarized switch with Undo, and *Crear pedido*.
 - One additive API field (`cards.plate_types`). The nginx switch, both navs, the sidebar count and the `ingest.html` links are in place; the staff Jinja routes, templates and tests are gone.
-- This session resumed an earlier build: it merged `origin/main`, wrote the docs, fixed what axe, the UX audit and CI found, and opened draft PR #257.
-- For the approver: `A` approves at once and the API can't undo it (spec assumption).
+- Round 2: `A` and `R` are now ignored while the focus is in a dropdown or menu, so pressing `a` in the open *Motivo* list no longer approves the declaration. Two new tests cover it, and both fail without the fix.
+- Round 2: merged `origin/main` (#256, #258 and #259) and resolved the conflicts, which were all in docs and one docstring.
+- Unchanged, per the feedback: `A` still approves at once with no confirmation, and the API can't undo it. The screen has not been run against a real Flask and database.
 
 ## Changes
 - **API:** `plate_types` in `service.summarize_cards`, `schemas.py` and `api.py`; `openapi.json` and `schema.d.ts` regenerated.
 - **Front end:** route `src/app/(app)/declarations/`, feature `src/features/declarations/`, zoom in `components/photo-thumbnail.tsx`, the count in the shell (`nav-link`, `sidebar-nav`, `desktop-sidebar`, `mobile-nav`, `app-shell`, `nav.ts`).
+- **Shortcut guard (round 2):** `hooks/use-review-shortcuts.ts` also ignores keys inside `listbox`, `menu` and `combobox`; tests in `frontend/test/declarations.test.tsx`; `docs/FRONTEND.md` says so.
 - **Routing:** `deploy/nginx/routes/declarations.conf` and its README bullet; `app/web/navigation.py`; two hrefs in `ingest.html`.
 - **Deleted:** `app/declarations/routes.py`, `declarations.html`, `declaration_detail.html`, `tests/web/test_declarations.py`, and the other tests of those pages.
 - **Docs:** `FRONTEND.md` (new section, sidebar count, photo zoom), `WEB.md`, `DOMAINS.md`, `ARCHITECTURE.md`, `PRODUCTION.md`, `MIGRATION_PLAN.md`, `README.md`, `CLAUDE.md`.
@@ -53,6 +55,16 @@ Declaraciones
 13. [x] PR #257 has the review checklist, the parity list and the improvements.
 
 ## Validation
+### Round 2 (after the merge and the fix)
+- `factory/bin/gate 059-build-the-declarations-review --quick tests/api/test_declarations_api.py tests/api/test_openapi.py tests/core/test_declarations.py tests/web tests/test_nginx_conf.py`: ruff and mypy pass, 901 passed.
+- `npx vitest run test/declarations.test.tsx`: 18 passed. With the new selectors removed, exactly the 2 new tests fail (in the *Motivo* one, `a` sends the approve PATCH), so the bug was real.
+- `npm run lint`, `npm run typecheck`, `npm run gen:api:check`: passed.
+- `PORT=5690 npx playwright test e2e/declarations.spec.ts e2e/shell.spec.ts` (stubbed API): 18 passed.
+- Not run by hand: the full suite (the Stop hook runs `checks.sh`), Storybook, and the UX audit below, which is from round 1. This round changes no markup or styles.
+
+- First full `checks.sh` run (Stop hook): 2567 passed, 1 collection error in `tests/api/test_orders_edit_api.py`. After the fix, `gate --quick` on that file passes (40 passed).
+
+### Round 1
 - `factory/bin/gate 059-build-the-declarations-review --quick` on the declarations, web, nginx and OpenAPI tests: 888 passed, 1 failed (a test still requesting `/declaraciones`). Fixed; `test_permissions.py` and `test_login.py` then passed (43). Ruff and mypy passed.
 - CI on the commit before that fix: `frontend`, `nginx` and CodeQL passed; `test` failed only on that same test (2444 passed).
 - `npm run lint`, `npm run typecheck`, `npm run gen:api:check`: passed.
@@ -123,3 +135,11 @@ viewports        pass  one pane below lg
 - This session committed the pending e2e spec and tab-name fix, then merged `origin/main` (cash summary move, `POST /api/orders`) and resolved the conflicts in the navs, the nginx README, `app.py` and the tests.
 - Fixed the contrast failure axe found, the audit findings above, and the leftover `/declaraciones` in `test_permissions.py`.
 - Discarded the block `next dev` adds to `frontend/AGENTS.md`: it is not part of this job.
+
+### Round 2
+Feedback 1:
+1. **Shortcut guard:** fixed. The guard now also skips `[role='listbox']`, `[role='menu']` and `[role='combobox']`. One test presses `a` and `r` in the open *Motivo* list and `a` on its closed trigger; another presses both in an open Radix menu, the component the user menu uses. Side effect: after choosing a *Motivo* the focus returns to its trigger, so `A` and `R` do nothing until the focus moves elsewhere.
+2. **Up to date with `origin/main`:** merged. Conflicts in `CLAUDE.md`, `README.md`, `app/declarations/__init__.py`, `docs/ARCHITECTURE.md`, `docs/DOMAINS.md` and `docs/WEB.md`: kept main's new text (`public_api.py`, `submission.py`, the portal domain) and this branch's removal of the staff Jinja screens.
+- **Full check failure:** `tests/api/test_orders_edit_api.py`, new from main, imported `_approved` from the deleted `tests/web/test_declarations.py`. It now imports it from `tests/declaration_fixtures.py`.
+- No confirmation step was added to `A`, as the feedback asks.
+- Discarded again the block `next dev` adds to `frontend/AGENTS.md`.
