@@ -144,7 +144,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
-  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). The Next.js
+  public form (`/declaration`, `frontend/src/features/declarations/`) has its
+  first two steps and is not routed yet: customers still use `/declaracion`.
+  Every blueprint now lives in its domain package.
 - `app/portal/`: the base of the customer portal, with no routes or API yet:
   the customer pedido state rules (`service.py`) and the SQL of
   `customer_pedidos` and `customer_pedido_lines` (`repository.py`, every
