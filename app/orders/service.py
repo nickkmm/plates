@@ -32,6 +32,13 @@ update_order raises OrderValidationError before its first write, and
 delete_order raises OrderDeliveredError for an order delivered with a
 signature.
 
+update_plate() and delete_plate() are the only edit and delete of a single
+plate, and mark_plate() sets or clears its review flag: the Jinja /review
+routes and PATCH/DELETE /api/plates/<id> share them (the PATCH edit through
+edit_plate(), which checks the changes first), and each raises
+PlateNotFoundError for an unknown plate. review_plates() and review_plate()
+are the reads of /api/plates.
+
 The orders JSON API's reads live here too (app/orders/api.py): search_orders
 parses its list filters (InvalidFilterError on a bad one), get_order_detail
 gathers one order with its production and declarations data through those
@@ -66,6 +73,7 @@ from app.declarations.repository import (
     requires_notarization,
 )
 from app.inventory import repository as inventory_repository
+from app.inventory.service import MAX_QUANTITY
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
@@ -76,6 +84,7 @@ from app.shared.normalize import (
     DOCUMENT_RELATIONS,
     DOCUMENT_TYPES,
     PAYMENT_METHODS,
+    PLATE_TYPES,
     REASONS,
     RECEIPT_TYPES,
     clean_plate,
@@ -95,6 +104,10 @@ class OrderDeliveredError(ValueError):
 
 class OrderNotFoundError(Exception):
     """update_order or delete_order got the id of no order."""
+
+
+class PlateNotFoundError(Exception):
+    """update_plate, edit_plate, mark_plate or delete_plate got the id of no plate."""
 
 
 class Summary(BaseModel):
@@ -1094,6 +1107,135 @@ def log_updated_order(logger: logging.Logger, username: str, updated: UpdatedOrd
     logger.info(
         "record saved: user=%s order_id=%d order_number=%s", username, updated.order_id, updated.order_number,
     )
+
+
+# --- Plate edit, review mark and delete (/review and /api/plates/<id>) -----
+
+MSG_PLATE_TYPE_UNKNOWN = "No reconocemos ese tipo de placa. Elige uno de la lista."
+MSG_PLATE_QUANTITY_INVALID = (
+    f"La cantidad tiene que ser un número entero de 0 a {MAX_QUANTITY:,}. Corrígela e intenta de nuevo."
+).replace(",", ".")
+
+
+@dataclass
+class ReviewPlate:
+    """A plate with its order (a row of orders_repository.review_rows) and the
+    other non-voided plates with exactly its number, same shape."""
+
+    plate: dict[str, Any]
+    collisions: list[dict[str, Any]]
+
+
+def _with_collisions(conn: psycopg.Connection[DictRow], plates: list[dict[str, Any]]) -> list[ReviewPlate]:
+    """Each plate with the ones it collides with, read in one query."""
+    by_number: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for other in orders_repository.colliding_plates(conn, {p["plate_number"] for p in plates if p["plate_number"]}):
+        by_number[other["plate_number"]].append(other)
+    return [
+        ReviewPlate(plate, [o for o in by_number.get(plate["plate_number"], []) if o["id"] != plate["id"]])
+        for plate in plates
+    ]
+
+
+def review_plates(conn: psycopg.Connection[DictRow]) -> list[ReviewPlate]:
+    """Every plate flagged as a possible duplicate, voided ones included, by
+    plate number, order date and id."""
+    return _with_collisions(conn, orders_repository.review_rows(conn))
+
+
+def review_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> ReviewPlate | None:
+    """One plate in review_plates' shape, flagged or not; None when it does not exist."""
+    plate = orders_repository.review_row(conn, plate_id)
+    return None if plate is None else _with_collisions(conn, [plate])[0]
+
+
+def update_plate(
+    conn: psycopg.Connection[DictRow], plate_id: int, *, plate_type: str, plate_number: str | None,
+    quantity: int, is_voided: bool,
+) -> None:
+    """Write a plate's edit, the one both POST /review/update and PATCH
+    /api/plates/<id> (through edit_plate) run, with the rules of
+    orders_repository.update_plate, and recalculate the inventory. The values
+    are written as given. Raises PlateNotFoundError. Runs entirely on `conn`
+    and never commits: the caller does."""
+    if orders_repository.lock_plate(conn, plate_id) is None:
+        raise PlateNotFoundError(plate_id)
+    orders_repository.update_plate(
+        conn, plate_id, plate_type=plate_type, plate_number=plate_number, quantity=quantity, is_voided=is_voided,
+    )
+    inventory_repository.recalc_inventory(conn)  # quantity/void changes affect consumed
+
+
+def _edited_number(value: str | None, stored: str | None, plate_type: str) -> str | None:
+    """The plate number an edit leaves: None when blank, the stored one as it
+    is when only its spelling differs (an old number may not fit its type),
+    otherwise the new one, cleaned. Raises OrderValidationError."""
+    number = _text(value)
+    if number is None:
+        return None
+    if stored is not None and clean_plate(number) == clean_plate(stored):
+        return stored
+    return _line_plate(number, plate_type, "plate_number")
+
+
+def edit_plate(conn: psycopg.Connection[DictRow], plate_id: int, changes: dict[str, Any]) -> None:
+    """Check a partial edit and save it with update_plate. `changes` holds any
+    of plate_type and plate_number (text or None), quantity (any JSON value)
+    and is_voided (a bool); a missing one keeps its stored value, read with
+    the row locked.
+
+    Every check runs before the write: PlateNotFoundError, then
+    OrderValidationError with every bad field. A new number is checked against
+    the type the edit leaves. Runs entirely on `conn` and never commits: the
+    caller does.
+    """
+    stored = orders_repository.lock_plate(conn, plate_id)
+    if stored is None:
+        raise PlateNotFoundError(plate_id)
+    fields: dict[str, str] = {}
+    merged = {**stored, **changes}
+
+    if "plate_type" in changes:
+        merged["plate_type"] = normalize_choice(changes["plate_type"], PLATE_TYPES)
+        if merged["plate_type"] is None:
+            blank = _text(changes["plate_type"]) is None
+            fields["plate_type"] = MSG_PLATE_TYPE_REQUIRED if blank else MSG_PLATE_TYPE_UNKNOWN
+    quantity = merged["quantity"]
+    # A bool is not a quantity, though Python counts it as an int.
+    if "quantity" in changes and (
+        isinstance(quantity, bool) or not isinstance(quantity, int) or not 0 <= quantity <= MAX_QUANTITY
+    ):
+        fields["quantity"] = MSG_PLATE_QUANTITY_INVALID
+    if "plate_number" in changes and "plate_type" not in fields:
+        try:
+            merged["plate_number"] = _edited_number(
+                changes["plate_number"], stored["plate_number"], merged["plate_type"],
+            )
+        except OrderValidationError as exc:
+            fields.update(exc.fields)
+    if fields:
+        raise OrderValidationError(next(iter(fields.values())), fields)
+
+    update_plate(conn, plate_id, **merged)
+
+
+def mark_plate(conn: psycopg.Connection[DictRow], plate_id: int, *, is_possible_duplicate: bool) -> None:
+    """Clear a plate's review flag (reviewed, not a duplicate) or set it
+    again, and nothing else. Raises PlateNotFoundError. Runs entirely on
+    `conn` and never commits: the caller does."""
+    if not orders_repository.set_possible_duplicate(conn, plate_id, is_possible_duplicate):
+        raise PlateNotFoundError(plate_id)
+
+
+def delete_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:
+    """Delete one plate, the flow both POST /review/delete and DELETE
+    /api/plates/<id> run, with the rules of orders_repository.delete_plate,
+    and recalculate the inventory. Raises PlateNotFoundError. Runs entirely
+    on `conn` and never commits: the caller does."""
+    if orders_repository.lock_plate(conn, plate_id) is None:
+        raise PlateNotFoundError(plate_id)
+    orders_repository.delete_plate(conn, plate_id)
+    inventory_repository.recalc_inventory(conn)
 
 
 def orders_with_number(conn: psycopg.Connection[DictRow], order_number: str) -> list[orders_repository.OrderSummary]:

@@ -298,8 +298,12 @@ def transcripts_dir():
     return config / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(REPO))
 
 
-def prompt_text(line):
-    content = json.loads(line)["message"]["content"]
+def prompt_text(lines):
+    """The text of a transcript's first message, or "" when it has none yet.
+
+    That message isn't always the first line: an attachment can come before it.
+    """
+    content = next((e["message"]["content"] for e in map(json.loads, lines) if e.get("message")), "")
     if isinstance(content, str):
         return content
     return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
@@ -320,8 +324,7 @@ def cost_usd(job):
     total = 0.0
     for path in transcripts_dir().glob("*/subagents/agent-*.jsonl"):
         with path.open() as f:
-            first = f.readline()
-            if not first or needle not in prompt_text(first).replace("\\", "/"):
+            if needle not in prompt_text(f).replace("\\", "/"):
                 continue
             usage_by_message = {}
             for line in f:

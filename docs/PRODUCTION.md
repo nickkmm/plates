@@ -16,7 +16,7 @@ the panel.
 
 1. **Declaration.** The customer fills in the public form `/declaracion`
    (declarant, ownership cards, photos and signature). It starts as *Por revisar* (to review).
-2. **Point-of-sale review.** In `/declaraciones` the point of sale reviews the
+2. **Point-of-sale review.** In `/declarations` the point of sale reviews the
    declaration and approves or rejects it. If it has cards reported lost, it
    must also arrive notarized (authenticated by the notary's office).
 3. **Order.** With the declaration approved, the point of sale creates the
@@ -63,7 +63,7 @@ time), which the order shows in its **Historial** (history). Orders that have be
 voided do not appear on the board.
 
 The state is also shown, as a badge, in the list and detail of
-`/declaraciones` (handled declarations), in the `/orders` list and its
+`/declarations` (handled declarations), in the `/orders` list and its
 order panel (`/orders?order=<order_id>`, whose «Producción» timeline links to
 Production with «Ver en Producción»), and on the order's edit page
 `/records/<order_id>/edit`.

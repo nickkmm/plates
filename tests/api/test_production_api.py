@@ -42,7 +42,7 @@ from tests.conftest import (
 )
 from tests.core.db._helpers import make_row
 from tests.core.test_declarations import _card, _input, _owner
-from tests.web.test_declarations import _approved, _submit_approved
+from tests.declaration_fixtures import _approved, _submit_approved
 from tests.web.test_uploads import png_bytes, signed_png
 
 LIST_URL = "/api/production-orders"

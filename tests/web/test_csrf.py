@@ -34,7 +34,6 @@ from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
 from tests.pdf_fixtures import build_pedido_pdf
 from tests.web._helpers import _insert_order, log_in, make_row
-from tests.web.test_declarations import _pending_recent, _status
 from tests.web.test_public_declaration import (  # noqa: F401 -- fixtures
     _files,
     _form,
@@ -121,20 +120,6 @@ class TestLogout:
             row = cur.fetchone()
         assert row is not None and row["revoked_at"] is not None
         assert not _logged_in(staff)
-
-
-class TestDeclarations:
-    def test_reject(self, staff, db_conn):
-        declaration_id = _pending_recent(db_conn)
-        url = f"/declaraciones/{declaration_id}/reject"
-
-        _assert_csrf_rejected(staff.post(url, data={"note": "datos falsos"}))
-        assert _status(db_conn, declaration_id) == "pending_review"
-
-        token = _token(staff, f"/declaraciones/{declaration_id}")
-        resp = staff.post(url, data={"note": "datos falsos", "csrf_token": token})
-        assert resp.status_code == 302
-        assert _status(db_conn, declaration_id) == "rejected"
 
 
 def _order_numbers() -> list[str]:

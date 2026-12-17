@@ -1,12 +1,13 @@
 import { StatusBadge, type StatusTone } from "@/components/status-badge";
 import { PanelSection } from "@/features/orders/components/panel-section";
 import { DECLARATION_STATUS_LABELS, type OrderDeclaration } from "@/features/orders/schemas";
+import { AppLink } from "@/features/shell";
 
 const TONES: Record<string, StatusTone> = { pending_review: "warning", approved: "success", rejected: "danger" };
 
 type OrderDeclarationsSectionProps = {
   declarations: OrderDeclaration[];
-  /** Links the Flask declaration page, which needs declarations.review. */
+  /** Links the declaration on /declarations, which needs declarations.review. */
   canReview: boolean;
 };
 
@@ -21,9 +22,12 @@ export function OrderDeclarationsSection({ declarations, canReview }: OrderDecla
           return (
             <li key={declaration.id} className="flex flex-wrap items-center gap-2 text-sm">
               {canReview ? (
-                <a href={`/declaraciones/${declaration.id}`} className="inline-flex min-h-11 items-center font-semibold text-info underline underline-offset-4">
+                <AppLink
+                  href={`/declarations?declaration=${declaration.id}`}
+                  className="inline-flex min-h-11 items-center font-semibold text-info underline underline-offset-4"
+                >
                   {name}
-                </a>
+                </AppLink>
               ) : (
                 <span className="text-foreground">{name}</span>
               )}

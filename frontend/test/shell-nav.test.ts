@@ -24,7 +24,7 @@ describe("nav config", () => {
     expect([HOME_ITEM.label, HOME_ITEM.href, HOME_ITEM.legacy]).toEqual(["Inicio", "/", false]);
   });
 
-  it("lists every entry with its URL and permission, all legacy but Clientes and Precios", () => {
+  it("lists every entry with its URL, permission and legacy flag", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
       group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
@@ -46,7 +46,7 @@ describe("nav config", () => {
           ["Inventario", "/inventory", "inventory.manage", false],
         ],
       ],
-      ["Declaraciones", [["Declaraciones", "/declaraciones", "declarations.review", true]]],
+      ["Declaraciones", [["Declaraciones", "/declarations", "declarations.review", false]]],
       [
         "Administración",
         [
@@ -62,7 +62,7 @@ describe("nav config", () => {
     expect(LANDING_ORDER).toEqual([
       "ingest",
       "cash-summary",
-      "declaraciones",
+      "declarations",
       "production",
       "review",
       "inventory",
@@ -98,13 +98,20 @@ describe("visibleNavGroups", () => {
   });
 });
 
+describe("the declarations entry", () => {
+  it("counts the declarations waiting for review", () => {
+    const entry = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === "declarations");
+    expect(entry?.countLabel).toBe("por revisar");
+  });
+});
+
 describe("isLegacyHref", () => {
   it.each(["/records/search-pdf", "/records/41/edit", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
     "is a full page load for %s",
     (href) => expect(isLegacyHref(href)).toBe(true),
   );
 
-  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/inventory", "/prices", "/cash-summary#total"])(
+  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
     "goes through the router for %s",
     (href) => expect(isLegacyHref(href)).toBe(false),
   );

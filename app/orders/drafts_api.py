@@ -22,9 +22,9 @@ from app.orders.drafts import PrefilledOrder, draft_from_declaration, draft_from
 from app.orders.pdf_extract import ParsedPedido, PdfExtractError
 from app.orders.pedido_upload import read_uploaded_pedido
 from app.orders.schemas import (
-    AttendedOrderOut,
     DeclarationUnusableDetail,
     DeclarationUnusableResponse,
+    DraftAttendedOrderOut,
     ExistingOrderOut,
     OrderDraftCustomerOut,
     OrderDraftHeaderOut,
@@ -136,7 +136,7 @@ def create_order_draft() -> Response:
     except service.DeclarationUnusableError as exc:
         return _json(DeclarationUnusableResponse(error=DeclarationUnusableDetail(
             code="declaration_unusable", message=exc.message,
-            attended_order=AttendedOrderOut(**exc.attended_order) if exc.attended_order else None,
+            attended_order=DraftAttendedOrderOut(**exc.attended_order) if exc.attended_order else None,
         )), 409)
 
 

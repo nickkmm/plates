@@ -169,7 +169,7 @@ class TestAdminAlwaysHasEveryPermission:
             cur.execute("DELETE FROM role_permissions WHERE role = 'admin'")
         db_conn.commit()
 
-        for path in ("/ingest", "/api/cash-summary", "/declaraciones", "/review", "/records/search-pdf",
+        for path in ("/ingest", "/api/cash-summary", "/api/declarations", "/review", "/records/search-pdf",
                      "/api/plate-type-prices", "/api/inventory"):
             assert authenticated_client.get(path).status_code == 200, path
 
@@ -231,7 +231,7 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        for path in ("/records/search-pdf", "/declaraciones"):
+        for path in ("/records/search-pdf", "/review"):
             resp = client.get(path)
             assert resp.status_code == 302
             assert urlparse(resp.headers["Location"]).path == "/login"

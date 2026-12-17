@@ -73,8 +73,10 @@ The orders domain, `app/orders/`, holds the point of sale, records and
 duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,
 `routes/review.py`), the ingestion pipeline (`service.py`), the pedido
 parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
-drafts and plate lookups (`drafts.py`) and the
-`production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
+drafts and plate lookups (`drafts.py`), the JSON API (`api.py`,
+`drafts_api.py` and `plates_api.py`, the duplicates review under
+`/api/plates`, which shares its writes with `/review` through `service.py`)
+and the `production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
 and `plates.py`). It imports `app/shared/`, `app/auth/`, `app/customers/`,
 `app/pricing/`, `app/inventory/` and `app/declarations/` (the declarations
 data), and the routes import
@@ -82,13 +84,14 @@ data), and the routes import
 `relink_plates`, which `update_customer` calls, lives in
 `app/customers/repository/ownership_cards.py`.
 
-The declarations domain, `app/declarations/`, holds the staff review screens
-(`routes.py`), the public sworn-declaration form (`public_routes.py`) and its
-JSON API (`public_api.py`, `/api/public`), the submission pipeline both run
+The declarations domain, `app/declarations/`, holds the public
+sworn-declaration form (`public_routes.py`) and its JSON API
+(`public_api.py`, `/api/public`), the submission pipeline both run
 (`submission.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:
-the review list, detail and update beside the file downloads), the printable PDF (`pdf.py`) and the
+the review list, detail and update behind the Next.js `/declarations`
+screen, beside the file downloads), the printable PDF (`pdf.py`) and the
 `declarations`/`declaration_cards` SQL (`repository.py`). It imports
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
 `app/production/`, and the routes import `app.web.csrf` until phase 6. Its

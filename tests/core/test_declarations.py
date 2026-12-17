@@ -1075,11 +1075,12 @@ def test_submit_result_is_a_plain_dataclass_replace_friendly():
 
 
 def _card_record(position: int, reason: str = "DETERIORO", plate: str = "ABC123", quantity: int = 1,
-                 flags: list[str] | None = None) -> declarations_repository.DeclarationCardRecord:
+                 flags: list[str] | None = None,
+                 vehicle_type: str | None = None) -> declarations_repository.DeclarationCardRecord:
     return declarations_repository.DeclarationCardRecord(
         id=position + 1, declaration_id=1, position=position, reason=reason, plate_quantity=quantity,
         plate_number=plate, transit_license=f"L{position}", engine_number=None, chassis_number=None,
-        vehicle_type=None, registered_in=None, vehicle_brand=None, owner_relation=None, owner_data={},
+        vehicle_type=vehicle_type, registered_in=None, vehicle_brand=None, owner_relation=None, owner_data={},
         customer_id=None, ownership_card_id=None, review_flags=flags or [],
     )
 
@@ -1087,19 +1088,20 @@ def _card_record(position: int, reason: str = "DETERIORO", plate: str = "ABC123"
 class TestSummarizeCards:
     def test_counts_plates_reasons_with_loss_first_and_flagged_numbers(self):
         summary = decl.summarize_cards([
-            _card_record(0, plate="ABC123"),
+            _card_record(0, plate="ABC123", vehicle_type="CARRO PARTICULAR"),
             _card_record(1, reason="PÉRDIDA", plate="DEF456", quantity=2, flags=["card_other_owner"]),
             _card_record(2, plate="GHI789"),
         ])
         assert summary == decl.CardSummary(
             card_count=3, plate_total=4, plates=["ABC123", "DEF456", "GHI789"],
+            plate_types=["CARRO PARTICULAR", "", ""],
             reasons=[decl.ReasonCount("PÉRDIDA", 1), decl.ReasonCount("DETERIORO", 2)],
             has_loss=True, flagged_numbers=[2],
         )
 
     def test_no_cards(self):
         assert decl.summarize_cards([]) == decl.CardSummary(
-            card_count=0, plate_total=0, plates=[], reasons=[], has_loss=False, flagged_numbers=[],
+            card_count=0, plate_total=0, plates=[], plate_types=[], reasons=[], has_loss=False, flagged_numbers=[],
         )
 
 

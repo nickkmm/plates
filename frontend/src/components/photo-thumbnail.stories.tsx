@@ -27,5 +27,16 @@ export const Zoomed: Story = {
 };
 export const ZoomedDark: Story = { ...Zoomed, ...dark };
 
+/** Zoomed to 200 %: the photo scrolls inside its frame. */
+export const ZoomedIn: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Tarjeta de propiedad 1, frente" }));
+    const dialog = within(canvasElement.ownerDocument.body).getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Acercar" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Acercar" }));
+  },
+};
+export const ZoomedInDark: Story = { ...ZoomedIn, ...dark };
+
 export const Failed: Story = { args: { src: "/no-such-photo.jpg", label: "Cédula, frente" } };
 export const FailedDark: Story = { ...Failed, ...dark };

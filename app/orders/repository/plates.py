@@ -215,20 +215,62 @@ def distinct_cities(conn: psycopg.Connection[DictRow]) -> list[str]:
                 if any(ch.isalnum() for ch in c) and "ANULAD" not in c.upper()]
 
 
+# The row shape of review_rows, review_row and colliding_plates: a plate and
+# its order.
+_REVIEW_SELECT = """
+    SELECT p.id, p.plate_type, p.plate_number, p.plate_to, p.quantity, p.city, p.reason, p.vehicle_brand,
+           COALESCE(p.is_voided, false) AS is_voided,
+           COALESCE(p.is_plate_annulled, false) AS is_plate_annulled,
+           COALESCE(p.is_batch_replacement, false) AS is_batch_replacement,
+           COALESCE(p.is_possible_duplicate, false) AS is_possible_duplicate,
+           o.id AS order_id, o.order_number, o.order_date, o.requested_by, o.production_status
+    FROM plates p
+    JOIN production_orders o ON o.id = p.order_id
+"""
+
+
 def review_rows(conn: psycopg.Connection[DictRow]) -> list[dict]:
     """Rows flagged for review: possible duplicates only (real repeated plates)."""
     with conn.cursor() as cur:
         cur.execute(
-            """
-            SELECT p.id, o.order_number, o.order_date, o.requested_by,
-                   p.plate_type, p.plate_number, p.quantity, p.is_voided, p.city
-            FROM plates p
-            JOIN production_orders o ON o.id = p.order_id
-            WHERE p.is_possible_duplicate = true
-            ORDER BY p.plate_number, o.order_date
-            """
+            _REVIEW_SELECT + "WHERE p.is_possible_duplicate = true ORDER BY p.plate_number, o.order_date, p.id"
         )
         return cur.fetchall()
+
+
+def review_row(conn: psycopg.Connection[DictRow], plate_id: int) -> dict | None:
+    """One plate in review_rows' shape, flagged or not; None when it does not exist."""
+    with conn.cursor() as cur:
+        cur.execute(_REVIEW_SELECT + "WHERE p.id = %s", (plate_id,))
+        return cur.fetchone()
+
+
+def colliding_plates(conn: psycopg.Connection[DictRow], plate_numbers: Collection[str]) -> list[dict]:
+    """The non-voided plates with exactly one of these numbers
+    (find_orders_for_plate's rule), flagged or not, in review_rows' shape, by
+    order date then plate id; [] without querying for no number."""
+    if not plate_numbers:
+        return []
+    with conn.cursor() as cur:
+        cur.execute(
+            _REVIEW_SELECT
+            + "WHERE p.plate_number = ANY(%s) AND p.is_voided = false ORDER BY o.order_date, p.id",
+            (list(plate_numbers),),
+        )
+        return cur.fetchall()
+
+
+def lock_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> dict | None:
+    """The stored plate_type, plate_number, quantity and is_voided of a plate,
+    its row locked until the caller's transaction ends; None when it does not
+    exist."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT plate_type, plate_number, quantity, COALESCE(is_voided, false) AS is_voided "
+            "FROM plates WHERE id = %s FOR UPDATE",
+            (plate_id,),
+        )
+        return cur.fetchone()
 
 
 def _resnapshot_unit_price(
@@ -262,8 +304,8 @@ def update_plate(conn: psycopg.Connection[DictRow], plate_id: int, *, plate_type
                  plate_number: str | None, quantity: int, is_voided: bool) -> None:
     """Edit a plate row and clear its review flag (treated as reviewed).
 
-    Used by the /review duplicate-review queue, which also allows changing
-    plate_type -- so this applies the unit_price re-snapshot rule too (see
+    Used by the duplicates review (app.orders.service.update_plate), which
+    also allows changing plate_type -- so this applies the unit_price re-snapshot rule too (see
     _resnapshot_unit_price).
     """
     with conn.cursor() as cur:
@@ -351,13 +393,15 @@ def update_plate_full(conn: psycopg.Connection[DictRow], plate_id: int, *, plate
         )
 
 
-def resolve_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:
-    """Mark a flagged plate as reviewed (not a duplicate) without other changes."""
+def set_possible_duplicate(conn: psycopg.Connection[DictRow], plate_id: int, is_possible_duplicate: bool) -> bool:
+    """Set or clear a plate's review flag (cleared = reviewed, not a
+    duplicate) without other changes; False when the plate does not exist."""
     with conn.cursor() as cur:
         cur.execute(
-            "UPDATE plates SET is_possible_duplicate = false WHERE id = %s",
-            (plate_id,),
+            "UPDATE plates SET is_possible_duplicate = %s WHERE id = %s",
+            (is_possible_duplicate, plate_id),
         )
+        return cur.rowcount == 1
 
 
 def delete_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:

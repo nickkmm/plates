@@ -4,11 +4,25 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { NAV_GROUPS, type NavGroup } from "@/features/shell/nav";
 import { DesktopSidebar } from "./desktop-sidebar";
 
-function Example({ groups, collapsed = false }: { groups: readonly NavGroup[]; collapsed?: boolean }) {
+function Example({
+  groups,
+  collapsed = false,
+  counts,
+}: {
+  groups: readonly NavGroup[];
+  collapsed?: boolean;
+  counts?: Record<string, number>;
+}) {
   const [isCollapsed, setCollapsed] = useState(collapsed);
   return (
     <div className="flex h-[36rem]">
-      <DesktopSidebar groups={groups} pathname="/orders" collapsed={isCollapsed} onCollapsedChange={setCollapsed} />
+      <DesktopSidebar
+        groups={groups}
+        pathname="/orders"
+        collapsed={isCollapsed}
+        onCollapsedChange={setCollapsed}
+        counts={counts}
+      />
     </div>
   );
 }
@@ -39,3 +53,8 @@ export const Collapsed: Story = { render: () => <Example groups={NAV_GROUPS} col
 export const OneGroup: Story = { render: () => <Example groups={PRODUCTION_ONLY} /> };
 
 export const Empty: Story = { render: () => <Example groups={[]} /> };
+
+/** Declaraciones with the declarations waiting for review. */
+export const WithCount: Story = { render: () => <Example groups={NAV_GROUPS} counts={{ declarations: 3 }} /> };
+
+export const CollapsedWithCount: Story = { render: () => <Example groups={NAV_GROUPS} collapsed counts={{ declarations: 12 }} /> };

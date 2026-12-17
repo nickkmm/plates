@@ -39,6 +39,7 @@
         "type": "object"
       },
       "AttendedOrderOut": {
+        "description": "The production order that attended the declaration.",
         "properties": {
           "id": {
             "title": "Id",
@@ -47,11 +48,16 @@
           "order_number": {
             "title": "Order Number",
             "type": "string"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "order_number"
+          "order_number",
+          "production_status"
         ],
         "title": "AttendedOrderOut",
         "type": "object"
@@ -281,7 +287,7 @@
         "type": "object"
       },
       "CardSummaryOut": {
-        "description": "`plates` every plate number in card order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
+        "description": "`plates` every plate number in card order; `plate_types` each card's\nvehicle type (\"\" when none) in the same order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
         "properties": {
           "card_count": {
             "title": "Card Count",
@@ -302,6 +308,13 @@
             "title": "Plate Total",
             "type": "integer"
           },
+          "plate_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plate Types",
+            "type": "array"
+          },
           "plates": {
             "items": {
               "type": "string"
@@ -321,6 +334,7 @@
           "card_count",
           "plate_total",
           "plates",
+          "plate_types",
           "reasons",
           "has_loss",
           "flagged_numbers"
@@ -464,6 +478,114 @@
           "items"
         ],
         "title": "CityList",
+        "type": "object"
+      },
+      "CollidingPlateOut": {
+        "description": "A plate and the order that holds it.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_batch_replacement": {
+            "title": "Is Batch Replacement",
+            "type": "boolean"
+          },
+          "is_plate_annulled": {
+            "title": "Is Plate Annulled",
+            "type": "boolean"
+          },
+          "is_possible_duplicate": {
+            "title": "Is Possible Duplicate",
+            "type": "boolean"
+          },
+          "is_voided": {
+            "title": "Is Voided",
+            "type": "boolean"
+          },
+          "order": {
+            "$ref": "#/components/schemas/PlateOrderOut"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Brand"
+          }
+        },
+        "required": [
+          "id",
+          "plate_type",
+          "plate_number",
+          "plate_to",
+          "quantity",
+          "city",
+          "reason",
+          "vehicle_brand",
+          "is_voided",
+          "is_plate_annulled",
+          "is_batch_replacement",
+          "is_possible_duplicate",
+          "order"
+        ],
+        "title": "CollidingPlateOut",
         "type": "object"
       },
       "CustomerList": {
@@ -1578,7 +1700,7 @@
           "attended_order": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AttendedOrderOut"
+                "$ref": "#/components/schemas/DraftAttendedOrderOut"
               },
               {
                 "type": "null"
@@ -1613,6 +1735,24 @@
           "error"
         ],
         "title": "DeclarationUnusableResponse",
+        "type": "object"
+      },
+      "DraftAttendedOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "DraftAttendedOrderOut",
         "type": "object"
       },
       "DuplicatePlateOut": {
@@ -4268,6 +4408,54 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "PlateEdit": {
+        "additionalProperties": false,
+        "description": "A partial edit of a plate, with at least one field: an omitted one\nkeeps its stored value, a null or blank `plate_number` clears it. It also\nclears the review flag. A null `plate_type`, `quantity` or `is_voided`\nis refused.",
+        "minProperties": 1,
+        "properties": {
+          "is_voided": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Voided"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Type"
+          },
+          "quantity": {
+            "maximum": 100000,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "title": "PlateEdit",
+        "type": "object"
+      },
       "PlateLookupList": {
         "properties": {
           "items": {
@@ -4339,6 +4527,21 @@
           "production_status"
         ],
         "title": "PlateOrderOut",
+        "type": "object"
+      },
+      "PlateReviewMark": {
+        "additionalProperties": false,
+        "description": "The review flag alone: false marks the plate as reviewed (not a\nduplicate), true puts it back in the queue. Nothing else changes.",
+        "properties": {
+          "is_possible_duplicate": {
+            "title": "Is Possible Duplicate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_possible_duplicate"
+        ],
+        "title": "PlateReviewMark",
         "type": "object"
       },
       "PlateTypePriceList": {
@@ -5371,6 +5574,138 @@
           "count"
         ],
         "title": "ReasonCountOut",
+        "type": "object"
+      },
+      "ReviewPlateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewPlateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ReviewPlateList",
+        "type": "object"
+      },
+      "ReviewPlateOut": {
+        "description": "A plate of the duplicates review. `collisions` are the other plates\nwith exactly its number that are not voided, flagged or not ([] when\nnone), by order date.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "collisions": {
+            "items": {
+              "$ref": "#/components/schemas/CollidingPlateOut"
+            },
+            "title": "Collisions",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_batch_replacement": {
+            "title": "Is Batch Replacement",
+            "type": "boolean"
+          },
+          "is_plate_annulled": {
+            "title": "Is Plate Annulled",
+            "type": "boolean"
+          },
+          "is_possible_duplicate": {
+            "title": "Is Possible Duplicate",
+            "type": "boolean"
+          },
+          "is_voided": {
+            "title": "Is Voided",
+            "type": "boolean"
+          },
+          "order": {
+            "$ref": "#/components/schemas/PlateOrderOut"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "vehicle_brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Brand"
+          }
+        },
+        "required": [
+          "id",
+          "plate_type",
+          "plate_number",
+          "plate_to",
+          "quantity",
+          "city",
+          "reason",
+          "vehicle_brand",
+          "is_voided",
+          "is_plate_annulled",
+          "is_batch_replacement",
+          "is_possible_duplicate",
+          "order",
+          "collisions"
+        ],
+        "title": "ReviewPlateOut",
         "type": "object"
       },
       "RoleCreate": {
@@ -8085,6 +8420,219 @@
         "summary": "Set the suggested price of one plate type",
         "tags": [
           "pricing"
+        ]
+      }
+    },
+    "/api/plates": {
+      "get": {
+        "operationId": "plates_api_list_plates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "possible_duplicate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Possible Duplicate"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPlateList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The plates flagged as possible duplicates, each with its order and the plates it collides with",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/plates/{plate_id}": {
+      "delete": {
+        "description": "Deletes the plate and recalculates the inventory. When exactly one other flagged plate with its number remains, that one's flag is cleared.",
+        "operationId": "plates_api_delete_plate__int_plate_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plate_id",
+            "required": true,
+            "schema": {
+              "title": "Plate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Delete a plate",
+        "tags": [
+          "orders"
+        ]
+      },
+      "patch": {
+        "operationId": "plates_api_update_plate__int_plate_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plate_id",
+            "required": true,
+            "schema": {
+              "title": "Plate Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PlateEdit"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PlateReviewMark"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPlateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "Edit a plate, or only set or clear its possible-duplicate flag",
+        "tags": [
+          "orders"
         ]
       }
     },

@@ -129,7 +129,7 @@ class TestLogin:
         log_in(client, username, password)
         html = client.get("/records/search-pdf").data.decode()
         assert '<a href="/production" class="">Producción</a>' in html and '<a href="/orders" class="on">Pedidos</a>' in html
-        for path in ("/ingest", "/cash-summary", "/declaraciones", "/review", "/inventory", "/prices",
+        for path in ("/ingest", "/cash-summary", "/declarations", "/review", "/inventory", "/prices",
                      "/customers", "/users"):
             assert f'href="{path}' not in html
 

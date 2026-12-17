@@ -938,7 +938,7 @@ default to `"COLOMBIA"` if left blank.
 | `is_batch_replacement` | "Reposición" (replacement): a batch without individual plate numbers identified | Yes, it consumes material all the same | Manually when the real plate is recovered (historical bug already fixed: `update_plate_full` now does update this flag) |
 | `is_voided` | Voided order/plate — the blank was never consumed | **No** — excluded from `consumed` | It is a permanent state of the row, it is not "cleared" |
 | `is_plate_annulled` | Annulled plate but the physical blank was already spent/lost | **Yes** — additionally counts as "wasted" | Not cleared automatically |
-| `is_possible_duplicate` | Duplicate candidate, pending review in `/review` | Does not affect inventory | With any edit (`update_plate`, `update_plate_full`, `resolve_plate`), or in cascade by `delete_plate` when no other ambiguous row with that number remains |
+| `is_possible_duplicate` | Duplicate candidate, pending review in `/review` | Does not affect inventory | With any edit (`update_plate`, `update_plate_full`), when the reviewer marks it as not a duplicate (`set_possible_duplicate`; `PATCH /api/plates/{id}` can undo it and set the flag again), or in cascade by `delete_plate` when no other ambiguous row with that number remains |
 
 ### `initial_stock` is a dead column
 

@@ -220,7 +220,7 @@ describe("attention list", () => {
       <AttentionList
         items={[
           { kind: "siigo_transfers", count: 3, href: "/siigo", category: null, available: null },
-          { kind: "declarations_to_review", count: 1, href: "/declaraciones", category: null, available: null },
+          { kind: "declarations_to_review", count: 1, href: "/declarations", category: null, available: null },
         ]}
       />,
     );

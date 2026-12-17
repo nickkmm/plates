@@ -783,8 +783,8 @@ def reject_declaration(
 
 
 # --- staff review screen -----------------------------------------------------
-# Shared by the Jinja /declaraciones pages (routes.py) and the review JSON API
-# (api.py).
+# Used by the review JSON API (api.py), which the Next.js /declarations
+# screen reads.
 
 # Stage filter values: a STAGES value, or "all" (no stage filter).
 STAGE_ALL = "all"
@@ -831,13 +831,15 @@ class ReasonCount:
 @dataclass
 class CardSummary:
     """What a list row shows of a declaration's cards: `plates` every plate
-    number in card order, `reasons` the cards per reason with PÉRDIDA first
+    number in card order, `plate_types` each card's vehicle type ("" when
+    none) in the same order, `reasons` the cards per reason with PÉRDIDA first
     (it is the one that needs the notary), `flagged_numbers` the 1-based
     numbers of the cards with review flags."""
 
     card_count: int
     plate_total: int
     plates: list[str]
+    plate_types: list[str]
     reasons: list[ReasonCount]
     has_loss: bool
     flagged_numbers: list[int]
@@ -852,6 +854,7 @@ def summarize_cards(cards: list[declarations_repository.DeclarationCardRecord]) 
         card_count=len(cards),
         plate_total=sum(card.plate_quantity for card in cards),
         plates=[card.plate_number for card in cards],
+        plate_types=[card.vehicle_type or "" for card in cards],
         reasons=[ReasonCount(reason=reason, count=count) for reason, count in ordered],
         has_loss=requires_notarization(cards),
         flagged_numbers=[card.position + 1 for card in cards if card.review_flags],
@@ -992,8 +995,7 @@ def set_notarized(
 
 
 # --- file downloads ---------------------------------------------------------
-# Shared by the staff screen (routes.py) and the JSON API (api.py), which
-# also serves the photos the production order panel shows.
+# Used by the JSON API (api.py), which also serves the photos the production order panel shows.
 
 REVIEW_PERMISSION = "declarations.review"
 PRODUCTION_VIEW_PERMISSION = "production.view"

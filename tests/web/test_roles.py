@@ -218,16 +218,17 @@ class TestPuntoVentaRole:
 
 
 class TestDeclarationsNav:
-    """/declaraciones is for admin + point_of_sale only; never the read-only role."""
+    """/declarations (the Next.js screen) is for admin + point_of_sale only;
+    never the read-only role, whose API calls get 403 (tests/api)."""
 
     def test_nav_link_hidden_for_production(self, produccion_client):
-        assert 'href="/declaraciones"' not in produccion_client.get("/records/search-pdf").data.decode()
+        assert 'href="/declarations"' not in produccion_client.get("/records/search-pdf").data.decode()
 
-    def test_production_gets_403_on_declaraciones(self, produccion_client):
-        assert produccion_client.get("/declaraciones").status_code == 403
+    def test_the_flask_screen_is_gone(self, authenticated_client, clean_db):
+        assert authenticated_client.get("/declaraciones").status_code == 404
 
     def test_nav_link_shown_for_point_of_sale(self, punto_venta_client, clean_db):
-        assert 'href="/declaraciones"' in punto_venta_client.get("/ingest").data.decode()
+        assert 'href="/declarations"' in punto_venta_client.get("/ingest").data.decode()
 
     def test_nav_link_shown_for_admin(self, authenticated_client, clean_db):
-        assert 'href="/declaraciones"' in authenticated_client.get("/ingest").data.decode()
+        assert 'href="/declarations"' in authenticated_client.get("/ingest").data.decode()
