@@ -64,7 +64,8 @@ async function choose(scope: Page | Locator, page: Page, label: string, option: 
 
 async function open(page: Page) {
   await page.goto("/declaration");
-  await expect(heading(page, "Datos")).toBeVisible();
+  // The first visit waits for next dev to compile the route.
+  await expect(heading(page, "Datos")).toBeVisible({ timeout: 20_000 });
 }
 
 async function answerConsents(page: Page) {
