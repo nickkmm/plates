@@ -113,7 +113,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`), the order drafts and plate lookups shared by the pages
   and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
-  `/api/plate-lookups`) and the orders and plates SQL (`repository/`). The Next.js
+  `/api/plate-lookups`), the duplicates review API (`plates_api.py`, `/api/plates`:
+  the flagged plates, and the edit, review mark and delete of a plate, sharing
+  `update_plate`, `mark_plate` and `delete_plate` of `service.py` with `/review`)
+  and the orders and plates SQL (`repository/`). The Next.js
   point of sale (`/orders/new`, `frontend/src/features/orders/`) exists but is
   not routed yet: nginx and the menu still open `/ingest`.
 - CSRF: every `method="post"` form and every JS request that changes data
@@ -138,7 +141,8 @@ plates is the internal plate-production and point-of-sale app for INGSE
   timezones, models, uploads, `email.py`: the SMTP sender, and `auth.py`:
   `permission_required` from the access-token cookie); depends on no domain
   package.
-- `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
+- `app/declarations/`: the sworn declarations (the staff review is the
+  Next.js `/declarations` screen, no HTML route here): the
   public form (`public_routes.py`) and its public JSON API (`public_api.py`,
   `/api/public`), both running the one submission pipeline (`submission.py`)
   with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers

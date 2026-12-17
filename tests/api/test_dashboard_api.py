@@ -159,8 +159,8 @@ class TestPermissions:
         assert {item["kind"] for item in body["attention"]} == {
             "overdue_deliveries", "declarations_to_review", "possible_duplicates", "low_blanks",
         }
-        assert {item["href"].split("?")[0].rsplit("/", 1)[0] for item in body["activity"]} == {
-            "/records", "", "/declaraciones",
+        assert {item["href"].split("?")[0].split("/")[1] for item in body["activity"]} == {
+            "records", "production", "prices", "declarations",
         }
 
     def test_the_production_codes_open_only_production_data(self, user_with):
@@ -302,7 +302,7 @@ class TestAttentionAndBlanks:
         db_conn.commit()
         unset = {"category": None, "available": None}
         assert _get(admin)["attention"] == [
-            {"kind": "declarations_to_review", "count": 2, "href": "/declaraciones", **unset},
+            {"kind": "declarations_to_review", "count": 2, "href": "/declarations", **unset},
             {"kind": "possible_duplicates", "count": 1, "href": "/review", **unset},
         ]
 
@@ -348,7 +348,7 @@ class TestActivity:
             (None, "Pedido 4128 pasó a En realización", f"/production?order={unknown}"),
             (TEST_USERNAME, "devolvió el pedido 4127 a En realización", f"/production?order={known}"),
             (None, "Pedido 4128 volvió a En realización", f"/production?order={unknown}"),
-            (None, f"Declaración #{declaration_id} recibida", f"/declaraciones/{declaration_id}"),
+            (None, f"Declaración #{declaration_id} recibida", f"/declarations?declaration={declaration_id}"),
             (TEST_USERNAME, "cambió el precio de MOTO PARTICULAR", "/prices"),
             (None, "Precio de REMOLQUE cambiado", "/prices"),
         }

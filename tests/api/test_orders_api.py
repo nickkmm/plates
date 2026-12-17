@@ -35,7 +35,7 @@ from tests.api._helpers import api_login
 from tests.api.test_production_api import _assert_error, _custom_role_user, _set_status
 from tests.conftest import PUNTO_VENTA_PASSWORD, PUNTO_VENTA_USERNAME, TEST_PASSWORD, TEST_USERNAME
 from tests.core.db._helpers import make_row
-from tests.web.test_declarations import _approved
+from tests.declaration_fixtures import _approved
 
 LIST_URL = "/api/orders"
 EXPORT_URL = "/api/orders/export.xlsx"

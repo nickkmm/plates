@@ -91,7 +91,7 @@ def _attention(
     if overdue is not None:
         counted.append(("overdue_deliveries", overdue, "/production?overdue=true"))
     if DECLARATIONS_REVIEW in permissions:
-        counted.append(("declarations_to_review", declarations_service.count_to_review(conn), "/declaraciones"))
+        counted.append(("declarations_to_review", declarations_service.count_to_review(conn), "/declarations"))
     if DUPLICATES_REVIEW in permissions:
         counted.append(("possible_duplicates", orders_service.count_possible_duplicates(conn), "/review"))
     items = [
@@ -139,7 +139,7 @@ def _declaration_items(conn: psycopg.Connection[DictRow]) -> list[ActivityItemOu
     return [
         ActivityItemOut(
             actor=None, text=f"Declaración #{declaration.id} recibida",
-            at=declaration.created_at.replace(tzinfo=UTC), href=f"/declaraciones/{declaration.id}",
+            at=declaration.created_at.replace(tzinfo=UTC), href=f"/declarations?declaration={declaration.id}",
         )
         for declaration in declarations_service.latest_received(conn, ACTIVITY_LIMIT)
     ]

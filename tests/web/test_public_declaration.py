@@ -895,11 +895,13 @@ class TestPhotosReachTheStaffView:
     ):
         assert post(client, _two_cards_form()).status_code == 200
         declaration_id = _only_declaration_id(db_conn)
-        html = authenticated_client.get(f"/declaraciones/{declaration_id}").get_data(as_text=True)
-        assert f"/declaraciones/{declaration_id}/file/id_front" in html
-        assert f"/declaraciones/{declaration_id}/file/id_back" in html
+        detail = authenticated_client.get(f"/api/declarations/{declaration_id}").get_json()
+        base = f"/api/declarations/{declaration_id}"
+        assert detail["files"]["id_front"] == f"{base}/files/id_front"
+        assert detail["files"]["id_back"] == f"{base}/files/id_back"
+        cards = {card["id"]: card for card in detail["cards"]}
         for card in declarations_repository.list_declaration_cards(db_conn, declaration_id):
             for side in ("front", "back"):
-                url = f"/declaraciones/{declaration_id}/cards/{card.id}/photo/{side}"
-                assert url in html
+                url = f"{base}/cards/{card.id}/photos/{side}"
+                assert cards[card.id]["photos"][side] == url
                 assert authenticated_client.get(url).data == JPEG

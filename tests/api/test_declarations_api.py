@@ -11,7 +11,8 @@ The contract under test, review endpoints:
 
 File downloads:
 - GET /api/declarations/<id>/files/<kind>, .../cards/<card_id>/photos/<side>,
-  .../pdf and .../photos.zip answer like the Jinja downloads of /declaraciones.
+  .../pdf and .../photos.zip serve the stored files, the generated PDF and
+  the photos ZIP; a file name never comes from the URL.
 - declarations.review opens everything; production.view alone opens only
   the cédula and card photos of a declaration linked to an order, and gets
   the same 404 not_found as an unknown declaration for everything else.
@@ -31,7 +32,7 @@ from app.customers import repository as customers_repository
 from app.declarations import repository as declarations_repository
 from app.declarations import service as decl
 from app.production import repository as production_repository
-
+from app.shared.timezones import utc_now
 from tests.api._helpers import api_login
 from tests.api.test_production_api import _assert_error, _custom_role_user
 from tests.conftest import (
@@ -42,8 +43,17 @@ from tests.conftest import (
     TEST_PASSWORD,
     TEST_USERNAME,
 )
-from tests.core.test_declarations import _card, _cards_of, _count, _input, _owner, _reviewer_id
-from tests.web.test_declarations import (
+from tests.core.test_declarations import (
+    _card,
+    _cards_of,
+    _count,
+    _gcard,
+    _gestor_input,
+    _input,
+    _owner,
+    _reviewer_id,
+)
+from tests.declaration_fixtures import (
     JPEG,
     PDF,
     PNG,
@@ -51,6 +61,7 @@ from tests.web.test_declarations import (
     _attend,
     _create_card,
     _loss_approved,
+    _luis,
     _pending_recent,
     _record,
     _status,
@@ -58,6 +69,7 @@ from tests.web.test_declarations import (
     _submit,
     _three_cards_one_flagged,
     _unflagged_pending,
+    _with_files,
     _with_photos,
 )
 
@@ -224,17 +236,17 @@ class TestPhotosZip:
                 "tarjeta-1-ABC123-frente.jpg", "tarjeta-1-ABC123-placas-usadas.png",
             ]
 
-    def test_zip_equals_the_jinja_zip(self, client, db_conn, uploads):
+    def test_zip_skips_a_missing_file(self, client, db_conn, uploads):
         declaration_id, _, names = _full(db_conn, uploads)
         (uploads / names["card_back"]).unlink()
-        _login(client, "admin")
-        api = client.get(f"{_base(declaration_id)}/photos.zip")
-        jinja = client.get(f"/declaraciones/{declaration_id}/photos.zip")
-        assert api.status_code == jinja.status_code == 200
-        with zipfile.ZipFile(io.BytesIO(api.data)) as a, zipfile.ZipFile(io.BytesIO(jinja.data)) as b:
-            assert a.namelist() == b.namelist()
-            assert len(a.namelist()) == 4
-            assert all(a.read(name) == b.read(name) for name in a.namelist())
+        resp = _login(client, "admin").get(f"{_base(declaration_id)}/photos.zip")
+        assert resp.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(resp.data)) as archive:
+            assert sorted(archive.namelist()) == [
+                "cedula-atras.png", "cedula-frente.jpg", "tarjeta-1-ABC123-frente.jpg",
+                "tarjeta-1-ABC123-placas-usadas.png",
+            ]
+            assert archive.read("cedula-frente.jpg") == JPEG and archive.read("tarjeta-1-ABC123-placas-usadas.png") == PNG
 
     def test_no_photo_left_or_unknown_declaration_is_404(self, client, db_conn, uploads):
         declaration_id, _, names = _full(db_conn, uploads)
@@ -376,6 +388,7 @@ class TestReviewList:
             "declarant": {"name": "GESTORIA SUR", "document_type": "NIT", "document_number": "900123456"},
             "cards": {
                 "card_count": 3, "plate_total": 4, "plates": ["ABC123", "DEF456", "GHI789"],
+                "plate_types": ["CARRO PARTICULAR", "CARRO PARTICULAR", "CARRO PARTICULAR"],
                 "reasons": [{"reason": "PÉRDIDA", "count": 1}, {"reason": "DETERIORO", "count": 2}],
                 "has_loss": True, "flagged_numbers": [2],
             },
@@ -669,3 +682,169 @@ class TestReviewErrors:
         _assert_error(client.get(_base(declaration_id)), 403, "forbidden")
         _assert_error(_patch(client, declaration_id, {"status": "approved"}), 403, "forbidden")
         assert _status(db_conn, declaration_id) == "pending_review"
+
+
+# Server behaviour the retired Jinja /declaraciones screen's tests covered
+# and the API tests above did not.
+class TestFromTheRetiredScreen:
+    @pytest.mark.parametrize("term", [
+        "GESTORIA", "900123456",            # the declarant
+        "DEF456", "L3",                      # a non-first card's plate / licence
+        "LUIS PEREZ", "777",                 # a card's own owner
+    ])
+    def test_search_finds_the_declaration_through_any_card(self, client, db_conn, term):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        _pending_recent(db_conn)
+        db_conn.commit()
+        body = _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all&q={term}"))
+        assert _ids(body) == [declaration_id]
+
+    def test_one_cards_query_for_the_whole_page(self, client, db_conn, monkeypatch):
+        _pending_recent(db_conn)
+        _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        calls: list[int] = []
+        real = declarations_repository.list_cards_for_declarations
+
+        def spy(conn, ids):
+            calls.append(len(list(ids)))
+            return real(conn, ids)
+
+        monkeypatch.setattr(declarations_repository, "list_cards_for_declarations", spy)
+        _ok(_login(client, "admin").get(f"{LIST_URL}?stage=all"))
+        assert calls == [2]
+
+    def test_point_of_sale_approves_every_card_with_reassign_and_is_the_reviewer(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        rows = _cards_of(db_conn, declaration_id)
+        db_conn.commit()
+        body = _ok(_patch(_login(client, "point_of_sale"), declaration_id, {
+            "status": "approved", "note": "revisado en mostrador", "reassign_card_ids": [rows[1].id],
+        }))
+        assert (body["status"], body["reviewed_by"]) == ("approved", PUNTO_VENTA_USERNAME)
+        assert body["gestor"]["name"] == "GESTORIA SUR"
+        done = _cards_of(db_conn, declaration_id)
+        assert all(r.customer_id and r.ownership_card_id for r in done)
+        moved = customers_repository.get_ownership_card(db_conn, done[1].ownership_card_id)
+        assert moved is not None and moved.customer_id == done[1].customer_id
+        assert customers_repository.get_customer(db_conn, done[1].customer_id).name == "LUIS PEREZ"  # type: ignore[union-attr]
+
+    def test_approval_is_all_or_nothing_and_names_the_card(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        before = customers_repository.get_ownership_card_by_transit_license(db_conn, "L2")
+        customers_before = _count(db_conn, "customers")
+        error = _assert_error(
+            _patch(_login(client, "admin"), declaration_id, {"status": "approved"}), 409, "review_conflict",
+        )
+        assert "tarjeta 2 (placa DEF456)" in error["message"]
+        assert _status(db_conn, declaration_id) == "pending_review"
+        assert customers_repository.get_ownership_card_by_transit_license(db_conn, "L2") == before
+        assert customers_repository.get_ownership_card_by_transit_license(db_conn, "L1") is None
+        assert customers_repository.get_customer_by_name(db_conn, "GESTORIA SUR") is None
+        assert _count(db_conn, "customers") == customers_before
+
+    def test_only_the_ticked_card_moves_and_the_other_conflict_refuses_all(self, client, db_conn):
+        _create_card(db_conn, "OTRO UNO", license_="L1", plate="ABC123")
+        _create_card(db_conn, "OTRO DOS", license_="L2", plate="DEF456")
+        declaration_id = _submit(db_conn, _gestor_input(cards=[_gcard("ABC123", "L1"), _gcard("DEF456", "L2", owner=_luis())]))
+        rows = _cards_of(db_conn, declaration_id)
+        db_conn.commit()
+        resp = _patch(_login(client, "admin"), declaration_id, {"status": "approved", "reassign_card_ids": [rows[0].id]})
+        assert "tarjeta 2 (placa DEF456)" in _assert_error(resp, 409, "review_conflict")["message"]
+        assert all(r.customer_id is None for r in _cards_of(db_conn, declaration_id))
+
+    def test_a_customer_type_conflict_is_409_in_spanish(self, client, db_conn):
+        declaration_id = _unflagged_pending(db_conn)
+        # Created after the submission: approve_declaration re-checks the customer's type.
+        customers_repository.resolve_or_create_customer(db_conn, "MARIA LOPEZ", type="EMPRESA")
+        db_conn.commit()
+        error = _assert_error(
+            _patch(_login(client, "admin"), declaration_id, {"status": "approved"}), 409, "review_conflict",
+        )
+        assert "ya existe con tipo EMPRESA" in error["message"]
+        assert _status(db_conn, declaration_id) == "pending_review"
+
+    def test_point_of_sale_rejects_and_is_the_reviewer(self, client, db_conn):
+        declaration_id = _three_cards_one_flagged(db_conn)
+        db_conn.commit()
+        body = _ok(_patch(_login(client, "point_of_sale"), declaration_id, {"status": "rejected", "note": "datos falsos"}))
+        assert (body["status"], body["review_note"], body["reviewed_by"]) == ("rejected", "datos falsos", PUNTO_VENTA_USERNAME)
+        assert _record(db_conn, declaration_id).gestor_id is None
+        assert all(r.customer_id is None and r.ownership_card_id is None for r in _cards_of(db_conn, declaration_id))
+        assert customers_repository.get_customer_by_name(db_conn, "LUIS PEREZ") is None
+
+    def test_point_of_sale_marks_the_notarized_copy(self, client, db_conn, uploads):
+        declaration_id, _ = _with_files(db_conn, uploads)
+        db_conn.commit()
+        body = _ok(_patch(_login(client, "point_of_sale"), declaration_id, {"notarized": True}))
+        assert body["notarization"]["received_by"] == PUNTO_VENTA_USERNAME
+
+    def test_production_cannot_mark_the_notarized_copy(self, client, db_conn, uploads):
+        declaration_id, _ = _with_files(db_conn, uploads)
+        db_conn.commit()
+        _assert_error(_patch(_login(client, "production"), declaration_id, {"notarized": True}), 403, "forbidden")
+        assert _record(db_conn, declaration_id).notarized_received_at is None
+
+    @pytest.fixture
+    def calls(self, monkeypatch) -> list[dict]:
+        recorded: list[dict] = []
+
+        def fake(*, declaration, cards, signature_png, issued_at):
+            recorded.append({"declaration": declaration, "cards": cards,
+                             "signature_png": signature_png, "issued_at": issued_at})
+            return FAKE_PDF
+
+        monkeypatch.setattr("app.declarations.api.build_declaration_pdf", fake)
+        return recorded
+
+    def test_the_pdf_generator_gets_the_declaration_cards_signature_and_a_timestamp(
+        self, client, db_conn, uploads, calls,
+    ):
+        declaration_id, _ = _with_files(db_conn, uploads)
+        db_conn.commit()
+        assert _login(client, "admin").get(f"{_base(declaration_id)}/pdf").status_code == 200
+        (call,) = calls
+        assert call["declaration"].id == declaration_id
+        assert [c.id for c in call["cards"]] == [c.id for c in _cards_of(db_conn, declaration_id)]
+        assert call["signature_png"] == PNG
+        assert abs((utc_now() - call["issued_at"]).total_seconds()) < 60
+
+    @pytest.mark.parametrize("mode", ["no_path", "missing_file", "traversal"])
+    def test_the_pdf_signature_is_none_when_unavailable(self, client, db_conn, uploads, calls, mode):
+        if mode == "no_path":
+            declaration_id = _loss_approved(db_conn, signature_file=None)
+        elif mode == "missing_file":
+            declaration_id, names = _with_files(db_conn, uploads)
+            (uploads / names["signature"]).unlink()
+        else:
+            (uploads.parent / "secret.png").write_bytes(PNG)
+            declaration_id = _loss_approved(db_conn, signature_file="../secret.png")
+        db_conn.commit()
+        assert _login(client, "admin").get(f"{_base(declaration_id)}/pdf").status_code == 200
+        assert calls[-1]["signature_png"] is None
+
+    def test_a_rejected_declaration_has_no_pdf(self, client, db_conn, calls):
+        declaration_id = _rejected(db_conn)
+        db_conn.commit()
+        _assert_error(_login(client, "admin").get(f"{_base(declaration_id)}/pdf"), 404, "pdf_not_available")
+        assert calls == []
+
+    def test_an_approved_deterioration_only_declaration_has_its_pdf_too(self, client, db_conn, calls):
+        declaration_id = _approved(db_conn)
+        db_conn.commit()
+        resp = _login(client, "admin").get(f"{_base(declaration_id)}/pdf")
+        assert resp.status_code == 200 and resp.mimetype == "application/pdf" and len(calls) == 1
+
+    def test_a_traversal_looking_stored_name_is_never_served(self, client, db_conn, uploads):
+        (uploads.parent / "secret.png").write_bytes(PNG)
+        declaration_id = _submit(db_conn, _input(signature_file="../secret.png"))
+        db_conn.commit()
+        _assert_error(_login(client, "admin").get(f"{_base(declaration_id)}/files/signature"), 404, "not_found")
+
+    def test_the_url_cannot_carry_a_file_name(self, client, db_conn, uploads):
+        declaration_id, names = _with_files(db_conn, uploads)
+        db_conn.commit()
+        _login(client, "admin")
+        assert client.get(f"{_base(declaration_id)}/files/{names['signature']}").status_code == 404
+        assert client.get(f"{_base(declaration_id)}/files/..%2f..%2fetc%2fpasswd").status_code == 404

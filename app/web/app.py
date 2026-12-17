@@ -3,10 +3,8 @@
 This module only creates the `app` object, configures it, registers each
 domain's blueprint, and holds the 2 routes too small to earn their own
 blueprint (/  and /healthz). The actual routes live in the domain packages.
-In app/declarations/:
-  routes.py        -- GET /declaraciones, GET /declaraciones/<id>[/file/<kind>],
-                      POST /declaraciones/<id>/approve|reject (review of the
-                      sworn declarations from the public form)
+In app/declarations/ (the staff review is the Next.js /declarations, on
+the declarations JSON API):
   public_routes.py -- GET/POST /declaracion (PUBLIC sworn-declaration
                       form, no login; 503 until Turnstile is configured)
   public_api.py    -- GET /api/public/declaration-form,
@@ -48,7 +46,9 @@ downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP)
 app/orders/api.py serves the orders API under /api/orders (list, detail,
 Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
 /api/order-drafts (an uploaded pedido or an approved declaration as a draft
-order) and /api/plate-lookups (the orders holding each plate of a pedido).
+order) and /api/plate-lookups (the orders holding each plate of a pedido), and
+app/orders/plates_api.py serves /api/plates (the possible duplicates, and the
+edit, review mark and deletion of a plate, shared with /review).
 app/dashboard/api.py serves /api/dashboard for the Next.js home screen
 *Inicio* (`/`), each block only with its permission.
 
@@ -106,10 +106,10 @@ from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
-from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
 from app.orders.drafts_api import bp as order_drafts_api_bp
+from app.orders.plates_api import bp as plates_api_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
@@ -192,6 +192,7 @@ csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(orders_api_bp)
 csrf.exempt(order_drafts_api_bp)
+csrf.exempt(plates_api_bp)
 csrf.exempt(production_api_bp)
 csrf.exempt(users_api_bp)
 csrf.exempt(roles_api_bp)
@@ -208,12 +209,12 @@ app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(orders_api_bp)
 app.register_api(order_drafts_api_bp)
+app.register_api(plates_api_bp)
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)

@@ -231,6 +231,7 @@ describe("loginRedirectPath", () => {
   it("keeps an anonymous visitor on the public form, and sends the others to the login", () => {
     expect(loginRedirectPath("/declaration", "")).toBeNull();
     expect(loginRedirectPath("/login", "?next=%2F")).toBeNull();
+    expect(loginRedirectPath("/declarations", "")).toBe("/login?next=%2Fdeclarations");
     expect(loginRedirectPath("/production", "?order=3")).toBe("/login?next=%2Fproduction%3Forder%3D3");
   });
 });
