@@ -387,6 +387,30 @@ before any other check:
   with its plates (its production events cascade, its declaration is unlinked)
   and recalculates the inventory.
 
+**`update_plate`, `mark_plate` and `delete_plate`, the writes of a single
+plate**, shared by the Jinja `/review/update`, `/review/resolve` and
+`/review/delete` and by `PATCH` and `DELETE /api/plates/{plate_id}`. Each
+runs on the caller's `conn`, never commits, and raises `PlateNotFoundError`
+for an unknown plate (`/review` ignores it and goes back to the queue):
+
+- `update_plate(conn, plate_id, *, plate_type, plate_number, quantity,
+  is_voided)` writes the four values as given through
+  `orders_repository.update_plate` and recalculates the inventory. It is the
+  one edit write; `/review/update` calls it directly, without new checks.
+- `edit_plate(conn, plate_id, changes)` is the PATCH's edit: it locks the
+  plate (`lock_plate`), checks the changes (every bad field at once, as
+  `OrderValidationError`), fills in the stored values and calls
+  `update_plate`. A stored number sent again is kept as it is, so an old one
+  that doesn't fit its type never blocks an edit.
+- `mark_plate(conn, plate_id, *, is_possible_duplicate)` only sets or clears
+  the review flag; it doesn't touch the inventory.
+- `delete_plate(conn, plate_id)` runs `orders_repository.delete_plate` and
+  recalculates the inventory.
+
+`review_plates(conn)` and `review_plate(conn, plate_id)` are the reads of
+`/api/plates`: each `ReviewPlate` is a plate with its order and its
+`collisions`, read in one query for the whole list.
+
 **The orders JSON API's reads** (`app/orders/api.py`, see [`WEB.md`](WEB.md),
 "Orders endpoints") also live here, each taking `conn` like the rest:
 
@@ -490,7 +514,8 @@ reasoning breaks and the pool construction must move to a
 | `insert_plate` | Inserts a plate with its `is_possible_duplicate` flag (+ `unit_price`/`reason`/`vehicle_brand`, Phase 2/3). It also sets `ownership_card_id`: it does not come from the row, it is computed from the order's customer type (`customers_repository.card_id_for_order_plate`, see `resolve_card_id_for_plate`). |
 | `update_plate(plate_id, ..., plate_type)` | Narrow edit used by the duplicate review queue — always clears `is_possible_duplicate` (editing = reviewed). Applies the `unit_price` re-snapshot rule (see below), because it also allows changing `plate_type`. Recomputes `ownership_card_id` (cleared if the plate becomes annulled). |
 | `update_plate_full(plate_id, ..., plate_type, reason=None, vehicle_brand=None)` | Full edit from the Registro detail. **`is_batch_replacement` must be passed explicitly** — this way, correcting the `plate_number` of a replacement can also turn that flag off (a bug already fixed: before, it stayed marked as a replacement forever). `unit_price` is **not a parameter** — the re-snapshot rule below is the only path that sets it, never a direct caller. |
-| `resolve_plate` | Only clears `is_possible_duplicate` ("not a duplicate", the reviewer's action). |
+| `set_possible_duplicate(conn, plate_id, is_possible_duplicate)` | Only sets or clears `is_possible_duplicate` (cleared: "not a duplicate", the reviewer's action); returns `False` when the plate does not exist. |
+| `lock_plate(conn, plate_id)` | `SELECT ... FOR UPDATE` of a plate's `plate_type`, `plate_number`, `quantity` and `is_voided`, or `None`: two concurrent partial edits can't overwrite each other. |
 | `delete_plate` | Deletes the plate; if that leaves exactly **one** other row flagged with the same `plate_number`, it also clears its flag (there is nothing left to compare it with); if 2+ remain, it leaves them (still ambiguous). |
 
 **`unit_price` re-snapshot rule** (Phase 2, `app/orders/repository/plates.py::_resnapshot_unit_price`, shared by `update_plate`/`update_plate_full`): reads the plate's current `plate_type`/`unit_price` in the same cursor, before the `UPDATE` —
@@ -515,7 +540,9 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 | `find_orders_by_number(order_number)` | **Exact** match (not `ILIKE`), no limit — can return 0/1/2+ rows. Consumed directly by `replace_order`. |
 | `search_plates_by_number` / `search_orders_by_number` | Partial search (`ILIKE`) across the whole database, not only in the `recent_orders` window. |
 | `order_detail(conn, order_id)` | `(order, plates)` — the order comes with a `LEFT JOIN customers` (`customer_*` columns, `LEFT` because `customer_id` is nullable) to bring the attributes of the resolved customer in a single round trip; the plates include `unit_price`/`reason`/`vehicle_brand` (Phase 2/3) and `is_possible_duplicate`. |
-| `review_rows` | Queue of plates with `is_possible_duplicate = true`. |
+| `review_rows` | Queue of plates with `is_possible_duplicate = true`, each with its order, by plate number, order date and id. |
+| `review_row(conn, plate_id)` | One plate in the same shape, flagged or not, or `None`. |
+| `colliding_plates(conn, plate_numbers)` | The non-voided plates with exactly one of those numbers (`find_orders_for_plate`'s rule), flagged or not, in the same shape, by order date and id. |
 | `list_orders(conn, *, date_from, date_to, customer, payment_method, production_status, query, plate_number, order_number, limit)` | `OrderListRow`s for the orders API, filters combined with AND, newest first like `recent_orders`, `limit=None` for every one. `query` matches like /records (order number, or a plate's `plate_number`/`plate_to`); `plate_number` and `order_number` match exactly, like `find_orders_for_plate` and `find_orders_by_number`. The one home of the API's totals rule: `total` = `SUM(unit_price * quantity)` over plates neither voided nor annulled (a NULL `unit_price` is skipped), `plate_count` the sum of every plate's `quantity`. |
 | `get_order_list_row(conn, order_id)` | The same row for one order, or `None`; the detail's count and total. |
 | `plates_with_number(conn, order_ids, plate_number)` (`plates.py`) | The non-voided plates of those orders with exactly that number, as `MatchedPlate`s by id: the list's `matched_plates`. |
