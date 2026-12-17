@@ -399,11 +399,12 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
   service, not per route):
   - order update, `service.update_order` (`app/orders/service.py`), which
     both `PUT /api/orders/{id}` and `/records/<id>/save` run;
-  - plate update, `PATCH /api/plates/{id}` (today `/review/update`,
-    `app/orders/routes/review.py`, changes `plate_type`, `quantity`,
-    `is_voided` through `orders_repository.update_plate`);
-  - plate delete, `DELETE /api/plates/{id}` (today `/review/delete`,
-    `review.py`).
+  - plate update, `service.update_plate` (changes `plate_type`,
+    `plate_number`, `quantity` and `is_voided`), which both
+    `PATCH /api/plates/{id}` (through `service.edit_plate`) and
+    `/review/update` run;
+  - plate delete, `service.delete_plate`, which both
+    `DELETE /api/plates/{id}` and `/review/delete` run.
 - `order_number` is **read-only for any order with a transfer row** (any
   status: retries reuse `siigo_transfers.number`). With the flag on,
   `service.update_order` also rejects setting a numeric

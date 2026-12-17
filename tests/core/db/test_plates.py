@@ -1,6 +1,6 @@
 """Integration tests for app/orders/repository/plates.py -- insert_plate,
 distinct_cities, search_plates_by_number, review_rows, update_plate,
-update_plate_full, resolve_plate, delete_plate.
+update_plate_full, set_possible_duplicate, delete_plate.
 
 Needs a real Postgres connection (see tests/conftest.py's
 `db_conn`/`clean_db`). Setup here calls db.py's own
@@ -483,14 +483,14 @@ class TestUpdatePlateFull:
 
 
 
-class TestResolvePlate:
+class TestSetPossibleDuplicate:
     def test_clears_flag_without_touching_other_fields(self, db_conn):
         order_id = _insert_order(db_conn, order_number="1300", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")
         plate_id = _insert_plate_get_id(db_conn, order_id, plate_number="RES111",
                                          quantity=3, is_possible_duplicate=True)
 
-        orders_repository.resolve_plate(db_conn, plate_id)
+        assert orders_repository.set_possible_duplicate(db_conn, plate_id, False) is True
 
         with db_conn.cursor(row_factory=tuple_row) as cur:
             cur.execute(
@@ -499,8 +499,8 @@ class TestResolvePlate:
             )
             assert cur.fetchone() == ("RES111", 3, False)
 
-    def test_nonexistent_plate_id_is_a_silent_noop(self, db_conn):
-        orders_repository.resolve_plate(db_conn, 999999)  # must not raise
+    def test_nonexistent_plate_id_returns_false(self, db_conn):
+        assert orders_repository.set_possible_duplicate(db_conn, 999999, False) is False
 
 
 

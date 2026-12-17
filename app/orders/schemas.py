@@ -1,10 +1,11 @@
-"""The request and response bodies of the JSON orders API (app/orders/api.py)
-and of the order drafts and plate lookups (app/orders/drafts_api.py)."""
+"""The request and response bodies of the JSON orders API (app/orders/api.py),
+of the order drafts and plate lookups (app/orders/drafts_api.py) and of the
+plates of the duplicates review (app/orders/plates_api.py)."""
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -405,3 +406,75 @@ class PlateLookupOut(BaseModel):
 
 class PlateLookupList(BaseModel):
     items: list[PlateLookupOut]
+
+
+class PlateQuery(BaseModel):
+    """`possible_duplicate` must be `true`: a plain string, so the view
+    answers a bad one."""
+
+    possible_duplicate: str | None = None
+
+
+class PlatePath(BaseModel):
+    plate_id: int
+
+
+class CollidingPlateOut(BaseModel):
+    """A plate and the order that holds it."""
+
+    id: int
+    plate_type: str
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    reason: str | None
+    vehicle_brand: str | None
+    is_voided: bool
+    is_plate_annulled: bool
+    is_batch_replacement: bool
+    is_possible_duplicate: bool
+    order: PlateOrderOut
+
+
+class ReviewPlateOut(CollidingPlateOut):
+    """A plate of the duplicates review. `collisions` are the other plates
+    with exactly its number that are not voided, flagged or not ([] when
+    none), by order date."""
+
+    collisions: list[CollidingPlateOut]
+
+
+class ReviewPlateList(BaseModel):
+    items: list[ReviewPlateOut]
+
+
+def _partial_update_schema(schema: dict[str, Any]) -> None:
+    """At least one field, and no defaults: an omitted field is not a null one."""
+    schema["minProperties"] = 1
+    for field_schema in schema["properties"].values():
+        field_schema.pop("default", None)
+
+
+class PlateEdit(BaseModel):
+    """A partial edit of a plate, with at least one field: an omitted one
+    keeps its stored value, a null or blank `plate_number` clears it. It also
+    clears the review flag. A null `plate_type`, `quantity` or `is_voided`
+    is refused."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", json_schema_extra=_partial_update_schema)
+
+    plate_type: str | None = None
+    plate_number: str | None = None
+    # Any value here: the service answers a bad one as a field error.
+    quantity: Any = Field(default=None, json_schema_extra={"type": "integer", "minimum": 0, "maximum": 100_000})
+    is_voided: bool | None = None
+
+
+class PlateReviewMark(BaseModel):
+    """The review flag alone: false marks the plate as reviewed (not a
+    duplicate), true puts it back in the queue. Nothing else changes."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    is_possible_duplicate: bool

@@ -34,6 +34,8 @@ EXPECTED_OPERATIONS = {
     "/api/orders/export.xlsx": {"get"},
     "/api/order-drafts": {"post"},
     "/api/plate-lookups": {"post"},
+    "/api/plates": {"get"},
+    "/api/plates/{plate_id}": {"patch", "delete"},
     "/api/blank-preparations": {"post"},
     "/api/production-orders": {"get"},
     "/api/production-orders/{order_id}": {"get"},
@@ -66,6 +68,7 @@ FIELD_ERROR_RESPONSES = {
     ("/api/production-orders/{order_id}/delivery", "post", "400"),
     ("/api/orders", "post", "400"),
     ("/api/orders/{order_id}", "put", "400"),
+    ("/api/plates/{plate_id}", "patch", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
@@ -196,6 +199,22 @@ def test_order_drafts_and_plate_lookups_have_their_bodies_and_answers():
     lookup = paths["/api/plate-lookups"]["post"]
     assert set(lookup["requestBody"]["content"]) == {"multipart/form-data"}
     assert set(lookup["responses"]) == {"200", "400", "401", "403", "413"}
+
+
+def test_plates_review_has_its_bodies_and_answers():
+    contract = _contract()
+    assert set(contract["paths"]["/api/plates"]["get"]["responses"]) == {"200", "400", "401", "403"}
+    item = contract["paths"]["/api/plates/{plate_id}"]
+    assert item["patch"]["requestBody"]["content"]["application/json"]["schema"] == {"oneOf": [
+        {"$ref": "#/components/schemas/PlateEdit"}, {"$ref": "#/components/schemas/PlateReviewMark"},
+    ]}
+    assert set(item["patch"]["responses"]) == {"200", "400", "401", "403", "404"}
+    assert set(item["delete"]["responses"]) == {"204", "401", "403", "404"}
+    edit = contract["components"]["schemas"]["PlateEdit"]
+    assert set(edit["properties"]) == {"plate_type", "plate_number", "quantity", "is_voided"}
+    assert edit["additionalProperties"] is False
+    # Omitted is not null: the typed client must see every field as optional.
+    assert "required" not in edit and not any("default" in field for field in edit["properties"].values())
 
 
 def test_docs_are_off_by_default(client):

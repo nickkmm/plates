@@ -73,8 +73,10 @@ The orders domain, `app/orders/`, holds the point of sale, records and
 duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,
 `routes/review.py`), the ingestion pipeline (`service.py`), the pedido
 parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
-drafts and plate lookups (`drafts.py`) and the
-`production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
+drafts and plate lookups (`drafts.py`), the JSON API (`api.py`,
+`drafts_api.py` and `plates_api.py`, the duplicates review under
+`/api/plates`, which shares its writes with `/review` through `service.py`)
+and the `production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
 and `plates.py`). It imports `app/shared/`, `app/auth/`, `app/customers/`,
 `app/pricing/`, `app/inventory/` and `app/declarations/` (the declarations
 data), and the routes import
