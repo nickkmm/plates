@@ -126,6 +126,19 @@ def test_production_is_routed_to_next_and_the_old_urls_redirect():
     ]
 
 
+def test_declarations_is_routed_to_next_and_the_old_urls_redirect():
+    conf = _without_comments((ROUTES_DIR / "declarations.conf").read_text(encoding="utf-8"))
+    old = "/declara" + "ciones"
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/declarations"], ["proxy_pass", "$front;"]),
+        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
+        (["=", old], ["absolute_redirect", "off;", "return", "301", "/declarations;"]),
+        # The old detail opens the declaration.
+        (["~", f"^{old}/(\\d+)$"], ["absolute_redirect", "off;", "return", "301", "/declarations?declaration=$1;"]),
+    ]
+
+
 def test_cash_summary_is_routed_to_next_and_the_old_urls_redirect_with_the_range():
     conf = _without_comments((ROUTES_DIR / "cash-summary.conf").read_text(encoding="utf-8"))
     old = "/cua" + "dre"

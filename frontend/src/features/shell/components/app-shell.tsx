@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { usePendingDeclarationCount } from "@/features/declarations";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandPalette } from "@/features/shell/components/command-palette";
 import { DesktopSidebar } from "@/features/shell/components/desktop-sidebar";
@@ -35,6 +36,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const authenticated = session.status === "authenticated";
   const groups = visibleNavGroups(session.permissions);
+  // The declarations entry shows how many wait for review (none without
+  // declarations.review: the hook asks nothing then).
+  const counts = { declarations: usePendingDeclarationCount() };
 
   return (
     <TooltipProvider>
@@ -46,7 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           Saltar al contenido
         </a>
         <TopBar
-          menu={authenticated && <MobileNav groups={groups} pathname={pathname} />}
+          menu={authenticated && <MobileNav groups={groups} pathname={pathname} counts={counts} />}
           search={authenticated && <SearchButton keys={shortcutKeys} onClick={() => setPaletteOpen(true)} />}
           userMenu={authenticated && <ShellUserMenu username={session.user.username} />}
         />
@@ -61,6 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   pathname={pathname}
                   collapsed={collapsed}
                   onCollapsedChange={setCollapsed}
+                  counts={counts}
                 />
               )}
               <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 outline-none sm:p-6 lg:p-8">

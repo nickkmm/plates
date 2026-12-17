@@ -41,9 +41,9 @@ endpoints".
 It also covers the declarations domain, `app/declarations/`: the submission
 and review rules (`app/declarations/service.py`), the printable PDF
 (`app/declarations/pdf.py`) and the `declarations`/`declaration_cards` SQL
-(`app/declarations/repository.py`). Its routes (`routes.py` for the staff
-screens; `public_routes.py`, `public_api.py`, `submission.py` and
-`antispam.py` for the public form) are in [`WEB.md`](WEB.md).
+(`app/declarations/repository.py`). Its JSON API (`api.py`, behind the
+Next.js `/declarations` review) and the public form (`public_routes.py`,
+`public_api.py`, `submission.py` and `antispam.py`) are in [`WEB.md`](WEB.md).
 
 It also covers the customer portal domain, `app/portal/`: the state rules of
 the customer pedidos (`app/portal/service.py`) and the

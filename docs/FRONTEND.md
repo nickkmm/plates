@@ -309,6 +309,11 @@ around every signed-in Next page.
   and collapses to an icon rail whose state is kept per browser in
   `localStorage` (`shell.sidebar-collapsed`). Below the `lg` breakpoint
   it is hidden and the top bar's menu button opens it in a drawer.
+  *Declaraciones* shows how many wait for review, in a small chip (on the
+  icon in the rail, and in its tooltip) and in the accessible name
+  ("Declaraciones, 3 por revisar"). The count comes from
+  `usePendingDeclarationCount()` (`@/features/declarations`) and refreshes
+  every 30 s; an entry asks for one with `countLabel` in `nav.ts`.
 - **One navigation config:** `src/features/shell/nav.ts` holds every entry
   (Spanish label, `href`, permission code, icon) and is read by the sidebar,
   the palette and *Inicio*. An entry with `legacy: true` points at
@@ -534,7 +539,9 @@ with a 301 to `/production?order=<id>`, the order panel.
   delivered (who received it, when, who delivered it and the signature on a
   white surface, or "Entregado sin firma (antes de la firma digital)"). The
   photos are `PhotoThumbnail`s (`src/components/`): a lazy thumbnail that
-  opens the full-size photo in a dialog with "Abrir en una pestaña nueva".
+  opens the full-size photo in a dialog with zoom (*Alejar*, *Acercar* and
+  *Restablecer*, or `-`, `+` and `0`, from 100 to 300 %; the photo scrolls
+  inside its frame) and "Abrir en una pestaña nueva".
   The footer has the card's steps (`mayAdvance` / `mayUndo`): *Entregar*
   closes the panel and opens the `DeliveryPanel` (one sheet at a time) and
   undoing a delivery asks first; `production.view` alone sees no buttons.
@@ -585,15 +592,87 @@ Reference: Square Order Manager, data-table guidance.
   status in a result table.
 - Export the current view to Excel.
 
-### Duplicates review and declarations
+### Duplicates review
 
 Reference: inbox-style triage (list on the left, item on the right).
 
 - **Duplicates:** the flagged plate and the existing one side by side,
   differences highlighted; actions *Editar*, *No es duplicado*, *Eliminar*;
   the next item opens automatically.
-- **Declarations:** photos with zoom, approve or reject with `A` / `R`,
-  auto-advance to the next pending one.
+
+### Declarations (`/declarations`)
+
+Reference: approval queues and support inboxes (list on the left, item on
+the right). The review is `src/app/(app)/declarations/` and
+`src/features/declarations/`, for `declarations.review` (a signed-in user
+without it gets "Sin permiso para esta pantalla" and makes no declarations
+request). It reads and writes through `/api/declarations` (`docs/WEB.md`,
+"Declaration review endpoints"). nginx sends `/declarations` to Next and
+answers the old `/declaraciones` with a 301, and the old detail
+`/declaraciones/<id>` with a 301 to `/declarations?declaration=<id>`.
+
+- **Pattern:** Split Pane. `PageHeader` "Declaraciones" with one line of
+  help, the stage tabs, the `FilterBar` (search and *Motivo*), then the
+  compact list on the left and the open declaration on the right. Below
+  `lg` the list is full width, and opening a row shows the declaration full
+  width with *Volver a la lista*; the page never scrolls sideways.
+- **URL state** (`nuqs`): `stage` (`to_review` by default,
+  `awaiting_notarization`, `ready`, `attended`, `rejected` or `all`),
+  `reason` (`all` by default, `loss` or `deterioration`), `q` (written
+  300 ms after the last keystroke) and `declaration` (the open one, kept
+  when the tab or a filter changes).
+- **Tabs:** *Por revisar*, *Falta autenticación*, *Lista para pedido*,
+  *Atendidas*, *Rechazadas* and *Todas*, links with `aria-current` and the
+  API's count, which ignores the search and the reason.
+- **List:** number, date, declarant and `acting_as`, up to two plates through
+  `<Plate>` (coloured by `cards.plate_types`) and "+N", the reasons per card
+  (`PÉRDIDA` with an icon and weight, not only colour), the stage badge, the
+  flags with the cards that have them and, once attended, the order with its
+  production status. Up and Down open the previous or next row; `Enter`
+  moves the focus to the declaration. It refetches every 30 s and on window
+  focus.
+- **Detail:** the header, the hold summary ("Retenida por 1 de 2 tarjetas",
+  with a link to each held card), *Declaración*, *Declarante*, *Archivos*
+  (signature, notarized PDF, cédula photos, the ZIP), one section per
+  ownership card (the explanation of each flag while pending, its data,
+  photos, owner and, once approved, what was created or linked) and
+  *Resultado de la revisión*. Every file URL comes from the API. Customer
+  names link to `/customers?customer=<id>` only with `customers.manage`.
+- **Review:** *Aprobar* (`A`) sends the optional note and the ticked
+  "Reasignar esta tarjeta" boxes at once, with no confirmation and no
+  *Deshacer* (the API can't undo a review). *Rechazar* (`R`) opens a dialog
+  that requires *Motivo del rechazo*. The shortcuts work only on a pending
+  declaration, never while typing, inside a dialog, with the focus in a
+  dropdown or menu (*Motivo*, the user menu), with a modifier key or during a
+  save.
+- **Auto-advance:** after a review, the pending declaration after it in the
+  list that was on screen opens, else the first other pending one, else
+  "No quedan declaraciones por revisar" (`nextPendingId` in `schemas.ts`).
+- **Notarization:** an approved declaration with a `PÉRDIDA` card shows
+  *Autenticación notarial*: the PDF and the *Notarizada* switch, whose toast
+  offers *Deshacer*. Once the declaration has an order the switch is off
+  limits, with the reason under it. Without that step the PDF is an optional
+  download.
+- **Order links:** *Crear pedido* (`/ingest?declaration_id=<id>`, a full
+  page load) once the declaration is ready; an attended one links to its
+  order at `/records/<id>`.
+- **Errors:** a refused change (`409`) shows the API's message in a banner at
+  the top of the detail and refetches it and the lists; any other failure is
+  the same banner. The note, the reason and the ticked boxes stay. A blank
+  reason is a message under its field. An unknown id is "No encontramos esta
+  declaración" with *Cerrar*.
+
+**Lessons.**
+
+- A count in the sidebar reads the same query key as the screen's default
+  tab, so both share one request and never disagree.
+- The shell imports the feature for that count, so the feature can't import
+  the shell: the route passes the no-permission state to the screen as a
+  prop.
+- A pane keyed by the open record's id starts each record with a clean draft
+  and needs no reset code.
+- When a layout hides the list or the detail on narrow screens, move the
+  focus after the change renders: a hidden element can't take it.
 
 ### Cash summary (`/cash-summary`)
 

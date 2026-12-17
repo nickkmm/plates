@@ -1000,6 +1000,7 @@ class TestIngestFromDeclaration:
         assert resp.status_code == 200
         html = resp.data.decode()
         assert f"declaración #{declaration_id}" in html
+        assert f'href="/declarations?declaration={declaration_id}"' in html
         assert "todavía no se guardó nada" in html
         assert _hidden(declaration_id) in html
         # header: customer record of the declarant, order number / payment blank
@@ -1155,6 +1156,7 @@ class TestIngestFromDeclaration:
         html = resp.data.decode()
         assert "Registrado" in html
         assert f"declaración #{declaration_id}" in html and "quedó marcada como atendida" in html
+        assert f'href="/declarations?declaration={declaration_id}"' in html
         assert 'name="declaration_id"' not in html  # blank form again
         order_ids = _order_ids(db_conn, "7000")
         assert len(order_ids) == 1

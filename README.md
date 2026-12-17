@@ -28,7 +28,7 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 
 ### Point of sale
 
-- «Declaraciones» (`/declaraciones`): a review queue with one stage per
+- «Declaraciones» (`/declarations`): a review queue with one stage per
   declaration (*Por revisar*, *Falta autenticación*, *Lista para pedido*,
   *Atendida*, *Rechazada*) and automatic flags such as *Placa reciente*,
   *Tarjeta de otro dueño* or *Documento distinto*. Staff approve or reject
@@ -90,8 +90,8 @@ domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 `app/declarations/`), and Jinja templates. `app/orders/`
 holds the point of sale, records and review blueprints (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
-plates SQL (`repository/`). `app/declarations/` holds the staff review
-screens (`routes.py`), the public form (`public_routes.py`, its JSON API
+plates SQL (`repository/`). `app/declarations/` holds the review's
+JSON API (`api.py`), the public form (`public_routes.py`, its JSON API
 `public_api.py`, and the pipeline they share, `submission.py` and `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
 declarations SQL (`repository.py`). `app/portal/` holds the base of the

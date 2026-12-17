@@ -36,12 +36,6 @@ def test_signed_in_under_declaracion_links_home(authenticated_client):
     _assert_not_found(authenticated_client.get("/declaracion/no-existe"), "/")
 
 
-def test_missing_declaration_shows_the_page_without_the_abort_message(authenticated_client):
-    for path in ("/declaraciones/999999/pdf", "/declaraciones/999999/file/signature"):
-        html = _assert_not_found(authenticated_client.get(path), "/")
-        assert "La declaración no existe." not in html
-
-
 def test_unknown_url_is_not_cached(client):
     assert client.get("/no-existe").headers["Cache-Control"] == "no-store"
 

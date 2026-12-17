@@ -740,12 +740,17 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** AttendedOrderOut */
+        /**
+         * AttendedOrderOut
+         * @description The production order that attended the declaration.
+         */
         AttendedOrderOut: {
             /** Id */
             id: number;
             /** Order Number */
             order_number: string;
+            /** Production Status */
+            production_status: string;
         };
         /**
          * AttentionItemOut
@@ -834,7 +839,8 @@ export interface components {
         };
         /**
          * CardSummaryOut
-         * @description `plates` every plate number in card order; `reasons` the cards per
+         * @description `plates` every plate number in card order; `plate_types` each card's
+         *     vehicle type ("" when none) in the same order; `reasons` the cards per
          *     reason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards
          *     with review flags.
          */
@@ -847,6 +853,8 @@ export interface components {
             has_loss: boolean;
             /** Plate Total */
             plate_total: number;
+            /** Plate Types */
+            plate_types: string[];
             /** Plates */
             plates: string[];
             /** Reasons */
@@ -1314,7 +1322,7 @@ export interface components {
         };
         /** DeclarationUnusableDetail */
         DeclarationUnusableDetail: {
-            attended_order: components["schemas"]["AttendedOrderOut"] | null;
+            attended_order: components["schemas"]["DraftAttendedOrderOut"] | null;
             /** Code */
             code: string;
             /** Message */
@@ -1327,6 +1335,13 @@ export interface components {
          */
         DeclarationUnusableResponse: {
             error: components["schemas"]["DeclarationUnusableDetail"];
+        };
+        /** DraftAttendedOrderOut */
+        DraftAttendedOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
         };
         /**
          * DuplicatePlateOut

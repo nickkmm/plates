@@ -11,7 +11,15 @@ import type { NavGroup } from "@/features/shell/nav";
 // Below the lg breakpoint: the menu button and the navigation in a drawer
 // from the left. Radix traps focus, closes on Esc and returns focus to the
 // button; choosing an entry closes it too.
-export function MobileNav({ groups, pathname }: { groups: readonly NavGroup[]; pathname: string | null }) {
+export function MobileNav({
+  groups,
+  pathname,
+  counts,
+}: {
+  groups: readonly NavGroup[];
+  pathname: string | null;
+  counts?: Readonly<Record<string, number | undefined>>;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -31,7 +39,7 @@ export function MobileNav({ groups, pathname }: { groups: readonly NavGroup[]; p
           <SheetTitle className="text-base font-semibold">Menú</SheetTitle>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto p-3">
-          <SidebarNav groups={groups} pathname={pathname} onNavigate={() => setOpen(false)} />
+          <SidebarNav groups={groups} pathname={pathname} counts={counts} onNavigate={() => setOpen(false)} />
         </div>
       </SheetContent>
     </Sheet>

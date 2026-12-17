@@ -373,7 +373,7 @@ class OrderDraftOut(BaseModel):
     exempt_plates: list[str]
 
 
-class AttendedOrderOut(BaseModel):
+class DraftAttendedOrderOut(BaseModel):
     id: int
     order_number: str
 
@@ -381,7 +381,7 @@ class AttendedOrderOut(BaseModel):
 class DeclarationUnusableDetail(BaseModel):
     code: str
     message: str
-    attended_order: AttendedOrderOut | None
+    attended_order: DraftAttendedOrderOut | None
 
 
 class DeclarationUnusableResponse(BaseModel):

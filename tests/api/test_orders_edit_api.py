@@ -33,7 +33,7 @@ from tests.api._helpers import XHR, api_login
 from tests.api.test_orders_api import DETAIL_KEYS, _order
 from tests.api.test_production_api import _assert_error, _custom_role_user
 from tests.conftest import PUNTO_VENTA_PASSWORD, PUNTO_VENTA_USERNAME, TEST_PASSWORD, TEST_USERNAME
-from tests.web.test_declarations import _approved
+from tests.declaration_fixtures import _approved
 
 URL = "/api/orders"
 POS_FIELDS = {

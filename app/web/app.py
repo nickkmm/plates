@@ -3,10 +3,8 @@
 This module only creates the `app` object, configures it, registers each
 domain's blueprint, and holds the 2 routes too small to earn their own
 blueprint (/  and /healthz). The actual routes live in the domain packages.
-In app/declarations/:
-  routes.py        -- GET /declaraciones, GET /declaraciones/<id>[/file/<kind>],
-                      POST /declaraciones/<id>/approve|reject (review of the
-                      sworn declarations from the public form)
+In app/declarations/ (the staff review is the Next.js /declarations, on
+the declarations JSON API):
   public_routes.py -- GET/POST /declaracion (PUBLIC sworn-declaration
                       form, no login; 503 until Turnstile is configured)
   public_api.py    -- GET /api/public/declaration-form,
@@ -108,7 +106,6 @@ from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
-from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
 from app.orders.drafts_api import bp as order_drafts_api_bp
@@ -218,7 +215,6 @@ app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)

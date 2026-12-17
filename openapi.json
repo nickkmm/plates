@@ -39,6 +39,7 @@
         "type": "object"
       },
       "AttendedOrderOut": {
+        "description": "The production order that attended the declaration.",
         "properties": {
           "id": {
             "title": "Id",
@@ -47,11 +48,16 @@
           "order_number": {
             "title": "Order Number",
             "type": "string"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "order_number"
+          "order_number",
+          "production_status"
         ],
         "title": "AttendedOrderOut",
         "type": "object"
@@ -281,7 +287,7 @@
         "type": "object"
       },
       "CardSummaryOut": {
-        "description": "`plates` every plate number in card order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
+        "description": "`plates` every plate number in card order; `plate_types` each card's\nvehicle type (\"\" when none) in the same order; `reasons` the cards per\nreason, PÉRDIDA first; `flagged_numbers` the 1-based numbers of the cards\nwith review flags.",
         "properties": {
           "card_count": {
             "title": "Card Count",
@@ -302,6 +308,13 @@
             "title": "Plate Total",
             "type": "integer"
           },
+          "plate_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plate Types",
+            "type": "array"
+          },
           "plates": {
             "items": {
               "type": "string"
@@ -321,6 +334,7 @@
           "card_count",
           "plate_total",
           "plates",
+          "plate_types",
           "reasons",
           "has_loss",
           "flagged_numbers"
@@ -1686,7 +1700,7 @@
           "attended_order": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AttendedOrderOut"
+                "$ref": "#/components/schemas/DraftAttendedOrderOut"
               },
               {
                 "type": "null"
@@ -1721,6 +1735,24 @@
           "error"
         ],
         "title": "DeclarationUnusableResponse",
+        "type": "object"
+      },
+      "DraftAttendedOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "DraftAttendedOrderOut",
         "type": "object"
       },
       "DuplicatePlateOut": {
