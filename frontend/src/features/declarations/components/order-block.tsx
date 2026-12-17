@@ -1,7 +1,7 @@
+import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import type { Declaration } from "@/features/declarations/schemas";
 import { PRODUCTION_STATUS_LABELS } from "@/features/production";
-import { AppLink } from "@/features/shell";
 
 const LINK =
   "rounded-sm font-medium underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -16,9 +16,9 @@ export function OrderBlock({ declaration }: { declaration: Declaration }) {
       <div className="flex flex-col gap-1 rounded-lg border border-info bg-info-tint p-4 text-sm text-foreground">
         <p>
           Atendida por el pedido{" "}
-          <AppLink href={`/orders?order=${order.id}`} className={LINK}>
+          <Link href={`/orders?order=${order.id}`} className={LINK}>
             {order.order_number}
-          </AppLink>
+          </Link>
         </p>
         <p className="text-muted-foreground">
           Estado en producción: {PRODUCTION_STATUS_LABELS[order.production_status] ?? order.production_status}
