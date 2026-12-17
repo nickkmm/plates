@@ -16,6 +16,13 @@ export function todayInBogota(now: Date = new Date()): string {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
+const bogotaHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", hour: "2-digit", hourCycle: "h23" });
+
+/** The hour (0 to 23) in Bogota: at 2026-12-01T03:00:00Z it is 22. */
+export function hourInBogota(now: Date = new Date()): number {
+  return Number(bogotaHour.format(now));
+}
+
 // Calendar arithmetic on the day itself, in UTC, so no offset can shift it.
 function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);

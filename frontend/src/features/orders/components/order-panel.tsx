@@ -11,7 +11,7 @@ import { usePermission } from "@/lib/auth";
 type OrderPanelProps = { orderId: number; open: boolean; onClose: () => void };
 
 // The read-only side panel of one order. Editing is the Flask edit page, a
-// full page load, until the orders API can write.
+// full page load, until the panel can edit.
 export function OrderPanel({ orderId, open, onClose }: OrderPanelProps) {
   const order = useOrder(orderId);
   const canEdit = usePermission("records.view");

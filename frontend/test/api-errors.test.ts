@@ -43,6 +43,14 @@ describe("ApiError mapping", () => {
     expect(apiErrorFromBody(409, { error: { code: "conflict", message: "Ya existe.", current_status: 3 } }).currentStatus).toBeUndefined();
   });
 
+  it("keeps what else a conflict says in details", () => {
+    const orders = [{ id: 41, order_number: "4127" }];
+    const error = apiErrorFromBody(409, { error: { code: "order_number_exists", message: "Ya existe.", orders } });
+
+    expect(error.details).toEqual({ orders });
+    expect(apiErrorFromBody(409, { error: { code: "conflict", message: "Ya existe.", fields: {} } }).details).toBeUndefined();
+  });
+
   it.each([
     ["an HTML body", "<html><body>502 Bad Gateway</body></html>"],
     ["an empty body", ""],

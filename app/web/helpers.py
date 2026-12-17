@@ -3,8 +3,10 @@ an /ingest-side route and a /records-side route (or by nearly all of them),
 so it doesn't belong to either blueprint specifically.
 
 Route-local helpers used by only ONE future blueprint (e.g.
-_rows_from_form, _sticky_lines_from_form, _form_from_pedido) stay with
-their routes instead of moving here -- see the Fase 1d plan.
+_sticky_lines_from_form, _form_from_draft) stay with their routes instead
+of moving here -- see the Fase 1d plan. The order rules (header, lines,
+customer fields) live in app/orders/service.py, the drafts in
+app/orders/drafts.py.
 """
 
 from __future__ import annotations
@@ -13,15 +15,8 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from app.customers.service import apply_type_rules
 from app.orders import repository as orders_repository
-from app.shared.normalize import (
-    CUSTOMER_TYPES,
-    DOCUMENT_RELATIONS,
-    DOCUMENT_TYPES,
-    PLATE_TYPES,
-    normalize_choice,
-)
+from app.shared.normalize import PLATE_TYPES
 
 # Plate TYPES are what the user picks per plate (granular, 5).
 FORM_PLATE_TYPES = list(PLATE_TYPES)
@@ -46,44 +41,6 @@ def _padded(values: list[str], size: int) -> list[str]:
     field (city) would otherwise truncate the zip and silently drop plate lines.
     """
     return values + [""] * (size - len(values))
-
-
-def _validate_order_header(*, requested_by: str, order_date: str) -> None:
-    """Order-level validations shared by every door that saves a header
-    (brand-new /ingest, and editing an existing order's header)."""
-    if any(ch.isdigit() for ch in requested_by):
-        raise ValueError("'Solicitado por' no debería contener números (parece una placa). Revisá ese campo.")
-    if order_date and order_date > today_iso():
-        raise ValueError(f"La fecha {order_date} es futura. Corregí la fecha.")
-
-
-def customer_fields_from_form(form) -> dict[str, str | None]:
-    """Customer attributes typed in /ingest's 'cliente' fieldset (Fase 3),
-    keyed to match customers_repository.resolve_or_create_customer's kwargs
-    (name is handled separately). An unrecognized vocabulary value becomes
-    None. The /customers screen (PATCH /api/customers/<id>) validates through
-    app.customers.service.update_customer instead.
-
-    Per-type applicability is app.customers.service.apply_type_rules: the
-    HTML already disables the inputs that don't apply client-side so a
-    browser never sends them, but a raw POST (curl, a modified request)
-    could still carry a stale value, so it is enforced again here rather
-    than trusted from the client alone.
-    """
-    def _text(key: str) -> str | None:
-        return (form.get(key) or "").strip() or None
-
-    return apply_type_rules({
-        "type": normalize_choice(form.get("customer_type"), CUSTOMER_TYPES),
-        "document_type": normalize_choice(form.get("customer_document_type"), DOCUMENT_TYPES),
-        "document_number": _text("customer_document_number"),
-        "document_relation": normalize_choice(form.get("customer_document_relation"), DOCUMENT_RELATIONS),
-        "phone": _text("customer_phone"),
-        "email": _text("customer_email"),
-        "address": _text("customer_address"),
-        "neighborhood": _text("customer_neighborhood"),
-        "municipality": _text("customer_municipality"),
-    })
 
 
 def format_cop(value: Decimal | None) -> str:

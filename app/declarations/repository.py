@@ -390,6 +390,26 @@ def count_declarations_by_stage(conn: psycopg.Connection[DictRow]) -> dict[str, 
         return {stage: int(row[stage]) for stage in STAGES}
 
 
+@dataclass
+class ReceivedDeclaration:
+    """A declaration's id and when it was submitted, for an activity feed."""
+
+    id: int
+    created_at: datetime
+
+
+def latest_received_declarations(conn: psycopg.Connection[DictRow], limit: int) -> list[ReceivedDeclaration]:
+    """The latest declarations submitted, newest first; those with no
+    created_at are left out."""
+    with conn.cursor(row_factory=class_row(ReceivedDeclaration)) as cur:
+        cur.execute(
+            "SELECT id, created_at FROM declarations WHERE created_at IS NOT NULL "
+            "ORDER BY created_at DESC, id DESC LIMIT %s",
+            (limit,),
+        )
+        return cur.fetchall()
+
+
 def count_recent_by_ip(conn: psycopg.Connection[DictRow], ip: str, *, since: datetime) -> int:
     """How many declarations came from `ip` at or after `since` -- the data
     behind the public form's per-IP rate limit."""

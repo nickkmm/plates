@@ -11,7 +11,7 @@
 > already in production** (Phases 1-5b, see
 > `ARCHITECTURE_AND_POS_PLAN.md` at the repo root for the full history):
 > `/ingest` captures all the POS fields, `/prices` manages
-> `plate_type_prices`, `/cuadre` aggregates the totals, and `app/auth/login.py`
+> `plate_type_prices`, `/cash-summary` aggregates the totals, and `app/auth/login.py`
 > queries `users` on every login. This document reflects that final state.
 >
 > **Historical note (Phase 1c)**: the original Phase 1 named `clientes`/
@@ -68,6 +68,10 @@ erDiagram
     users ||--o{ production_order_events : "user_id (nullable)"
     production_orders ||--o{ order_deliveries : "production_order_id (ON DELETE RESTRICT)"
     users ||--o{ order_deliveries : "delivered_by, voided_by (nullable)"
+    customers ||--o{ customer_pedidos : "customer_id"
+    users ||--o{ customer_pedidos : "created_by; submitted_by, returned_by, attended_by (nullable)"
+    production_orders |o--o| customer_pedidos : "production_order_id (nullable, UNIQUE, ON DELETE SET NULL)"
+    customer_pedidos ||--o{ customer_pedido_lines : "customer_pedido_id (ON DELETE CASCADE)"
 
     production_orders {
         int id PK
@@ -99,6 +103,35 @@ erDiagram
         timestamp delivered_at
         timestamp voided_at "nullable — one non-voided row per order"
         int voided_by FK "nullable"
+    }
+    customer_pedidos {
+        int id PK
+        int customer_id FK
+        int created_by FK "one open pedido per user"
+        text status "open/submitted/returned"
+        text number "UNIQUE, nullable until the first submit"
+        text payment_method "nullable"
+        timestamp submitted_at "nullable"
+        int submitted_by FK "nullable"
+        timestamp returned_at "nullable"
+        int returned_by FK "nullable"
+        text return_note "nullable"
+        timestamp attended_at "nullable"
+        int attended_by FK "nullable"
+        int production_order_id FK "UNIQUE, nullable"
+        timestamp created_at
+        timestamp updated_at
+    }
+    customer_pedido_lines {
+        int id PK
+        int customer_pedido_id FK
+        text line_type "placa/rango"
+        text plate_type "no FK — may be empty"
+        text plate_number "nullable"
+        text plate_to "nullable, end of range"
+        int quantity
+        text city "nullable"
+        timestamp added_at
     }
     production_order_events {
         int id PK
@@ -255,7 +288,7 @@ first index outside a PK/UNIQUE — see quirks for both.
 | `receipt_type` | TEXT | nullable | Expected value: `normalize.RECEIPT_TYPES` (`FACTURA`/`RECIBO`/`OTROS`); manual-entry field in `/ingest`, with no printed equivalent on the order PDF. Before Phase 1c, this column was called `comprobante_tipo`. |
 | `receipt_number` | TEXT | nullable | Same — no vocabulary normalization, it is a free number/code. Before Phase 1c, `comprobante_numero`. |
 | `customer_id` | INTEGER | FK → `customers(id)`, nullable | Nullable because not every historical `requested_by` value resolves to a clean customer — see the backfill in `app/schema_migrate.py` and quirks. Before Phase 1c, `cliente_id`. |
-| `payment_method` | TEXT | nullable | Expected value: `normalize.PAYMENT_METHODS` (`EFECTIVO`/`TRANSFERENCIA`/`CRÉDITO`/`OTROS`). **Required in `/ingest`** since Phase 3 (it is the key that `/cuadre` groups by) — it stays `NULL` on every order from before that phase, hence the "SIN FORMA DE PAGO" (no payment method) bucket in the cash summary (see quirks). Before Phase 1c, `forma_pago`. |
+| `payment_method` | TEXT | nullable | Expected value: `normalize.PAYMENT_METHODS` (`EFECTIVO`/`TRANSFERENCIA`/`CRÉDITO`/`OTROS`). **Required in `/ingest`** since Phase 3 (it is the key that the cash summary, `/cash-summary`, groups by) — it stays `NULL` on every order from before that phase, hence the "SIN FORMA DE PAGO" (no payment method) bucket in the cash summary (see quirks). Before Phase 1c, `forma_pago`. |
 | `tracking_number` | TEXT | nullable | Before Phase 1c, `guia_numero`. |
 | `client_order_number` | TEXT | nullable | The printed `PEDIDO #:` number — it is **not** the same as `order_number` (`ORDEN DE PRODUCCIÓN`), do not confuse them. Before Phase 1c, `pedido_numero`. |
 | `delivery_date` | DATE | nullable | Unlike `order_date`, a future date here is valid and expected. Before Phase 1c, `fecha_entrega`. |
@@ -280,7 +313,7 @@ first index outside a PK/UNIQUE — see quirks for both.
 | `material` | TEXT | nullable | Rarely filled in directly — the actual material is derived from `plate_type`. |
 | `prepared_by` | TEXT | nullable | Rarely filled in. |
 | `city` | TEXT | nullable | **Per plate, not per order** — one order may ship to several cities. |
-| `unit_price` | NUMERIC(12,2) | nullable | Snapshot of the price at the moment the plate is saved/edited, taken from `plate_type_prices` but editable — not a live reference to the rate (the exact re-snapshot rule, including the 3 editing cases, lives in `app/orders/repository/plates.py::_resnapshot_unit_price`, see [`DOMAINS.md`](DOMAINS.md)). `NULL` means "no rate captured" — `/cuadre` excludes it from the total and lists it as a warning, never treats it as `0`. |
+| `unit_price` | NUMERIC(12,2) | nullable | Snapshot of the price at the moment the plate is saved/edited, taken from `plate_type_prices` but editable — not a live reference to the rate (the exact re-snapshot rule, including the 3 editing cases, lives in `app/orders/repository/plates.py::_resnapshot_unit_price`, see [`DOMAINS.md`](DOMAINS.md)). `NULL` means "no rate captured" — the cash summary excludes it from the total and lists it as a warning, never treats it as `0`. |
 | `reason` | TEXT | nullable | A vehicle/plate datum, not an order one. Expected value: `normalize.REASONS` (`DETERIORO`/`PÉRDIDA`/`OTROS`). Before Phase 1c, this column was called `motivo`. |
 | `vehicle_brand` | TEXT | nullable | A vehicle datum, always entered manually (it is not printed on the order PDF). Before Phase 1c, `marca_vehiculo`. |
 | `ownership_card_id` | INTEGER | FK → `ownership_cards(id)`, nullable | *Added in migration `0008`.* Formal link between the manufactured plate and its **ownership card** (tarjeta de propiedad). It is **automatic and silent**: the app computes it on every insert and edit (`app/orders/repository/plates.py`, rule in `app/customers/repository/ownership_cards.py::resolve_card_id_for_plate`) by comparing `plates.plate_number` with `ownership_cards.plate_number`. It stays `NULL` if there is no card with that plate, if the order belongs to an `EMPRESA` or `TRÁNSITO` customer (they have no ownership card; it is not even attempted), if the plate is a range (`plate_to`), a replacement, is voided (`is_voided` / `is_plate_annulled`) or has no real plate number (`normalize.is_real_plate`). If the customer type is `NULL` it is attempted (it only links if a card with that exact plate exists). A `GESTOR` links plates of its customers' cards: the card is looked up by plate regardless of whose name it is in. It is also recomputed when the customer of an order or the type of a customer changes. Migration `0008` does a one-time, idempotent *backfill* of the already manufactured plates with the same rules (in production there were no cards, so it links nothing). A card created later does **not** link already saved plates backwards; they are linked when edited. |
@@ -303,7 +336,7 @@ etc.), now with attributes of its own.
 | `document_relation` | TEXT | nullable | Owner/Holder (`DUEÑO`/`POSEEDOR`/`OTROS`). Only meaningful if `type = 'CLIENTE'`; it must stay `NULL` in any other case (enforced on the server, not only in the HTML). |
 | `phone` | TEXT | nullable | |
 | `email` | TEXT | nullable | |
-| `address` | TEXT | nullable | Address. Only meaningful if `type` is `GESTOR` or `CLIENTE`; `NULL` for `TRÁNSITO`/`EMPRESA`, same server-side enforcement (`customer_fields_from_form`). Added by migration `0005`. |
+| `address` | TEXT | nullable | Address. Only meaningful if `type` is `GESTOR` or `CLIENTE`; `NULL` for `TRÁNSITO`/`EMPRESA`, same server-side enforcement (`app/orders/service.py::customer_fields`). Added by migration `0005`. |
 | `neighborhood` | TEXT | nullable | Neighborhood. Same rule as `address`. |
 | `municipality` | TEXT | nullable | Municipality. Same rule as `address`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
@@ -352,7 +385,7 @@ still NULL the first time someone types it (see
 precisely so that the 191 customers from the historical backfill —all with
 NULL attributes, since the old spreadsheet never captured them— fill
 themselves in through normal use, instead of staying blank forever). Editing
-an already saved order (`record_save`) can re-point `customer_id` to another
+an already saved order (`service.update_order`) can re-point `customer_id` to another
 customer if the name is changed, but it never sends attributes (that form does
 not ask for them) — manually rewriting the data of an already complete
 customer is left for a future customer administration screen.
@@ -466,9 +499,10 @@ the future role management screen (`db.list_permissions`).
 |---|---|---|---|
 | `code` | TEXT | PK | Internal English identifier (`orders.capture`, `records.view`, ...): it is what `role_permissions.permission` stores. |
 | `label` | TEXT | NOT NULL UNIQUE | Spanish text that staff will see (`Registrar y editar órdenes`, ...). |
-| `sort_order` | INTEGER | NOT NULL | Position of the code in the `PERMISSIONS` tuple (1 to 13). |
+| `sort_order` | INTEGER | NOT NULL | Display order, the same as in the `PERMISSIONS` tuple: 1 to 12, then 13 (`users.manage`) and 15 (`customer_pedidos.review`). 14 is unused; only the order matters. |
 
-Seeded from `init.sql`/migration `0017` with the 13 codes of `PERMISSIONS`,
+Seeded from `init.sql` and migrations `0017` and `0022`
+(`customer_pedidos.review`) with the 14 codes of `PERMISSIONS`,
 with the same label and in the same order (`ON CONFLICT DO NOTHING`).
 `sort_order` exists so that the future roles screen shows the permissions in a
 stable order, the same as the tuple, without depending on the alphabetical
@@ -486,10 +520,11 @@ migration **and** an entry in `PERMISSIONS`.
 | `permission` | TEXT | NOT NULL, PK, FK → `permissions(code)` `ON DELETE CASCADE ON UPDATE CASCADE` (`role_permissions_permission_fkey`, migration `0017`) | A code from the catalog `app/auth/permissions.py::PERMISSIONS` (`orders.capture`, `records.view`, ...). It is still validated in Python (`app/auth/repository/roles.py`) before writing, which gives a clear `ValueError`; since migration `0017` the FK additionally makes Postgres reject any unknown code. Before adding the FK, `0017` deletes the rows with codes that are not in the catalog (today they grant nothing: `effective_permissions` discards them, so nobody's access changes). |
 
 The seed reproduces today's access, plus the production codes:
-`admin` has all 13 codes (informational: `effective_permissions` always gives
+`admin` has all 14 codes (informational: `effective_permissions` always gives
 it all of them); `point_of_sale` has `orders.capture`, `cash_summary.view`,
-`declarations.review`, `records.view`, `production.view` and
-`production.deliver`; `production` has `records.view`, `production.view`,
+`declarations.review`, `records.view`, `production.view`,
+`production.deliver` and `customer_pedidos.review` (migration `0022`);
+`production` has `records.view`, `production.view`,
 `production.manage` and `production.deliver`.
 
 ### `plate_types`
@@ -554,7 +589,7 @@ deleting it and keeps the PNG, so every signature stays auditable.
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
 | `id` | SERIAL | PK | |
-| `production_order_id` | INTEGER | NOT NULL, FK → `production_orders(id)` `ON DELETE RESTRICT` | An order with a delivery row, active or voided, can't be deleted: `records_delete` and `replace_order` refuse it first with «Este pedido ya se entregó con firma; no se puede eliminar.» |
+| `production_order_id` | INTEGER | NOT NULL, FK → `production_orders(id)` `ON DELETE RESTRICT` | An order with a delivery row, active or voided, can't be deleted: `delete_order` and `replace_order` (`app/orders/service.py`) refuse it first with «Este pedido ya se entregó con firma; no se puede eliminar.» |
 | `received_by_name` | TEXT | NOT NULL | Who received the plates, trimmed, at most 120 characters (checked by the API). |
 | `received_by_document` | TEXT | nullable | Their document, trimmed, at most 30 characters; blank is stored as `NULL`. |
 | `signature_key` | TEXT | NOT NULL | The stored PNG's random name in the uploads volume (`save_signature_file`); the object key in phase 5. |
@@ -566,6 +601,51 @@ deleting it and keeps the PNG, so every signature stays auditable.
 The partial unique index `order_deliveries_active_order_idx` on
 `(production_order_id) WHERE voided_at IS NULL` allows at most one active
 delivery per order; voided rows are unlimited.
+
+### `customer_pedidos`
+
+*Added in migration `0022` (`app/migrations/0022_customer_pedidos.sql`).*
+One batch of plates a customer builds and sends from the portal (see
+[`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)). Read and written by
+`app/portal/repository.py`; nothing calls it yet.
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `customer_id` | INTEGER | NOT NULL, FK → `customers(id)` | Every customer-side query filters by it. |
+| `created_by` | INTEGER | NOT NULL, FK → `users(id)` | The only user who sees the pedido while it is `open`. |
+| `status` | TEXT | NOT NULL | `open`, `submitted` or `returned` (Python constants, no `CHECK`). *Attended* is not stored: it is `submitted` with a `production_order_id`. |
+| `number` | TEXT | UNIQUE, nullable | `P-` plus at least four digits (`P-0001`, `P-10000`), from the sequence `customer_pedido_number_seq` (owned by this column). `NULL` until the first submit; a resend keeps it. |
+| `payment_method` | TEXT | nullable | Chosen by the customer. |
+| `submitted_at` / `submitted_by` | TIMESTAMP / INTEGER | nullable, FK → `users(id)` | The last submit. |
+| `returned_at` / `returned_by` | TIMESTAMP / INTEGER | nullable, FK → `users(id)` | The last return. A resend keeps them. |
+| `return_note` | TEXT | nullable | What the customer must fix. A resend keeps it; a new return overwrites it. |
+| `attended_at` / `attended_by` | TIMESTAMP / INTEGER | nullable, FK → `users(id)` | When and who linked the order. They stay after the order is deleted, so the state is never read from them. |
+| `production_order_id` | INTEGER | UNIQUE, nullable, FK → `production_orders(id)` `ON DELETE SET NULL` | The order made from the pedido. Deleting or replacing that order leaves the pedido `submitted` with no order, so it can be attended or returned again, like a declaration. |
+| `created_at` | TIMESTAMP | NOT NULL DEFAULT now() | |
+| `updated_at` | TIMESTAMP | NOT NULL DEFAULT now() | Set by every write to the pedido or its lines. |
+
+The partial unique index `customer_pedidos_open_user_idx` on
+`(created_by) WHERE status = 'open'` allows one open pedido per user.
+`customer_pedidos_customer_id_idx` is a plain index on `customer_id`.
+
+### `customer_pedido_lines`
+
+*Added in migration `0022`.* The lines of a customer pedido, in the shape of
+`ParsedLine` (`app/orders/pdf_extract.py`). They change only while the pedido
+is `open` or `returned`.
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `customer_pedido_id` | INTEGER | NOT NULL, FK → `customer_pedidos(id)` `ON DELETE CASCADE` | Indexed (`customer_pedido_lines_customer_pedido_id_idx`). |
+| `line_type` | TEXT | NOT NULL | `placa` or `rango`. |
+| `plate_type` | TEXT | NOT NULL | No FK to `plate_types`: it is `""` when the imported document marked no type. |
+| `plate_number` | TEXT | nullable | The plate, or the start of the range. |
+| `plate_to` | TEXT | nullable | The end of the range. |
+| `quantity` | INTEGER | NOT NULL DEFAULT 1 | |
+| `city` | TEXT | nullable | |
+| `added_at` | TIMESTAMP | NOT NULL DEFAULT now() | When the line was added; editing it keeps the value. |
 
 ### `schema_migrations`
 
@@ -752,7 +832,7 @@ turned into a derived/computed column because 9 read queries and 2 templates
 use it directly without going through `customers`
 (`recent_orders`, `find_orders_by_number`, `search_orders_by_number`,
 `search_plates_by_number`, `find_orders_for_plate`, `review_rows`,
-`order_detail`, `distinct_requested_by`, `_orders_table.html`,
+`order_detail`, `distinct_requested_by`, `records_search_pdf.html`,
 `record_detail.html`). A rule to respect in any new code:
 **every write that sets `customer_id` must also set `requested_by =
 customers.name` in the same operation** — leaving them out of sync is a

@@ -9,7 +9,7 @@ import { SearchButton } from "./search-button";
 const NAVIGATION = NAV_GROUPS.flatMap((group) => group.items);
 const ACTIONS = [
   { id: "new-order", label: "Nuevo pedido", href: "/ingest", legacy: true, icon: PlusIcon },
-  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cuadre", legacy: true, icon: CalculatorIcon },
+  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cash-summary", legacy: false, icon: CalculatorIcon },
 ];
 // The orders source answers its own query (an order number or a plate).
 const ORDERS = [

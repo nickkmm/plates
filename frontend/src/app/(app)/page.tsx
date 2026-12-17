@@ -1,6 +1,11 @@
-import { LandingRedirect } from "@/features/shell";
+import type { Metadata } from "next";
+import { DashboardScreen } from "@/features/dashboard";
 
-// "/" sends the user to their first permitted screen, or says they have none.
+export const metadata: Metadata = {
+  title: "Inicio",
+};
+
+// "/": where every sign-in without ?next= lands.
 export default function HomePage() {
-  return <LandingRedirect />;
+  return <DashboardScreen />;
 }

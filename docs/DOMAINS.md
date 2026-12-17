@@ -9,7 +9,8 @@ call a domain's `service.py` or `repository`.
 
 This page covers `app/shared/`: code every domain needs and that
 depends on no domain package — the connection pool (`app/shared/db.py`),
-`models.py`, `normalize.py`, `timezones.py`, `tokens.py` and `uploads.py`.
+`email.py`, `models.py`, `normalize.py`, `timezones.py`, `tokens.py` and
+`uploads.py`.
 
 It also covers the rules and SQL of `app/auth/` (the auth domain): the
 permission catalog (`app/auth/permissions.py`), the users and roles admin
@@ -22,24 +23,33 @@ It also covers the SQL of the customers, pricing and inventory domains
 (`app/customers/repository/`, `app/pricing/repository.py`,
 `app/inventory/repository.py`), and the rules and SQL of the production
 domain (`app/production/service.py`, `app/production/repository.py`) and
-the cash summary domain (`app/cash_summary/service.py`); their routes are in
-[`WEB.md`](WEB.md).
+the cash summary domain (`app/cash_summary/service.py`); their routes and
+JSON APIs are in [`WEB.md`](WEB.md).
 
 It also covers the orders domain, `app/orders/`: the ingestion pipeline
 (`app/orders/service.py`), the pedido parsers (`app/orders/pdf_extract.py`,
-`app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`) and the
+`app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`), the order
+drafts and plate lookups (`app/orders/drafts.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). Its routes (`app/orders/routes/`: `ingest.py`,
-`records.py`, `review.py`) and its read-only JSON API (`app/orders/api.py`,
-`/api/orders`, models in `app/orders/schemas.py`) are in [`WEB.md`](WEB.md),
-"Orders endpoints".
+`records.py`, `review.py`) and its JSON APIs (`app/orders/api.py`,
+`/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
+`/api/plate-lookups`, models in `app/orders/schemas.py`) are in
+[`WEB.md`](WEB.md), "Orders endpoints" and "Order draft and plate lookup
+endpoints".
 
 It also covers the declarations domain, `app/declarations/`: the submission
 and review rules (`app/declarations/service.py`), the printable PDF
 (`app/declarations/pdf.py`) and the `declarations`/`declaration_cards` SQL
 (`app/declarations/repository.py`). Its routes (`routes.py` for the staff
-screens, `public_routes.py` and `antispam.py` for the public form) are in
-[`WEB.md`](WEB.md).
+screens; `public_routes.py`, `public_api.py`, `submission.py` and
+`antispam.py` for the public form) are in [`WEB.md`](WEB.md).
+
+It also covers the customer portal domain, `app/portal/`: the state rules of
+the customer pedidos (`app/portal/service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL
+(`app/portal/repository.py`). It has no routes or API yet (see
+[`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)).
 
 ## Full ingestion pipeline
 
@@ -147,7 +157,7 @@ reaches `process_rows`.
 |---|---|
 | `PdfExtractError` | Exception with a Spanish message ("this is not a readable order") — never lets a bad PDF bring the app down with a 500. |
 | `ParsedLine` | One line of the plate table: `line_type` (`"placa"`/`"rango"`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`. |
-| `ParsedPedido` | Header (`order_number`, `order_date`, `requested_by`) + `lines`; `.to_rows()` converts to `ExtractedRow`, warning in Spanish which header field is missing if it is incomplete — the plate lines are never held hostage by a bad header. **Phase 4** added 10 more fields, all raw text with no business interpretation (`customer_document_number`, `tracking_number`, `client_order_number`, `delivery_date`, `payment_date`, `dispatched_by`, `customer_phone`, `received_by`, `payment_method`, `notes`) — mapping vocabularies (`normalize_choice`) and deciding what is required is the job of `app/orders/routes/ingest.py::_form_from_pedido`, not of this module. |
+| `ParsedPedido` | Header (`order_number`, `order_date`, `requested_by`) + `lines`; `.to_rows()` converts to `ExtractedRow`, warning in Spanish which header field is missing if it is incomplete — the plate lines are never held hostage by a bad header. **Phase 4** added 10 more fields, all raw text with no business interpretation (`customer_document_number`, `tracking_number`, `client_order_number`, `delivery_date`, `payment_date`, `dispatched_by`, `customer_phone`, `received_by`, `payment_method`, `notes`) — mapping vocabularies (`normalize_choice`) and deciding what is required is the job of `app/orders/drafts.py::draft_from_pedido`, not of this module. |
 | `parse_order_date(value)` | Tries ISO, then numeric day-first (Colombian convention), then Spanish month names; returns `None` instead of guessing. |
 | `parse_pedido_pdf(source)` | Main parser: extracts tables from all pages, locates the `ITEM \| PLACA \| ...` header row, reads the fields above (`_find_header_value`), and parses the lines below up to the `TOTAL PEDIDO` row. |
 | `extract_rows_from_pdf(source)` | Shortcut: `parse_pedido_pdf(source).to_rows()` for non-interactive callers. The web flow uses `parse_pedido_pdf` directly so it can tolerate a partial header and let the person fill in what is missing. |
@@ -162,7 +172,19 @@ to text and passes them to `pdf_extract.parse_pedido_rows` (the same label logic
 |---|---|
 | `parse_pedido_rows(rows)` (in `pdf_extract.py`) | Shared core: finds the header, the header and footer fields, and the lines. `parse_pedido_pdf` = PDF tables + this core. |
 | `parse_pedido_xlsx(source)` | Validates that it is a real `.xlsx` (zip with `xl/workbook.xml`, cap of 50 MB uncompressed and 1000 entries: the file comes from outsiders), opens it with `openpyxl` read-only (`data_only`, max. 500 rows × 40 columns) and uses the first sheet that has the plate table (ignores auxiliary sheets such as the template v3's hidden `LISTAS`). Dates → ISO, `1117521679.0` → `"1117521679"`. |
-| `parse_uploaded_pedido(data)` | Single entry point for the routes: decides by content (`%PDF` → PDF; `PK` zip → xlsx; old `.xls` → "save it as .xlsx"; anything else → error). Always `PdfExtractError` with a Spanish message. |
+| `parse_uploaded_pedido(data)` | Decides by content (`%PDF` → PDF; `PK` zip → xlsx; old `.xls` → "save it as .xlsx"; anything else → error). `PdfExtractError` with a Spanish message. |
+| `read_uploaded_pedido(data, logger)` | Single entry point for the pages and the JSON API: `parse_uploaded_pedido`, with an unexpected parser failure logged and raised as a `PdfExtractError`, and the characters PostgreSQL can't store (NUL, lone surrogates) dropped from every text. |
+
+### Order drafts and plate lookups (`drafts.py`)
+
+What a pedido or a declaration says, before anything is saved. Shared by the
+Jinja pages and the JSON API; everything takes `conn` and only reads.
+
+| Function | What it does |
+|---|---|
+| `draft_from_pedido(conn, pedido)` | A `ParsedPedido` as a `PrefilledOrder`: header, customer, lines, the Spanish notices for what is missing or ambiguous (left `None`, never guessed) and `existing_orders`, the orders already using its number. |
+| `draft_from_declaration(conn, declaration_id)` | An approved declaration as a `PrefilledOrder`, one line per card with the current tariff, plus its `exempt_plates` (`service.declaration_plates`, the rule `create_order` uses). Raises `DeclarationNotFoundError` / `DeclarationUnusableError`. |
+| `lookup_plates(conn, pedido)` | One `PlateLookup` per distinct real plate, in document order and with both ends of a range: `matches` are the rows of `find_orders_for_plate`, `orders` the same with each order once. |
 
 **The hardest parts to understand:**
 
@@ -244,7 +266,8 @@ concrete case this closes.
   `plates_inserted`, `blank_preparations`, `possible_duplicates`,
   `voided`, `plate_annulled`, `batch_replacements`, `review_notes`, plus
   `orders_replaced`/`plates_deleted`, which only `replace_order` sets (never
-  `process_rows`, which never deletes anything).
+  `process_rows`, which never deletes anything), and `order_ids`, the ids of
+  the orders the call inserted.
 - **`find_duplicate_plate_numbers(conn, rows)`** — read-only dry run:
   returns the set of plate numbers that *would* be flagged as possible
   duplicates if inserted now. Used by the `/ingest` form to warn before
@@ -316,6 +339,54 @@ concrete case this closes.
   a multi-order batch); `replace_order` is deliberately limited to
   a single `order_number` and cannot span several orders.
 
+**`create_order`, the one save flow of a point-of-sale order**, shared by
+the Jinja `POST /ingest` and `POST /api/orders`:
+`create_order(conn, draft, *, created_by, declaration_id=None,
+confirm_order_duplicate=False, confirm_duplicate=False, replace=False) ->
+CreatedOrder`. `draft` is an `OrderDraft` (the header, a `DraftCustomer` and
+`DraftLine`s, as typed). It runs on the caller's `conn`, never commits, and
+stops at the first failing check with nothing written: the declaration
+(`usable_declaration`, also used by the declaration drafts), the customer's
+document type and number, the header (`_header_values`, also used by
+`update_order`), the payment method and each line's rules, at least one line; then
+either `replace_order` (with `replace`) or the order-number collision check,
+the plate duplicate check (the declaration's own plates exempt) and
+`process_rows`; finally the declaration is linked to the id this call
+inserted (`Summary.order_ids`, which `process_rows` and `replace_order` fill
+in). Each refusal is its own exception (`OrderValidationError` with
+`fields`, `OrderNumberExistsError`, `DuplicatePlatesError`,
+`DeclarationNotFoundError`/`DeclarationUnusableError`,
+`OrderDeliveredError`), which each door maps to its own answer;
+`log_created_order` writes the one log line both doors share. The
+customer fields go through `customer_fields` (`normalize_choice` and
+`app.customers.service.apply_type_rules`).
+
+**`update_order` and `delete_order`, the only ways to edit or delete a
+saved order**, shared by the Jinja `/records/<id>/save` and `/records/delete`
+and by `PUT` and `DELETE /api/orders/{order_id}`. Both run on the caller's
+`conn`, never commit, and raise `OrderNotFoundError` for an unknown order
+before any other check:
+
+- `update_order(conn, order_id, edit) -> UpdatedOrder` takes an `OrderEdit`
+  (the header, `is_voided` and `OrderEditLine`s with an optional plate `id`,
+  as typed). Every check runs before the first write and the first failure
+  raises `OrderValidationError`: the header (`payment_method` is optional
+  here), then each line: an `id` that is not a plate of this order, a repeated
+  `id`, a blank type on a line with an `id` (a new line with a blank type is
+  skipped) and the plate formats. Then it resolves the customer by name only,
+  writes the header, deletes the plates missing from the lines, updates or
+  inserts each line after `normalize_row` and recalculates the inventory. An
+  existing plate's price follows only the re-snapshot rule of
+  `update_plate_full`; a new plate keeps the price sent or takes the current
+  tariff, and is flagged when it is a possible duplicate, never blocked.
+  Saving a reposición row without a real number still clears its
+  `is_batch_replacement`, because no line carries that mark.
+  `log_updated_order` writes the one log line both doors share.
+- `delete_order(conn, order_id)` raises `OrderDeliveredError` when
+  `production_service.has_delivery` is true; otherwise it deletes the order
+  with its plates (its production events cascade, its declaration is unlinked)
+  and recalculates the inventory.
+
 **The orders JSON API's reads** (`app/orders/api.py`, see [`WEB.md`](WEB.md),
 "Orders endpoints") also live here, each taking `conn` like the rest:
 
@@ -352,10 +423,10 @@ and `roles.py`, re-exported by its `__init__.py`), and is called as
 The SQL for `production_orders`, `plates`, `customers`, `ownership_cards`, `plate_type_prices`,
 `blank_preparations`, `inventory_categories`,
 `production_orders.production_status`, `production_order_events`,
-`declarations` and `declaration_cards` lives in
-the orders, customers, pricing, inventory, production and declarations domains (`app/orders/`,
+`declarations`, `declaration_cards`, `customer_pedidos` and `customer_pedido_lines` lives in
+the orders, customers, pricing, inventory, production, declarations and portal domains (`app/orders/`,
 `app/customers/`, `app/pricing/`, `app/inventory/`, `app/production/`,
-`app/declarations/`, each with its routes). Code outside a domain calls it through the module, as
+`app/declarations/`, each with its routes, and `app/portal/`, with none yet). Code outside a domain calls it through the module, as
 `orders_repository.<function>(conn, ...)`, `customers_repository.<function>(conn, ...)`,
 `pricing_repository.<function>(...)`, `inventory_repository.<function>(...)`,
 `production_repository.<function>(...)` and
@@ -375,6 +446,7 @@ packages, each re-exported by its `__init__.py`.
 | `app/inventory/repository.py` | `blank_preparations`/`inventory_categories`: `insert_blank_preparation`, `recent_blank_preparations`, `recalc_inventory`, `inventory_view`, `ornamental_count`. Its rules (the stock overview and what a valid Alistamiento is) are in `app/inventory/service.py`, which the JSON API (`app/inventory/api.py`, see [`WEB.md`](WEB.md), "Inventory endpoints") calls. |
 | `app/production/repository.py` | `production_orders.production_status`/`production_order_events` — see details below. |
 | `app/declarations/repository.py` (Phase 3 declarations) | Read/write of `declarations` and `declaration_cards` — see details below. |
+| `app/portal/repository.py` | Read/write of `customer_pedidos` and `customer_pedido_lines` — see details below. |
 
 Connection config from environment variables (`DB_HOST` default `"db"` —
 **never use that default in Docker Compose**, see
@@ -452,7 +524,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 
 | Function | What it does |
 |---|---|
-| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`) and `record_save` call this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `app/orders/routes/ingest.py` calls it with the attributes typed in the "cliente" fieldset. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
+| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`/`update_order`) calls this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `app/orders/routes/ingest.py` calls it with the attributes typed in the "cliente" fieldset. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
 | `get_customer(conn, customer_id)` / `get_customer_by_name(conn, name)` | Point lookups. |
 | `list_customers(conn)` | All customers, alphabetical — embedded whole as JSON in `ingest.html` (Phase 3) so the JS auto-fills the customer fieldset when a typed name matches, same pattern as `distinct_requested_by`/`distinct_cities` (this app has no AJAX endpoints); also used by `GET /api/customers` (through `service.search_customers`). |
 | `update_customer(conn, customer_id, *, name, type, document_type, ...)` | REAL overwrite, no `COALESCE` — unlike `resolve_or_create_customer`, this one does replace (or delete, if `None` is passed) an attribute the customer already had. It is the only function that can do so (including `address`/`neighborhood`/`municipality`; `transit_license` no longer exists in `customers`); it is used exclusively by `PATCH /api/customers/<id>` (the Next.js `/customers` screen), the admin screen for manually correcting a mistyped value or completing one of the 191 customers from the historical backfill. No uniqueness pre-check on `name` — a rename that collides with another existing customer raises `psycopg.errors.UniqueViolation`, which the service turns into a 409 `customer_name_exists` with a Spanish message instead of a 500. The service (`app/customers/service.py::update_customer`) validates the merged customer first: a `document_number` with no `document_type` is refused (`CustomerValidationError` on `document_type`, "Elige el tipo de documento para este número."); a type with no number is allowed. |
@@ -541,7 +613,8 @@ cards per declaration.
 
 | Function | What it does |
 |---|---|
-| `validate_declaration(inp)` | List of errors in Spanish (empty = valid): declarant (the name, of declarant or owner, cannot contain digits, same as "Solicitado por" in `/ingest`), single signature, terms, authorization for personal data processing («Debe autorizar el tratamiento de datos personales.») and YES/NO answer to commercial information («Indique si autoriza el envío de información comercial.») always; 1..`MAX_CARDS` cards; per card (prefixed with `Tarjeta N: `): required fields (including «Matriculado en» and the front/back photos of the card and that of the plate(s) used, whether the reason is `DETERIORO` or `PÉRDIDA`, unless the card carries `plates_lost` («Perdí mis placas»); at declaration level, those of the ID document), vocabulary with `normalize_choice`, plate with `validate_plate`, plate quantity within the type's range, owner and relation if gestor; plate or license repeated within the submission. A loss does not require any additional file (notary authentication happens outside). |
+| `declaration_errors(inp)` | Every validation error as a `DeclarationError(field, message, card)`: the form field it is about (without `card_<i>_`), the Spanish message and the card's 0-based position (`None` when it is not about one card). The only copy of the rules; `submission.py` turns them into the field keys of the public API. |
+| `validate_declaration(inp)` | The messages of `declaration_errors`, in order: a list of errors in Spanish (empty = valid): declarant (the name, of declarant or owner, cannot contain digits, same as "Solicitado por" in `/ingest`), single signature, terms, authorization for personal data processing («Debe autorizar el tratamiento de datos personales.») and YES/NO answer to commercial information («Indique si autoriza el envío de información comercial.») always; 1..`MAX_CARDS` cards; per card (prefixed with `Tarjeta N: `): required fields (including «Matriculado en» and the front/back photos of the card and that of the plate(s) used, whether the reason is `DETERIORO` or `PÉRDIDA`, unless the card carries `plates_lost` («Perdí mis placas»); at declaration level, those of the ID document), vocabulary with `normalize_choice`, plate with `validate_plate`, plate quantity within the type's range, owner and relation if gestor; plate or license repeated within the submission. A loss does not require any additional file (notary authentication happens outside). |
 | `submit_declaration(conn, inp, *, today=None)` | Computes the alerts of each card, stores the declaration **always** as `pending_review` (with or without alerts) and **creates nothing** (no customers, no gestor, no ownership cards). Returns `SubmitResult(declaration_id, status, flags)`. `today` defaults to the Bogotá date. |
 | `approve_declaration(conn, id, reviewer_user_id, *, reassign_card_ids=(), note=None)` | Only from `pending_review` (the point of sale reviews it). This is where the gestor (if any) and, for **each** card, its owner and its ownership card are created/linked; it works the same with or without alerts. `reassign_card_ids` are ids of `declaration_cards` whose existing card belongs to another customer and can be moved. An existing customer with `NULL` type is switched to the expected type; with another type, `ValueError`. A card of another owner not in `reassign_card_ids`: `ValueError`; license/plate that do not match: always `ValueError`. A conflict that appeared **after** submission (the declaration was saved without alerts) is detected here: a clear `ValueError` and nothing changes. Everything is verified **before** writing (all or nothing); the messages name the card and its plate. |
 | `reject_declaration(conn, id, reviewer_user_id, note)` | Marks `rejected` (note required); creates nothing. |
@@ -565,6 +638,41 @@ Flow: **all declarations arrive as «Por revisar» (pending review)**; the point
 **Privacy:** `SubmitResult.flags` is for staff and logs only. The web layer
 must **never** show them to the anonymous person submitting (nor anything about the previous owner or
 the manufacturing date); only "Recibimos tu declaración" (We received your declaration).
+
+### `app/portal/repository.py` (customer pedidos)
+
+Data layer only. Every customer-side function takes the caller's
+`customer_id` (and `user_id`, except `list_sent_pedidos`) and applies them in the SQL: an `open`
+pedido exists only for the user who created it, the rest for every user of
+the customer, and a pedido the caller may not see behaves like one that
+doesn't exist. Only `return_pedido` and `attend_pedido`, the staff actions,
+take no `customer_id`. Every write returns whether it changed something and
+sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
+
+| Function | What it does |
+|---|---|
+| `create_open_pedido(conn, *, customer_id, user_id)` | Creates the user's open pedido and returns its `id`. `UniqueViolation` when they already have one. |
+| `get_open_pedido(conn, *, customer_id, user_id)` / `get_pedido(conn, pedido_id, *, customer_id, user_id)` | `CustomerPedidoRecord` or `None`. |
+| `list_sent_pedidos(conn, *, customer_id)` | Every pedido of the customer except the open ones, last sent first. |
+| `update_payment_method(...)` | Only while `open` or `returned`. |
+| `delete_open_pedido(...)` | Deletes the user's open pedido and its lines. |
+| `list_lines(...)`, `add_lines(..., lines)`, `update_line(conn, line_id, ..., line)`, `delete_line(conn, line_id, ...)` | The lines, from `ParsedLine` values. The writes work only while `open` or `returned`, and lock the pedido first, so a submit at the same time can't let a late edit through. |
+| `submit_pedido(conn, pedido_id, *, customer_id, user_id)` | `open`/`returned` → `submitted`. The first submit assigns the number; a resend keeps it. |
+| `return_pedido(conn, pedido_id, *, returned_by, return_note)` | `submitted` with no order → `returned`. |
+| `attend_pedido(conn, pedido_id, *, production_order_id, attended_by)` | Links a `submitted` pedido with no order to its production order. |
+
+### `app/portal/service.py` (customer pedido state rules)
+
+Pure rules, no Flask or database. `pedido_state(status, production_order_id)`
+derives the state (`open`, `submitted`, `returned` or `attended`), and
+`check_transition(from_state, to_state)` raises `InvalidTransitionError` (a
+`ValueError` with a Spanish message) for anything but `open` → `submitted`,
+`submitted` → `returned`, `returned` → `submitted` and `submitted` →
+`attended`. Deleting the linked order makes an attended pedido `submitted`
+again (`ON DELETE SET NULL`).
+
+`app/portal/` imports only `app/orders/` and `app/shared/`, and no other
+package imports it.
 
 ### `app/auth/repository/users.py` (Phase 2)
 
@@ -594,7 +702,7 @@ user management screen.
 ### `app/auth/permissions.py` (permission catalog)
 
 Pure Python, no Flask or database. `PERMISSIONS` is the ordered tuple
-of the 13 `(code, label)` pairs: the code is an English identifier
+of the 14 `(code, label)` pairs: the code is an English identifier
 (`orders.capture`, `records.view`, `users.manage`, ...) stored
 in `role_permissions.permission`, and the label is the Spanish text
 that staff will see. `PERMISSION_CODES` is the `frozenset` of those codes and
@@ -604,7 +712,7 @@ table (same codes, labels and order; see
 code requires a new migration and an entry in the tuple.
 
 `effective_permissions(roles, stored)` returns the real permissions of a
-user with those roles: if `ADMIN_ROLE` is among them, always all 13
+user with those roles: if `ADMIN_ROLE` is among them, always all 14
 codes (regardless of what is stored, so no admin is left without
 access to a new permission); otherwise, the stored codes that still
 exist in the catalog (unknown ones are discarded). `stored` is the
@@ -781,8 +889,8 @@ same colour; `UploadError` with a Spanish message otherwise).
 `advance_order` is unchanged; it no longer reaches `delivered` from any
 screen, since the Jinja board that delivered unsigned is retired and the API's
 `/events` answers `signature_required` for an advance from `ready`. `has_delivery(conn, order_id)` (any row, active or voided) is
-what `app/orders` calls before deleting an order: `records_delete` and
-`replace_order` (which raises `OrderDeliveredError`) refuse such an order
+what `app/orders/service.py` calls before deleting an order: `delete_order` and
+`replace_order` refuse such an order by raising `OrderDeliveredError`
 with `MSG_DELIVERED_WITH_SIGNATURE` («Este pedido ya se entregó con firma; no
 se puede eliminar.»).
 
@@ -809,7 +917,8 @@ holds no SQL: its two queries live in the orders domain
 (`app/orders/repository/plates.py`: `cash_summary_buckets` and
 `unpriced_plates`) and are reached through the thin wrappers of the same
 names in `app/orders/service.py`. The JSON API (`app/cash_summary/api.py`,
-`/api/cash-summary`, see [`WEB.md`](WEB.md)) uses the helpers below.
+`/api/cash-summary`, see [`WEB.md`](WEB.md)) uses the helpers below; the
+Next.js `/cash-summary` screen reads that API (the Jinja `/cuadre` is gone).
 
 | Function | What it does |
 |---|---|
@@ -844,6 +953,30 @@ signature, malformed, wrong algorithm, missing or ill-typed claim), both
 `utc_now()`. The key is `JWT_SECRET`, read on every call (`RuntimeError` when
 missing, never `SECRET_KEY`). `ACCESS_TOKEN_LIFETIME` and
 `REFRESH_TOKEN_LIFETIME` are defined only here. **No route uses it yet.**
+
+### `email.py` (sending email, `app/shared/email.py`)
+
+Pure, no Flask or database, standard library only. Callers depend on the
+`EmailSender` Protocol (`send(to, subject, text, html=None)`) and get one from
+`get_email_sender()`, which always returns an `SmtpEmailSender` and never
+raises. `SmtpEmailSender` builds an `EmailMessage` (`From` = `MAIL_FROM`, a
+plain-text body and, when `html` is given, an HTML alternative) and sends it
+with `smtplib`: port 465 connects with `SMTP_SSL` (implicit TLS), any other
+port with `SMTP` plus `starttls()`, then `login` and `send_message`, closing
+the connection in a `with` block. The timeout is `SMTP_TIMEOUT_SECONDS` (10).
+The settings (`SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `MAIL_FROM`) are read from the environment on every send,
+never at import or startup: a missing or blank one, or a `SMTP_PORT` that is
+not a positive integer, raises `EmailError` naming the variable before any
+connection. `EmailError` is the only exception callers see: SMTP errors,
+`OSError` (sockets, TLS, timeouts) and a header with CR/LF are wrapped in it.
+A send logs one INFO record with the recipient and subject; a failure logs the
+recipient, `host:port` and the exception class. The password and the bodies
+(they will carry invitation and reset tokens) never reach a log or an error
+message. `FakeEmailSender` records each message as a frozen `SentEmail` in
+`sent` and never touches the network; the autouse `fake_email_sender` fixture
+in `tests/conftest.py` makes `get_email_sender()` return one in every test,
+and conftest also clears the five SMTP variables. **Nothing sends email yet.**
 
 ### `app/declarations/pdf.py` (sworn declaration as PDF)
 

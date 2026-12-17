@@ -20,6 +20,7 @@ rolls back itself). Every public name is re-exported below, explicitly (not
 from __future__ import annotations
 
 from app.orders.repository.orders import (
+    CreatedOrderRow,
     OrderListRow,
     OrderSummary,
     delete_order,
@@ -27,6 +28,7 @@ from app.orders.repository.orders import (
     find_orders_by_number,
     get_order_list_row,
     insert_order,
+    latest_created_orders,
     list_orders,
     order_detail,
     recent_orders,
@@ -36,12 +38,15 @@ from app.orders.repository.orders import (
 from app.orders.repository.plates import (
     MatchedPlate,
     cash_summary_buckets,
+    cash_summary_order_count,
+    count_possible_duplicates,
     delete_plate,
     distinct_cities,
     existing_plate_numbers,
     find_orders_for_plate,
     insert_plate,
     last_fabrication_date,
+    plates_registered_by_day,
     plates_with_number,
     resolve_plate,
     review_rows,
@@ -52,10 +57,13 @@ from app.orders.repository.plates import (
 )
 
 __all__ = [
+    "CreatedOrderRow",
     "MatchedPlate",
     "OrderListRow",
     "OrderSummary",
     "cash_summary_buckets",
+    "cash_summary_order_count",
+    "count_possible_duplicates",
     "delete_order",
     "delete_plate",
     "distinct_cities",
@@ -67,8 +75,10 @@ __all__ = [
     "insert_order",
     "insert_plate",
     "last_fabrication_date",
+    "latest_created_orders",
     "list_orders",
     "order_detail",
+    "plates_registered_by_day",
     "plates_with_number",
     "recent_orders",
     "resolve_plate",

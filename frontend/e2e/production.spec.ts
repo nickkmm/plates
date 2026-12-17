@@ -21,7 +21,38 @@ function seed(): Order[] {
     { id: 2, order_number: "8002", customer: "MARIA LOPEZ", plates: [plate("XYZ98D", "MOTO PARTICULAR"), plate(null, "REMOLQUE")], delivery_date: null, has_declaration: false, status: "pending" },
     { id: 3, order_number: "8003", customer: "GESTORES DEL VALLE LTDA", plates: [plate("TAX123", "CARRO PÚBLICO")], delivery_date: "2099-12-31", has_declaration: false, status: "ready" },
     { id: 4, order_number: "8004", customer: "PTO.V", plates: [plate("R12345", "REMOLQUE"), plate("DEF456"), plate("GHI789"), plate("JKL012")], delivery_date: null, has_declaration: false, status: "delivered" },
+    { id: 5, order_number: "8005", customer: "ANTIGUO SAS", plates: [plate("OLD111")], delivery_date: null, has_declaration: false, status: "delivered" },
   ];
+}
+
+// A 1x1 PNG for the signature and the declaration photos.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
+
+// Order 1 has a declaration with photos; order 4 a signed delivery; order 5
+// one delivered before the signature existed.
+function declarations(order: Order) {
+  if (!order.has_declaration) return [];
+  return [
+    {
+      id: 12, status: "approved", declarant_name: "MARIA LOPEZ", declarant_document_type: "CÉDULA",
+      declarant_document_number: "1020304050", declarant_phone: "3001112233", has_id_front: true, has_id_back: true,
+      cards: [
+        {
+          id: 31, plate_number: "ABC123", vehicle_type: "CARRO PARTICULAR", reason: "PÉRDIDA", is_loss: true, plate_quantity: 1,
+          transit_license: "LIC-001", engine_number: "ENG1", chassis_number: "CHA1", registered_in: "CALI",
+          vehicle_brand: "MAZDA", has_front: true, has_back: true, has_used_plates: false,
+        },
+      ],
+    },
+  ];
+}
+
+function delivery(order: Order) {
+  if (order.status !== "delivered") return null;
+  if (order.id === 5) {
+    return { legacy: true, received_by_name: null, received_by_document: null, delivered_at: null, delivered_by: null, has_signature: false };
+  }
+  return { legacy: false, received_by_name: "JUAN PEREZ", received_by_document: "1012345678", delivered_at: "2026-12-01T20:15:00Z", delivered_by: "ana", has_signature: true };
 }
 
 function detail(order: Order) {
@@ -35,11 +66,12 @@ function detail(order: Order) {
     status_changed_at: null,
     plates: order.plates.map((plate, index) => ({
       ...plate, id: order.id * 10 + index, plate_to: null, quantity: 1, city: null, reason: null, vehicle_brand: null,
-      is_voided: false, is_plate_annulled: false, is_batch_replacement: false,
+      is_voided: false, is_plate_annulled: false, is_batch_replacement: false, material: "CARRO PARTICULAR",
     })),
     events: [],
-    declaration_ids: [],
-    delivery: null,
+    declaration_ids: order.has_declaration ? [12] : [],
+    declarations: declarations(order),
+    delivery: delivery(order),
   };
 }
 
@@ -56,9 +88,11 @@ async function signIn(page: Page, permissions: string[]) {
 async function stubOrders(page: Page) {
   const orders = seed();
   const posts: Post[] = [];
+  await page.route("**/api/declarations/**", (route) => route.fulfill({ contentType: "image/png", body: PNG }));
   await page.route("**/api/production-orders**", async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.pathname.endsWith("/delivery/signature")) return route.fulfill({ contentType: "image/png", body: PNG });
     const [, id, action] = url.pathname.match(/^\/api\/production-orders(?:\/(\d+))?(?:\/(events|delivery))?$/) ?? [];
     if (!id) {
       const q = (url.searchParams.get("q") ?? "").toUpperCase();
@@ -267,6 +301,65 @@ test.describe("the URL state", () => {
   });
 });
 
+test.describe("the order panel", () => {
+  test("a delivered order shows the signature and who received it; a legacy one says it has none", async ({ page }) => {
+    await signIn(page, MANAGE);
+    await stubOrders(page);
+    await page.goto("/production?order=4");
+    const panel = page.getByRole("dialog", { name: "Pedido 8004" });
+    await expect(panel.getByText("JUAN PEREZ")).toBeVisible();
+    const signature = panel.getByRole("img", { name: "Firma de quien recibió" });
+    await expect(signature).toHaveAttribute("src", "/api/production-orders/4/delivery/signature");
+    await expect.poll(() => signature.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    await page.goto("/production?order=5");
+    await expect(page.getByRole("dialog", { name: "Pedido 8005" }).getByText("Entregado sin firma (antes de la firma digital)")).toBeVisible();
+  });
+
+  test("a production.view user opens it from the card number and zooms a declaration photo", async ({ page }) => {
+    await signIn(page, ["production.view"]);
+    await stubOrders(page);
+    await page.goto("/production?q=8001");
+    await expect(card(page, "8001")).toBeVisible();
+    await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+    await card(page, "8001").getByRole("link", { name: "N.º de pedido 8001" }).click();
+
+    const panel = page.getByRole("dialog", { name: "Pedido 8001" });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(/q=8001&order=1|order=1&q=8001/);
+    expect(await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument)).toBe(true);
+    await expect(panel.getByRole("heading", { name: "Declaración #12" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^(Empezar|Marcar|Entregar|Devolver)/ })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: "Descargar PDF" })).toHaveCount(0);
+
+    await panel.getByRole("button", { name: "Cédula, frente" }).click();
+    const zoom = page.getByRole("dialog", { name: "Cédula, frente" });
+    const photo = zoom.getByRole("img", { name: "Cédula, frente" });
+    await expect(photo).toHaveAttribute("src", "/api/declarations/12/files/id_front");
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(zoom).toBeHidden();
+    await expect(panel.getByRole("button", { name: "Cédula, frente" })).toBeFocused();
+  });
+
+  test("closing it removes order from the URL, and a reload reopens it", async ({ page }) => {
+    await signIn(page, MANAGE);
+    await stubOrders(page);
+    await page.goto("/production?view=list&order=2");
+    const panel = page.getByRole("dialog", { name: "Pedido 8002" });
+    await expect(panel).toBeVisible();
+    await page.reload();
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Cerrar" }).click();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL(/\/production\?view=list$/);
+
+    await page.getByRole("table", { name: "Pedidos en producción" }).getByText("8003").click();
+    await expect(page.getByRole("dialog", { name: "Pedido 8003" })).toBeVisible();
+    await expect(page).toHaveURL(/order=3/);
+  });
+});
+
 test.describe("at 375px", () => {
   test.use({ viewport: { width: 375, height: 740 } });
 
@@ -299,6 +392,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto("/production?view=list");
       await expect(page.getByRole("table", { name: "Pedidos en producción" })).toContainText("8001");
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+
+    test(`the open order panel has no accessibility violations in ${colorScheme}`, async ({ page }) => {
+      await signIn(page, MANAGE);
+      await stubOrders(page);
+      for (const [id, name] of [[1, "Pedido 8001"], [4, "Pedido 8004"]] as const) {
+        await page.goto(`/production?order=${id}`);
+        const panel = page.getByRole("dialog", { name });
+        await expect(panel.getByRole("heading", { name: "Historial" })).toBeVisible();
+        await page.waitForTimeout(300);
+        expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      }
     });
   });
 }

@@ -40,8 +40,9 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   declaration («Crear pedido») or from an uploaded PDF or Excel order form
   (`/ingest/pdf`), with customer, payment method, per-plate prices and
   duplicate warnings.
-- «Cuadre» (`/cuadre`): the daily cash summary by date and payment method,
-  with PDF export (`/cuadre/pdf`).
+- «Cuadre de caja» (`/cash-summary`, Next.js): the cash summary of a date
+  range by date and payment method, with PDF download. The old `/cuadre`
+  URLs redirect to it.
 - «Pedidos» (`/orders`, the Next.js front end): the order list with filters
   kept in the URL, Excel export and a read-only side panel per order; its
   *Editar pedido* opens the Flask edit page (`/records/<id>/edit`) and
@@ -54,9 +55,10 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   → *Entregada* with a button or by dragging its card, with Undo, a list
   view, filters and a wall-display mode. Delivering asks for the recipient's
   signature.
-- The read-only order detail (`/produccion/<order_id>`) shows the plates,
-  the linked declarations with their photos, and the order's status history,
-  without prices or payment data.
+- The order panel (`/production?order=<order_id>`) shows the order data,
+  the plates, the status history, the linked declarations with their photos
+  and the signed delivery, without prices or payment data, with the same
+  steps as the card.
 
 ### Admin
 
@@ -92,9 +94,12 @@ domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 holds the point of sale, records and review blueprints (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the staff review
-screens (`routes.py`), the public form (`public_routes.py`, `antispam.py`),
+screens (`routes.py`), the public form (`public_routes.py`, its JSON API
+`public_api.py`, and the pipeline they share, `submission.py` and `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
-declarations SQL (`repository.py`).
+declarations SQL (`repository.py`). `app/portal/` holds the base of the
+customer portal: the customer pedido state rules (`service.py`) and SQL
+(`repository.py`), with no blueprint yet.
 Business rules live in each domain's `service.py` as pure, strictly typed
 Python with no Flask dependency, and data access in each domain package's
 repository. Code every domain needs (the connection

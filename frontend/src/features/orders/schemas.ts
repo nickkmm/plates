@@ -1,16 +1,51 @@
+import { z } from "zod";
 import type { components } from "@/lib/api/schema";
 
-export type OrderSummary = components["schemas"]["OrderSummaryOut"];
 export type Order = components["schemas"]["OrderOut"];
+export type OrderSummary = components["schemas"]["OrderSummaryOut"];
+export type OrderCreate = components["schemas"]["OrderCreate"];
 export type OrderPlate = components["schemas"]["OrderPlateOut"];
 export type OrderCustomer = components["schemas"]["OrderCustomerOut"];
 export type OrderEvent = Order["events"][number];
 export type OrderDelivery = NonNullable<Order["delivery"]>;
 export type OrderDeclaration = Order["declarations"][number];
+export type ExistingOrder = components["schemas"]["ExistingOrderOut"];
+export type DuplicatePlate = components["schemas"]["DuplicatePlateOut"];
 
-// PAYMENT_METHODS in app/shared/normalize.py: stored and shown as staff write them.
+// The closed vocabularies, equal to app/shared/normalize.py. They are stored
+// and shown in capitals, as staff write them.
 export const PAYMENT_METHODS = ["EFECTIVO", "TRANSFERENCIA", "CRÉDITO", "OTROS"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const RECEIPT_TYPES = ["FACTURA", "RECIBO", "OTROS"] as const;
+export const REASONS = ["DETERIORO", "PÉRDIDA", "OTROS"] as const;
+export const PLATE_TYPES = [
+  "MOTO PARTICULAR",
+  "CARRO PARTICULAR",
+  "MOTO CARRO PARTICULAR",
+  "MOTO CARRO PÚBLICO",
+  "CARRO PÚBLICO",
+  "REMOLQUE",
+  "ORNAMENTAL",
+] as const;
+export type PlateType = (typeof PLATE_TYPES)[number];
+
+const existingOrderSchema = z.object({
+  id: z.number(),
+  order_number: z.string(),
+  order_date: z.string(),
+  customer: z.string(),
+});
+
+// What the 409s of POST /api/orders carry beside their message (ApiError.details).
+export const orderNumberConflictSchema = z.object({ orders: z.array(existingOrderSchema).min(1) });
+export const duplicatePlatesSchema = z.object({
+  plates: z.array(z.object({ plate_number: z.string(), orders: z.array(existingOrderSchema) })).min(1),
+});
+
+/** The order's read-only panel on the /orders screen. */
+export function orderHref(id: number): string {
+  return `/orders?order=${id}`;
+}
 
 // GET /api/orders answers at most this many orders when no limit is sent.
 export const ORDER_LIST_LIMIT = 50;

@@ -108,6 +108,7 @@ _APP_TABLES = (
     "customers", "users", "plate_type_prices", "schema_migrations", "plate_types",
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
     "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
+    "customer_pedidos", "customer_pedido_lines",
 )
 
 
@@ -496,6 +497,24 @@ class TestApplySqlMigrations:
             cur.execute(_0017_SQL)
         assert counts() == before
 
+    def test_0022_customer_pedidos_sql_is_safe_to_apply_twice_directly(self, db_conn):
+        """Re-applying it on the already-migrated schema raises nothing and
+        changes no permissions/role_permissions row counts."""
+        sql = (_MIGRATIONS_DIR / "0022_customer_pedidos.sql").read_text(encoding="utf-8")
+
+        def counts() -> tuple[int, int]:
+            with db_conn.cursor(row_factory=tuple_row) as cur:
+                cur.execute("SELECT (SELECT count(*) FROM permissions), (SELECT count(*) FROM role_permissions)")
+                row = cur.fetchone()
+                assert row is not None
+                return row[0], row[1]
+
+        before = counts()
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute(sql)
+            cur.execute(sql)
+        assert counts() == before
+
 
 # --------------------------------------------------------------------------
 # backfill_customers
@@ -771,12 +790,36 @@ def _constraints(conn: psycopg.Connection, schema: str) -> set[tuple]:
     }
 
 
+def _customer_pedido_indexes(conn: psycopg.Connection, schema: str) -> set[str]:
+    """The definitions of every index of the two customer pedido tables."""
+    with conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute(
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = %s "
+            "AND tablename IN ('customer_pedidos', 'customer_pedido_lines')",
+            (schema,),
+        )
+        return {row[0].replace(f"{schema}.", "") for row in cur.fetchall()}
+
+
+def _customer_pedido_number_sequence(conn: psycopg.Connection, schema: str) -> tuple:
+    """The sequence customer_pedidos.number owns and its settings."""
+    with conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute(
+            "SELECT pg_get_serial_sequence(%s, 'number'), data_type::text, start_value, increment_by "
+            "FROM pg_sequences WHERE schemaname = %s AND sequencename = 'customer_pedido_number_seq'",
+            (f"{schema}.customer_pedidos", schema),
+        )
+        row = cur.fetchone()
+    assert row is not None
+    return (row[0].replace(f"{schema}.", ""), *row[1:])
+
+
 class TestSchemaInvariant:
     def test_migrated_old_schema_matches_fresh_init_sql(self, db_conn):
         """A brand-new database built from the CURRENT init.sql, and an OLD
         (pre-Fase-1) database with every app/migrations/*.sql applied on top,
-        must end up with the exact same columns and constraints. This is the
-        only thing that will catch the two schema sources drifting apart as
+        must end up with the exact same columns and constraints, and the same
+        customer pedido indexes and number sequence. This is the only thing that will catch the two schema sources drifting apart as
         the schema evolves further.
 
         Built as two throwaway schemas inside the shared plates_test
@@ -809,6 +852,13 @@ class TestSchemaInvariant:
 
             assert _columns(db_conn, fresh) == _columns(db_conn, migrated)
             assert _constraints(db_conn, fresh) == _constraints(db_conn, migrated)
+
+            indexes = _customer_pedido_indexes(db_conn, fresh)
+            assert indexes == _customer_pedido_indexes(db_conn, migrated)
+            assert len(indexes) == 7  # 2 PKs, 2 UNIQUE columns, the partial unique one and 2 plain ones
+            sequence = _customer_pedido_number_sequence(db_conn, fresh)
+            assert sequence == _customer_pedido_number_sequence(db_conn, migrated)
+            assert sequence[0] == "customer_pedido_number_seq"
         finally:
             with db_conn.cursor(row_factory=tuple_row) as cur:
                 cur.execute("SET search_path TO public")
@@ -1192,11 +1242,11 @@ _SEEDED_ROLE_PERMISSIONS = {
         "orders.capture", "cash_summary.view", "declarations.review", "production.view",
         "production.manage", "production.deliver", "records.view", "records.delete",
         "duplicates.review", "inventory.manage", "pricing.manage", "customers.manage",
-        "users.manage",
+        "users.manage", "customer_pedidos.review",
     },
     "point_of_sale": {
         "orders.capture", "cash_summary.view", "declarations.review", "records.view",
-        "production.view", "production.deliver",
+        "production.view", "production.deliver", "customer_pedidos.review",
     },
     "production": {"records.view", "production.view", "production.manage", "production.deliver"},
 }

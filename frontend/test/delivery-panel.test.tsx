@@ -23,11 +23,12 @@ const ORDER: ProductionOrder = {
   status: "ready",
   status_changed_at: "2026-09-04T10:00:00Z",
   plates: [
-    { id: 1, plate_type: "CARRO PARTICULAR", plate_number: "ABC123", plate_to: null, quantity: 1, city: null, reason: null, vehicle_brand: null, is_voided: false, is_plate_annulled: false, is_batch_replacement: false },
-    { id: 2, plate_type: "MOTO PÚBLICO", plate_number: "XYZ99", plate_to: null, quantity: 1, city: null, reason: null, vehicle_brand: null, is_voided: true, is_plate_annulled: false, is_batch_replacement: false },
+    { id: 1, plate_type: "CARRO PARTICULAR", plate_number: "ABC123", plate_to: null, quantity: 1, city: null, reason: null, vehicle_brand: null, is_voided: false, is_plate_annulled: false, is_batch_replacement: false, material: null },
+    { id: 2, plate_type: "MOTO PÚBLICO", plate_number: "XYZ99", plate_to: null, quantity: 1, city: null, reason: null, vehicle_brand: null, is_voided: true, is_plate_annulled: false, is_batch_replacement: false, material: null },
   ],
   events: [],
   declaration_ids: [],
+  declarations: [],
   delivery: null,
 };
 const DELIVERED: ProductionOrder = { ...ORDER, status: "delivered" };

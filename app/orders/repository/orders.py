@@ -7,7 +7,7 @@ contract that applies to every function here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -129,8 +129,8 @@ def update_order(
     resolves to anything) -- to change it; omit it to leave the column
     exactly as it was.
 
-    The 10 POS fields below have no such sentinel: record_save (their only
-    real caller) always submits the record_detail.html form in full, so
+    The 10 POS fields below have no such sentinel: service.update_order
+    (their only real caller) always saves the whole header, so
     "not provided" and "genuinely blank" are the same thing here -- default
     None simply means "clear it", matching every column's own nullability.
     """
@@ -278,6 +278,35 @@ _ORDER_SUMMARY_GROUP_ORDER = sql.SQL(
     ORDER BY o.order_date DESC, o.created_at DESC, o.id DESC
     """
 )
+
+
+@dataclass
+class CreatedOrderRow:
+    """One order with when and by whom it was entered (None when unknown),
+    for an activity feed."""
+
+    id: int
+    order_number: str
+    username: str | None
+    created_at: datetime
+
+
+def latest_created_orders(conn: psycopg.Connection[DictRow], limit: int) -> list[CreatedOrderRow]:
+    """The latest orders entered, newest first (by created_at, unlike
+    recent_orders); orders with no created_at are left out."""
+    with conn.cursor(row_factory=class_row(CreatedOrderRow)) as cur:
+        cur.execute(
+            """
+            SELECT o.id, o.order_number, u.username, o.created_at
+            FROM production_orders o
+            LEFT JOIN users u ON u.id = o.created_by
+            WHERE o.created_at IS NOT NULL
+            ORDER BY o.created_at DESC, o.id DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return cur.fetchall()
 
 
 def recent_orders(conn: psycopg.Connection[DictRow], limit: int = 50) -> list[OrderSummary]:

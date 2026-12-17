@@ -1,7 +1,7 @@
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { Command, CommandSource } from "@/features/shell";
-import type { OrderSummary } from "@/features/orders/schemas";
+import { orderHref, type OrderSummary } from "@/features/orders/schemas";
 
 // Below this many characters a search would match most of the table.
 export const ORDER_COMMAND_MIN_QUERY = 3;
@@ -19,7 +19,7 @@ export async function getOrderCommands(query: string): Promise<Command[]> {
   const { items } = unwrap(
     await api.GET("/api/orders", { params: { query: { q, limit: String(ORDER_COMMAND_LIMIT) } } }),
   );
-  return items.map((order) => ({ id: String(order.id), label: orderCommandLabel(order), href: `/orders?order=${order.id}` }));
+  return items.map((order) => ({ id: String(order.id), label: orderCommandLabel(order), href: orderHref(order.id) }));
 }
 
 export const orderCommandSource: CommandSource = {

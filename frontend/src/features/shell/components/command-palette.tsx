@@ -12,16 +12,16 @@ import {
 import { commandKeys, filterCommands, permittedSources } from "@/features/shell/commands";
 import { useCommandPalette } from "@/features/shell/context/command-palette-context";
 import { useCommandSources } from "@/features/shell/hooks/use-command-sources";
-import { visibleNavGroups } from "@/features/shell/nav";
+import { HOME_ITEM, visibleNavGroups } from "@/features/shell/nav";
 import { useSession } from "@/lib/auth";
 
 // The two actions of docs/FRONTEND.md, "App shell", each behind its permission.
 const ACTIONS: readonly (PaletteCommand & { permission: string })[] = [
   { id: "new-order", label: "Nuevo pedido", href: "/ingest", legacy: true, icon: PlusIcon, permission: "orders.capture" },
-  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cuadre", legacy: true, icon: CalculatorIcon, permission: "cash_summary.view" },
+  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cash-summary", legacy: false, icon: CalculatorIcon, permission: "cash_summary.view" },
 ];
 
-// The palette, connected: "Ir a" (every entry the user may open), "Acciones"
+// The palette, connected: "Ir a" (Inicio and every entry the user may open), "Acciones"
 // and one group per registered source the user holds the permission for.
 export function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
@@ -44,9 +44,11 @@ export function CommandPalette() {
     })),
   });
 
-  const navigation = visibleNavGroups(permissions).flatMap((group) =>
-    group.items.map((item) => ({ ...item, keywords: [group.label] })),
-  );
+  const navGroups = visibleNavGroups(permissions);
+  const navigation: PaletteCommand[] = [
+    ...(navGroups.length > 0 ? [HOME_ITEM] : []),
+    ...navGroups.flatMap((group) => group.items.map((item) => ({ ...item, keywords: [group.label] }))),
+  ];
   const groups: PaletteGroup[] = [
     { id: "go-to", heading: "Ir a", commands: filterCommands(navigation, query) },
     {

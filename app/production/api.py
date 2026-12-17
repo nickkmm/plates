@@ -27,9 +27,13 @@ from flask_openapi3 import APIBlueprint, Schema, Tag
 from psycopg.rows import DictRow
 from pydantic import ValidationError
 
+from app.declarations import repository as declarations_repository
+from app.declarations.repository import REASON_LOSS
 from app.production import repository, service
 from app.production.repository import STATUS_READY
 from app.production.schemas import (
+    ProductionDeclarationCardOut,
+    ProductionDeclarationOut,
     ProductionDeliveryCreate,
     ProductionDeliveryOut,
     ProductionEventCreate,
@@ -52,6 +56,7 @@ from app.shared.api import (
     http_error_response,
 )
 from app.shared.auth import permission_required, signed_in_user
+from app.shared.normalize import inventory_category
 from app.shared.uploads import UploadError, resolve_upload_path, save_signature_file, send_stored_file
 
 bp = APIBlueprint(
@@ -106,11 +111,42 @@ def _order_out(conn: psycopg.Connection[DictRow], order_id: int) -> ProductionOr
         customer=order.requested_by, delivery_date=order.delivery_date,
         client_order_number=order.client_order_number, tracking_number=order.tracking_number,
         notes=order.notes, received_by=order.received_by, status=order.production_status, status_changed_at=order.status_changed_at,
-        plates=[ProductionPlateOut(**asdict(p)) for p in repository.list_production_plates(conn, order_id)],
+        plates=[
+            ProductionPlateOut(**asdict(p), material=inventory_category(p.plate_type))
+            for p in repository.list_production_plates(conn, order_id)
+        ],
         events=[ProductionEventOut(**asdict(e)) for e in service.timeline(conn, order_id)],
         declaration_ids=order.declaration_ids,
+        declarations=_declarations_out(conn, order_id),
         delivery=_delivery_out(service.order_delivery(conn, order_id, order.production_status)),
     )
+
+
+def _declarations_out(conn: psycopg.Connection[DictRow], order_id: int) -> list[ProductionDeclarationOut]:
+    """The declarations linked to the order, by id: what the panel shows,
+    with flags instead of the stored photo names."""
+    declarations = []
+    for declaration in declarations_repository.list_declarations_by_production_order(conn, order_id):
+        declarant = declaration.submitted_data.get("declarant") or {}
+        cards = [
+            ProductionDeclarationCardOut(
+                id=card.id, plate_number=card.plate_number, vehicle_type=card.vehicle_type, reason=card.reason,
+                is_loss=card.reason == REASON_LOSS, plate_quantity=card.plate_quantity,
+                transit_license=card.transit_license, engine_number=card.engine_number,
+                chassis_number=card.chassis_number, registered_in=card.registered_in,
+                vehicle_brand=card.vehicle_brand, has_front=bool(card.card_front_path),
+                has_back=bool(card.card_back_path), has_used_plates=bool(card.used_plates_photo_path),
+            )
+            for card in declarations_repository.list_declaration_cards(conn, declaration.id)
+        ]
+        declarations.append(ProductionDeclarationOut(
+            id=declaration.id, status=declaration.status, declarant_name=declarant.get("name"),
+            declarant_document_type=declarant.get("document_type"),
+            declarant_document_number=declarant.get("document_number"), declarant_phone=declarant.get("phone"),
+            has_id_front=bool(declaration.declarant_id_front_path),
+            has_id_back=bool(declaration.declarant_id_back_path), cards=cards,
+        ))
+    return declarations
 
 
 def _delivery_out(delivery: service.DeliveryInfo | None) -> ProductionDeliveryOut | None:

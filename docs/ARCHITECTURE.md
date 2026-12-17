@@ -56,16 +56,24 @@ each holds its JSON API (`api.py`, models in `schemas.py` and rules in
 The production and cash summary domains add a `service.py` for their
 business rules: `app/production/` holds `routes.py`, `service.py` (the
 status transitions) and `repository.py` (the production-status SQL);
-`app/cash_summary/` holds `routes.py` and `service.py` (the aggregation and
-its PDF). `app/production/` imports `app.orders` for the order data and
+`app/cash_summary/` holds `service.py` (the aggregation and its PDF) and the
+JSON API (`api.py`), with no HTML routes: its screen is the Next.js
+`/cash-summary`. `app/production/` imports `app.orders` for the order data and
 `app.declarations` (its repository and the declaration-file constants of
 `app.declarations.service`), and the cash summary service reads
 `plates` and `production_orders` through `app/orders/service.py`.
 
+The dashboard package, `app/dashboard/`, holds only the JSON API of the home
+screen (`api.py`, `schemas.py` and `service.py`), with no SQL and no
+repository: it composes the answer from the `service` modules of the orders,
+production, cash summary, declarations, inventory and pricing domains, and
+none of them imports it.
+
 The orders domain, `app/orders/`, holds the point of sale, records and
 duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,
 `routes/review.py`), the ingestion pipeline (`service.py`), the pedido
-parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`) and the
+parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
+drafts and plate lookups (`drafts.py`) and the
 `production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
 and `plates.py`). It imports `app/shared/`, `app/auth/`, `app/customers/`,
 `app/pricing/`, `app/inventory/` and `app/declarations/` (the declarations
@@ -76,7 +84,8 @@ data), and the routes import
 
 The declarations domain, `app/declarations/`, holds the staff review screens
 (`routes.py`), the public sworn-declaration form (`public_routes.py`) and its
-anti-spam checks (`antispam.py`), the submission and review rules
+JSON API (`public_api.py`, `/api/public`), the submission pipeline both run
+(`submission.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:
 the review list, detail and update beside the file downloads), the printable PDF (`pdf.py`) and the
@@ -84,6 +93,12 @@ the review list, detail and update beside the file downloads), the printable PDF
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
 `app/production/`, and the routes import `app.web.csrf` until phase 6. Its
 templates stay in `app/web/templates/`.
+
+The customer portal domain, `app/portal/`, has only its base: the customer
+pedido state rules (`service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL (`repository.py`), with no
+routes or API yet. It imports `app/shared/` and `app/orders/`, and no other
+package imports it. See [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md).
 
 This is what lets the historical Excel migration (`app/migrate.py`) reuse
 exactly the same normalization and duplicate detection that the web form
@@ -215,6 +230,12 @@ owner applies it by hand in the GitHub settings.
   does not exist, the deploy works but does not verify the host key.
 - [ ] **Non-root deploy user on the VPS**: `VPS_USER` must be a user
   without root privileges (with access to `/opt/plates` and to Docker).
+- [ ] **SMTP for outgoing email** (`app/shared/email.py`): the SMTP
+  variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+  `MAIL_FROM`) are in `ENV_FILE_B64`, and the VPS can reach the mail
+  hosting's SMTP port (587 for STARTTLS, or 465 for implicit TLS). Check it
+  on the VPS with `nc -vz <SMTP_HOST> 587` (or `465`). Without them the
+  app still starts; only sending an email fails.
 
 ## Monitoring and observability (Phase 1e)
 

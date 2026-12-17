@@ -285,9 +285,9 @@ class ParsedPedido(BaseModel):
 
     The Fase 4 fields below (customer_document_number through notes) are raw
     text straight off the PDF -- no business-rule interpretation (vocabulary
-    matching, "is this required") happens here, that's app.orders.routes.
-    ingest._form_from_pedido's job when it maps this onto the /ingest header
-    dict. payment_method in particular is passed through UNNORMALIZED: the
+    matching, "is this required") happens here, that's
+    app.orders.drafts.draft_from_pedido's job when it turns this into an order
+    draft. payment_method in particular is passed through UNNORMALIZED: the
     caller runs it through normalize.normalize_choice and decides whether an
     unrecognized value earns a notice.
     """
@@ -325,7 +325,7 @@ class ParsedPedido(BaseModel):
         ]
         if missing:
             raise PdfExtractError(
-                "No se pudo leer del archivo: " + ", ".join(missing) + ". Completá esos datos a mano."
+                "No se pudo leer del archivo: " + ", ".join(missing) + ". Completa esos datos a mano."
             )
         assert self.order_date is not None  # narrowed by the `missing` check above
         return [
@@ -373,7 +373,7 @@ def _table_rows(source: PdfSource) -> list[list[Any]]:
             return rows
     except Exception as e:  # noqa: BLE001 - any pdfminer/pypdfium failure means "not a usable PDF"
         raise PdfExtractError(
-            "No se pudo leer el archivo. Verificá que sea un PDF de pedido válido (no una imagen escaneada)."
+            "No se pudo leer el archivo. Verifica que sea un PDF de pedido válido (no una imagen escaneada)."
         ) from e
 
 
@@ -395,7 +395,7 @@ def _find_plate_header(rows: list[list[Any]]) -> tuple[int, dict[str, int]]:
         return i, columns
     raise PdfExtractError(
         "El archivo no tiene el formato de pedido esperado: no se encontró la tabla de placas "
-        "(fila con ITEM / PLACA). Ingresá la orden manualmente."
+        "(fila con ITEM / PLACA). Ingresa la orden manualmente."
     )
 
 
@@ -500,7 +500,7 @@ def parse_pedido_pdf(source: PdfSource) -> ParsedPedido:
     if not rows:
         raise PdfExtractError(
             "El PDF no contiene ninguna tabla. Si es un documento escaneado, "
-            "ingresá la orden manualmente."
+            "ingresa la orden manualmente."
         )
     return parse_pedido_rows(rows)
 
@@ -548,7 +548,7 @@ def parse_pedido_rows(rows: list[list[Any]]) -> ParsedPedido:
     )
     if not pedido.lines:
         raise PdfExtractError(
-            "No se encontró ninguna placa en el archivo. Revisá el archivo o ingresá la orden manualmente."
+            "No se encontró ninguna placa en el archivo. Revisa el archivo o ingresa la orden manualmente."
         )
     return pedido
 

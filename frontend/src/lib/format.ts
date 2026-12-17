@@ -20,6 +20,11 @@ function groupThousands(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/** A whole number with dots for thousands: 1234 -> "1.234". */
+export function formatNumber(value: number): string {
+  return `${value < 0 ? "-" : ""}${groupThousands(Math.abs(value).toString())}`;
+}
+
 /** COP with no decimals: 130000 -> "$\u00a0130.000", -5000 -> "-$\u00a05.000". */
 export function formatCurrency(value: number): string {
   const pesos = Math.round(value);
@@ -70,4 +75,45 @@ export function formatPlate(number: string): string {
 /** A typed plate number as stored: uppercased, no whitespace and no dashes. */
 export function normalizePlate(text: string): string {
   return text.replace(/[\s-]+/g, "").toUpperCase();
+}
+
+// Intl's es-CO text varies between ICU versions ("miércoles, 26 de
+// noviembre"), so the words are ours.
+const WEEKDAYS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const MONTHS = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
+
+/** The date in words, in America/Bogota: "Miércoles 26 de noviembre". */
+export function formatLongDate(value: Date | string): string {
+  const p = bogotaParts(value);
+  const weekday = new Date(`${p.year}-${p.month}-${p.day}T00:00:00Z`).getUTCDay();
+  return `${WEEKDAYS[weekday]} ${Number(p.day)} de ${MONTHS[Number(p.month) - 1]}`;
+}
+
+/** dd/mm in America/Bogota. */
+export function formatDayMonth(value: Date | string): string {
+  const p = bogotaParts(value);
+  return `${p.day}/${p.month}`;
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/**
+ * How long ago an instant was: "hace un momento" (also for a clock slightly
+ * behind the server's), "hace 5 min", "hace 3 h" on the same Bogota day,
+ * "ayer", then dd/mm/yyyy.
+ */
+export function formatRelativeTime(value: Date | string, now: Date = new Date()): string {
+  const instant = new Date(value);
+  const minutes = Math.floor((now.getTime() - instant.getTime()) / MINUTE_MS);
+  if (minutes < 1) return "hace un momento";
+  if (minutes < 60) return `hace ${minutes} min`;
+  const day = formatDate(instant);
+  if (day === formatDate(now)) return `hace ${Math.floor(minutes / 60)} h`;
+  // Bogota has no DST, so 24 h back is always the calendar day before.
+  if (day === formatDate(new Date(now.getTime() - DAY_MS))) return "ayer";
+  return day;
 }

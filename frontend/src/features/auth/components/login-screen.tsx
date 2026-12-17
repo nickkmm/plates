@@ -12,7 +12,7 @@ import { useSession } from "@/lib/auth";
 
 // The /login screen. Both destinations are full navigations, never the Next
 // router: the page after login may still be a Flask page. Without ?next= it
-// goes to "/", where Flask picks the first screen the user may open.
+// goes to "/", the home screen (Inicio).
 export function LoginScreen() {
   const [next] = useQueryState("next");
   const target = next === null ? "/" : safeNextPath(next);

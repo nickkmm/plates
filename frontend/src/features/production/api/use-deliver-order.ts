@@ -7,7 +7,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 
 type DeliverVariables = DeliverySubmission & { order: ProductionOrder };
 
-// The orders feature's queries will root at ["orders"] (orderKeys); a
+// The orders feature's queries root at ["orders"] (orderKeys); a
 // delivery changes what they show too.
 const ORDERS_ROOT_KEY = ["orders"] as const;
 

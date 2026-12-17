@@ -1,26 +1,28 @@
 "use client";
 
 import { useQueryStates } from "nuqs";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { useMoveOrder } from "@/features/production/api/use-move-order";
 import { useProductionOrders } from "@/features/production/api/use-production-orders";
 import { ProductionBoardFrame } from "@/features/production/components/production-board-frame";
 import { ProductionDialogs } from "@/features/production/components/production-dialogs";
 import { ProductionFilters } from "@/features/production/components/production-filters";
+import { OrderDetailPanel } from "@/features/production/components/order-detail-panel";
 import { ProductionHeaderActions } from "@/features/production/components/production-header-actions";
 import { ProductionTable } from "@/features/production/components/production-table";
 import { WallDisplay } from "@/features/production/components/wall-display";
 import { useBoardActions, useBoardState } from "@/features/production/context/production-board-context";
 import { useDebouncedText } from "@/features/production/hooks/use-debounced-text";
 import type { ProductionOrderSummary } from "@/features/production/schemas";
-import { PRODUCTION_URL_STATE } from "@/features/production/url-state";
+import { linkedFilterLabel, PRODUCTION_URL_STATE, statusAndDateFilters } from "@/features/production/url-state";
 import { useSession } from "@/lib/auth";
 import { todayInBogota } from "@/lib/dates";
 
 // /production: the board or the list, its filters in the URL, and the wall
-// display over the shell. A ready card opens the delivery panel instead of
-// posting an advance; voiding a delivery asks first.
+// display over the shell, and the order panel (?order=<id>) over the board or
+// the list. A ready card opens the delivery panel instead of posting an
+// advance; voiding a delivery asks first.
 export function ProductionContent() {
   const [params, setParams] = useQueryStates(PRODUCTION_URL_STATE);
   const commitSearch = useCallback((text: string) => void setParams({ q: text.trim() || null }), [setParams]);
@@ -34,17 +36,22 @@ export function ProductionContent() {
 
   const wall = params.display === "wall";
   const range = params.from && params.to ? { from: params.from, to: params.to } : null;
-  const filtered = params.q !== "" || params.customer !== "" || range !== null;
+  const linkedFilter = linkedFilterLabel(params);
+  const filtered = params.q !== "" || params.customer !== "" || range !== null || linkedFilter !== null;
+  const today = todayInBogota();
   const list = useProductionOrders(
-    { q: params.q, customer: params.customer, delivery_from: range?.from, delivery_to: range?.to },
+    { q: params.q, customer: params.customer, ...statusAndDateFilters(params, range, today) },
     { background: wall },
   );
-  const today = todayInBogota();
+
+  // The last opened order stays mounted while the panel closes.
+  const [shownOrder, setShownOrder] = useState(params.order);
+  if (params.order !== null && params.order !== shownOrder) setShownOrder(params.order);
 
   const clearFilters = () => {
     setSearch("");
     setCustomer("");
-    void setParams({ q: null, customer: null, from: null, to: null });
+    void setParams({ q: null, customer: null, from: null, to: null, status: null, overdue: null });
   };
   const forward = (order: ProductionOrderSummary) =>
     order.status === "ready" ? setDeliveringId(order.id) : move.mutate({ order, type: "advance" });
@@ -85,6 +92,8 @@ export function ProductionContent() {
         onCustomerChange={setCustomer}
         range={range}
         onRangeChange={(next) => void setParams({ from: next.from, to: next.to })}
+        linkedFilter={linkedFilter}
+        onRemoveLinkedFilter={() => void setParams({ status: null, overdue: null })}
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         onClear={clearFilters}
@@ -98,14 +107,20 @@ export function ProductionContent() {
           onRetry={() => void list.refetch()}
           filtered={filtered}
           onClearFilters={clearFilters}
-          // The detail is still Flask's: a full page load, never the router.
-          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-          onOpen={(order) => window.location.assign(`/produccion/${order.id}`)}
+          onOpen={(order) => void setParams({ order: order.id })}
         />
       ) : (
         !wall && frame(false)
       )}
       {wall && <WallDisplay onExit={() => void setParams({ display: null })}>{frame(true)}</WallDisplay>}
+      {!wall && shownOrder !== null && (
+        <OrderDetailPanel
+          key={shownOrder}
+          orderId={shownOrder}
+          open={params.order !== null}
+          onClose={() => void setParams({ order: null })}
+        />
+      )}
       <ProductionDialogs />
     </div>
   );

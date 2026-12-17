@@ -101,6 +101,12 @@ def _load_dotenv_defaults(path: str) -> None:
 
 _load_dotenv_defaults(os.path.join(_REPO_ROOT, ".env"))
 
+# A developer's .env must never give the suite real SMTP credentials: without
+# them app/shared/email.py fails before connecting, even if something bypasses
+# the `fake_email_sender` fixture below.
+for _smtp_var in ("SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM"):
+    os.environ.pop(_smtp_var, None)
+
 # Force these regardless of what's in the environment/.env: tests must never
 # be able to point at the real `plates` database.
 os.environ["DB_HOST"] = "127.0.0.1"
@@ -144,11 +150,13 @@ from psycopg.rows import DictRow, tuple_row  # noqa: E402
 
 from app import schema_migrate  # noqa: E402
 from app.shared import db  # noqa: E402
+from app.shared import email as shared_email  # noqa: E402
 from app.shared.normalize import INVENTORY_CATEGORIES  # noqa: E402
 
 TABLES = (
     "plates", "production_orders", "blank_preparations", "inventory_categories",
     "customers", "users", "user_roles", "plate_type_prices", "refresh_tokens", "order_deliveries",
+    "customer_pedidos", "customer_pedido_lines",
 )
 _SCHEMA_PATH = os.path.join(_REPO_ROOT, "init.sql")
 
@@ -443,6 +451,16 @@ def clean_db(_db_ready: bool, monkeypatch: pytest.MonkeyPatch):
         conn.commit, conn.rollback = real_commit, real_rollback
         real_rollback()
         pool.putconn(conn)
+
+
+@pytest.fixture(autouse=True)
+def fake_email_sender(monkeypatch: pytest.MonkeyPatch):
+    """Every test sends through a FakeEmailSender: `get_email_sender()` returns
+    this instance, so a test can request the fixture and inspect `.sent`.
+    No database needed."""
+    sender = shared_email.FakeEmailSender()
+    monkeypatch.setattr(shared_email, "get_email_sender", lambda: sender)
+    yield sender
 
 
 @pytest.fixture

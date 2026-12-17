@@ -29,7 +29,7 @@ client must have it notarized first. Staff download the generated PDF
 (GET .../pdf), hand it to the client and, when the client comes back with it
 authenticated, mark it received (POST .../notarized; .../notarized/undo
 reverts). Until then the "Crear pedido" button is replaced by a note and
-/ingest refuses the declaration (see ingest._check_declaration). Pure-DETERIORO
+/ingest refuses the declaration (see app.orders.service.check_declaration). Pure-DETERIORO
 declarations are never gated, but the same PDF can still be downloaded as an
 optional extra.
 """

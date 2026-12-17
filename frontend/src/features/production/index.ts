@@ -5,14 +5,12 @@ export { useProductionOrder } from "@/features/production/api/use-production-ord
 export { useProductionOrders } from "@/features/production/api/use-production-orders";
 export { BoardSkeleton } from "@/features/production/components/board-skeleton";
 export { DeliveryPanel } from "@/features/production/components/delivery-panel";
+export { OrderDetailPanel } from "@/features/production/components/order-detail-panel";
 export { ProductionScreen } from "@/features/production/components/production-screen";
-export {
-  PRODUCTION_STATUSES,
-  PRODUCTION_STATUS_LABELS,
-  PRODUCTION_STATUS_TONES,
-  deliveryFormSchema,
-} from "@/features/production/schemas";
+export { PRODUCTION_STATUSES, PRODUCTION_STATUS_LABELS, deliveryFormSchema } from "@/features/production/schemas";
+export { STATUS_TONES } from "@/features/production/status-tones";
 export { mayAdvance, mayUndo } from "@/features/production/steps";
+export { productionUrl } from "@/features/production/url-state";
 export type {
   DeliveryFormValues,
   DeliverySubmission,

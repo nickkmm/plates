@@ -19,11 +19,17 @@ function Example({
   initial = null,
   open = false,
   create = false,
+  errorText,
+  error,
+  required,
 }: {
   search?: (query: string) => Promise<Person[]>;
   initial?: Person | null;
   open?: boolean;
   create?: boolean;
+  errorText?: string;
+  error?: string;
+  required?: boolean;
 }) {
   const [value, setValue] = useState<Person | null>(initial);
   return (
@@ -39,6 +45,9 @@ function Example({
         onChange={setValue}
         defaultOpen={open}
         debounceMs={0}
+        errorText={errorText}
+        error={error}
+        required={required}
         {...(create && {
           createLabel: (query: string) => `Crear cliente "${query}"`,
           onCreate: (query: string) => setValue({ id: "new", name: query }),
@@ -71,5 +80,18 @@ export const WithCreateItem: Story = {
     await userEvent.type(input, "Luis Pérez");
   },
 };
+
+export const SearchFailed: Story = {
+  render: () => (
+    <Example
+      open
+      create
+      search={() => Promise.reject(new Error("down"))}
+      errorText="No pudimos buscar. Revisa tu conexión e inténtalo de nuevo."
+    />
+  ),
+};
+
+export const WithError: Story = { render: () => <Example required error="Elige un cliente o crea uno nuevo." /> };
 
 export const Selected: Story = { render: () => <Example initial={PEOPLE[2]} /> };

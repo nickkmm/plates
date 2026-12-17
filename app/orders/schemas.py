@@ -1,12 +1,16 @@
-"""The request and response bodies of the JSON orders API (app/orders/api.py)."""
+"""The request and response bodies of the JSON orders API (app/orders/api.py)
+and of the order drafts and plate lookups (app/orders/drafts_api.py)."""
 
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.production.schemas import ProductionDeliveryOut, ProductionEventOut
+
+LineType = Literal["placa", "rango", "reposicion", "anulada_orden", "muestra", "placa_anulada"]
 
 
 class MatchedPlateOut(BaseModel):
@@ -40,6 +44,12 @@ class OrderSummaryOut(BaseModel):
 
 class OrderList(BaseModel):
     items: list[OrderSummaryOut]
+
+
+class CityList(BaseModel):
+    """The cities of the saved plates, most used first."""
+
+    items: list[str]
 
 
 class OrderCustomerOut(BaseModel):
@@ -138,3 +148,260 @@ class OrderQuery(OrderExportQuery):
 
 class OrderPath(BaseModel):
     order_id: int
+
+
+class OrderCustomerIn(BaseModel):
+    """The customer fields of a new order. The document type and number are
+    required by the save; the rest follow the per-type rule (fields that
+    don't apply to the customer type are dropped)."""
+
+    type: str | None = None
+    document_type: str | None = None
+    document_number: str | None = None
+    document_relation: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
+    neighborhood: str | None = None
+    municipality: str | None = None
+
+
+class OrderLineIn(BaseModel):
+    """One plate line of a new order: `placa` (one plate), `rango` (desde
+    `plate_number`, hasta `plate_to`), `reposicion`, `anulada_orden`,
+    `muestra` or `placa_anulada`. A line with a blank `plate_type` is
+    skipped; `unit_price` is in whole pesos."""
+
+    line_type: LineType
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: int = Field(default=1, ge=0)
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: int | None = Field(default=None, ge=0)
+
+
+class OrderCreate(BaseModel):
+    """A new point-of-sale order. `confirm_order_duplicate` saves it beside
+    other orders with the same number, `confirm_duplicate` saves plates that
+    already exist, and `replace` replaces every order under that number with
+    this one. `declaration_id` is the approved declaration it attends."""
+
+    order_date: date
+    order_number: str
+    requested_by: str
+    receipt_type: str | None = None
+    receipt_number: str | None = None
+    payment_method: str | None = None
+    tracking_number: str | None = None
+    client_order_number: str | None = None
+    delivery_date: date | None = None
+    payment_date: date | None = None
+    dispatched_by: str | None = None
+    received_by: str | None = None
+    notes: str | None = None
+    customer: OrderCustomerIn
+    lines: list[OrderLineIn]
+    declaration_id: int | None = None
+    confirm_order_duplicate: bool = False
+    confirm_duplicate: bool = False
+    replace: bool = False
+
+
+class OrderLineUpdate(BaseModel):
+    """One plate line of an edited order: `id` is the plate it edits, null or
+    absent for a new one. A new line with a blank `plate_type` is skipped.
+    `unit_price` is in whole pesos and only used by a new line (the current
+    tariff when blank): an existing plate keeps its price unless its type
+    changes."""
+
+    id: int | None = None
+    plate_type: str | None = None
+    plate_number: str | None = None
+    plate_to: str | None = None
+    quantity: int = Field(default=1, ge=0)
+    city: str | None = None
+    reason: str | None = None
+    vehicle_brand: str | None = None
+    unit_price: int | None = Field(default=None, ge=0)
+    is_plate_annulled: bool = False
+
+
+class OrderUpdate(BaseModel):
+    """A whole saved order as edited: an optional field left out is cleared,
+    and a plate of the order missing from `lines` is deleted. `is_voided`
+    applies to every plate."""
+
+    order_date: date
+    order_number: str
+    requested_by: str
+    is_voided: bool
+    receipt_type: str | None = None
+    receipt_number: str | None = None
+    payment_method: str | None = None
+    tracking_number: str | None = None
+    client_order_number: str | None = None
+    delivery_date: date | None = None
+    payment_date: date | None = None
+    dispatched_by: str | None = None
+    received_by: str | None = None
+    notes: str | None = None
+    lines: list[OrderLineUpdate]
+
+
+class ExistingOrderOut(BaseModel):
+    """An order that already holds the number or the plate; `customer` is its
+    requested_by."""
+
+    id: int
+    order_number: str
+    order_date: date
+    customer: str
+
+
+class OrderNumberExistsDetail(BaseModel):
+    code: str
+    message: str
+    orders: list[ExistingOrderOut]
+
+
+class OrderNumberExistsResponse(BaseModel):
+    """409 order_number_exists: the orders already carrying the number."""
+
+    error: OrderNumberExistsDetail
+
+
+class DuplicatePlateOut(BaseModel):
+    """A plate that already exists (`orders` holding it) or repeats in the
+    submission (`orders` empty)."""
+
+    plate_number: str
+    orders: list[ExistingOrderOut]
+
+
+class DuplicatePlatesDetail(BaseModel):
+    code: str
+    message: str
+    plates: list[DuplicatePlateOut]
+
+
+class DuplicatePlatesResponse(BaseModel):
+    """409 duplicate_plates: the plates that block the save."""
+
+    error: DuplicatePlatesDetail
+
+
+class PedidoUpload(BaseModel):
+    """The multipart body of an uploaded pedido: the PDF or Excel (.xlsx),
+    recognised by its content. Declared for the contract only: the views read
+    the file by hand."""
+
+    file: bytes
+
+
+class OrderDraftRequest(BaseModel):
+    """The approved declaration to draft an order from. Declared for the
+    contract only: the view checks it by hand."""
+
+    declaration_id: int
+
+
+class OrderDraftHeaderOut(BaseModel):
+    """The order-level fields of OrderCreate, null when unknown."""
+
+    order_date: date | None
+    order_number: str | None
+    requested_by: str | None
+    receipt_type: str | None
+    receipt_number: str | None
+    payment_method: str | None
+    tracking_number: str | None
+    client_order_number: str | None
+    delivery_date: date | None
+    payment_date: date | None
+    dispatched_by: str | None
+    received_by: str | None
+    notes: str | None
+
+
+class OrderDraftCustomerOut(BaseModel):
+    """The fields of OrderCustomerIn, null when unknown."""
+
+    type: str | None
+    document_type: str | None
+    document_number: str | None
+    document_relation: str | None
+    phone: str | None
+    email: str | None
+    address: str | None
+    neighborhood: str | None
+    municipality: str | None
+
+
+class OrderDraftLineOut(BaseModel):
+    """The fields of OrderLineIn, null when unknown; `unit_price` in whole
+    pesos."""
+
+    line_type: LineType
+    plate_type: str | None
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    reason: str | None
+    vehicle_brand: str | None
+    unit_price: int | None
+
+
+class OrderDraftOut(BaseModel):
+    """An order pre-filled from a pedido or a declaration, not saved. With
+    the nulls filled in, the header's fields, `customer`, `lines` and
+    `declaration_id` are an OrderCreate. `notices` say in Spanish what to
+    complete, `existing_orders` already carry the order number, and
+    `exempt_plates` are the declaration's plates, which the save doesn't count
+    as duplicates."""
+
+    header: OrderDraftHeaderOut
+    customer: OrderDraftCustomerOut
+    lines: list[OrderDraftLineOut]
+    notices: list[str]
+    existing_orders: list[ExistingOrderOut]
+    declaration_id: int | None
+    exempt_plates: list[str]
+
+
+class AttendedOrderOut(BaseModel):
+    id: int
+    order_number: str
+
+
+class DeclarationUnusableDetail(BaseModel):
+    code: str
+    message: str
+    attended_order: AttendedOrderOut | None
+
+
+class DeclarationUnusableResponse(BaseModel):
+    """409 declaration_unusable: `attended_order` is the order that attended
+    the declaration, null when it is refused for another reason."""
+
+    error: DeclarationUnusableDetail
+
+
+class PlateOrderOut(ExistingOrderOut):
+    """An order that holds the plate, with its production status."""
+
+    production_status: str
+
+
+class PlateLookupOut(BaseModel):
+    """One plate of the pedido and the live orders that hold it ([] when none)."""
+
+    plate_number: str
+    orders: list[PlateOrderOut]
+
+
+class PlateLookupList(BaseModel):
+    items: list[PlateLookupOut]

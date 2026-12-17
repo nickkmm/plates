@@ -83,6 +83,7 @@ from app.declarations.repository import (
     FLAG_PLATE_MADE_RECENTLY,
     REASON_DETERIORATION,
     REASON_LOSS,
+    STAGE_TO_REVIEW,
     STAGES,
     STATUS_APPROVED,
     STATUS_PENDING_REVIEW,
@@ -242,24 +243,25 @@ def _blank(value: str | None) -> bool:
     return not (value and value.strip())
 
 
-def _validate_person(person: PersonInput, label: str) -> list[str]:
-    errors: list[str] = []
+def _validate_person(person: PersonInput, label: str, prefix: str) -> list[tuple[str, str]]:
+    """(form field, message) of each error; the fields are `<prefix>_<person field>`."""
+    errors: list[tuple[str, str]] = []
     required = (
-        (person.name, "el nombre"), (person.document_number, "el número de documento"),
-        (person.address, "la dirección"), (person.neighborhood, "el barrio"),
-        (person.municipality, "el municipio"), (person.phone, "el teléfono"),
+        ("name", "el nombre"), ("document_number", "el número de documento"),
+        ("address", "la dirección"), ("neighborhood", "el barrio"),
+        ("municipality", "el municipio"), ("phone", "el teléfono"),
     )
-    for value, what in required:
-        if _blank(value):
-            errors.append(f"Falta {what} {label}.")
+    for leaf, what in required:
+        if _blank(getattr(person, leaf)):
+            errors.append((f"{prefix}_{leaf}", f"Falta {what} {label}."))
     # Same rule as /ingest's "Solicitado por": a name with digits looks like a
     # plate and staff could not create the order for this customer afterwards.
     if any(ch.isdigit() for ch in person.name):
-        errors.append(f"El nombre {label} no puede contener números.")
+        errors.append((f"{prefix}_name", f"El nombre {label} no puede contener números."))
     if _blank(person.document_type):
-        errors.append(f"Falta el tipo de documento {label}.")
+        errors.append((f"{prefix}_document_type", f"Falta el tipo de documento {label}."))
     elif normalize_choice(person.document_type, DOCUMENT_TYPES) is None:
-        errors.append(f"El tipo de documento {label} no es válido.")
+        errors.append((f"{prefix}_document_type", f"El tipo de documento {label} no es válido."))
     return errors
 
 
@@ -268,66 +270,88 @@ def _license_key(value: str) -> str:
     return value.strip().upper()
 
 
-def _validate_card(card: OwnershipCardInput, *, gestor: bool) -> list[str]:
-    """Errors of one card, WITHOUT the "Tarjeta N: " prefix."""
-    errors: list[str] = []
+def _validate_card(card: OwnershipCardInput, *, gestor: bool) -> list[tuple[str, str]]:
+    """(form field without `card_<i>_`, message) of each error of one card,
+    WITHOUT the "Tarjeta N: " prefix."""
+    errors: list[tuple[str, str]] = []
     if normalize_choice(card.reason, DECLARATION_REASONS) is None:
-        errors.append("El motivo debe ser DETERIORO o PÉRDIDA.")
+        errors.append(("reason", "El motivo debe ser DETERIORO o PÉRDIDA."))
     if _blank(card.transit_license):
-        errors.append("Falta la licencia de tránsito.")
+        errors.append(("transit_license", "Falta la licencia de tránsito."))
     vehicle_type = normalize_choice(card.vehicle_type, PLATE_TYPES)
     if _blank(card.vehicle_type):
-        errors.append("Falta el tipo de vehículo.")
+        errors.append(("vehicle_type", "Falta el tipo de vehículo."))
     elif vehicle_type is None:
-        errors.append("El tipo de vehículo no es válido.")
+        errors.append(("vehicle_type", "El tipo de vehículo no es válido."))
     if _blank(card.registered_in):
-        errors.append("Falta dónde está matriculado el vehículo.")
+        errors.append(("registered_in", "Falta dónde está matriculado el vehículo."))
     if _blank(card.front_file):
-        errors.append("Falta la foto de la tarjeta de propiedad (frente).")
+        errors.append(("front", "Falta la foto de la tarjeta de propiedad (frente)."))
     if _blank(card.back_file):
-        errors.append("Falta la foto de la tarjeta de propiedad (atrás).")
+        errors.append(("back", "Falta la foto de la tarjeta de propiedad (atrás)."))
     if not card.plates_lost and _blank(card.used_plates_file):
-        errors.append("Falta la foto de la(s) placa(s) usada(s).")
+        errors.append(("used_plates", "Falta la foto de la(s) placa(s) usada(s)."))
     if _blank(card.plate_number):
-        errors.append("Falta la placa.")
+        errors.append(("plate_number", "Falta la placa."))
     elif vehicle_type is not None and vehicle_type in PLATE_PATTERNS:
         try:
             validate_plate(card.plate_number, vehicle_type)
         except ValueError as exc:
-            errors.append(str(exc))
+            errors.append(("plate_number", str(exc)))
 
     quantity = card.plate_quantity
     if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
-        errors.append("La cantidad de placas debe ser al menos 1.")
+        errors.append(("plate_quantity", "La cantidad de placas debe ser al menos 1."))
     elif vehicle_type is not None and quantity > max_plates_per_card(vehicle_type):
         if max_plates_per_card(vehicle_type) == 2:
-            errors.append("La cantidad de placas debe ser 1 o 2.")
+            errors.append(("plate_quantity", "La cantidad de placas debe ser 1 o 2."))
         else:
-            errors.append("La cantidad de placas para este tipo de vehículo debe ser 1.")
+            errors.append(("plate_quantity", "La cantidad de placas para este tipo de vehículo debe ser 1."))
 
     if gestor:
         if card.owner is None:
-            errors.append("Faltan los datos del propietario/poseedor.")
+            errors.append(("owner", "Faltan los datos del propietario/poseedor."))
         else:
-            errors += _validate_person(card.owner, "del propietario/poseedor")
+            errors += _validate_person(card.owner, "del propietario/poseedor", "owner")
         if normalize_choice(card.owner_relation, DOCUMENT_RELATIONS) not in ("DUEÑO", "POSEEDOR"):
-            errors.append("Indique si el cliente es dueño o poseedor de la tarjeta de propiedad.")
+            errors.append(("owner_relation", "Indique si el cliente es dueño o poseedor de la tarjeta de propiedad."))
     return errors
 
 
+@dataclass(frozen=True)
+class DeclarationError:
+    """One validation error. `field` is the form field it is about, without
+    the `card_<i>_` prefix for a field of an ownership card; `card` is that
+    card's 0-based position in `DeclarationInput.cards` (None when the error is
+    not about one card). `message` is in Spanish and, for a card, starts with
+    its 1-based number ("Tarjeta 2: ...")."""
+
+    field: str
+    message: str
+    card: int | None = None
+
+
 def validate_declaration(inp: DeclarationInput) -> list[str]:
-    """Spanish error messages (empty list = valid). Messages about a specific
-    ownership card are prefixed with its 1-based number ("Tarjeta 2: ...")."""
-    errors: list[str] = []
+    """The messages of `declaration_errors`, in order (empty list = valid)."""
+    return [error.message for error in declaration_errors(inp)]
+
+
+def declaration_errors(inp: DeclarationInput) -> list[DeclarationError]:
+    """Every validation error of a declaration (empty list = valid)."""
+    errors: list[DeclarationError] = []
     acting_as = normalize_choice(inp.acting_as, ACTING_AS)
     if acting_as is None:
-        errors.append("Debe indicar si actúa como propietario, poseedor o gestor.")
-    errors += _validate_person(inp.declarant, "del declarante")
+        errors.append(DeclarationError("acting_as", "Debe indicar si actúa como propietario, poseedor o gestor."))
+    errors += [
+        DeclarationError(form_field, message)
+        for form_field, message in _validate_person(inp.declarant, "del declarante", "declarant")
+    ]
 
     if not inp.cards:
-        errors.append("Debe declarar al menos una tarjeta de propiedad.")
+        errors.append(DeclarationError("cards", "Debe declarar al menos una tarjeta de propiedad."))
     elif len(inp.cards) > MAX_CARDS:
-        errors.append(f"Solo se pueden declarar hasta {MAX_CARDS} tarjetas de propiedad por declaración.")
+        errors.append(DeclarationError(
+            "cards", f"Solo se pueden declarar hasta {MAX_CARDS} tarjetas de propiedad por declaración."))
     else:
         seen_plates: dict[str, int] = {}
         seen_licenses: dict[str, int] = {}
@@ -336,32 +360,37 @@ def validate_declaration(inp: DeclarationInput) -> list[str]:
             if not _blank(card.plate_number):
                 key = clean_plate(card.plate_number)
                 if key in seen_plates:
-                    card_errors.append(
-                        f"La placa {key} está repetida (ya aparece en la tarjeta {seen_plates[key]}).")
+                    card_errors.append((
+                        "plate_number",
+                        f"La placa {key} está repetida (ya aparece en la tarjeta {seen_plates[key]})."))
                 else:
                     seen_plates[key] = number
             if not _blank(card.transit_license):
                 key = _license_key(card.transit_license)
                 if key in seen_licenses:
-                    card_errors.append(
+                    card_errors.append((
+                        "transit_license",
                         f"La licencia de tránsito {key} está repetida "
-                        f"(ya aparece en la tarjeta {seen_licenses[key]}).")
+                        f"(ya aparece en la tarjeta {seen_licenses[key]})."))
                 else:
                     seen_licenses[key] = number
-            errors += [f"Tarjeta {number}: {message}" for message in card_errors]
+            errors += [
+                DeclarationError(form_field, f"Tarjeta {number}: {message}", card=number - 1)
+                for form_field, message in card_errors
+            ]
 
     if _blank(inp.id_front_file):
-        errors.append("Falta la foto de la cédula del declarante (frente).")
+        errors.append(DeclarationError("declarant_id_front", "Falta la foto de la cédula del declarante (frente)."))
     if _blank(inp.id_back_file):
-        errors.append("Falta la foto de la cédula del declarante (atrás).")
+        errors.append(DeclarationError("declarant_id_back", "Falta la foto de la cédula del declarante (atrás)."))
     if _blank(inp.signature_file):
-        errors.append("Falta la firma del declarante.")
+        errors.append(DeclarationError("signature", "Falta la firma del declarante."))
     if not inp.accepted_terms:
-        errors.append("Debe aceptar los términos de la declaración.")
+        errors.append(DeclarationError("accept_terms", "Debe aceptar los términos de la declaración."))
     if not inp.accepted_data_policy:
-        errors.append("Debe autorizar el tratamiento de datos personales.")
+        errors.append(DeclarationError("accept_data_policy", "Debe autorizar el tratamiento de datos personales."))
     if inp.accepts_marketing is None:
-        errors.append("Indique si autoriza el envío de información comercial.")
+        errors.append(DeclarationError("marketing_consent", "Indique si autoriza el envío de información comercial."))
     return errors
 
 
@@ -963,8 +992,8 @@ def set_notarized(
 
 
 # --- file downloads ---------------------------------------------------------
-# Shared by the staff screen (routes.py), the production detail
-# (app/production/routes.py) and the JSON API (api.py).
+# Shared by the staff screen (routes.py) and the JSON API (api.py), which
+# also serves the photos the production order panel shows.
 
 REVIEW_PERMISSION = "declarations.review"
 PRODUCTION_VIEW_PERMISSION = "production.view"
@@ -994,6 +1023,18 @@ def order_declarations(
 ) -> list[declarations_repository.DeclarationRecord]:
     """The declarations attended by this production order, by id ([] for none)."""
     return declarations_repository.list_declarations_by_production_order(conn, order_id)
+
+
+def count_to_review(conn: psycopg.Connection[DictRow]) -> int:
+    """How many declarations wait for a review (stage to_review)."""
+    return declarations_repository.count_declarations_by_stage(conn)[STAGE_TO_REVIEW]
+
+
+def latest_received(
+    conn: psycopg.Connection[DictRow], limit: int,
+) -> list[declarations_repository.ReceivedDeclaration]:
+    """The latest declarations submitted, newest first."""
+    return declarations_repository.latest_received_declarations(conn, limit)
 
 
 def may_download(*, can_review: bool, can_view_production: bool, linked: bool, download: str) -> bool:

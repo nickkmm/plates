@@ -292,6 +292,33 @@ def bogota_day_start(day: date) -> datetime:
     return datetime.combine(day, time.min, tzinfo=BOGOTA_TZ).astimezone(UTC).replace(tzinfo=None)
 
 
+def count_orders_by_date(conn: psycopg.Connection[DictRow], days: Collection[date]) -> dict[date, int]:
+    """How many orders, fully voided ones excluded, have each of `days` as
+    their order date."""
+    return repository.count_orders_by_date(conn, days)
+
+
+def count_overdue_orders(conn: psycopg.Connection[DictRow], today: date) -> int:
+    """How many undelivered orders should have been delivered before `today`."""
+    return repository.count_overdue_orders(conn, today)
+
+
+def undelivered_plates(conn: psycopg.Connection[DictRow]) -> tuple[int, int]:
+    """(plates, orders) still to deliver (repository.undelivered_plates)."""
+    return repository.undelivered_plates(conn)
+
+
+def board_counts(conn: psycopg.Connection[DictRow], today: date) -> dict[str, int]:
+    """How many orders each board column holds: every status, and delivered
+    only for the orders delivered `today` (a Colombia day)."""
+    return repository.count_by_production_status(conn, delivered_since=bogota_day_start(today))
+
+
+def recent_events(conn: psycopg.Connection[DictRow], limit: int) -> list[repository.RecentProductionEvent]:
+    """The latest status changes of every order, newest first."""
+    return repository.recent_production_events(conn, limit)
+
+
 def search_orders(
     conn: psycopg.Connection[DictRow], *, status: str | None, customer: str | None,
     delivery_from: str | None, delivery_to: str | None, q: str | None, delivered_since: str | None,

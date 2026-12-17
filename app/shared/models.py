@@ -115,7 +115,7 @@ class ExtractedRow(BaseModel):
         # applies to typed `date` fields, not the free-text ones that
         # validator covers. delivery_date is deliberately NEVER checked
         # against "no future date" (unlike order_date, see
-        # app/web/helpers.py._validate_order_header) -- a future delivery
+        # app/orders/service.py._validate_order_header) -- a future delivery
         # date is normal and expected, not a data-entry mistake.
         if isinstance(v, str):
             v = v.strip()

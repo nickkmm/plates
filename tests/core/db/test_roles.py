@@ -41,7 +41,7 @@ class TestListRoles:
 class TestListPermissions:
     def test_returns_the_catalog_in_order(self, db_conn):
         permissions = repository.list_permissions(db_conn)
-        assert len(permissions) == 13
+        assert len(permissions) == 14
         assert all(isinstance(p, repository.PermissionRecord) for p in permissions)
         assert [(p.code, p.label) for p in permissions] == list(PERMISSIONS)
 

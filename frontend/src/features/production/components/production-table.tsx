@@ -8,11 +8,8 @@ import { Button } from "@/components/ui/button";
 import { CardPlates } from "@/features/production/components/card-plates";
 import { DeclarationIndicator } from "@/features/production/components/declaration-indicator";
 import { DeliveryDateBadge } from "@/features/production/components/delivery-date-badge";
-import {
-  PRODUCTION_STATUS_LABELS,
-  PRODUCTION_STATUS_TONES,
-  type ProductionOrderSummary,
-} from "@/features/production/schemas";
+import { PRODUCTION_STATUS_LABELS, type ProductionOrderSummary } from "@/features/production/schemas";
+import { STATUS_TONES } from "@/features/production/status-tones";
 
 type ProductionTableProps = {
   orders: ProductionOrderSummary[];
@@ -30,7 +27,7 @@ type ProductionTableProps = {
 const helper = createDataTableColumnHelper<ProductionOrderSummary>();
 
 // The board as a list, for searching: a click or Enter on a row opens the
-// order's detail.
+// order panel.
 export function ProductionTable({ orders, today, loading = false, error = null, onRetry, filtered = false, onClearFilters, onOpen }: ProductionTableProps) {
   const columns = useMemo(
     () =>
@@ -58,7 +55,7 @@ export function ProductionTable({ orders, today, loading = false, error = null, 
           header: "Estado",
           cell: ({ row }) => (
             <StatusBadge
-              tone={PRODUCTION_STATUS_TONES[row.original.status] ?? "neutral"}
+              tone={STATUS_TONES[row.original.status] ?? "neutral"}
               label={PRODUCTION_STATUS_LABELS[row.original.status] ?? row.original.status}
             />
           ),

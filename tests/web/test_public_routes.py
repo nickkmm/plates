@@ -15,6 +15,10 @@ PUBLIC_RULES = {
     "/logout",
     "/healthz",
     "/declaracion",
+    # The same form as JSON (app/declarations/public_api.py), behind the same
+    # protections (app/declarations/submission.py).
+    "/api/public/declaration-form",
+    "/api/public/declarations",
     "/static/<path:filename>",
     # The JSON auth API (app/auth/api.py): public by design, like /logout. The
     # login page /login is the Next.js screen, not a Flask route. /api/auth/me is not: it refuses an anonymous request with 401.

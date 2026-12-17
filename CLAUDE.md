@@ -84,18 +84,20 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `/api/auth`), the users and roles admin, the users JSON API
   (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
-- `app/production/`, `app/cash_summary/`:
-  each domain's routes (`routes.py`) and SQL (`repository`);
-  `app/production/` and `app/cash_summary/` also hold a `service.py` for the
-  business rules. Their templates stay in `app/web/templates/`.
-  `app/production/` holds the read-only order detail (`routes.py`,
-  `/produccion/<id>`) and the production orders JSON API (`api.py`,
-  `/api/production-orders`, models in `schemas.py`); the step permissions
+- `app/production/`: no HTML routes (the order detail is the panel of the
+  Next.js `/production` screen, `?order=<id>`): its SQL (`repository`), a
+  `service.py` for the business rules and the production orders JSON API
+  (`api.py`, `/api/production-orders`, models in `schemas.py`); the step permissions
   (`may_advance` / `may_undo`) are shared by the API and the Next.js
   `/production` board, which mirrors them in `features/production/steps.ts`.
-  `app/cash_summary/` also holds the cash summary JSON API (`api.py`,
-  `/api/cash-summary` and its PDF, models in `schemas.py`); its plates
-  queries run through `app/orders/service.py`.
+- `app/cash_summary/`: no HTML routes (the `/cash-summary` screen is the
+  Next.js front end): its JSON API (`api.py`, `/api/cash-summary` and its
+  PDF, models in `schemas.py`) and its rules and PDF (`service.py`); its
+  plates queries (the SQL) run through `app/orders/service.py`.
+- `app/dashboard/`: no HTML routes and no SQL: the JSON API of the Next.js home
+  screen *Inicio* (`api.py`, `/api/dashboard`, models in `schemas.py`);
+  `service.py` builds each block from the other domains' `service` modules,
+  only for the permissions of the user, and no domain imports it.
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
@@ -107,10 +109,16 @@ plates is the internal plate-production and point-of-sale app for INGSE
   bridges and the duplicates review (`routes/`: `ingest.py`, `records.py`,
   `review.py`; the `/orders` list is the Next.js front end, and `records.py`
   keeps only `GET /records/<id>/edit`, its save, `/records/delete` and
-  `/records/search-pdf` until the orders API can write), the read-only orders
-  JSON API (`api.py`, `/api/orders`, models in `schemas.py`), the ingestion
-  pipeline and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
-  `pedido_upload.py`) and the orders and plates SQL (`repository/`).
+  `/records/search-pdf` until the Next.js screens replace them), the orders JSON API
+  (`api.py`, `/api/orders`: reads, `POST`, `PUT` and `DELETE`, models in `schemas.py`), the
+  ingestion pipeline, `create_order` (the one order save flow of `POST /ingest`
+  and `POST /api/orders`), `update_order` and `delete_order` (the one edit and
+  delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  `pedido_upload.py`), the order drafts and plate lookups shared by the pages
+  and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
+  `/api/plate-lookups`) and the orders and plates SQL (`repository/`). The Next.js
+  point of sale (`/orders/new`, `frontend/src/features/orders/`) exists but is
+  not routed yet: nginx and the menu still open `/ingest`.
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
   see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the
@@ -130,14 +138,22 @@ plates is the internal plate-production and point-of-sale app for INGSE
   changes (`npm run gen:api:check` fails otherwise). Layers and their import
   direction are in `docs/FRONTEND.md`, enforced by `eslint-plugin-boundaries`.
 - `app/shared/`: code every domain needs (connection pool, normalize,
-  timezones, models, uploads, and `auth.py`: `permission_required` from the
-  access-token cookie); depends on no domain package.
+  timezones, models, uploads, `email.py`: the SMTP sender, and `auth.py`:
+  `permission_required` from the access-token cookie); depends on no domain
+  package.
 - `app/declarations/`: the sworn declarations: staff screens (`routes.py`),
-  public form (`public_routes.py`) and its anti-spam (`antispam.py`), the
-  submission and review rules, the flag explanations and the download helpers
+  public form (`public_routes.py`) and its public JSON API (`public_api.py`,
+  `/api/public`), both running the one submission pipeline (`submission.py`)
+  with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
   downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). Every blueprint now lives in its domain package.
+- `app/portal/`: the base of the customer portal, with no routes or API yet:
+  the customer pedido state rules (`service.py`) and the SQL of
+  `customer_pedidos` and `customer_pedido_lines` (`repository.py`, every
+  customer-side query filtered by `customer_id`). It imports only
+  `app/orders/` and `app/shared/`, and no other package imports it; see
+  `docs/CUSTOMER_PORTAL.md`.
 - Schema: `init.sql` plus ordered migrations in `app/migrations/*.sql`, applied
   by `python -m app.schema_migrate` (run automatically on deploy). A schema
   change is a new migration file, never an edit to an applied one, and updates

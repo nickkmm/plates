@@ -406,7 +406,7 @@
     // A <select>'s 'disabled' keeps it from being POSTed at all (unlike
     // 'readonly', which <select> doesn't support) -- for customerType/
     // documentType that's a problem, since the SERVER-side forcing logic
-    // (customer_fields_from_form) needs to see their submitted value to
+    // (service.customer_fields) needs to see their submitted value to
     // decide document_relation/address/neighborhood/municipality, not
     // just the DB's existing
     // value. So locking those two disables the visible <select> (for

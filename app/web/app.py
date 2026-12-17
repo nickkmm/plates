@@ -9,6 +9,9 @@ In app/declarations/:
                       sworn declarations from the public form)
   public_routes.py -- GET/POST /declaracion (PUBLIC sworn-declaration
                       form, no login; 503 until Turnstile is configured)
+  public_api.py    -- GET /api/public/declaration-form,
+                      POST /api/public/declarations (the same form as a
+                      PUBLIC JSON API; both run submission.py)
 and in app/orders/routes/:
   ingest.py        -- GET/POST /ingest, GET/POST /ingest/pdf (the
                       "Registrar" form, by hand or pre-filled from an
@@ -29,13 +32,11 @@ and /users/roles):
   roles_api.py     -- GET/POST /api/roles, GET/PATCH/DELETE /api/roles/<name>,
                       GET /api/permissions (the JSON roles and
                       permissions API)
-and in each domain package's routes.py:
-  app/production/  -- GET /produccion/<id> (+ its declaration photos), the
-                      read-only order detail; the board is the Next.js
-                      /production screen, and app/production/api.py
-                      serves /api/production-orders for it
-  app/cash_summary/ -- GET /cuadre, GET /cuadre/pdf (daily cash-reconciliation
-                      report, Fase 5b)
+app/production/api.py serves /api/production-orders for the Next.js /production
+screen (the board and its order panel; nginx redirects the old
+/produccion/<id> detail to /production?order=<id>),
+app/cash_summary/api.py serves /api/cash-summary and its PDF for the Next.js
+/cash-summary screen (/cuadre is no longer a Flask route; nginx redirects it),
 and app/customers/api.py serves /api/customers, the JSON API of the customers
 screen, which is the Next.js front end (/customers is no longer a Flask route).
 Likewise app/pricing/api.py serves /api/plate-type-prices for the Next.js
@@ -45,17 +46,24 @@ for the Next.js /inventory screen (/inventory is no longer a Flask route).
 app/declarations/api.py serves /api/declarations: the staff review list,
 detail and update (approve, reject, notarized) and the declaration file
 downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
-app/orders/api.py serves the read-only orders API under /api/orders (list,
-detail and Excel export).
+app/orders/api.py serves the orders API under /api/orders (list, detail,
+Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
+/api/order-drafts (an uploaded pedido or an approved declaration as a draft
+order) and /api/plate-lookups (the orders holding each plate of a pedido).
+app/dashboard/api.py serves /api/dashboard for the Next.js home screen
+*Inicio* (`/`), each block only with its permission.
 
 All routes except /logout, /healthz, /declaracion,
+/api/public/declaration-form, /api/public/declarations,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
 require a logged-in user, read from the JWT in the `access_token` cookie with
 no database read. Each one requires one permission code of the user's
 roles -- see app.shared.auth.permission_required and app/auth/permissions.py. `/` only
-requires a logged-in user (app.shared.auth.authenticated) and sends them to the
-first nav entry they may open (app/web/navigation.py), or answers a 403 page
-when their role has no permissions.
+requires a logged-in user (app.shared.auth.authenticated), as /api/dashboard
+does. Behind the proxy it is the Next.js *Inicio*; Flask's own index(), reached
+only when Flask runs alone, sends the user to the first nav entry they may
+open (app/web/navigation.py), or answers a 403 page when their role has no
+permissions.
 
 Every POST/PUT/PATCH/DELETE also needs a valid CSRF token (Flask-WTF
 CSRFProtect, app/web/csrf.py); a missing or invalid one answers the 400 page
@@ -94,19 +102,20 @@ from app.auth.roles_api import permissions_bp as permissions_api_bp
 from app.auth.routes import bp as auth_routes_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
-from app.cash_summary.routes import bp as cash_summary_bp
 from app.customers.api import bp as customers_api_bp
+from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
+from app.declarations.public_api import bp as public_declarations_api_bp
 from app.declarations.public_routes import bp as public_declaration_bp
 from app.declarations.routes import bp as declarations_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
+from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
-from app.production.routes import bp as production_bp
 from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
@@ -177,10 +186,13 @@ csrf.init_app(app)
 csrf.exempt(auth_api_bp)
 csrf.exempt(cash_summary_api_bp)
 csrf.exempt(customers_api_bp)
+csrf.exempt(dashboard_api_bp)
 csrf.exempt(declarations_api_bp)
+csrf.exempt(public_declarations_api_bp)
 csrf.exempt(pricing_api_bp)
 csrf.exempt(inventory_api_bp)
 csrf.exempt(orders_api_bp)
+csrf.exempt(order_drafts_api_bp)
 csrf.exempt(production_api_bp)
 csrf.exempt(users_api_bp)
 csrf.exempt(roles_api_bp)
@@ -190,19 +202,20 @@ init_api(app)
 app.register_api(auth_api_bp)
 app.register_api(cash_summary_api_bp)
 app.register_api(customers_api_bp)
+app.register_api(dashboard_api_bp)
 app.register_api(declarations_api_bp)
+app.register_api(public_declarations_api_bp)
 app.register_api(pricing_api_bp)
 app.register_api(inventory_api_bp)
 app.register_api(orders_api_bp)
+app.register_api(order_drafts_api_bp)
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(cash_summary_bp)
 app.register_blueprint(declarations_bp)
 app.register_blueprint(ingest_bp)
-app.register_blueprint(production_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 app.register_blueprint(review_bp)
