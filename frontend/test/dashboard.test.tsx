@@ -163,7 +163,7 @@ describe("Inicio", () => {
     renderHome();
 
     expect(await screen.findByRole("link", { name: /Posibles duplicados/ })).not.toHaveAttribute("data-router");
-    expect(screen.getByRole("link", { name: /guardó el pedido 4127/ })).not.toHaveAttribute("data-router");
+    expect(screen.getByRole("link", { name: /guardó el pedido 4127/ })).toHaveAttribute("data-router");
     expect(screen.getByRole("link", { name: /Lámina PÚBLICO baja: 18/ })).toHaveAttribute("data-router");
     expect(screen.getByRole("link", { name: "Ver vencidas" })).toHaveAttribute("href", "/production?overdue=true");
     const ready = within(block("Producción")).getByRole("link", { name: /Lista para entregar/ });

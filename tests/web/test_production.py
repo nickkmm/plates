@@ -65,12 +65,12 @@ class TestBadges:
 
     def test_record_detail_shows_the_status_and_links_to_the_board(self, authenticated_client, db_conn):
         _, order_id = self._attended_in_progress(db_conn)
-        html = authenticated_client.get(f"/records/{order_id}").data.decode()
+        html = authenticated_client.get(f"/records/{order_id}/edit").data.decode()
         assert "Estado en producción:" in html and "En realización" in html
         assert f'href="/production?order={order_id}"' in html and "Ver en Producción" in html
 
     def test_record_detail_read_only_view_shows_the_status(self, produccion_client, db_conn):
         _, order_id = self._attended_in_progress(db_conn)
-        html = produccion_client.get(f"/records/{order_id}").data.decode()
+        html = produccion_client.get(f"/records/{order_id}/edit").data.decode()
         assert "Estado en producción:" in html and "prod-in_progress" in html
         assert f'href="/production?order={order_id}"' in html

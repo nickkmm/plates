@@ -24,7 +24,7 @@ class TestProduccionRole:
     started as a full-access role and was demoted to read-only once real
     usage showed it should only ever look things up (see
     auth.FULL_ACCESS_ROLES) -- may only reach the small consult-only
-    allowlist -- /records and /records/<id> -- and must be default-denied
+    allowlist -- /records/search-pdf and /records/<id>/edit -- and must be default-denied
     (403) everywhere else that writes or otherwise isn't a pure lookup.
     These tests never touch the DB for the 403 assertions: the role check in
     login_required/consulta_allowed runs before any view body, so an
@@ -33,24 +33,23 @@ class TestProduccionRole:
     """
 
     def test_records_returns_200(self, produccion_client, db_conn):
-        _insert_order(db_conn, order_number="5100", order_date=date(2026, 1, 1),
-                         requested_by="PEDRO")
+        order_id = _insert_order(db_conn, order_number="5100", order_date=date(2026, 1, 1),
+                                    requested_by="PEDRO")
         db_conn.commit()
 
-        resp = produccion_client.get("/records")
+        resp = produccion_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         assert b"5100" in resp.data
 
-    def test_recent_orders_list_hides_the_delete_button(self, produccion_client, db_conn):
-        """/records/delete already 403s for 'production' (see below), but the
-        recent-orders list used to show the 'Eliminar' button to every role
-        regardless -- same class of bug as the plate-edit form: it looked
+    def test_edit_page_hides_the_delete_button(self, produccion_client, db_conn):
+        """/records/delete already 403s for 'production' (see below), so the
+        edit page must not show the 'Eliminar' button either: it would look
         available even though clicking it would just 403."""
-        _insert_order(db_conn, order_number="5101", order_date=date(2026, 1, 1),
-                         requested_by="PEDRO")
+        order_id = _insert_order(db_conn, order_number="5101", order_date=date(2026, 1, 1),
+                                    requested_by="PEDRO")
         db_conn.commit()
 
-        resp = produccion_client.get("/records")
+        resp = produccion_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         html = resp.data.decode()
         assert "5101" in html
@@ -71,7 +70,7 @@ class TestProduccionRole:
                          is_possible_duplicate=False)
         db_conn.commit()
 
-        resp = produccion_client.get(f"/records/{order_id}")
+        resp = produccion_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         html = resp.data.decode()
         assert "PRD111" in html
@@ -123,7 +122,7 @@ class TestProduccionRole:
         assert resp.status_code == 403
 
     def test_nav_hides_full_access_only_links(self, produccion_client):
-        resp = produccion_client.get("/records")
+        resp = produccion_client.get("/records/search-pdf")
         html = resp.data.decode()
         assert 'href="/ingest"' not in html
         assert 'href="/review"' not in html
@@ -139,7 +138,7 @@ class TestProduccionRole:
         assert authenticated_client.get("/ingest").status_code == 200
         assert authenticated_client.get("/review").status_code == 200
         assert authenticated_client.get("/api/inventory").status_code == 200
-        assert authenticated_client.get("/records").status_code == 200
+        assert authenticated_client.get("/records/search-pdf").status_code == 200
 
 
 
@@ -186,7 +185,7 @@ class TestPuntoVentaRole:
         order_id = _insert_order(db_conn, order_number="7001", order_date=date(2026, 1, 1),
                                     requested_by="PEDRO")
         db_conn.commit()
-        resp = punto_venta_client.get(f"/records/{order_id}")
+        resp = punto_venta_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         assert 'name="order_number"' in resp.data.decode()  # sees the real edit form, not read-only
 
@@ -210,9 +209,9 @@ class TestPuntoVentaRole:
         assert punto_venta_client.post("/records/delete", data={}).status_code == 403
 
     def test_records_read_access_still_works(self, punto_venta_client, db_conn):
-        _insert_order(db_conn, order_number="7002", order_date=date(2026, 1, 1), requested_by="PEDRO")
+        order_id = _insert_order(db_conn, order_number="7002", order_date=date(2026, 1, 1), requested_by="PEDRO")
         db_conn.commit()
-        resp = punto_venta_client.get("/records")
+        resp = punto_venta_client.get(f"/records/{order_id}/edit")
         assert resp.status_code == 200
         assert b"7002" in resp.data
 
@@ -223,7 +222,7 @@ class TestDeclarationsNav:
     never the read-only role, whose API calls get 403 (tests/api)."""
 
     def test_nav_link_hidden_for_production(self, produccion_client):
-        assert 'href="/declarations"' not in produccion_client.get("/records").data.decode()
+        assert 'href="/declarations"' not in produccion_client.get("/records/search-pdf").data.decode()
 
     def test_the_flask_screen_is_gone(self, authenticated_client, clean_db):
         assert authenticated_client.get("/declaraciones").status_code == 404

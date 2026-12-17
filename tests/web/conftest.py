@@ -48,7 +48,7 @@ def produccion_client(client, produccion_credentials):
 
     Used to assert the default-deny role restrictions: full-access-only
     routes must 403 for this client while the small consult-only allowlist
-    (/records, /records/<id>) still returns 200.
+    (/records/search-pdf, /records/<id>/edit) still returns 200.
     """
     username, password = produccion_credentials
     log_in(client, username, password)

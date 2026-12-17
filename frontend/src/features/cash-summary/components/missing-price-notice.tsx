@@ -1,10 +1,11 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { AppLink } from "@/features/shell";
 import { missingPriceText, type MissingPrice } from "@/features/cash-summary/schemas";
 
 // The plates without a price, which the total leaves out: one line and a
-// popover listing their orders, each a full page load to the Flask detail.
+// popover listing their orders, each linked to its panel on /orders.
 // Hidden when there are none.
 export function MissingPriceNotice({ missingPrice }: { missingPrice: MissingPrice }) {
   if (missingPrice.plate_count === 0) return null;
@@ -27,12 +28,12 @@ export function MissingPriceNotice({ missingPrice }: { missingPrice: MissingPric
           <ul className="flex flex-col">
             {missingPrice.orders.map((order) => (
               <li key={order.id}>
-                <a
-                  href={`/records/${order.id}`}
+                <AppLink
+                  href={`/orders?order=${order.id}`}
                   className="flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-foreground underline-offset-4 outline-none hover:bg-muted hover:underline focus-visible:outline-3 focus-visible:outline-ring"
                 >
                   Pedido {order.order_number}
-                </a>
+                </AppLink>
               </li>
             ))}
           </ul>

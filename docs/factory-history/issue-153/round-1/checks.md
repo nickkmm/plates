@@ -1,0 +1,96 @@
+GATE: FAIL
+COMMIT: 177c19807d896f74188e9d141501cb624cdf331f
+
+## Summary
+- checks.sh failed with exit 1 in 30s
+- Protected paths: none changed
+- Commit 177c198
+
+## Protected paths
+None changed.
+
+## checks.sh
+Exit 1 in 30s. Last 80 lines of checks.log:
+
+```
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_order_voided_checkbox_applies_to_every_plate_in_the_order
+ERROR tests/web/test_records_search_pdf.py::TestUploadForm::test_get_renders_the_empty_upload_form
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_renaming_requested_by_resolves_and_points_to_a_new_customer
+ERROR tests/web/test_records.py::TestRecordsDeleteRoute::test_recalc_still_reflects_a_second_order_that_still_has_plates
+ERROR tests/web/test_records.py::TestRecordOwnershipCardLink::test_detail_shows_the_licence_of_the_linked_card
+ERROR tests/web/test_records.py::TestRecordsDeleteRoute::test_an_order_delivered_with_a_signature_is_not_deleted[False]
+ERROR tests/web/test_records_search_pdf.py::TestConsultOnly::test_saves_nothing_even_when_a_plate_already_exists
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_edits_an_existing_plate_in_place
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_saves_order_level_pos_fields
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_invalid_plate_number_rerenders_with_error_and_saves_nothing
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_order_detail_page_reflects_the_current_voided_state
+ERROR tests/web/test_records_search_pdf.py::TestUploadForm::test_the_nav_marks_pedidos_as_the_current_screen
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_never_rewrites_an_existing_customers_own_attributes
+ERROR tests/web/test_records.py::TestRecordOwnershipCardLink::test_editing_a_plate_number_links_it_to_the_card
+ERROR tests/web/test_records.py::TestRecordOwnershipCardLink::test_detail_without_link_shows_no_card_note
+ERROR tests/web/test_records_search_pdf.py::TestLookupResults::test_works_even_when_the_header_is_unreadable
+ERROR tests/web/test_records_search_pdf.py::TestGracefulFailure::test_submitting_without_choosing_a_file
+ERROR tests/web/test_records_search_pdf.py::TestLookupResults::test_an_existing_plate_is_reported_as_found_with_a_link
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_edits_reason_and_vehicle_brand_on_an_existing_plate
+ERROR tests/web/test_records_search_pdf.py::TestExcelSearch::test_xlsx_is_searched_like_the_pdf_and_saves_nothing
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_adds_a_new_plate_row_in_the_same_submit
+ERROR tests/web/test_review.py::TestReviewUpdateRoute::test_updates_plate_clears_flag_and_redirects_to_review
+ERROR tests/web/test_review.py::TestReviewResolveRoute::test_clears_flag_without_other_changes_and_redirects
+ERROR tests/web/test_review.py::TestReviewDeleteRoute::test_deleting_one_of_a_flagged_pair_clears_the_surviving_sibling
+ERROR tests/web/test_roles.py::TestProduccionRole::test_record_detail_shows_a_read_only_table_not_the_edit_form
+ERROR tests/web/test_records_search_pdf.py::TestLookupResults::test_a_pedido_with_no_real_plate_numbers_shows_the_empty_message
+ERROR tests/web/test_records_search_pdf.py::TestGracefulFailure::test_an_empty_file_is_rejected_gracefully
+ERROR tests/web/test_records_search_pdf.py::TestLookupResults::test_a_plate_not_in_the_db_is_reported_as_not_found
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_existing_plates_unit_price_cannot_be_overwritten_via_the_form
+ERROR tests/web/test_review.py::TestReviewRoute::test_renders_flagged_rows - ...
+ERROR tests/web/test_review.py::TestReviewUpdateRoute::test_is_voided_checkbox_on_marks_voided
+ERROR tests/web/test_review.py::TestReviewDeleteRoute::test_deletes_plate_and_redirects
+ERROR tests/web/test_records.py::TestRecordSaveRoute::test_removing_a_row_from_the_submit_deletes_it
+ERROR tests/web/test_roles.py::TestProduccionRole::test_records_returns_200
+ERROR tests/web/test_records_search_pdf.py::TestGracefulFailure::test_a_non_pdf_upload_does_not_500
+ERROR tests/web/test_roles.py::TestProduccionRole::test_ingest_get_is_forbidden
+ERROR tests/web/test_records_search_pdf.py::TestGracefulFailure::test_a_pedido_with_no_lines_at_all_does_not_500
+ERROR tests/web/test_roles.py::TestProduccionRole::test_ingest_pdf_is_forbidden
+ERROR tests/web/test_records.py::TestRecordSavePosFields::test_new_plate_row_falls_back_to_the_current_tariff_when_left_blank
+ERROR tests/web/test_review.py::TestReviewDeleteRoute::test_recalc_resets_consumed_when_a_category_loses_its_last_plate
+ERROR tests/web/test_review.py::TestReviewUpdateRoute::test_recalculates_inventory_after_quantity_change
+ERROR tests/web/test_review.py::TestReviewRoute::test_empty_queue_shows_no_records_message
+ERROR tests/web/test_roles.py::TestProduccionRole::test_inventory_is_forbidden
+ERROR tests/web/test_roles.py::TestProduccionRole::test_review_is_forbidden
+ERROR tests/web/test_roles.py::TestProduccionRole::test_ingest_post_is_forbidden
+ERROR tests/web/test_records_search_pdf.py::TestProduccionRoleAllowed::test_production_role_can_search_by_pdf
+ERROR tests/web/test_roles.py::TestProduccionRole::test_edit_page_hides_the_delete_button
+ERROR tests/web/test_records_search_pdf.py::TestGracefulFailure::test_a_valid_pdf_that_is_not_a_pedido_does_not_500
+ERROR tests/web/test_roles.py::TestProduccionRole::test_record_save_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_lands_on_ingest_not_records
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_ingest_get_returns_200
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_can_save_an_order_through_ingest
+ERROR tests/web/test_roles.py::TestProduccionRole::test_review_update_is_forbidden
+ERROR tests/web/test_roles.py::TestProduccionRole::test_blank_preparation_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_review_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_blank_preparation_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_records_read_access_still_works
+ERROR tests/web/test_roles.py::TestDeclarationsNav::test_production_gets_403_on_declaraciones
+ERROR tests/web/test_roles.py::TestProduccionRole::test_nav_hides_full_access_only_links
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_nav_shows_registrar_but_not_admin_only_links
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_can_reach_and_save_record_detail
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_ingest_pdf_get_returns_200
+ERROR tests/web/test_roles.py::TestDeclarationsNav::test_nav_link_shown_for_admin
+ERROR tests/web/test_roles.py::TestProduccionRole::test_records_delete_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_inventory_is_forbidden
+ERROR tests/web/test_roles.py::TestPuntoVentaRole::test_records_delete_is_forbidden
+ERROR tests/web/test_roles.py::TestDeclarationsNav::test_nav_link_hidden_for_production
+ERROR tests/web/test_roles.py::TestDeclarationsNav::test_nav_link_shown_for_point_of_sale
+ERROR tests/web/test_roles.py::TestProduccionRole::test_admin_client_is_unaffected_full_access_regression_guard
+ERROR tests/web/test_token_flow.py::TestExpiredTokenRefreshes::test_me_with_an_expired_token_is_still_a_json_401
+ERROR tests/web/test_token_flow.py::TestRefreshContinueStaysOnSite::test_with_a_refresh_cookie[https://evil.example]
+ERROR tests/web/test_token_flow.py::TestExpiredTokenRefreshes::test_records_goes_through_refresh_and_comes_back
+ERROR tests/web/test_token_flow.py::TestRefreshContinueStaysOnSite::test_with_a_refresh_cookie[/\\evil.example]
+ERROR tests/web/test_token_flow.py::TestNoFlaskLogin::test_api_login_session_writes_no_session_user
+ERROR tests/web/test_token_flow.py::TestJinjaLogout::test_logout_revokes_the_refresh_token_and_clears_both_cookies
+ERROR tests/web/test_token_flow.py::TestExpiredTokenRefreshes::test_refresh_continue_is_never_cached
+ERROR tests/web/test_token_flow.py::TestNoFlaskLogin::test_post_login_is_refused_and_sets_no_cookie
+ERROR tests/web/test_token_flow.py::TestRefreshContinueStaysOnSite::test_with_a_refresh_cookie[//evil.example]
+ERROR tests/web/test_token_flow.py::TestRefreshContinueStaysOnSite::test_with_a_refresh_cookie[http:evil.example]
+924 passed, 1614 errors in 18.40s
+```

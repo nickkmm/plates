@@ -18,7 +18,7 @@ function Example({
     <div className="flex h-[36rem]">
       <DesktopSidebar
         groups={groups}
-        pathname="/records/4127"
+        pathname="/orders"
         collapsed={isCollapsed}
         onCollapsedChange={setCollapsed}
         counts={counts}
@@ -39,13 +39,13 @@ const meta = {
       </TooltipProvider>
     ),
   ],
-  args: { groups: NAV_GROUPS, pathname: "/records", collapsed: false, onCollapsedChange: () => {} },
+  args: { groups: NAV_GROUPS, pathname: "/orders", collapsed: false, onCollapsedChange: () => {} },
 } satisfies Meta<typeof DesktopSidebar>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** An admin's sidebar, with Pedidos active (/records/4127). */
+/** An admin's sidebar, with Pedidos active (/orders). */
 export const Expanded: Story = { render: () => <Example groups={NAV_GROUPS} /> };
 
 export const Collapsed: Story = { render: () => <Example groups={NAV_GROUPS} collapsed /> };

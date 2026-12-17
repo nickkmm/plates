@@ -28,7 +28,7 @@ export const DASHBOARD = {
     { category: "REMOLQUE", available: -4, threshold: 50 },
   ],
   activity: [
-    { actor: "ana", text: "guardó el pedido 4127", at: "2026-11-26T15:29:40Z", href: "/records/41" },
+    { actor: "ana", text: "guardó el pedido 4127", at: "2026-11-26T15:29:40Z", href: "/orders?order=41" },
     { actor: "jose.ramirez", text: "pasó el pedido 4127 a Lista para entregar", at: "2026-11-26T15:25:00Z", href: "/production?order=41" },
     { actor: null, text: "Declaración #12 recibida", at: "2026-11-26T12:10:00Z", href: "/declarations?declaration=12" },
     { actor: "ana", text: "cambió el precio de MOTO PARTICULAR", at: "2026-11-25T20:00:00Z", href: "/prices" },

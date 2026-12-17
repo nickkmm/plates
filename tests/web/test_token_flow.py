@@ -54,21 +54,21 @@ class TestExpiredTokenRefreshes:
         log_in(client, *test_credentials)
         expire_access_token(client)
 
-        resp = client.get("/records")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 302
         location = urlparse(resp.headers["Location"])
         assert location.path == "/api/auth/refresh/continue"
-        assert parse_qs(location.query) == {"next": ["/records"]}
+        assert parse_qs(location.query) == {"next": ["/records/search-pdf"]}
 
         resp = client.get(resp.headers["Location"])
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/records"
+        assert urlparse(resp.headers["Location"]).path == "/records/search-pdf"
         cookies = _set_cookies(resp)
         assert _cookie_value(cookies["access_token"])
         assert _cookie_value(cookies["refresh_token"])
 
         assert client.get(resp.headers["Location"]).status_code == 200
-        assert client.get("/records").status_code == 200
+        assert client.get("/records/search-pdf").status_code == 200
 
     def test_me_with_an_expired_token_is_still_a_json_401(self, client, test_credentials):
         log_in(client, *test_credentials)
@@ -181,7 +181,7 @@ class TestJinjaLogout:
             refresh = client.get_cookie("refresh_token", path="/api/auth")
             assert refresh is not None
 
-            match = _TOKEN_RE.search(client.get("/records").get_data(as_text=True))
+            match = _TOKEN_RE.search(client.get("/records/search-pdf").get_data(as_text=True))
             assert match is not None
             resp = client.post("/logout", data={"csrf_token": match.group(1)}, follow_redirects=True)
         finally:
@@ -199,7 +199,7 @@ class TestJinjaLogout:
             row = cur.fetchone()
         assert row is not None and row["revoked_at"] is not None
 
-        resp = client.get("/records")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 

@@ -139,8 +139,8 @@ describe("cash summary", () => {
     expect(await screen.findByText("2 placas sin precio no están en el total.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver pedidos" }));
     const list = await screen.findByRole("dialog", { name: "Pedidos con placas sin precio" });
-    expect(within(list).getByRole("link", { name: "Pedido 4127" })).toHaveAttribute("href", "/records/7");
-    expect(within(list).getByRole("link", { name: "Pedido 4130" })).toHaveAttribute("href", "/records/9");
+    expect(within(list).getByRole("link", { name: "Pedido 4127" })).toHaveAttribute("href", "/orders?order=7");
+    expect(within(list).getByRole("link", { name: "Pedido 4130" })).toHaveAttribute("href", "/orders?order=9");
   });
 
   it("shows no notice when every plate has a price", async () => {

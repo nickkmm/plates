@@ -159,7 +159,7 @@ test("an order with a new customer and two lines is saved, and the form starts a
   await save(page).click();
 
   await expect(page.getByText("Pedido 598 guardado")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", "/records/101");
+  await expect(page.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", "/orders?order=101");
   expect(api.posts).toHaveLength(1);
   expect(api.posts[0].customer.document_number).toBe("94500111");
   expect(api.posts[0].lines.map((line) => [line.plate_number, line.city])).toEqual([["ABC12D", "COLOMBIA"], ["HMF922", "CALI"]]);
@@ -184,7 +184,7 @@ test("an existing plate and order number warn while typing, and the plate is sav
   await expect(page.getByText("Ya está en el pedido 4127")).toHaveCount(1);
   await expect(page.getByLabel("Placa", { exact: true })).toHaveAccessibleDescription(/Ya está en el pedido 4127/);
   const link = page.getByRole("link", { name: /4127/ });
-  await expect(link).toHaveAttribute("href", "/records/41");
+  await expect(link).toHaveAttribute("href", "/orders?order=41");
   await expect(link).toHaveAttribute("target", "_blank");
   await save(page).click();
 

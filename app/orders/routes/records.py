@@ -1,9 +1,10 @@
-"""/records/* -- browse/search existing orders, view and edit one order's
-full detail, and a PDF-based consult-only duplicate check."""
+"""/records/* -- the Flask bridges the Next.js /orders screen links to until
+their own tasks replace them: the edit page of one order (with its save and
+delete), and a PDF-based consult-only duplicate check."""
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, redirect, render_template, request
 
 from app.orders import repository as orders_repository
 from app.orders import service
@@ -58,23 +59,6 @@ def _edit_from_form(form) -> service.OrderEdit:
     )
 
 
-@bp.get("/records")
-@permission_required("records.view")
-def records():
-    query = (request.args.get("q") or "").strip()
-    with db.get_conn() as conn:
-        if query:
-            results = orders_repository.search_plates_by_number(conn, query)
-            order_matches = orders_repository.search_orders_by_number(conn, query)
-            rows = None
-        else:
-            results = None
-            order_matches = None
-            rows = orders_repository.recent_orders(conn)
-    return render_template("records.html", rows=rows, query=query, results=results,
-                           order_matches=order_matches, pdf_results=None)
-
-
 def _order_voided(plates: list[dict]) -> bool:
     """Whether the ORDER is voided -- stored per-plate in the schema, but
     meant as one whole-order fact (an 'anulada_orden' line always applies to
@@ -82,31 +66,31 @@ def _order_voided(plates: list[dict]) -> bool:
     return any(p["is_voided"] for p in plates)
 
 
-@bp.get("/records/<int:order_id>")
+def _orders_panel_url(order_id: int) -> str:
+    """The order's read-only panel on the Next.js /orders screen."""
+    return f"/orders?order={order_id}"
+
+
+@bp.get("/records/<int:order_id>/edit")
 @permission_required("records.view")
-def record_detail(order_id):
-    # ?q= only ever arrives here as a passthrough from a Registros search
-    # result's own "Ver" link (see records.html/_orders_table.html), so
-    # "Volver a Registros" can send the person back to their actual search
-    # instead of always landing on the unfiltered recent-orders list.
-    back_query = (request.args.get("q") or "").strip()
+def record_edit(order_id):
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
         requesters, cities = _options(conn)
         prices = {pt: str(price) for pt, price in pricing_repository.current_prices(conn).items()}
         production_status = production_repository.get_production_status(conn, order_id)
     if not order:
-        return redirect(url_for("records.records"))
+        return redirect("/orders")
     return render_template("record_detail.html", order=order, plates=plates,
                            cities=cities, requesters=requesters, categories=FORM_PLATE_TYPES,
                            receipt_types=RECEIPT_TYPES, payment_methods=PAYMENT_METHODS,
                            reasons=REASONS, prices=prices,
                            today=today_iso(), order_voided=_order_voided(plates),
-                           production_status=production_status, back_query=back_query)
+                           production_status=production_status)
 
 
 def _record_detail_error(order_id: int, error: str):
-    """Re-render the Registro detail page with a validation error, instead of
+    """Re-render the order's edit page with a validation error, instead of
     losing the person's edits on a bad plate number. Shared by record_save."""
     with db.get_conn() as conn:
         order, plates = orders_repository.order_detail(conn, order_id)
@@ -137,11 +121,18 @@ def record_save(order_id):
             updated = service.update_order(conn, order_id, _edit_from_form(request.form))
             conn.commit()
     except service.OrderNotFoundError:
-        return redirect(url_for("records.records"))
+        return redirect("/orders")
     except Exception as e:
         return _record_detail_error(order_id, f"Error: {e}")
     service.log_updated_order(current_app.logger, signed_in_user().username, updated)
-    return redirect(url_for("records.record_detail", order_id=order_id))
+    return redirect(_orders_panel_url(order_id))
+
+
+@bp.get("/records/search-pdf")
+@permission_required("records.view")
+def records_search_pdf_page():
+    """The empty upload form; the header of /orders links here."""
+    return render_template("records_search_pdf.html", pdf_results=None)
 
 
 @bp.post("/records/search-pdf")
@@ -153,17 +144,17 @@ def records_search_pdf():
     unreadable -- unlike /ingest/pdf's flow, only the plate lines matter here."""
     upload = request.files.get("file") or request.files.get("pdf")  # "pdf": pages opened before the rename
     if upload is None or not upload.filename:
-        return render_template("records.html", rows=None, query=None,
+        return render_template("records_search_pdf.html", pdf_results=None,
                                pdf_error="Elegí un archivo (PDF o Excel) para buscar."), 400
 
     try:
         pedido = read_uploaded_pedido(upload.read(), current_app.logger)
     except PdfExtractError as e:
-        return render_template("records.html", rows=None, query=None, pdf_error=str(e)), 400
+        return render_template("records_search_pdf.html", pdf_results=None, pdf_error=str(e)), 400
 
     with db.get_conn() as conn:
         pdf_results = lookup_plates(conn, pedido)
-    return render_template("records.html", rows=None, query=None,
+    return render_template("records_search_pdf.html",
                            pdf_results=pdf_results, pdf_filename=upload.filename)
 
 
@@ -179,4 +170,4 @@ def records_delete():
         pass  # already deleted: the list no longer shows it
     except service.OrderDeliveredError as e:
         return _record_detail_error(order_id, str(e))
-    return redirect(url_for("records.records"))
+    return redirect("/orders")

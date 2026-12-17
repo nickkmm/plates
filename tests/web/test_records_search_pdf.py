@@ -1,4 +1,4 @@
-"""Integration tests for POST /records/search-pdf.
+"""Integration tests for GET and POST /records/search-pdf.
 
 The contract under test: uploading a pedido PDF here is CONSULT ONLY. Unlike
 /ingest/pdf (which leads toward saving through /ingest), this route may never
@@ -14,10 +14,13 @@ from datetime import date
 from urllib.parse import urlparse
 
 from psycopg.rows import tuple_row
+from werkzeug.security import generate_password_hash
 
+from app.auth import repository as auth_repository
 from app.orders import repository as orders_repository
 from app.shared.models import ExtractedRow
 from tests.pdf_fixtures import build_pdf_without_table, build_pedido_pdf, build_pedido_xlsx
+from tests.web._helpers import log_in
 
 
 def upload(client, data: bytes, filename: str = "pedido.pdf"):
@@ -66,6 +69,64 @@ class TestAuth:
         resp = upload(client, build_pedido_pdf())
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
+
+        resp = client.get("/records/search-pdf")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/login"
+
+    def test_get_needs_records_view(self, client, db_conn):
+        auth_repository.create_role(db_conn, name="stock_only", label="Bodega", permissions=["inventory.manage"])
+        auth_repository.create_user(db_conn, username="stockonly", roles=["stock_only"],
+                                    password_hash=generate_password_hash("stockonly-pass"))
+        db_conn.commit()
+        log_in(client, "stockonly", "stockonly-pass")
+        assert client.get("/records/search-pdf").status_code == 403
+
+
+class TestUploadForm:
+    def test_get_renders_the_empty_upload_form(self, authenticated_client):
+        resp = authenticated_client.get("/records/search-pdf")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert 'action="/records/search-pdf"' in html
+        assert 'enctype="multipart/form-data"' in html
+        assert 'name="file"' in html and 'name="csrf_token"' in html
+        assert 'href="/orders"' in html
+        assert "Ya existe" not in html and 'class="error"' not in html
+
+    def test_the_nav_marks_pedidos_as_the_current_screen(self, authenticated_client):
+        html = authenticated_client.get("/records/search-pdf").get_data(as_text=True)
+        assert '<a href="/orders" class="on">Pedidos</a>' in html
+
+
+class TestNoPlatesMessage:
+    """«El archivo no tiene placas para verificar.» is about a file that was
+    read: never shown before an upload or beside an upload error."""
+
+    MESSAGE = "El archivo no tiene placas para verificar."
+
+    def test_the_empty_form_does_not_say_it(self, authenticated_client):
+        resp = authenticated_client.get("/records/search-pdf")
+        assert resp.status_code == 200
+        assert self.MESSAGE not in resp.get_data(as_text=True)
+
+    def test_no_file_chosen_shows_only_its_own_error(self, authenticated_client):
+        resp = authenticated_client.post("/records/search-pdf", data={}, content_type="multipart/form-data")
+        assert resp.status_code == 400
+        html = resp.get_data(as_text=True)
+        assert 'class="error"' in html and self.MESSAGE not in html
+
+    def test_an_unreadable_file_shows_only_its_own_error(self, authenticated_client):
+        resp = upload(authenticated_client, build_pdf_without_table())
+        assert resp.status_code == 400
+        html = resp.get_data(as_text=True)
+        assert 'class="error"' in html and self.MESSAGE not in html
+
+    def test_a_pedido_without_real_plates_still_says_it(self, authenticated_client, monkeypatch):
+        monkeypatch.setattr("app.orders.routes.records.lookup_plates", lambda conn, pedido: [])
+        resp = upload(authenticated_client, build_pedido_pdf())
+        assert resp.status_code == 200
+        assert self.MESSAGE in resp.get_data(as_text=True)
 
 
 class TestConsultOnly:
@@ -130,7 +191,7 @@ class TestLookupResults:
         html = resp.get_data(as_text=True)
         assert "FND002" in html
         assert "Ya existe" in html
-        assert f'/records/{order_id}' in html
+        assert f'href="/orders?order={order_id}"' in html
         assert "EXIST-2" in html
 
     def test_a_plate_not_in_the_db_is_reported_as_not_found(

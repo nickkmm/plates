@@ -43,7 +43,10 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 - «Cuadre de caja» (`/cash-summary`, Next.js): the cash summary of a date
   range by date and payment method, with PDF download. The old `/cuadre`
   URLs redirect to it.
-- «Registros» (`/records`): order history and per-order detail.
+- «Pedidos» (`/orders`, the Next.js front end): the order list with filters
+  kept in the URL, Excel export and a read-only side panel per order; its
+  *Editar pedido* opens the Flask edit page (`/records/<id>/edit`) and
+  *Buscar por archivo* the Flask search by file (`/records/search-pdf`).
 
 ### Production
 

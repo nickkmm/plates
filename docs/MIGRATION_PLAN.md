@@ -276,7 +276,14 @@ Suggested order, simplest first:
    is done in #143 (the Jinja board and its advance and undo routes are
    gone); the order panel and the point of sale remain.
 6. `orders` (point of sale, records, review): the largest and most critical.
-   Same behavior as today; the Siigo changes come in phase 8.
+   Same behavior as today; the Siigo changes come in phase 8. The read-only
+   orders API is done in #145 (see `WEB.md`, "Orders endpoints") and the
+   `/orders` list in #153 (see `FRONTEND.md`, "Orders (`/orders`)"): the
+   Jinja list and the old `/records/<id>` are gone. Remaining: editing and
+   deleting in the panel (`PUT`/`DELETE /api/orders/{id}`), which retires the
+   Flask edit page `/records/<id>/edit`; the search by file in Next
+   (`POST /api/plate-lookups`), which retires `/records/search-pdf`; the
+   point of sale; and the duplicates review.
 7. `cash_summary` (including the PDF download)
 8. `declarations` (staff screens and the public form, with Turnstile, the
    anti-spam form token and file uploads)

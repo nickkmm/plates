@@ -108,7 +108,7 @@ class TestLogout:
     def test_post_with_token_logs_out(self, staff, db_conn):
         refresh = staff.get_cookie("refresh_token", path="/api/auth")
         assert refresh is not None
-        resp = staff.post("/logout", data={"csrf_token": _token(staff, "/records")})
+        resp = staff.post("/logout", data={"csrf_token": _token(staff, "/records/search-pdf")})
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/api/auth/logout/continue"
         resp = staff.get(resp.headers["Location"])
@@ -178,7 +178,7 @@ class TestRecords:
         _assert_csrf_rejected(staff.post("/records/delete", data={"order_id": str(order_id)}))
         assert _order_numbers() == ["2800"]
 
-        token = _token(staff, "/records")
+        token = _token(staff, "/records/search-pdf")
         resp = staff.post("/records/delete", data={"order_id": str(order_id), "csrf_token": token})
         assert resp.status_code == 302
         assert _order_numbers() == []

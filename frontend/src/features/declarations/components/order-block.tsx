@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import type { Declaration } from "@/features/declarations/schemas";
 import { PRODUCTION_STATUS_LABELS } from "@/features/production";
@@ -7,7 +8,7 @@ const LINK =
 
 // The order side of the declaration: Crear pedido once it is ready, what is
 // missing while it waits for the notarized copy, and the order that
-// attended it. The order pages are Flask's, so the links load the page.
+// attended it. Crear pedido is Flask's, so it loads the page.
 export function OrderBlock({ declaration }: { declaration: Declaration }) {
   const order = declaration.attended_order;
   if (order) {
@@ -15,9 +16,9 @@ export function OrderBlock({ declaration }: { declaration: Declaration }) {
       <div className="flex flex-col gap-1 rounded-lg border border-info bg-info-tint p-4 text-sm text-foreground">
         <p>
           Atendida por el pedido{" "}
-          <a href={`/records/${order.id}`} className={LINK}>
+          <Link href={`/orders?order=${order.id}`} className={LINK}>
             {order.order_number}
-          </a>
+          </Link>
         </p>
         <p className="text-muted-foreground">
           Estado en producción: {PRODUCTION_STATUS_LABELS[order.production_status] ?? order.production_status}

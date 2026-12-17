@@ -43,6 +43,9 @@
     a.back { display:inline-block; background:var(--blue); color:#fff; text-decoration:none; padding:.5rem .95rem; border-radius:7px; font-size:.9rem; }
     .no-form-back { margin-top:1.2rem; }
     a.back:hover { background:#095bb0; }
+    .delete-order { margin-top:2rem; padding-top:1rem; border-top:1px solid #eee; display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; }
+    .del { background:#c33; color:#fff; }
+    .del:hover { background:#b02a2a; }
     .production-status { margin:-.4rem 0 1rem; font-size:.95rem; display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
   </style>
   {{ production.style() }}
@@ -180,7 +183,7 @@
     </fieldset>
 
     <div class="save-row">
-      <a class="back" href="{{ url_for('records.records', q=back_query or None) }}">← Volver a Registros</a>
+      <a class="back" href="/orders?order={{ order.id }}">← Volver a Pedidos</a>
       <button type="submit" class="submit">Guardar cambios</button>
     </div>
   </form>
@@ -250,7 +253,19 @@
       <tr><td colspan="4" class="r"><b>Total placas</b></td><td class="r"><b>{{ plates | sum(attribute='quantity') }}</b></td><td colspan="4"></td></tr>
     </tfoot>
   </table>
-  <a class="back no-form-back" href="{{ url_for('records.records', q=back_query or None) }}">← Volver a Registros</a>
+  <a class="back no-form-back" href="/orders?order={{ order.id }}">← Volver a Pedidos</a>
+  {% endif %}
+
+  {% if can('records.delete') %}
+  {% set plate_total = plates | sum(attribute='quantity') %}
+  {% set delete_question = '¿Eliminar el pedido ' ~ order.order_number ~ ' (' ~ plate_total ~ (' placa' if plate_total == 1 else ' placas') ~ ')?' %}
+  <form class="delete-order" method="post" action="{{ url_for('records.records_delete') }}"
+        data-confirm="{{ delete_question }}" onsubmit="return confirm(this.dataset.confirm);">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="order_id" value="{{ order.id }}">
+    <button type="submit" class="del">Eliminar pedido</button>
+    <span class="muted">Borra el pedido y sus placas, y recalcula el inventario.</span>
+  </form>
   {% endif %}
 </body>
 </html>

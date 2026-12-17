@@ -28,7 +28,7 @@ class TestLoginRequired:
         assert parse_qs(location.query).get("next") == ["/ingest"]
 
     def test_different_protected_route_also_redirects(self, client):
-        resp = client.get("/records")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 
@@ -41,10 +41,10 @@ class TestLoginRequired:
         """request.full_path always has a trailing '?' when there's no query
         string (stripped by login_required); with a real query string it
         doesn't end in '?', so nothing should be trimmed off it."""
-        resp = client.get("/records/5?x=1")
+        resp = client.get("/records/5/edit?x=1")
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/records/5?x=1"]
+        assert parse_qs(location.query).get("next") == ["/records/5/edit?x=1"]
 
 
 
@@ -127,14 +127,14 @@ class TestLogin:
     def test_production_role_nav_shows_only_production_and_records(self, client, produccion_credentials):
         username, password = produccion_credentials
         log_in(client, username, password)
-        html = client.get("/records").data.decode()
-        assert '<a href="/production" class="">Producción</a>' in html and ">Registros</a>" in html
+        html = client.get("/records/search-pdf").data.decode()
+        assert '<a href="/production" class="">Producción</a>' in html and '<a href="/orders" class="on">Pedidos</a>' in html
         for path in ("/ingest", "/cash-summary", "/declarations", "/review", "/inventory", "/prices",
                      "/customers", "/users"):
             assert f'href="{path}' not in html
 
     def test_admin_nav_links_usuarios_to_the_next_users_screen(self, authenticated_client):
-        html = authenticated_client.get("/records").get_data(as_text=True)
+        html = authenticated_client.get("/records/search-pdf").get_data(as_text=True)
         assert 'href="/users"' in html and ">Usuarios</a>" in html
         assert html.index('href="/customers"') < html.index('href="/users"')
 
@@ -159,7 +159,7 @@ class TestStaleSessionPredatingRoles:
     def test_consulta_allowed_route_also_redirects_to_login(self, client):
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        resp = client.get("/records")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 

@@ -14,9 +14,10 @@ and in app/orders/routes/:
   ingest.py        -- GET/POST /ingest, GET/POST /ingest/pdf (the
                       "Registrar" form, by hand or pre-filled from an
                       uploaded pedido PDF)
-  records.py       -- GET /records, GET /records/<id>,
-                      POST /records/<id>/save, POST /records/search-pdf,
-                      POST /records/delete
+  records.py       -- GET /records/<id>/edit, POST /records/<id>/save,
+                      POST /records/delete, GET/POST /records/search-pdf
+                      (the Flask bridges of the Next.js /orders list: the
+                      edit page and the search by file)
   review.py        -- GET /review, POST /review/update|resolve|delete
 and in app/auth/ (the users and roles screens are the Next.js /users
 and /users/roles):

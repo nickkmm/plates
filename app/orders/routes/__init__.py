@@ -1,2 +1,2 @@
 """The orders domain's blueprints: ingest.py (/ingest, /ingest/pdf), records.py
-(/records) and review.py (/review)."""
+(the /records/<id>/edit and /records/search-pdf bridges) and review.py (/review)."""

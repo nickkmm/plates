@@ -55,6 +55,12 @@ folder is where that switch lives.
   Spanish URLs with a 301: `/usuarios` to `/users`, `/usuarios/nuevo` to
   `/users?user=new` and `/usuarios/<id>` to `/users?user=<id>` (a regex
   location on digits only).
+- `orders.conf`: it sends exactly `/orders` to Next and answers the old
+  list `/records` with a 301 to `/orders` (the query string kept) and
+  `/records/<id>` with a 301 to `/orders?order=<id>` (a regex location on
+  digits only). Everything else under `/records/` (the edit page
+  `/records/<id>/edit`, its save, `/records/delete` and
+  `/records/search-pdf`) stays on Flask.
 - `roles.conf`: it sends exactly `/users/roles` to Next and answers the old
   Spanish URLs with a 301: `/usuarios/roles` to `/users/roles`,
   `/usuarios/roles/nuevo` to `/users/roles?role=new` and

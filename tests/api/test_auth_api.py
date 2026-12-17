@@ -116,7 +116,7 @@ class TestLogin:
         """And its access token opens the Jinja pages too: one login for both."""
         resp = api_login(client, TEST_USERNAME, TEST_PASSWORD)
         assert "session" not in _set_cookies(resp)
-        assert client.get("/records").status_code == 200
+        assert client.get("/records/search-pdf").status_code == 200
 
     def test_the_three_login_failures_are_identical(self, client, db_conn):
         repository.create_user(

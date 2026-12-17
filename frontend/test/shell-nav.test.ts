@@ -34,7 +34,7 @@ describe("nav config", () => {
         "Ventas",
         [
           ["Punto de venta", "/ingest", "orders.capture", true],
-          ["Pedidos", "/records", "records.view", true],
+          ["Pedidos", "/orders", "records.view", false],
           ["Revisión", "/review", "duplicates.review", true],
           ["Clientes", "/customers", "customers.manage", false],
         ],
@@ -106,12 +106,12 @@ describe("the declarations entry", () => {
 });
 
 describe("isLegacyHref", () => {
-  it.each(["/records", "/records/41", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
+  it.each(["/records/search-pdf", "/records/41/edit", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
     "is a full page load for %s",
     (href) => expect(isLegacyHref(href)).toBe(true),
   );
 
-  it.each(["/", "/production?overdue=true", "/production?order=4", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
+  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
     "goes through the router for %s",
     (href) => expect(isLegacyHref(href)).toBe(false),
   );
@@ -121,7 +121,7 @@ describe("landingItem", () => {
   it("follows the NAV_ITEMS order", () => {
     expect(landingItem(ALL)?.href).toBe("/ingest");
     expect(landingItem(PRODUCTION_ROLE)?.href).toBe("/production");
-    expect(landingItem(new Set(["records.view"]))?.href).toBe("/records");
+    expect(landingItem(new Set(["records.view"]))?.href).toBe("/orders");
     expect(landingItem(new Set(["cash_summary.view", "declarations.review"]))?.href).toBe("/cash-summary");
   });
 

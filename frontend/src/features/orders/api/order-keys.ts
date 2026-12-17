@@ -1,5 +1,6 @@
-// Query keys for the orders API (docs/FRONTEND.md, "Rules", 6). The exact
-// lookups of the point of sale are lists too, so saving an order refreshes them.
+// Query keys for the orders API (docs/FRONTEND.md, "Rules", 6). A list's
+// key is the query GET /api/orders gets: the /orders screen's filters and the
+// exact lookups of the point of sale, so saving an order refreshes both.
 export const orderKeys = {
   all: ["orders"] as const,
   lists: () => [...orderKeys.all, "list"] as const,
