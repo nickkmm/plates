@@ -11,6 +11,15 @@ const meta = {
     conflict: { kind: "order_number", orders: [ORDER] },
     saving: false, linked: true, onCancel: fn(), onConfirm: fn(), onReplace: fn(),
   },
+  // The dialog is drawn in a portal: the accessibility scan waits for something in the story itself.
+  decorators: [
+    (Story) => (
+      <>
+        <p>Nuevo pedido</p>
+        <Story />
+      </>
+    ),
+  ],
 } satisfies Meta<typeof SaveConflictDialog>;
 
 export default meta;
