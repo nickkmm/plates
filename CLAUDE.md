@@ -145,6 +145,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
   (the local folder or an S3 bucket, by `STORAGE_BACKEND`), `email.py`: the
   SMTP sender, and `auth.py`: `permission_required` from the access-token cookie); depends on no domain
   package.
+- `app/copy_uploads_to_bucket.py`: the one-shot copy of the local uploads
+  folder into the S3 bucket (`python -m app.copy_uploads_to_bucket`, with
+  `--dry-run` first); see `docs/ARCHITECTURE.md`, "Switching uploads to
+  SeaweedFS (runbook)".
 - `app/declarations/`: the sworn declarations (the staff review is the
   Next.js `/declarations` screen, no HTML route here): the public JSON API
   of the public form (`public_api.py`, `/api/public`), running the one

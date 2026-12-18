@@ -57,11 +57,110 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # Unconditional: Compose can't make a dependency depend on
+      # STORAGE_BACKEND, so the store runs even while the app stays on local.
+      seaweedfs:
+        condition: service_healthy
+      seaweedfs-init:
+        condition: service_completed_successfully
     networks:
       internal: {}
       # Still on `edge`, but without an alias: the plates_web alias now
       # belongs to the proxy service below.
       edge: {}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # S3-compatible object store for the uploads (STORAGE_BACKEND=s3, see
+  # docs/ARCHITECTURE.md, "File storage"). Only on `internal` and with no
+  # published port: only web reaches it, as plates-seaweedfs:8333 (the unique
+  # container_name, for the same `edge` DNS reason as DB_HOST). For host
+  # access in local testing, publish 127.0.0.1:8333 in an uncommitted
+  # docker-compose.override.yml.
+  #
+  # Its one S3 identity is the app's (S3_ACCESS_KEY_ID), limited to read,
+  # write and list on S3_BUCKET: no admin identity, no anonymous access. The
+  # values come by interpolation, not env_file, so the app's other secrets
+  # never enter this container, and it refuses to start when one is empty (an
+  # S3 gateway with no identity would serve everyone).
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    container_name: plates-seaweedfs
+    restart: unless-stopped
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -z "$$S3_BUCKET" ] || [ -z "$$S3_ACCESS_KEY_ID" ] || [ -z "$$S3_SECRET_ACCESS_KEY" ]; then
+          echo "plates-seaweedfs: set S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY in .env" >&2
+          exit 1
+        fi
+        case "$$S3_BUCKET$$S3_ACCESS_KEY_ID$$S3_SECRET_ACCESS_KEY" in
+          *[!A-Za-z0-9._-]*)
+            echo "plates-seaweedfs: S3_BUCKET and the S3 keys may only hold letters, digits, '.', '_' and '-'" >&2
+            exit 1
+            ;;
+        esac
+        umask 077
+        printf '{"identities": [{"name": "plates-app", "credentials": [{"accessKey": "%s", "secretKey": "%s"}], "actions": ["Read:%s", "Write:%s", "List:%s"]}]}\n' \
+          "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" "$$S3_BUCKET" "$$S3_BUCKET" "$$S3_BUCKET" > /tmp/s3.json
+        chown seaweed:seaweed /tmp/s3.json
+        exec /entrypoint.sh server -ip=plates-seaweedfs -ip.bind=0.0.0.0 -s3 -s3.config=/tmp/s3.json -s3.iam=false \
+          -s3.port.iceberg=0 -s3.port.lance=0
+    volumes:
+      - plates_seaweedfs_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # One-shot: creates S3_BUCKET through the SeaweedFS shell (the app identity
+  # can't create buckets). Safe to re-run: an existing bucket is left alone.
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.58
+    container_name: plates-seaweedfs-init
+    restart: "no"
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -z "$$S3_BUCKET" ]; then
+          echo "plates-seaweedfs-init: set S3_BUCKET in .env" >&2
+          exit 1
+        fi
+        weed_shell() {
+          echo "$$1" | weed shell -master=plates-seaweedfs:9333 -filer=plates-seaweedfs:8888
+        }
+        if weed_shell "s3.bucket.list" | grep -q "^  *$$S3_BUCKET\b"; then
+          echo "plates-seaweedfs-init: bucket $$S3_BUCKET already exists"
+        else
+          weed_shell "s3.bucket.create -name $$S3_BUCKET"
+          weed_shell "s3.bucket.list" | grep -q "^  *$$S3_BUCKET\b"
+          echo "plates-seaweedfs-init: created bucket $$S3_BUCKET"
+        fi
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    networks:
+      - internal
     logging:
       driver: json-file
       options:
@@ -167,3 +266,4 @@ networks:
 volumes:
   plates_db_data:
   plates_uploads:
+  plates_seaweedfs_data:
