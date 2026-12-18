@@ -43,7 +43,7 @@ form the auth domain, `app/auth/` (its SQL in `app/auth/repository/`).
 Every blueprint imports `app.shared.auth.permission_required`, which reads
 the user and their permissions from the JWT `access_token` cookie, with no
 database read; `app/auth/` imports no other domain
-package, only `app/shared/` (and `app.web.navigation` for the landing page).
+package, only `app/shared/`.
 
 The customers, pricing and inventory domains follow the same layout:
 each holds its JSON API (`api.py`, models in `schemas.py` and rules in
@@ -93,8 +93,7 @@ the review list, detail and update behind the Next.js `/declarations`
 screen, beside the file downloads), the printable PDF (`pdf.py`) and the
 `declarations`/`declaration_cards` SQL (`repository.py`). It imports
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
-`app/production/`, and the routes import `app.web.csrf` until phase 6. Its
-templates stay in `app/web/templates/`.
+`app/production/`.
 
 The customer portal domain, `app/portal/`, has only its base: the customer
 pedido state rules (`service.py`) and the
@@ -312,7 +311,7 @@ over-engineering for a VPS running Docker Compose with a handful of users:
 
 - **Sentry** (`sentry-sdk[flask]`): automatically captures any unhandled
   exception (with the full stack trace) and alerts by email. It is
-  initialized in `app/web/app.py` right after `app` is created, only if
+  initialized in `app/main.py` right after `app` is created, only if
   the `SENTRY_DSN` environment variable is set — in local dev and in the
   tests nothing is initialized, so they send no data to Sentry.
 - **UptimeRobot** (external, does not touch the repo): pings

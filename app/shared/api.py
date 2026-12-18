@@ -1,12 +1,11 @@
 """The shared plumbing of the JSON API under `/api` (docs/WEB.md, "JSON API").
 
-`init_api(app)`, called from app/web/app.py, gives every error under `/api/`
-a JSON body `{"error": {"code": ..., "message": ...}}` (a fixed English code,
+`init_api(app)`, called from app/main.py, gives every error (under `/api/`
+or not, an unknown URL included) a JSON body `{"error": {"code": ..., "message": ...}}` (a fixed English code,
 a Spanish message, never HTML or the abort() description) and refuses a
 POST/PUT/PATCH/DELETE under `/api/` without `X-Requested-With:
 XMLHttpRequest` with a 403 before the view runs: a cross-site form can't set
-that header, so it is the API's CSRF defence (the API blueprints are exempt
-from Flask-WTF). Outside `/api/` every error keeps its usual response.
+that header, so it is the API's CSRF defence.
 
 Depends on no domain package.
 """
@@ -19,7 +18,7 @@ from werkzeug.exceptions import HTTPException, InternalServerError, MethodNotAll
 
 _CHECKED_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-# status -> (code, message) of the JSON error answered under /api/.
+# status -> (code, message) of the JSON error the app answers.
 HTTP_ERRORS: dict[int, tuple[str, str]] = {
     400: ("bad_request", "No pudimos procesar la solicitud. Revisa los datos e intenta de nuevo."),
     401: ("not_authenticated", "Tu sesión expiró. Inicia sesión de nuevo."),
@@ -27,7 +26,7 @@ HTTP_ERRORS: dict[int, tuple[str, str]] = {
     404: ("not_found", "No encontramos lo que buscas."),
     405: ("method_not_allowed", "Esta acción no está permitida aquí."),
     409: ("conflict", "Alguien más cambió estos datos. Recarga la página e intenta de nuevo."),
-    # The limit is MAX_CONTENT_LENGTH in app/web/app.py.
+    # The limit is MAX_CONTENT_LENGTH in app/main.py.
     413: ("payload_too_large", "Lo que enviaste pesa más de 12 MB. Sube un archivo más liviano."),
     429: ("rate_limited", "Hiciste demasiadas solicitudes. Espera un momento e intenta de nuevo."),
     500: ("internal_error", "Algo salió mal. Intenta de nuevo en unos minutos."),
@@ -86,9 +85,7 @@ def http_error_response(status: int) -> Response:
     return error_response(status, code, message)
 
 
-def _handle_http_error(exc: HTTPException) -> Response | HTTPException:
-    if not is_api_request():
-        return exc
+def _handle_http_error(exc: HTTPException) -> Response:
     status = exc.code if exc.code in HTTP_ERRORS else 500
     response = http_error_response(status)
     if isinstance(exc, MethodNotAllowed) and exc.valid_methods:

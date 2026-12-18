@@ -1,11 +1,11 @@
 """Shared pytest configuration and fixtures.
 
-CRITICAL ORDERING: ``app.web.app`` reads ``SECRET_KEY`` and ``JWT_SECRET``
+CRITICAL ORDERING: ``app.main`` reads ``SECRET_KEY`` and ``JWT_SECRET``
 from the environment at MODULE IMPORT TIME (not inside a factory function) and
 raises ``RuntimeError`` if either is unset (``app.shared.tokens`` also reads
 ``JWT_SECRET`` on every call, so it is forced to a fixed test value below). ``app.auth.login`` reads ``AUTH_USERS`` lazily
 (inside functions), but we set both here together, up front, so that ANY test
-module importing ``app.web.app`` or ``app.auth.login`` -- directly or
+module importing ``app.main`` or ``app.auth.login`` -- directly or
 transitively -- never races the module-level check. Because pytest always
 imports a directory's ``conftest.py`` before collecting test modules inside
 it, everything below runs before any ``tests/**/test_*.py`` file is imported.
@@ -30,7 +30,7 @@ from contextlib import contextmanager, suppress
 
 from werkzeug.security import generate_password_hash
 
-# --- Auth env vars required at `app.web.app` import time ------------------
+# --- Auth env vars required at `app.main` import time ---------------------
 # Forced (not setdefault): local dev runs this suite inside the plates-web
 # container too (matching Python/psycopg without a host venv), which already
 # has the REAL SECRET_KEY/AUTH_USERS exported from .env at container start.

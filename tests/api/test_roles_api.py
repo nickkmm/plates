@@ -31,7 +31,7 @@ import pytest
 
 from app.auth import repository
 from app.auth.permissions import PERMISSION_CODES
-from app.web.app import app as flask_app
+from app.main import app as flask_app
 from tests.api._helpers import XHR, api_login, api_post
 from tests.conftest import (
     PRODUCCION_PASSWORD,
@@ -91,7 +91,7 @@ def _user_id(db_conn, username: str) -> int:
 
 def _signed_in_client(client, username: str, password: str):
     """Another test client (its own cookies), signed in as that user. Takes
-    the `client` fixture so the test config (CSRF on, COOKIE_SECURE off) is set."""
+    the `client` fixture so the test config (COOKIE_SECURE off) is set."""
     other = flask_app.test_client()
     assert api_login(other, username, password).status_code == 200
     return other

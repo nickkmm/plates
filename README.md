@@ -93,10 +93,11 @@ flowchart TD
     F -->|"Customer picks up"| E["Entregada"]
 ```
 
-The app is a Flask application with one blueprint per domain, each in its
-domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
-`app/inventory/`, `app/production/`, `app/cash_summary/`, `app/orders/` and
-`app/declarations/`), and Jinja templates. `app/orders/`
+The back end is a JSON-only Flask application (`app/main.py`) with one API
+blueprint per domain, each in its domain package (`app/auth/`,
+`app/customers/`, `app/pricing/`, `app/inventory/`, `app/production/`,
+`app/cash_summary/`, `app/orders/` and `app/declarations/`); the screens are
+the Next.js front end (`frontend/`). `app/orders/`
 holds the orders JSON APIs, the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
@@ -119,7 +120,7 @@ a private bucket of the in-stack SeaweedFS object store.
 
 ## Tech stack
 
-- Python 3.11, Flask, Jinja, Flask-WTF (CSRF protection)
+- Python 3.11, Flask (JSON API with flask-openapi3)
 - PostgreSQL 16 with psycopg 3 and a connection pool
 - pydantic for input models
 - pdfplumber and openpyxl to read PDF and Excel order forms; reportlab to
@@ -195,7 +196,7 @@ Technical reference, starting at [`docs/README.md`](docs/README.md):
 - [`docs/DATABASE.md`](docs/DATABASE.md): full schema and ER diagram
 - [`docs/DOMAINS.md`](docs/DOMAINS.md): business rules and SQL of the domain
   packages and `app/shared/`
-- [`docs/WEB.md`](docs/WEB.md): routes, roles and permissions, templates
+- [`docs/WEB.md`](docs/WEB.md): routes, roles and permissions, the API
 - [`docs/PRODUCTION.md`](docs/PRODUCTION.md): the production screen and
   order statuses
 - [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md): local setup,

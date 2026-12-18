@@ -310,7 +310,7 @@ concrete case this closes.
 - The `is_real_plate(...) and not is_voided` filter and the per-row counting
   block were duplicated 8-9 times between `process_rows`/
   `replace_order` (and a ninth, divergent copy, directly in
-  `app/web/app.py`, which violated this very file's rule of having no
+  the old Flask app module, which violated this very file's rule of having no
   business logic outside `core/`) — factored into the private helpers
   `_dedup_candidates(rows)` and `_count_row(summary, row, is_dup)`,
   used by both functions; the web route now goes through here too.
@@ -894,8 +894,7 @@ delivery block both the production and the orders API answer: `None` unless
 `delivered`, then a `DeliveryInfo` from the active signed delivery, or
 `legacy=True` with every other field `None` when it was delivered without
 one. `PRODUCTION_STATUS_LABELS` (moved here from `routes.py`) holds the
-Spanish label of each status: `app/web/app.py` exposes it to the templates
-and the orders export writes it.
+Spanish label of each status: the orders export writes it.
 
 **Signed delivery**: `deliver_order(conn, order_id, user_id, *,
 expected_status, received_by_name, received_by_document, signature_key)`
@@ -959,8 +958,7 @@ Money (`Decimal`) from end to end, never mixed with `float` — see
 
 The containers and PostgreSQL run in UTC and the columns are `TIMESTAMP` without
 time zone, so **every stored timestamp is UTC**. It is stored in UTC and
-converted only when displayed: `to_bogota` (PDF) and the Jinja filter `bogota`
-(`format_bogota`, on screens). `utc_now()` gives the time as it is stored.
+converted only when displayed: `to_bogota` (PDF) and `format_bogota`. `utc_now()` gives the time as it is stored.
 Business dates (`order_date` and other `DATE` columns) are not converted.
 
 ### `tokens.py` (JWT access tokens, `app/shared/tokens.py`)

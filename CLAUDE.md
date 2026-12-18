@@ -78,10 +78,10 @@ plates is the internal plate-production and point-of-sale app for INGSE
 `README.md`; architecture, schema and request flows in `docs/` (start at
 `docs/README.md`, local-dev gotchas in `docs/LOCAL_DEVELOPMENT.md`).
 
-- `app/web/`: Flask app, one blueprint per domain in `app/web/blueprints/`,
-  Jinja templates.
-- `app/auth/`: login (`login.py`, shared by the Jinja `/login` and
-  `/api/auth`), the users and roles admin, the users JSON API
+- `app/main.py`: the Flask app object (`app.main:app`), JSON only: it
+  registers each domain's `APIBlueprint`, plus `/healthz`; every error
+  answers the JSON error of `app/shared/api.py`.
+- `app/auth/`: login (`login.py`, behind `/api/auth`), the users and roles admin, the users JSON API
   (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
 - `app/production/`: no HTML routes (the order detail is the panel of the
@@ -122,11 +122,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   point of sale (`/orders/new`, `frontend/src/features/orders/`) fills itself
   from a pedido file or a declaration through `/api/order-drafts`; nginx
   answers the old `/ingest` and `/ingest/pdf` with a 301 to it.
-- CSRF: every `method="post"` form and every JS request that changes data
-  must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
-  see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the
-  token and must send `X-Requested-With: XMLHttpRequest` instead; see
-  `docs/WEB.md`, "JSON API (`/api`)".
+- CSRF: every state-changing `/api` request sends `X-Requested-With:
+  XMLHttpRequest` (no CSRF token, no Flask-WTF); see `docs/WEB.md`, "JSON API
+  (`/api`)".
 - OpenAPI contract: `openapi.json` at the repo root, written by
   `python -m app.openapi_export` (`app/openapi_export.py`) from the
   `APIBlueprint`s; any `/api` endpoint or model change must regenerate and
@@ -218,7 +216,7 @@ and `chore/...` for the rest, always in English. PRs target `main`.
 - **Branches.** The factory pushes `factory/<job-id>` branches and opens PRs against `main`; this is the only exception to the branch-name rule above. Merging a PR deploys to production, so the human review is the last line of defence.
 - **PR bodies.** There is no `.github/pull_request_template.md`: write a short English body (`Closes #<n>`, what changed, how it was tested). Never add an AI-attribution link or "Generated with ..." line (see "No AI-attribution links" above).
 - **Worktrees.** Each job works in its own git worktree, a full checkout of the repo at `.worktrees/<job-id>` (gitignored). A tool run from the repo root that doesn't read `.gitignore` sees those copies too; exclude `.worktrees/` in its config. `factory/bin/setup` runs the setup above in the worktree, in the background, when a job enters spec (`setup.status` and `setup.log` in the job folder).
-- **Checking a page.** The `plates-web` container and port 8000 are shared by every checkout, so a job never uses them. Run the app from the worktree on the job's port, against the local Postgres (`docker compose up -d db`): `DB_HOST=127.0.0.1 DB_PORT=5433 POSTGRES_DB=plates POSTGRES_USER=... POSTGRES_PASSWORD=... SECRET_KEY=dev TURNSTILE_BYPASS=1 UPLOADS_DIR="$TMP/plates-uploads-<job-id>" .venv/Scripts/python -m flask --app app.web.app:app run --port <port>` (values from your `.env`). Never point it at the production database. On Windows there is no `lsof`: find the server on your port with `netstat -ano | grep :<port>` and stop that PID only.
+- **Checking a page.** The `plates-web` container and port 8000 are shared by every checkout, so a job never uses them. Run the app from the worktree on the job's port, against the local Postgres (`docker compose up -d db`): `DB_HOST=127.0.0.1 DB_PORT=5433 POSTGRES_DB=plates POSTGRES_USER=... POSTGRES_PASSWORD=... SECRET_KEY=dev TURNSTILE_BYPASS=1 UPLOADS_DIR="$TMP/plates-uploads-<job-id>" .venv/Scripts/python -m flask --app app.main:app run --port <port>` (values from your `.env`). Never point it at the production database. On Windows there is no `lsof`: find the server on your port with `netstat -ano | grep :<port>` and stop that PID only.
 - **Agents.** The factory runs only in Claude Code. The `/factory` skill is `.claude/skills/factory/SKILL.md` and the agents are `.claude/agents/*.md`. Every agent runs in Code Mode: its `tools:` list starts with `REPL, Poll` and then names the tools its REPL may call (`Read`, `Bash`, `Write`, ...). A subagent's REPL can only use the tools in that list, so never cut it down to `REPL, Poll` alone.
 - **Design skills.** UI work follows `docs/FRONTEND.md`, "Design workflow": the `frontend-design` and VectorLab UX skills live in `.claude/skills/` (sources and licenses in `.claude/skills/THIRD_PARTY.md`), the project profile they read is `.ux-profile.md`, and design inspiration comes from the `21st` MCP server (installed per user, not in the repo).
 - **License.** The factory comes from ZazenCodes' software factory v2 (GPLv3, see `factory/LICENSE`).

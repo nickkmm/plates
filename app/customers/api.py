@@ -7,8 +7,8 @@ app/customers/schemas.py. Reading needs customers.manage (admin) or
 orders.capture (point of sale, which picks the customer of an order);
 editing needs customers.manage. Every response is `Cache-Control: no-store`.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): the PATCH must
-send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). See
+The PATCH must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
+defence (app/shared/api.py). See
 docs/WEB.md, "API", "Domain API pattern".
 """
 

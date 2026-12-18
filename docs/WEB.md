@@ -1,20 +1,19 @@
-# Web (`app/web/`)
+# Web API (`app/main.py` and `/api`)
 
 [← back to index](README.md)
 
-Since Phase 1d, `app.py` only creates the `app` object, initializes Sentry
-(if `SENTRY_DSN` is set), registers one blueprint per domain and
-keeps the 2 routes too small to have their own (`/` and
-`/healthz`) — 83 lines in total. The real routes live in the domain
-packages; helpers shared by 2+
-blueprints (`today_iso`, `_options`, `_padded`, etc.) live in
-`app/web/helpers.py`. Storing and
-serving uploaded files (`stored_key`, `send_stored_file`,
+`app/main.py` creates the Flask app object (`app.main:app`, the gunicorn
+target), initializes Sentry (if `SENTRY_DSN` is set), registers each
+domain's JSON `APIBlueprint` and keeps `/healthz`. Flask answers JSON only:
+every other route lives under `/api` in the domain packages, every screen is
+the Next.js front end (`frontend/`) behind the same proxy, and every error,
+an unknown URL included, answers the JSON error of `app/shared/api.py`.
+There is no Jinja, no template, no Flask session and no Flask-WTF. Storing
+and serving uploaded files (`stored_key`, `send_stored_file`,
 `save_photo`, `save_signature_png`) lives in
 `app/shared/uploads.py`, which saves and reads them through
-`app/shared/storage.py`. The `/logout` route and the
-shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
-`api.py` and `login.py`); the per-request access check,
+`app/shared/storage.py`. The shared sign-in code lives in the auth domain,
+`app/auth/` (`api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
 production domain has no HTML routes: its order detail is the panel of the
 Next.js `/production` screen (see [`PRODUCTION.md`](PRODUCTION.md)). The cash
@@ -38,23 +37,20 @@ and `antispam.py`; the form `/declaracion` is the Next.js screen); the
 staff review is the Next.js `/declarations` screen over `/api/declarations`
 (`api.py`). The domain
 also holds the submission and review rules (`service.py`), the PDF
-(`pdf.py`) and the declarations SQL (`repository.py`); the form's templates
-stay in `app/web/templates/` as well.
+(`pdf.py`) and the declarations SQL (`repository.py`).
 
 ## Routes
 
 | Method | Path | Blueprint | What it does | Calls from `core` | Template | Auth |
 |---|---|---|---|---|---|---|
-| GET | `/` | — (Next.js) / `app.py` | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the home dashboard, *Inicio* (`frontend/src/features/dashboard/`, fed by `GET /api/dashboard`), or "Sin permisos" for a user who can open no screen. Flask's `index` is no longer reached through the proxy; on Flask alone it still redirects to `landing_url()`, or responds 403 with `no_permissions.html` | — | (redirect) / `no_permissions.html` | `@authenticated` |
-| GET | `/healthz` | `app.py` | Liveness probe | — | — | open |
+| GET | `/` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the home dashboard, *Inicio* (`frontend/src/features/dashboard/`, fed by `GET /api/dashboard`), or "Sin permisos" for a user who can open no screen. Not a Flask route: Flask alone answers the JSON 404 | — | — | the screen asks for a signed-in user |
+| GET | `/healthz` | `app/main.py` | Liveness probe | — | — | open |
 | GET | `/login` | — (Next.js) | Not a Flask route: the Next.js login screen, sent to `plates-front` by `deploy/nginx/routes/login.conf` (see "Login" below). Flask alone answers 404 | — | — | open |
-| POST | `/logout` | `app/auth/routes.py` | Clears the `access_token` cookie and the session, then redirects to `/api/auth/logout/continue` (POST only: a GET responds 405 and closes nothing) | `login.clear_access_cookie` | (redirect) | open |
 | POST | `/api/auth/login` | `app/auth/api.py` | JSON login: sets the `access_token` and `refresh_token` cookies (see "JSON API (`/api`)") | `login.sign_in`, `login.set_token_cookies` | (JSON) | open |
 | POST | `/api/auth/refresh` | `app/auth/api.py` | Rotates the refresh token and reissues both cookies with the user's current permissions | `refresh_tokens.rotate`, `repository.get_user_by_id` | (JSON) | open (refresh cookie) |
 | POST | `/api/auth/logout` | `app/auth/api.py` | Revokes the refresh token and clears both cookies; 204 | `refresh_tokens.revoke` | — | open |
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
-| GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Jinja only: rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
-| GET | `/api/auth/logout/continue` | `app/auth/api.py` | Jinja only: revokes the refresh cookie's token, clears both cookies and redirects to `/login` | `login.sign_out` | (redirect) | open |
+| GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Kept until the cookie-path task of phase 6 ([`MIGRATION_PLAN.md`](MIGRATION_PLAN.md)): the landing of a non-`/api` request whose access token expired. Rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
 | GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/pos.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
 | GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/duplicates.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
 | GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
@@ -112,14 +108,15 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     but **expired** token redirects (302) to
     `/api/auth/refresh/continue?next=<path>`, which rotates the tokens and
     comes back; anything else (no cookie, a forged or malformed token)
-    redirects to `/login?next=<path>`. `next` is the requested path for
+    redirects to `/login?next=<path>`. Every Flask route but `/healthz` is
+    under `/api` now, so only the JSON 401 is reached; the cookie-path task
+    of phase 6 removes the two redirects. `next` is the requested path for
     GET and HEAD and `/` for any other method, because the redirect turns
     into a GET and a POST-only URL would answer 405.
   - `@authenticated` does the same checks without asking for a permission; only
-    `/` uses it.
+    `/api/dashboard` uses it.
   - `has_permission(code)` returns `True` only if the token's permissions
     hold the code; without a valid token it returns `False` (never fails).
-    Templates use it as `can('...')`.
   - **Behavior change**: a deactivated user, a role change or a role's new
     permissions take effect **within 5 minutes** (the access token's
     lifetime), at the next refresh, instead of on the next request. A role
@@ -133,43 +130,25 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
 - **Login** — `/login` is not a Flask route: it is the Next.js screen
   (`frontend/src/app/(auth)/login/`, `frontend/src/features/auth/`) that
   `plates-proxy` routes to `plates-front` (`deploy/nginx/routes/login.conf`;
-  `/` is routed to Next too, by `shell.conf`, so Flask's `index` is no longer
-  reached through the proxy).
+  `/` is routed to Next too, by `shell.conf`).
   It signs in through `POST /api/auth/login`, then makes a full navigation
   to the safe `next` or to `/`, the home dashboard (*Inicio*); a user already signed in (`/api/auth/me`) is sent there
   at once. Flask alone answers 404 to `/login`. The redirects to it are the
   plain path `/login?next=...` built by `login_url()` in
-  `app/shared/auth.py`. `app/auth/login.py` holds the sign-in code that the
-  Jinja `/logout` and the JSON `/api/auth/*` share: `authenticate`
+  `app/shared/auth.py`. `app/auth/login.py` holds the sign-in code of the
+  JSON `/api/auth/*`: `authenticate`
   queries `users` (via `app/auth/repository/users.py`) on every login;
   `sign_in` also computes the effective permissions and issues a refresh
   token; `refresh` and `sign_out` rotate and revoke one; and
   `set_token_cookies`/`clear_token_cookies` set and clear the two cookies.
-  Jinja
-  `POST /logout` clears the access cookie and the session and ends at
-  `GET /api/auth/logout/continue`, which revokes the refresh token (the
-  browser only sends the refresh cookie to `/api/auth`). The two
-  `continue` endpoints exist only while Jinja pages do (phase 6 of
-  [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md) removes them). The user id
+  The front end signs out through `POST /api/auth/logout`. The user id
   in the access token → `production_orders.created_by`. `AUTH_USERS`/
   `AUTH_ROLES` and the `load_users()`/`load_roles()` functions that parse
   them **are kept** in `login.py`, but only as the code that did the
   historical backfill (`app.schema_migrate`) — live login does not touch
   them.
-- **The Flask session only holds the CSRF token** (Flask-WTF); it stores no
-  user. An old session cookie that still carries `user`, `user_id` or
-  `role` signs nobody in: without an access token the page redirects to
-  `/login`, and the stale session is cleared.
-- **Token freshness on pages that post**: `_nav.html` exposes the seconds
-  left on the access token (`data-token-seconds`, from
-  `current_user().expires_at`) and defines `window.platesEnsureFreshToken()`:
-  with fewer than 30 seconds left it calls `POST /api/auth/refresh`
-  (`X-Requested-With: XMLHttpRequest`, `credentials: "same-origin"`) and,
-  on 200, resets the deadline to 300 seconds; it always resolves. A
-  `submit` listener on the document waits for it before sending any
-  `form[method=post]` of the page (except the logout form), so a form filled
-  in over more than 5 minutes is not lost. If the refresh fails the submission goes ahead
-  and the server's redirect to `/login` applies.
+- **No Flask session**: nothing is stored in a session cookie; the user
+  travels only in the access token.
 - **User administration**: administrators (permission
   `users.manage`) create users, assign them roles, activate or
   deactivate them and change their password in `/users` (the Next.js screen,
@@ -194,79 +173,40 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
   (`validate_role`, `validate_role_delete`), each change applies within
   5 minutes, at the next refresh of the users with the role, and creating, editing or deleting
   a role leaves a line in the log (who and the internal role name).
-- **Navigation**: `app/web/navigation.py::NAV_ITEMS` is the ordered list of
-  tabs (endpoint, label, permission, active endpoints). The `app.py` context
-  processor exposes `nav_items` (only those the user can
-  open) and `can`; `_nav.html` iterates over them. Later tasks add
-  their tabs to that list.
-- `landing_url()`: the first entry of `NAV_ITEMS` the user can open. Behind
-  the proxy a login without `?next=` lands on Next's *Inicio*, so this is the
-  first screen after it (`LANDING_ORDER` in
-  `frontend/src/features/shell/nav.ts`, the same order) and where Flask's own
-  `/` redirects when it runs without the proxy. If they have none, that
-  `/` responds **403** with `no_permissions.html` ("Tu usuario no tiene
-  permisos asignados. Pide a un administrador que te asigne un rol." ("Your user has no permissions assigned. Ask an administrator to assign you a role."), with
-  the Salir ("Log out") button), with no redirect loop.
-- Session signed with `SECRET_KEY` (mandatory, no default), cookie
-  `HTTPONLY` + `SAMESITE=Lax` + `SECURE` conditioned on `COOKIE_SECURE`,
-  lasting the browser session; it only carries the CSRF token.
-- CSRF protection across the whole app (Flask-WTF `CSRFProtect`): every POST carries
-  the session token; without it the response is 400 with `csrf_error.html`. See
-  "CSRF protection".
-- Every 404 (an unknown URL or an `abort(404)`) answers `not_found.html` with
-  status 404 and `Cache-Control: no-store`. Under `/api/` it answers the
-  JSON error `not_found` instead (see "JSON API (`/api`)").
+- **Navigation**: the Next.js shell builds the nav from the permissions of
+  `GET /api/auth/me` (`frontend/src/features/shell/nav.ts`), and
+  `LANDING_ORDER` there is the one source of the first screen after
+  *Inicio*.
+- `SECRET_KEY` (mandatory, no default) signs no session: it signs the
+  public declaration form's anti-spam token
+  (`app/declarations/submission.py`).
+- Every error, under `/api` or not (an unknown URL, an `abort(404)`, a 405),
+  answers the JSON error with `Cache-Control: no-store` (see "JSON API
+  (`/api`)").
 - Anti open-redirect guard on the login's `?next=`: only relative paths of the
   same origin.
 
 ## CSRF protection
 
-`app/web/csrf.py` creates Flask-WTF's `CSRFProtect` and `app.py` activates it
-with `csrf.init_app(app)` for the **whole app**: any POST, PUT, PATCH or
-DELETE without a valid token is rejected with **400** before the
-route runs, so nothing changes.
-
-- Every new form with `method="post"` starts with:
-
-  ```html
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  ```
-
-- Every JS request of a Jinja page that changes data sends the token in the
-  `X-CSRFToken` header, read from the form's hidden input.
-- A missing or invalid token shows `csrf_error.html` with status 400:
-  "La sesión expiró, recarga la página e intenta de nuevo." ("The session expired, reload the page and try again.") and a link to
-  `/`. It is a standalone page,
-  with no `_nav.html` and no database queries, with `Cache-Control: no-store`.
-- `WTF_CSRF_TIME_LIMIT=None`: the token has no expiry of its own, it lasts
-  as long as the session, which is the browser session for staff and
-  anonymous visitors alike.
-- `/logout` is POST only: no route changes data with a GET.
-- The JSON API blueprint (`app/auth/api.py`) is exempt from the token
-  (`csrf.exempt(auth_api_bp)` in `app.py`): every POST, PUT, PATCH or DELETE
-  under `/api/` must send `X-Requested-With: XMLHttpRequest` instead, which a
-  cross-site form cannot set (see "JSON API (`/api`)"). The Jinja routes keep
-  the token.
-- Tests: the `client` fixture in `tests/web/conftest.py` (and `_fresh_client`
-  in `tests/web/test_users.py`) turns CSRF off (`WTF_CSRF_ENABLED=False`) only
-  for those tests and restores the value at the end;
-  `tests/web/test_csrf.py` tests it turned on, including a walk through
-  `app/web/templates/*.html` that requires `csrf_token()` in every POST form.
+Every state-changing `/api` request (POST, PUT, PATCH or DELETE) carries
+`X-Requested-With: XMLHttpRequest`, which a cross-site form cannot set; the
+`SameSite=Lax` token cookies are the other half. See "JSON API (`/api`)".
+There is no Flask-WTF, no CSRF token and no Flask session.
 
 ## JSON API (`/api`)
 
 The JSON API lives under `/api`. Its shared plumbing is `app/shared/api.py`
-(`init_api(app)`, called from `app.py`); the auth endpoints are the
+(`init_api(app)`, called from `app/main.py`); the auth endpoints are the
 `auth_api` blueprint in `app/auth/api.py`, a flask-openapi3 `APIBlueprint`
 registered with `app.register_api`, with their Pydantic models in
 `app/auth/schemas.py`. The four JSON endpoints are in the OpenAPI contract
-(see "API"); the two Jinja-only `/continue` endpoints are registered with
-`doc_ui=False` and stay out of it. It uses the JWT access tokens of
+(see "API"); `/api/auth/refresh/continue` is registered with
+`doc_ui=False` and stays out of it. It uses the JWT access tokens of
 `app/shared/tokens.py` and the refresh tokens of `app/auth/refresh_tokens.py`
-(see [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Decisions"). It never touches
-the Flask session. The Jinja pages share the same cookies: the Next.js
-`/login` screen sets them through this endpoint, and every page reads the
-access token (see "Roles and permissions"). The customers endpoints
+(see [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Decisions"). There is no
+Flask session: the Next.js `/login` screen sets the cookies through this
+endpoint, and every API request reads the access token (see "Roles and
+permissions"). The customers endpoints
 (`app/customers/api.py`) follow the same plumbing; they are listed under
 "API", "Domain API pattern".
 
@@ -276,8 +216,7 @@ access token (see "Roles and permissions"). The customers endpoints
 | POST | `/api/auth/refresh` | — (reads the `refresh_token` cookie) | **200** with the login body, built from the user's **current** roles and permissions, and both cookies reissued (the refresh token is rotated); **401** `not_authenticated` and both cookies cleared for a missing cookie, an unknown, expired or reused token (reuse revokes the whole family) or a user who no longer exists or is inactive (all their refresh tokens are revoked) |
 | POST | `/api/auth/logout` | — | **204**, empty body: revokes the `refresh_token` cookie's token if there is one (an unknown one is a no-op) and clears both cookies. Needs no access token |
 | GET | `/api/auth/me` | — (reads the `access_token` cookie) | **200** `{"user": {"id", "username"}, "permissions": [...]}` from the token's claims, with no database read (so no roles: the token carries none); **401** `not_authenticated` for a missing, invalid or expired token |
-| GET | `/api/auth/refresh/continue?next=<path>` | — (reads the `refresh_token` cookie) | Jinja only. **302** to `next` (or to `/` when `next` fails `is_safe_next`) with both cookies reissued; without a refresh cookie, or when the refresh fails, **302** to `/login?next=<next>` (the `next` only when it is safe) with both cookies cleared. Never redirects off-site |
-| GET | `/api/auth/logout/continue` | — (reads the `refresh_token` cookie) | Jinja only. **302** to `/login`: revokes the refresh cookie's token if there is one and clears both cookies |
+| GET | `/api/auth/refresh/continue?next=<path>` | — (reads the `refresh_token` cookie) | Kept until the cookie-path task. **302** to `next` (or to `/` when `next` fails `is_safe_next`) with both cookies reissued; without a refresh cookie, or when the refresh fails, **302** to `/login?next=<next>` (the `next` only when it is safe) with both cookies cleared. Never redirects off-site |
 
 Every `/api/auth` response carries `Cache-Control: no-store`.
 
@@ -289,10 +228,10 @@ right away with the same name, path and attributes):
 | `access_token` | the JWT (`issue_access_token`, claims `sub`, `username`, `perms`, `iat`, `exp`); the JWT itself expires after `ACCESS_TOKEN_LIFETIME` (5 minutes, its `exp`) | `HttpOnly`, `SameSite=Lax`, `Max-Age=2592000` (`REFRESH_TOKEN_LIFETIME`, so a page still receives an expired token and can tell a refresh may work), `Path=/` |
 | `refresh_token` | the raw opaque refresh token (only its hash is stored) | `HttpOnly`, `SameSite=Lax`, `Max-Age=2592000` (`REFRESH_TOKEN_LIFETIME`), `Path=/api/auth` (logout must receive it to revoke it) |
 
-Both carry `Secure` when `COOKIE_SECURE` is on, the same flag as the session
-cookie (`app.py` reads it once into `app.config["COOKIE_SECURE"]`).
+Both carry `Secure` when `COOKIE_SECURE` is on (`app/main.py` reads it once
+into `app.config["COOKIE_SECURE"]`).
 
-**Errors.** Every error under `/api/` answers JSON, never HTML or the
+**Errors.** Every error, under `/api/` or not, answers JSON, never HTML or the
 `abort()` description: `{"error": {"code": "...", "message": "..."}}`, with a
 fixed English `code`, a Spanish `message` and `Cache-Control: no-store`
 (`error_response` and the `ErrorDetail`/`ErrorResponse` models). The HTTP
@@ -310,21 +249,19 @@ exception logging and Sentry still see the error). The endpoints add
 `unavailable` (503), `invalid_form_token` and
 `turnstile_failed` (400) of the public declaration form, and
 the users API's 409s: `username_exists`, `cannot_deactivate_self`,
-`cannot_remove_own_admin` and `last_active_admin`. Outside
-`/api/` every error keeps its usual response (the 404 page, the CSRF page,
-Werkzeug's defaults).
+`cannot_remove_own_admin` and `last_active_admin`. Outside `/api/` (an
+unknown URL, `/` on Flask alone, the retired `POST /logout`) the same JSON
+error answers too.
 
 **`X-Requested-With`.** Every POST, PUT, PATCH or DELETE under `/api/`
 (login, refresh and logout included) without `X-Requested-With:
 XMLHttpRequest` answers **403** `missing_requested_with` before the view
 runs. A cross-site form can't set that header, so together with
-`SameSite=Lax` (no cookie on a cross-site POST) it replaces the Flask-WTF
-token, from which the API blueprint is exempt (see "CSRF protection"). GET
-is not checked. With `Lax`, a cross-site link does carry the cookies to the
-two Jinja-only GET endpoints: `/api/auth/refresh/continue` only rotates the
-tokens and redirects on-site, and `/api/auth/logout/continue` can sign the
-user out (nothing worse), the accepted cost of staying signed in from
-external links.
+`SameSite=Lax` (no cookie on a cross-site POST) it is the API's CSRF defence
+(see "CSRF protection"). GET is not checked. With `Lax`, a cross-site link
+does carry the cookies to the GET `/api/auth/refresh/continue`, which only
+rotates the tokens and redirects on-site, the accepted cost of staying signed
+in from external links.
 
 **Revocation.** In the users API (`app/auth/users_api.py`, behind `/users`), changing a
 user's set of roles, deactivating them or resetting their password revokes
@@ -339,17 +276,15 @@ revokes the same way: `PATCH /api/users/{user_id}` when the set of roles
 changes or the user is deactivated, and `PUT /api/users/{user_id}/password`
 always; a PATCH that leaves both unchanged revokes nothing.
 
-Tests: `tests/api/` (its `client` fixture keeps CSRF on, to prove the
-exemption).
+Tests: `tests/api/`.
 
 ## API
 
-`app` (`app/web/app.py`) is a flask-openapi3 `OpenAPI` app titled "plates
+`app` (`app/main.py`) is a flask-openapi3 `OpenAPI` app titled "plates
 API". Every JSON endpoint lives on an `APIBlueprint`, so its path, Pydantic
 models and responses end up in the contract `openapi.json` at the repo root.
-The Jinja blueprints stay plain Flask blueprints and `/` and `/healthz` are
-registered with `doc_ui=False`, so neither they nor `/static` are in the
-contract. flask-openapi3's default `422` validation response is removed
+`/healthz` and `/api/auth/refresh/continue` are registered with
+`doc_ui=False`, so neither they nor `/static` are in the contract. flask-openapi3's default `422` validation response is removed
 from the contract, since no view uses its request validation and the app
 never answers 422.
 
@@ -401,14 +336,13 @@ for the next domain.
 - **Files.** `app/<domain>/api.py` holds the `APIBlueprint`
   (`APIBlueprint("customers_api", __name__, url_prefix="/api/customers",
   abp_tags=[Tag(name="customers")])`), `schemas.py` its Pydantic request,
-  response, query and path models, and `service.py` the business rules, shared
-  with the domain's Jinja routes while they exist, so both answer the same way
+  response, query and path models, and `service.py` the business rules
   (`app/customers/service.py` is the one home of the customer edit rules:
   `PATCH /api/customers/<id>` calls `update_customer`, and `create_order`
   uses `apply_type_rules`). The routes stay thin: read the input, call the
   service, turn its exceptions into error responses, return a schema.
-- **Registration** in `app/web/app.py`: `csrf.exempt(customers_api_bp)` and
-  `app.register_api(customers_api_bp)`, next to `auth_api`.
+- **Registration** in `app/main.py`: `app.register_api(customers_api_bp)`,
+  next to `auth_api`.
 - **Permissions.** `@permission_required` under the route decorator. Reads
   accept every permission whose screens need the data
   (`"customers.manage", "orders.capture"`: the point of sale reads customers
@@ -777,13 +711,14 @@ no doc route is registered, so `/api/docs` (and everything under it) is the
 
 ## Public routes
 
-Only these routes respond without an access token: `/logout`, `/healthz`
+Only these routes respond without an access token: `/healthz`
 (plus `/static`), the public declaration form's JSON API
 (`/api/public/declaration-form` and `/api/public/declarations`), the JSON auth routes `/api/auth/login`,
 `/api/auth/refresh` and `/api/auth/logout` (`/api/auth/me` answers 401
-without an access token), and the Jinja-only `/api/auth/refresh/continue`
-and `/api/auth/logout/continue` (without a refresh cookie they only clear
-the cookies and redirect to `/login`). The allowlist test in `tests/web/` walks
+without an access token), and `/api/auth/refresh/continue` (without a
+refresh cookie it only clears the cookies and redirects to `/login`; the
+cookie-path task removes it). The allowlist test
+`tests/api/test_public_routes.py` walks
 `app.url_map` and fails if any other route answers 200 to an
 anonymous request; adding a public route requires editing its list on purpose.
 The login page `/login` and the declaration form `/declaracion` are public
@@ -791,7 +726,7 @@ too, but they are Next.js screens behind the proxy, not Flask routes.
 
 `/api/public` switches itself off: without Turnstile keys
 (nor `TURNSTILE_BYPASS`) it responds 503, so production exposes nothing until the owner configures
-Cloudflare. `app.py` sets `MAX_CONTENT_LENGTH` to 12 MB for the whole app (the
+Cloudflare. `app/main.py` sets `MAX_CONTENT_LENGTH` to 12 MB for the whole app (the
 pedidos of `POST /api/order-drafts` need it); `POST /api/public/declarations` raises it to
 40 MB for the photos, and a larger body gets the 413 `payload_too_large`.
 
@@ -871,18 +806,6 @@ cards are removed; the server reads those that arrive, in numeric order. A
 submission with more than `MAX_CARDS` distinct indices is rejected (400, before building anything or saving files),
 and so is one without any card. A non-numeric quantity
 is converted to 0 so that validation rejects it.
-
-## Templates
-
-There is no shared `base.html` — each page is an independent HTML
-document that includes `_nav.html` and duplicates its own `<style>`.
-
-| Template | What it renders |
-|---|---|
-| `_nav.html` | Shared nav: iterates over `nav_items` (the `NAV_ITEMS` entries the user can open, see `app/web/navigation.py`) and ends with the Salir (Log out) button, which also removes the Next point of sale's draft (`orders.draft` in `localStorage`, customer data) from the browser. |
-| `no_permissions.html` | 403 page for `/` when the user's role has no permission at all: includes `_nav.html` (only Salir remains) and the text "Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol." |
-| `csrf_error.html` | 400 page for a missing or invalid CSRF token (no nav, no login): "La sesión expiró, recarga la página e intenta de nuevo." and a link to `/`. See "CSRF protection". |
-| `not_found.html` | 404 page for unknown URLs and `abort(404)` (no nav, no login, no database): "La página que buscas no existe o ya no está disponible." and a "Volver al inicio" link to `/`, or to `/declaracion` for a visitor without a session under `/declaracion/...`. It never shows the URL or the `abort()` message. |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
 

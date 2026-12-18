@@ -330,9 +330,9 @@ around every signed-in Next page.
   `legacy` flags (`isLegacyHref`).
 - **Landing:** every sign-in without `next` lands on `/`, which is *Inicio*
   (below), or "Sin permisos" for a user who can open no screen. The file also
-  holds `LANDING_ORDER`, which mirrors `NAV_ITEMS` in
-  `app/web/navigation.py`: the first screen after *Inicio* (`landingItem`),
-  linked from it when it has no block for the user.
+  holds `LANDING_ORDER`, the one source of the landing order: the first
+  screen after *Inicio* (`landingItem`), linked from it when it has no block
+  for the user.
 - **Top bar** (`ink-800` with light text in both themes, the
   `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
@@ -425,7 +425,7 @@ longest matching entry, so *Pedidos* stays off).
   a draft of another user, of another version or unreadable is deleted
   without being shown. It also keeps its source: none, a file, or a
   declaration with its id and exempt plates. It is removed by a save, by *Descartar borrador* and
-  by logging out (here and in the Jinja pages, `_nav.html`) and loading another source, through
+  by logging out and loading another source, through
   `lib/order-draft-storage.ts`; its event drops a pending write, which would
   bring the draft back. An expired session keeps it. Raise `DRAFT_VERSION`
   when the shape changes.
@@ -1051,10 +1051,8 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
 - The e2e spec stubs the domain API with an in-memory store, so a save
   surviving a reload is tested without a backend; the redirect lives in
   `next.config.ts` for the same reason (it works under `next dev`).
-- Moving a screen also means: its `nav.ts` entry to `legacy: false`, a
-  literal path in `app/web/navigation.py` (`nav_url()`), an nginx route file,
-  repointing every Jinja `url_for` to the old routes, and deleting the
-  template, the blueprint and their tests.
+- Moving a screen also means: its `nav.ts` entry to `legacy: false` and an
+  nginx route file (no Flask route or Jinja is left to touch).
 
 ### Prices (`/prices`)
 

@@ -12,10 +12,9 @@ their permissions; custom roles can change both and, with no users, be
 deleted. An unknown permission code is an error, not dropped. Changing a role's permission set revokes the refresh tokens of
 every user holding it (app/auth/refresh_tokens.py) in that same transaction.
 
-Needs users.manage. Every response is `Cache-Control: no-store`. The
-blueprints are exempt from Flask-WTF CSRF (app/web/app.py), like the users
-API: POST, PATCH and DELETE must send `X-Requested-With: XMLHttpRequest`
-instead (app/shared/api.py). See docs/WEB.md, "API", "Roles endpoints".
+Needs users.manage. Every response is `Cache-Control: no-store`. Like the
+users API, POST, PATCH and DELETE must send `X-Requested-With:
+XMLHttpRequest`, the API's CSRF defence (app/shared/api.py). See docs/WEB.md, "API", "Roles endpoints".
 """
 
 from __future__ import annotations

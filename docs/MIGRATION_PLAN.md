@@ -5,7 +5,7 @@ Status: **proposal**, not started. Nothing in this document is implemented yet.
 ## Goals
 
 1. **Stateless authentication with JWT.** Today the app keeps a Flask
-   signed-cookie session (`app/web/auth.py`) and reloads the user's roles and
+   signed-cookie session (the old `auth.py` of the Jinja web package) and reloads the user's roles and
    permissions from the database on every request.
 2. **Separate front end and back end.** Flask becomes a JSON-only REST API;
    the screens move to a Next.js app.
@@ -332,6 +332,13 @@ different set of files.
 Remove Jinja templates, `navigation.py`, Flask-WTF, the session
 configuration and any HTML-only helper. Narrow the `access_token` cookie's
 path from `/` to `/api`.
+
+The first half is done (#168): the Jinja web package is gone, the Flask app is
+`app/main.py` (JSON only, every error included), and Flask-WTF, the session,
+the Jinja `POST /logout` and `/api/auth/logout/continue` are removed. The
+cookie-path half is the next task: it also removes
+`/api/auth/refresh/continue` and the non-`/api` redirect branch of
+`app/shared/auth.py`.
 
 ### Phase 7: customer portal (new feature)
 

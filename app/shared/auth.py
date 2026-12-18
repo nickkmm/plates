@@ -23,7 +23,7 @@ from functools import wraps
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
-from flask import abort, g, redirect, request, session, url_for
+from flask import abort, g, redirect, request, url_for
 from werkzeug.wrappers import Response
 
 from app.shared.api import http_error_response, is_api_request
@@ -117,9 +117,6 @@ def _refuse() -> Response:
     _load()
     if g.access_token_expired:
         return redirect(url_for("auth_api.refresh_continue", next=_next_target()))
-    # A session cookie from before the token login may still carry `user`;
-    # it means nothing now, so drop it with the redirect.
-    session.clear()
     return redirect(login_url(_next_target()))
 
 

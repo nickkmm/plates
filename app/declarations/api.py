@@ -19,9 +19,9 @@ linked to a production order. Anything else answers the same 404 not_found as
 an unknown declaration, so production staff can't probe which declarations
 exist. They are GET, so a plain link works (no X-Requested-With).
 
-Every response is `Cache-Control: no-store`. The blueprint is exempt from
-Flask-WTF CSRF (app/web/app.py): the PATCH must send `X-Requested-With:
-XMLHttpRequest` instead (app/shared/api.py). See docs/WEB.md, "API",
+Every response is `Cache-Control: no-store`. The PATCH must send
+`X-Requested-With: XMLHttpRequest`, the API's CSRF defence
+(app/shared/api.py). See docs/WEB.md, "API",
 "Declaration review endpoints" and "Declaration file endpoints".
 """
 

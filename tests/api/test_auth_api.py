@@ -10,8 +10,7 @@ The contract under test:
   reuse and reloads the user's current permissions; logout revokes it.
 - (Role changes, deactivations and password resets through /api/users
   revoke the user's refresh tokens: see tests/api/test_users_api.py.)
-- Every error under /api/ is JSON; every POST needs X-Requested-With; the
-  API is exempt from Flask-WTF CSRF (the client fixture keeps it on).
+- Every error is JSON; every POST under /api/ needs X-Requested-With.
 
 Needs a real Postgres connection (`clean_db`/`db_conn`).
 """
@@ -29,9 +28,9 @@ import jwt
 
 from app.auth import repository
 from app.auth.permissions import PERMISSION_CODES
+from app.main import app as flask_app
 from app.shared.timezones import utc_now
 from app.shared.tokens import issue_access_token
-from app.web.app import app as flask_app
 from tests.api._helpers import api_login, api_post
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
 
@@ -151,13 +150,6 @@ class TestLogin:
         resp = client.get("/api/auth/login")
         _assert_error(resp, 405, "method_not_allowed")
         assert "POST" in resp.headers["Allow"]
-
-    def test_csrf_stays_on_but_the_api_is_exempt(self, client, clean_db):
-        assert flask_app.config["WTF_CSRF_ENABLED"]
-        assert api_login(client, TEST_USERNAME, TEST_PASSWORD).status_code == 200
-        resp = client.post("/logout")
-        assert resp.status_code == 400
-        assert "csrf" not in resp.content_type and "text/html" in resp.content_type
 
 
 class TestSecureFlag:
@@ -291,11 +283,6 @@ class TestApiErrors:
         resp = client.get("/api/nope")
         _assert_error(resp, 404, "not_found")
         assert resp.headers["Cache-Control"] == "no-store"
-
-    def test_unknown_url_elsewhere_is_still_the_html_page(self, client):
-        resp = client.get("/no-existe")
-        assert resp.status_code == 404
-        assert "Página no encontrada" in resp.get_data(as_text=True)
 
     def test_unknown_api_post_needs_the_header_first(self, client):
         _assert_error(client.post("/api/nope"), 403, "missing_requested_with")
