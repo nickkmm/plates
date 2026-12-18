@@ -162,7 +162,9 @@ describe("Inicio", () => {
     mockApi(ADMIN);
     renderHome();
 
-    expect(await screen.findByRole("link", { name: /Posibles duplicados/ })).not.toHaveAttribute("data-router");
+    const duplicates = await screen.findByRole("link", { name: /Posibles duplicados/ });
+    expect(duplicates).toHaveAttribute("href", "/orders/duplicates");
+    expect(duplicates).toHaveAttribute("data-router");
     expect(screen.getByRole("link", { name: /guardó el pedido 4127/ })).toHaveAttribute("data-router");
     expect(screen.getByRole("link", { name: /Lámina PÚBLICO baja: 18/ })).toHaveAttribute("data-router");
     expect(screen.getByRole("link", { name: "Ver vencidas" })).toHaveAttribute("href", "/production?overdue=true");

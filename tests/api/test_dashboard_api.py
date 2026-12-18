@@ -303,7 +303,7 @@ class TestAttentionAndBlanks:
         unset = {"category": None, "available": None}
         assert _get(admin)["attention"] == [
             {"kind": "declarations_to_review", "count": 2, "href": "/declarations", **unset},
-            {"kind": "possible_duplicates", "count": 1, "href": "/review", **unset},
+            {"kind": "possible_duplicates", "count": 1, "href": "/orders/duplicates", **unset},
         ]
 
     def test_a_category_is_low_only_strictly_under_its_threshold(self, admin, db_conn):

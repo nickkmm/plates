@@ -18,7 +18,7 @@ export const DASHBOARD = {
   attention: [
     { kind: "overdue_deliveries", count: 2, href: "/production?overdue=true", category: null, available: null },
     { kind: "declarations_to_review", count: 1, href: "/declarations", category: null, available: null },
-    { kind: "possible_duplicates", count: 4, href: "/review", category: null, available: null },
+    { kind: "possible_duplicates", count: 4, href: "/orders/duplicates", category: null, available: null },
     { kind: "low_blanks", count: null, href: "/inventory", category: "PÚBLICO", available: 18 },
   ],
   blanks: [

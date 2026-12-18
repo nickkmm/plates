@@ -1,12 +1,12 @@
 """Cross-cutting role-based access tests -- deliberately NOT bucketed into
 a single blueprint file like the other tests/web/test_*.py files above.
 TestProduccionRole and TestPuntoVentaRole each assert one role's access
-across MULTIPLE blueprints at once (records/ingest/review/inventory) in
+across MULTIPLE blueprints at once (records/ingest/plates/inventory) in
 the same test class, so a single-blueprint destination would be wrong
 for them -- they get their own file instead.
 
 Needs both an authenticated client and a real Postgres connection
-(`db_conn`/`clean_db`) -- see tests/web/test_review.py's module
+(`db_conn`/`clean_db`) -- see tests/web/_helpers.py's module
 docstring for the full separate-connection-per-checkout caveat."""
 
 from __future__ import annotations
@@ -94,12 +94,12 @@ class TestProduccionRole:
         resp = produccion_client.get("/ingest/pdf")
         assert resp.status_code == 403
 
-    def test_review_is_forbidden(self, produccion_client):
-        resp = produccion_client.get("/review")
+    def test_duplicates_review_is_forbidden(self, produccion_client):
+        resp = produccion_client.get("/api/plates?possible_duplicate=true")
         assert resp.status_code == 403
 
-    def test_review_update_is_forbidden(self, produccion_client):
-        resp = produccion_client.post("/review/update", data={})
+    def test_duplicates_review_edit_is_forbidden(self, produccion_client):
+        resp = produccion_client.patch("/api/plates/1", json={}, headers=XHR)
         assert resp.status_code == 403
 
     def test_inventory_is_forbidden(self, produccion_client):
@@ -125,7 +125,7 @@ class TestProduccionRole:
         resp = produccion_client.get("/records/search-pdf")
         html = resp.data.decode()
         assert 'href="/ingest"' not in html
-        assert 'href="/review"' not in html
+        assert 'href="/orders/duplicates"' not in html
         assert 'href="/inventory"' not in html
         assert 'href="/prices"' not in html
         assert 'href="/customers"' not in html
@@ -136,7 +136,7 @@ class TestProduccionRole:
         """The existing admin-role fixture must still get through everywhere
         -- the role gate must not accidentally narrow full access."""
         assert authenticated_client.get("/ingest").status_code == 200
-        assert authenticated_client.get("/review").status_code == 200
+        assert authenticated_client.get("/api/plates?possible_duplicate=true").status_code == 200
         assert authenticated_client.get("/api/inventory").status_code == 200
         assert authenticated_client.get("/records/search-pdf").status_code == 200
 
@@ -159,7 +159,7 @@ class TestPuntoVentaRole:
         resp = punto_venta_client.get("/ingest")
         html = resp.data.decode()
         assert 'href="/ingest"' in html
-        assert 'href="/review"' not in html
+        assert 'href="/orders/duplicates"' not in html
         assert 'href="/inventory"' not in html
         assert 'href="/prices"' not in html
         assert 'href="/customers"' not in html
@@ -196,8 +196,8 @@ class TestPuntoVentaRole:
         })
         assert resp.status_code == 302
 
-    def test_review_is_forbidden(self, punto_venta_client):
-        assert punto_venta_client.get("/review").status_code == 403
+    def test_duplicates_review_is_forbidden(self, punto_venta_client):
+        assert punto_venta_client.get("/api/plates?possible_duplicate=true").status_code == 403
 
     def test_inventory_is_forbidden(self, punto_venta_client):
         assert punto_venta_client.get("/api/inventory").status_code == 403
@@ -215,6 +215,21 @@ class TestPuntoVentaRole:
         assert resp.status_code == 200
         assert b"7002" in resp.data
 
+
+
+class TestDuplicatesNav:
+    """/orders/duplicates (the Next.js review) is in the menu only with
+    duplicates.review."""
+
+    def test_nav_link_shown_with_the_permission(self, authenticated_client, clean_db):
+        html = authenticated_client.get("/records/search-pdf").data.decode()
+        assert 'href="/orders/duplicates"' in html and ">Revisión</a>" in html
+
+    def test_nav_link_hidden_without_it(self, produccion_client):
+        assert 'href="/orders/duplicates"' not in produccion_client.get("/records/search-pdf").data.decode()
+
+    def test_the_flask_screen_is_gone(self, authenticated_client, clean_db):
+        assert authenticated_client.get("/review").status_code == 404
 
 
 class TestDeclarationsNav:

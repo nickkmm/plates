@@ -2,8 +2,7 @@
 as possible duplicates with the ones they collide with, and the edit, review
 mark and deletion of a plate.
 
-Routes stay thin: read the query or body, call app/orders/service.py (the same
-update_plate, mark_plate and delete_plate the Jinja /review runs), return a
+Routes stay thin: read the query or body, call app/orders/service.py, return a
 schema from app/orders/schemas.py. Every endpoint needs duplicates.review and
 every response is `Cache-Control: no-store`. The PATCH and DELETE must send
 `X-Requested-With: XMLHttpRequest` (app/shared/api.py).
