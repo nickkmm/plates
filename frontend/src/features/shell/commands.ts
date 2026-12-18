@@ -1,9 +1,8 @@
-// What the command palette can open: an href, a full page load when legacy.
+// What the command palette can open: an href, through the Next router.
 export type Command = {
   id: string;
   label: string;
   href: string;
-  legacy?: boolean;
   keywords?: string[];
 };
 

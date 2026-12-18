@@ -14,16 +14,13 @@ import {
 } from "lucide-react";
 
 // The shell's only navigation config: the sidebar, the palette's "Ir a" group,
-// the first screen after Inicio and every AppLink read it. While legacy is
-// true, href is today's Flask URL and the entry is a plain <a> (a full page
-// load), never next/link; a screen task flips its own entry when the screen
-// moves to Next.
+// the first screen after Inicio and every AppLink read it. Every entry is a
+// Next screen, opened through next/link.
 export type NavEntry = {
   id: string;
   label: string;
   href: string;
   icon: LucideIcon;
-  legacy: boolean;
   /** What the entry's count counts ("por revisar"), for entries that show one. */
   countLabel?: string;
 };
@@ -34,41 +31,41 @@ export type NavGroup = { id: string; label: string; items: readonly NavItem[] };
 
 // The home screen: above the groups, with no permission of its own. Whoever can
 // open at least one entry below sees it.
-export const HOME_ITEM: NavEntry = { id: "home", label: "Inicio", href: "/", icon: HouseIcon, legacy: false };
+export const HOME_ITEM: NavEntry = { id: "home", label: "Inicio", href: "/", icon: HouseIcon };
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: "sales",
     label: "Ventas",
     items: [
-      { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon, legacy: false },
-      { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon, legacy: false },
-      { id: "review", label: "Revisión", href: "/orders/duplicates", permission: "duplicates.review", icon: CopyCheckIcon, legacy: false },
-      { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: false },
+      { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon },
+      { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon },
+      { id: "review", label: "Revisión", href: "/orders/duplicates", permission: "duplicates.review", icon: CopyCheckIcon },
+      { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon },
     ],
   },
   {
     id: "production",
     label: "Producción",
     items: [
-      { id: "production", label: "Tablero", href: "/production", permission: "production.view", icon: SquareKanbanIcon, legacy: false },
-      { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon, legacy: false },
+      { id: "production", label: "Tablero", href: "/production", permission: "production.view", icon: SquareKanbanIcon },
+      { id: "inventory", label: "Inventario", href: "/inventory", permission: "inventory.manage", icon: BoxesIcon },
     ],
   },
   {
     id: "declarations",
     label: "Declaraciones",
     items: [
-      { id: "declarations", label: "Declaraciones", href: "/declarations", permission: "declarations.review", icon: FileSignatureIcon, legacy: false, countLabel: "por revisar" },
+      { id: "declarations", label: "Declaraciones", href: "/declarations", permission: "declarations.review", icon: FileSignatureIcon, countLabel: "por revisar" },
     ],
   },
   {
     id: "admin",
     label: "Administración",
     items: [
-      { id: "prices", label: "Precios", href: "/prices", permission: "pricing.manage", icon: TagsIcon, legacy: false },
-      { id: "cash-summary", label: "Cuadre de caja", href: "/cash-summary", permission: "cash_summary.view", icon: CalculatorIcon, legacy: false },
-      { id: "users", label: "Usuarios", href: "/users", permission: "users.manage", icon: UserCogIcon, legacy: false },
+      { id: "prices", label: "Precios", href: "/prices", permission: "pricing.manage", icon: TagsIcon },
+      { id: "cash-summary", label: "Cuadre de caja", href: "/cash-summary", permission: "cash_summary.view", icon: CalculatorIcon },
+      { id: "users", label: "Usuarios", href: "/users", permission: "users.manage", icon: UserCogIcon },
     ],
   },
 ];
@@ -129,9 +126,9 @@ export function activeNavEntry(
 
 /**
  * True when an href (its query or hash included) must be a full page load: it
- * is under a legacy entry, or under none, so Next may not serve it.
+ * is under no entry, so it may not be a Next screen (an /api download).
  */
-export function isLegacyHref(href: string): boolean {
+export function isFullPageHref(href: string): boolean {
   const pathname = href.split(/[?#]/)[0];
-  return activeNavEntry(pathname)?.legacy ?? true;
+  return activeNavEntry(pathname) === null;
 }
