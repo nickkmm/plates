@@ -311,12 +311,16 @@ different set of files.
   URL (a few minutes).
 - Stored file names (already random, see `uploads.py`) become the object
   keys, so no database row changes.
-- A one-off script copies the existing `/srv/uploads` files to the bucket
-  and verifies every key referenced in the database exists there, the
+- **Done:** a one-off command, `app/copy_uploads_to_bucket.py` (run inside
+  `web`), copies the existing `/srv/uploads` files to the bucket and
+  verifies every key referenced in the database exists there, the
   delivery signatures' `order_deliveries.signature_key` (voided rows
   included) among them.
-- MinIO runs as a `plates-minio` container on the `internal` network only
-  (never exposed to the internet), with its data in a Docker volume.
+- **Done:** the bucket server runs as the `plates-seaweedfs` container
+  (SeaweedFS, which replaced the planned MinIO once upstream MinIO stopped
+  publishing images) on the `internal` network only (never exposed to the
+  internet), with its data in a Docker volume. Production switches to it by
+  the runbook in `docs/ARCHITECTURE.md`.
 - `scripts/backup_plates.sh` and `docs/BACKUPS.md` are updated for the new
   location, and the backup copies the bucket **off the VPS**: with MinIO on
   the same machine, a lost VPS would otherwise lose the files too.

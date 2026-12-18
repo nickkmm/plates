@@ -114,7 +114,8 @@ which depends on no domain package. Data is stored in PostgreSQL 16; the
 schema is `init.sql` plus ordered migrations in `app/migrations/` applied by
 `python -m app.schema_migrate`. It runs under gunicorn in Docker Compose
 (`docker-compose.yml`, `web.Dockerfile`), with uploaded photos, signatures
-and PDFs kept in a dedicated uploads volume.
+and PDFs kept in a dedicated uploads volume or, with `STORAGE_BACKEND=s3`, in
+a private bucket of the in-stack SeaweedFS object store.
 
 ## Tech stack
 
