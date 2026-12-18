@@ -1,5 +1,5 @@
 """Code every domain needs: the connection pool (db), normalize, timezones,
-models and uploads.
+models, uploads and storage (where uploaded files are kept).
 
 The rule: a module in app/shared/ depends on no domain package -- not
 app.auth, app.customers, app.pricing, app.inventory, app.production,

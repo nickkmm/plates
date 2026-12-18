@@ -33,7 +33,9 @@ the panel.
    point of sale delivers it from the board («Entregar», or a drag to
    *Entregada*), which opens the delivery panel: the recipient's name and
    signature (`POST /api/production-orders/<order_id>/delivery`, stored in
-   `order_deliveries`). Every delivery is signed.
+   `order_deliveries`). The signature file is saved through the storage
+   module (`app/shared/storage.py`) under its key, kept in
+   `order_deliveries.signature_key`. Every delivery is signed.
 
 The production screen **does not show** prices, payment method, payment date,
 receipt, the declarant's signature or the notarized PDF.

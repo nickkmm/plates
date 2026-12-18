@@ -141,8 +141,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
   changes (`npm run gen:api:check` fails otherwise). Layers and their import
   direction are in `docs/FRONTEND.md`, enforced by `eslint-plugin-boundaries`.
 - `app/shared/`: code every domain needs (connection pool, normalize,
-  timezones, models, uploads, `email.py`: the SMTP sender, and `auth.py`:
-  `permission_required` from the access-token cookie); depends on no domain
+  timezones, models, uploads, `storage.py`: where uploaded files are kept
+  (the local folder or an S3 bucket, by `STORAGE_BACKEND`), `email.py`: the
+  SMTP sender, and `auth.py`: `permission_required` from the access-token cookie); depends on no domain
   package.
 - `app/declarations/`: the sworn declarations (the staff review is the
   Next.js `/declarations` screen, no HTML route here): the public JSON API

@@ -9,9 +9,10 @@ keeps the 2 routes too small to have their own (`/` and
 packages; helpers shared by 2+
 blueprints (`today_iso`, `_options`, `_padded`, etc.) live in
 `app/web/helpers.py`. Storing and
-serving uploaded files (`resolve_upload_path`, `send_stored_file`,
-`save_photo`, `save_signature_png`, `UPLOADS_DIR`) lives in
-`app/shared/uploads.py`. The `/logout` route and the
+serving uploaded files (`stored_key`, `send_stored_file`,
+`save_photo`, `save_signature_png`) lives in
+`app/shared/uploads.py`, which saves and reads them through
+`app/shared/storage.py`. The `/logout` route and the
 shared sign-in code live in the auth domain, `app/auth/` (`routes.py`,
 `api.py` and `login.py`); the per-request access check,
 `permission_required`, lives in `app/shared/auth.py`. The
