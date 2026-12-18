@@ -656,9 +656,107 @@ test("at 375px a loaded file never makes the page scroll sideways", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+const DELIVER = [...PERMISSIONS, "production.view", "production.deliver"];
+
+// /api/production-orders for MARIA (customer 12): order 4127 is ready. The
+// list filters by status and customer_id like the API; a delivery is stored.
+async function stubProduction(page: Page) {
+  const order = {
+    id: 41, order_number: "4127", customer: "MARIA LOPEZ", customer_id: 12,
+    plates: [{ plate_number: "KWD91G", plate_type: "MOTO PARTICULAR" }],
+    delivery_date: null, has_declaration: false, status: "ready", status_changed_at: null,
+  };
+  const deliveries: string[] = [];
+  await page.route("**/api/production-orders**", (route) => {
+    const url = new URL(route.request().url());
+    const { customer_id, ...summary } = order;
+    if (url.pathname.endsWith("/delivery")) {
+      deliveries.push(url.pathname);
+      order.status = "delivered";
+    }
+    if (url.pathname !== "/api/production-orders") {
+      return route.fulfill({
+        status: url.pathname.endsWith("/delivery") ? 201 : 200,
+        json: {
+          ...summary, order_date: "2026-05-04", client_order_number: null, tracking_number: null, notes: null,
+          received_by: null, plates: [], events: [], declaration_ids: [], declarations: [], delivery: null,
+        },
+      });
+    }
+    const statuses = url.searchParams.get("status")?.split(",");
+    const customer = url.searchParams.get("customer_id");
+    const matches = (!statuses || statuses.includes(order.status)) && (!customer || Number(customer) === customer_id);
+    return route.fulfill({ json: { items: matches ? [summary] : [] } });
+  });
+  return deliveries;
+}
+
+async function sign(page: Page) {
+  const pad = page.getByRole("img", { name: "Firma de quien recibe" });
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await page.mouse.down();
+  for (const [x, y] of [[0.3, 0.3], [0.5, 0.7], [0.8, 0.4]]) {
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 4 });
+  }
+  await page.mouse.up();
+}
+
+const readyOrders = (page: Page) => page.getByRole("heading", { name: "Listos para entregar" });
+
+test("a ready order of the chosen customer is delivered without touching the draft", async ({ page }) => {
+  await signIn(page, { permissions: DELIVER });
+  const api = await stubApi(page);
+  const deliveries = await stubProduction(page);
+  await open(page);
+  await fillOrder(page, { number: "598", plate: "ABC12D" });
+
+  await expect(readyOrders(page)).toBeVisible();
+  await expect(page.getByText("Pedido 4127", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Entregar pedido 4127" }).click();
+  const dialog = page.getByRole("dialog", { name: "Entregar pedido 4127" });
+  await dialog.getByLabel("Nombre de quien recibe").fill("JUAN PEREZ");
+  await sign(page);
+  await dialog.getByRole("button", { name: "Confirmar entrega" }).click();
+
+  await expect(page.getByText("Pedido 4127 entregado")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Entregar pedido 4127" })).toBeHidden();
+  await expect(readyOrders(page)).toBeHidden();
+  expect(deliveries).toEqual(["/api/production-orders/41/delivery"]);
+  expect(api.posts).toEqual([]);
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("598");
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveValue("ABC12D");
+  await expect(page.getByLabel("N.º de documento")).toHaveValue("1020304050");
+
+  await page.goto("/production");
+  await expect(page.getByRole("region", { name: "Entregada" }).getByRole("article", { name: "Pedido 4127" })).toBeVisible();
+});
+
+test("without production.deliver the chosen customer's ready orders are not offered", async ({ page }) => {
+  await signIn(page, { permissions: [...PERMISSIONS, "production.view"] });
+  await stubApi(page);
+  await stubProduction(page);
+  await open(page);
+  await fillOrder(page);
+  await expect(page.getByRole("button", { name: "Guardar pedido" }).filter({ visible: true })).toBeVisible();
+  await expect(readyOrders(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Entregar pedido/ })).toHaveCount(0);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(colorScheme, () => {
     test.use({ colorScheme });
+
+    test(`the ready orders of the chosen customer have no accessibility violations in ${colorScheme}`, async ({ page }) => {
+      await signIn(page, { permissions: DELIVER });
+      await stubApi(page);
+      await stubProduction(page);
+      await open(page);
+      await fillOrder(page);
+      await expect(page.getByRole("button", { name: "Entregar pedido 4127" })).toBeVisible();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
 
     test(`the filled form and an open dialog have no accessibility violations in ${colorScheme}`, async ({ page }) => {
       await signIn(page);
