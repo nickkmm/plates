@@ -296,7 +296,7 @@ work is needed.
 
 ### Phase 5: S3-compatible file storage
 
-Today `app/web/uploads.py` writes every uploaded file to `UPLOADS_DIR` on the
+Today `app/shared/uploads.py` writes every uploaded file to `UPLOADS_DIR` on the
 server's disk. That is the one piece of server-side state left after phase
 2: two API instances (or, later, several Go services) would each see a
 different set of files.

@@ -134,6 +134,16 @@ flowchart LR
     WEB -->|"DB_HOST=plates-db-1<br/>DB_PORT=5432"| DB
 ```
 
+**File storage.** Uploaded files (the declaration PDFs, photos and
+signatures, and the delivery signatures) are saved, read and deleted only
+through `app/shared/storage.py`. It has two backends, chosen by
+`STORAGE_BACKEND`: `local` (the default, the `UPLOADS_DIR` folder, the
+`plates_uploads` volume) and `s3` (a private S3-compatible bucket, path-style,
+set by the five `S3_*` variables). Production stays on `local` until the
+MinIO task. The bucket is never public: every download streams through the
+API after its permission check (`send_stored_file`), with no pre-signed URLs
+and no redirects.
+
 **In-stack proxy.** `plates-proxy` (service `proxy`, image pinned to an exact
 nginx tag, config in `deploy/nginx/nginx.conf`) holds the `plates_web` alias
 on `edge`, so the informes nginx still proxies `placas.ingse.co` to

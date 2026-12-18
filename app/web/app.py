@@ -112,6 +112,7 @@ from app.production.api import bp as production_api_bp
 from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
+from app.shared.storage import get_storage
 from app.shared.timezones import format_bogota, utc_now
 from app.web.csrf import csrf
 from app.web.helpers import format_cop
@@ -174,6 +175,9 @@ if not os.environ.get("JWT_SECRET"):
         "JWT_SECRET env var is required. Generate one with: "
         'python -c "import secrets; print(secrets.token_hex(32))"'
     )
+# File storage (app/shared/storage.py): an unknown STORAGE_BACKEND or a missing
+# S3_* setting stops the app here, not at the first upload.
+get_storage()
 csrf.init_app(app)
 # The JSON API checks X-Requested-With instead (app/shared/api.py).
 csrf.exempt(auth_api_bp)

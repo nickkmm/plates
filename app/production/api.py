@@ -57,7 +57,8 @@ from app.shared.api import (
 )
 from app.shared.auth import permission_required, signed_in_user
 from app.shared.normalize import inventory_category
-from app.shared.uploads import UploadError, resolve_upload_path, save_signature_file, send_stored_file
+from app.shared.storage import get_storage
+from app.shared.uploads import UploadError, save_signature_file, send_stored_file, stored_key
 
 bp = APIBlueprint(
     "production_api", __name__, url_prefix="/api/production-orders", abp_tags=[Tag(name="production")],
@@ -316,7 +317,7 @@ def create_production_delivery(path: ProductionOrderPath) -> Response:
             conn.commit()
     except (ValueError, psycopg.errors.UniqueViolation) as exc:
         # Nothing was committed: the file has no row pointing at it.
-        resolve_upload_path(signature_key).unlink(missing_ok=True)
+        get_storage().delete(stored_key(signature_key))
         message = str(exc) if isinstance(exc, ValueError) else service.MSG_STATUS_CHANGED
         return _conflict(path.order_id, "status_changed", message)
     current_app.logger.info(

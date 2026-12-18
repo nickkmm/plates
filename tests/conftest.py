@@ -107,6 +107,10 @@ _load_dotenv_defaults(os.path.join(_REPO_ROOT, ".env"))
 for _smtp_var in ("SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "MAIL_FROM"):
     os.environ.pop(_smtp_var, None)
 
+# Nor its file storage: the suite always runs on the local backend
+# (app/shared/storage.py), in the UPLOADS_DIR each test sets.
+os.environ.pop("STORAGE_BACKEND", None)
+
 # Force these regardless of what's in the environment/.env: tests must never
 # be able to point at the real `plates` database.
 os.environ["DB_HOST"] = "127.0.0.1"

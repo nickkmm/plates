@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import psycopg.errors
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import current_app, request
 
 from app.declarations import antispam
@@ -62,7 +63,8 @@ from app.declarations.service import (
 )
 from app.shared import db, normalize
 from app.shared.api import MSG_INVALID_FIELDS
-from app.shared.uploads import UploadError, resolve_upload_path, save_photo, save_signature_png
+from app.shared.storage import get_storage
+from app.shared.uploads import UploadError, save_photo, save_signature_png, stored_key
 
 # Generous on purpose: customers scan the counter QR on the shop wifi and all
 # share one public IP.
@@ -238,8 +240,8 @@ def _build_input(form: Mapping[str, str], indices: list[int]) -> DeclarationInpu
 def _delete_files(names: list[str]) -> None:
     for name in names:
         try:
-            resolve_upload_path(name).unlink(missing_ok=True)
-        except (UploadError, OSError):
+            get_storage().delete(stored_key(name))
+        except (UploadError, OSError, BotoCoreError, ClientError):
             current_app.logger.warning("could not delete orphan upload %s", name)
 
 
