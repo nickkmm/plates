@@ -1,6 +1,6 @@
 """Parse INGSE's fixed-format "pedido" PDF into review-ready order lines.
 
-This is a new ingestion door: instead of typing every plate into /ingest by
+This is a new ingestion door: instead of typing every plate into /orders/new by
 hand, the person uploads the client-facing pedido PDF, this module turns it
 into the SAME shape the manual form uses, and they review/correct on screen
 before saving through the usual `core.process.process_rows` backend.
@@ -183,7 +183,7 @@ _LABELS_ORDEN = ("ORDEN DE PRODUCCION", "NT")
 # and _find_header_value would otherwise walk right into it and misread it as
 # the value it's looking for. Confirmed happening for real: a pedido re-upload
 # created a production order literally numbered "PEDIDO #" this way, which
-# then silently missed the /ingest duplicate-order check (nothing in the DB is
+# then silently missed the duplicate-order check (nothing in the DB is
 # really numbered that) and had to be found and deleted by hand.
 _LABEL_PEDIDO_HASH_BARE = "PEDIDO #"
 
@@ -266,7 +266,7 @@ def _find_footer_start(rows: list[list[Any]]) -> int:
 
 
 class ParsedLine(BaseModel):
-    """One plate line, already shaped like the /ingest form's table row."""
+    """One plate line, already shaped like the point of sale's line."""
 
     line_type: str  # "placa" | "rango" -- the only kinds a pedido can express
     plate_type: str  # "" when the document marked no type checkbox
@@ -317,7 +317,7 @@ class ParsedPedido(BaseModel):
         missing = [
             name
             for name, value in (
-                ("N° de orden de producción", self.order_number),
+                ("N.º de pedido", self.order_number),
                 ("fecha del pedido", self.order_date),
                 ("cliente", self.requested_by),
             )
@@ -395,7 +395,7 @@ def _find_plate_header(rows: list[list[Any]]) -> tuple[int, dict[str, int]]:
         return i, columns
     raise PdfExtractError(
         "El archivo no tiene el formato de pedido esperado: no se encontró la tabla de placas "
-        "(fila con ITEM / PLACA). Ingresa la orden manualmente."
+        "(fila con ITEM / PLACA). Ingresa el pedido manualmente."
     )
 
 
@@ -500,7 +500,7 @@ def parse_pedido_pdf(source: PdfSource) -> ParsedPedido:
     if not rows:
         raise PdfExtractError(
             "El PDF no contiene ninguna tabla. Si es un documento escaneado, "
-            "ingresa la orden manualmente."
+            "ingresa el pedido manualmente."
         )
     return parse_pedido_rows(rows)
 
@@ -548,7 +548,7 @@ def parse_pedido_rows(rows: list[list[Any]]) -> ParsedPedido:
     )
     if not pedido.lines:
         raise PdfExtractError(
-            "No se encontró ninguna placa en el archivo. Revisa el archivo o ingresa la orden manualmente."
+            "No se encontró ninguna placa en el archivo. Revisa el archivo o ingresa el pedido manualmente."
         )
     return pedido
 

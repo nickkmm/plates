@@ -356,18 +356,29 @@ class OrderDraftLineOut(BaseModel):
     unit_price: int | None
 
 
+class OrderDraftNoticeOut(BaseModel):
+    """What the person has to settle, in Spanish. `field` is a key of the
+    save's field errors (`payment_method`, `lines.<i>.city`, i the 0-based
+    index of the line), null when it is about no single field."""
+
+    field: str | None
+    message: str
+
+
 class OrderDraftOut(BaseModel):
     """An order pre-filled from a pedido or a declaration, not saved. With
     the nulls filled in, the header's fields, `customer`, `lines` and
-    `declaration_id` are an OrderCreate. `notices` say in Spanish what to
+    `declaration_id` are an OrderCreate. `customer_id` is the stored customer
+    the order is for, null when it isn't stored yet. `notices` say what to
     complete, `existing_orders` already carry the order number, and
     `exempt_plates` are the declaration's plates, which the save doesn't count
     as duplicates."""
 
     header: OrderDraftHeaderOut
+    customer_id: int | None
     customer: OrderDraftCustomerOut
     lines: list[OrderDraftLineOut]
-    notices: list[str]
+    notices: list[OrderDraftNoticeOut]
     existing_orders: list[ExistingOrderOut]
     declaration_id: int | None
     exempt_plates: list[str]
@@ -389,6 +400,14 @@ class DeclarationUnusableResponse(BaseModel):
     the declaration, null when it is refused for another reason."""
 
     error: DeclarationUnusableDetail
+
+
+def declaration_unusable(message: str, attended_order: dict[str, Any] | None) -> DeclarationUnusableResponse:
+    """The 409 body the draft and the save of an unusable declaration share."""
+    return DeclarationUnusableResponse(error=DeclarationUnusableDetail(
+        code="declaration_unusable", message=message,
+        attended_order=DraftAttendedOrderOut(**attended_order) if attended_order else None,
+    ))
 
 
 class PlateOrderOut(ExistingOrderOut):

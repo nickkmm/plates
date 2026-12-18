@@ -79,7 +79,7 @@ STATUS_CONFLICT_RESPONSES = {
 # POST /api/orders documents its 409 as one of its conflict bodies.
 CREATE_ORDER_CONFLICT = {"oneOf": [
     {"$ref": f"#/components/schemas/{name}"}
-    for name in ("OrderNumberExistsResponse", "DuplicatePlatesResponse", "ErrorResponse")
+    for name in ("OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse", "ErrorResponse")
 ]}
 
 

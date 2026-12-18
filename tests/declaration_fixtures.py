@@ -169,3 +169,25 @@ def _record(db_conn, declaration_id: int) -> declarations_repository.Declaration
     record = declarations_repository.get_declaration(db_conn, declaration_id)
     assert record is not None
     return record
+
+
+def two_card_declaration(db_conn, *, gestor: bool = False, notarized: bool = True) -> int:
+    """An approved declaration with two ownership cards: a CARRO
+    PARTICULAR (ABC123, 2 plates, DETERIORO) and a MOTO PARTICULAR (KWD91G,
+    PÉRDIDA). The PÉRDIDA card gates the order behind the notarized copy, so
+    by default it is already marked received (`notarized=False` leaves it
+    pending, to test the gate)."""
+    specs = [
+        ("ABC123", "LIC-1", {"reason": "DETERIORO", "plate_quantity": 2, "vehicle_brand": "MAZDA"}),
+        ("KWD91G", "LIC-2", {"reason": "PÉRDIDA", "vehicle_type": "MOTO PARTICULAR",
+                             "vehicle_brand": "HONDA"}),
+    ]
+    if gestor:
+        inp = _gestor_input(cards=[_gcard(plate, licence, **kw) for plate, licence, kw in specs])
+    else:
+        inp = _input(cards=[_card(plate_number=plate, transit_license=licence, **kw)
+                            for plate, licence, kw in specs])
+    declaration_id = _submit_approved(db_conn, inp)
+    if notarized:
+        declarations_repository.set_declaration_notarized_received(db_conn, declaration_id, received_by=None)
+    return declaration_id
