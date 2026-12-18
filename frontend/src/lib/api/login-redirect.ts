@@ -1,8 +1,9 @@
 const LOGIN_PATH = "/login";
 
 // Pages an anonymous visitor may stay on: the login itself (no redirect loop)
-// and the public declaration form, whose customers have no user.
-const NO_REDIRECT_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, "/declaration"]);
+// and the public declaration form, whose customers have no user: its public URL
+// and the route that URL is rewritten to (next.config.ts).
+const NO_REDIRECT_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, "/declaracion", "/declaration"]);
 
 // Same rule as is_safe_next in app/shared/auth.py: only a same-origin relative
 // path ("/records?page=2"), never "//host", "/\\host" or an absolute URL.

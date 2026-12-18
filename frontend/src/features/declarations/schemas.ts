@@ -139,7 +139,18 @@ export function reasonLabel(reason: string): string {
   return FORM_REASON_LABELS[reason] ?? reason;
 }
 
-// The maxlength of each field in today's form (declaration.html).
+/** The photos of the declarant's cédula and of each card, by the end of their field name. */
+export const DECLARANT_PHOTO_LABELS = {
+  declarant_id_front: "Cédula (frente)",
+  declarant_id_back: "Cédula (atrás)",
+} as const;
+export const CARD_PHOTO_LABELS = {
+  front: "Tarjeta de propiedad (frente)",
+  back: "Tarjeta de propiedad (atrás)",
+  used_plates: "Placas usadas",
+} as const;
+
+// The longest text each field takes.
 export const MAX_LENGTHS = {
   name: 200,
   document_number: 30,

@@ -1,0 +1,55 @@
+[
+  {
+    "title": "4. DECLARACIÓN Y AUTORIZACIÓN",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Manifiesto de manera libre y voluntaria, bajo la gravedad del juramento, que:"
+      },
+      {
+        "type": "ordered",
+        "items": [
+          "Soy propietario o poseedor de lo descrito en la(s) tarjeta(s) de propiedad de este formato.",
+          "Autorizo a INGSE SAS (NIT 900.773.756-0) a fabricar y entregar, Duplicado de placa bajo mi responsabilidad, la(s) placa(s) señalada(s) en la sección 3, idénticas a las que figuran en dichas tarjetas de propiedad.",
+          "Toda la información y los documentos que entrego son verídicos y copia fiel del original, y autorizo que se verifiquen por cualquier medio."
+        ]
+      }
+    ]
+  },
+  {
+    "title": "5. AVISO LEGAL — LEA ANTES DE FIRMAR",
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Este documento es una declaración jurada con efectos legales. Conforme al artículo 83 de la Constitución Política de Colombia, sus actuaciones ante INGSE SAS se presumen realizadas de buena fe, es decir, con información veraz y honesta."
+      },
+      {
+        "type": "paragraph",
+        "text": "Si la información o los documentos entregados son falsos, alterados o inexactos, usted puede incurrir en los siguientes delitos, contemplados en el Código Penal Colombiano (Ley 599 de 2000):"
+      },
+      {
+        "type": "bulleted",
+        "items": [
+          "Falsedad en documento privado (art. 289 C.P.): prisión de 16 a 108 meses.",
+          "Falso testimonio (art. 442 C.P.), cuando la declaración jurada se rinde ante autoridad competente en una actuación administrativa: prisión de 6 a 12 años."
+        ]
+      },
+      {
+        "type": "paragraph",
+        "text": "Al firmar, usted declara que ha leído y entendido este aviso y que la información suministrada es cierta, real y verificable."
+      }
+    ]
+  },
+  {
+    "title": "6. COMPROMISOS Y RESPONSABILIDAD DEL CLIENTE",
+    "blocks": [
+      {
+        "type": "bulleted",
+        "items": [
+          "Los trámites ante el RUNT son de responsabilidad exclusiva del cliente.",
+          "Debe entregar las placas deterioradas en INGSE SAS, o enviarlas a la Calle 42 # 41-47, Barrio Fray Luis Amigo, Palmira."
+        ]
+      }
+    ]
+  }
+]

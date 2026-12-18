@@ -7,6 +7,7 @@ import { DeclarationWizard } from "@/features/declarations/components/declaratio
 import { FormLoadError } from "@/features/declarations/components/form-load-error";
 import { FormUnavailable } from "@/features/declarations/components/form-unavailable";
 import { DeclarationFormProvider } from "@/features/declarations/context/declaration-form-context";
+import { SubmissionProvider } from "@/features/declarations/context/submission-context";
 import { NETWORK_MESSAGE } from "@/lib/api/errors";
 
 // The options decide what to show, data first: once the form is on screen a
@@ -17,7 +18,9 @@ function DeclarationContent() {
   if (data) {
     return (
       <DeclarationFormProvider rules={data}>
-        <DeclarationWizard options={data} />
+        <SubmissionProvider siteKey={data.turnstile_site_key}>
+          <DeclarationWizard options={data} />
+        </SubmissionProvider>
       </DeclarationFormProvider>
     );
   }
