@@ -104,8 +104,9 @@ from app.shared.normalize import (
     normalize_requested_by,
     validate_plate,
 )
+from app.shared.storage import get_storage
 from app.shared.timezones import utc_now
-from app.shared.uploads import UploadError, resolve_upload_path
+from app.shared.uploads import UploadError, stored_key
 
 # Re-exported so callers of the logic layer need only this module.
 PLATE_MADE_RECENTLY = FLAG_PLATE_MADE_RECENTLY
@@ -1075,31 +1076,34 @@ def build_photos_zip(
     declaration: declarations_repository.DeclarationRecord, cards: list[declarations_repository.DeclarationCardRecord],
 ) -> bytes | None:
     """Every photo of the declaration (cédula and ownership cards) in one ZIP.
-    Stored names are resolved with resolve_upload_path; a photo whose file is
-    gone is skipped; None when there is nothing to download."""
+    Stored names are checked with stored_key and read through the storage; a
+    photo whose file is gone is skipped; None when there is nothing to download."""
     buffer = io.BytesIO()
     added = 0
+    storage = get_storage()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:   # JPEG/PNG: no gain from deflate
         for entry_name, stored in _photo_entries(declaration, cards):
             try:
-                path = resolve_upload_path(stored)
-            except UploadError:
+                key = stored_key(stored)
+                with storage.open(key) as stream:
+                    data = stream.read()
+            except (UploadError, FileNotFoundError):
                 continue
-            if path.is_file():
-                archive.write(path, f"{entry_name}{path.suffix}")
-                added += 1
+            extension = key.rsplit(".", 1)[1]
+            archive.writestr(f"{entry_name}.{extension}", data)
+            added += 1
     return buffer.getvalue() if added else None
 
 
 def _read_signature(declaration: declarations_repository.DeclarationRecord) -> bytes | None:
     """The declarant's signature PNG, read the same safe way as the file
-    download (stored name -> resolve_upload_path); None when there is none or
-    the file is missing/unreadable."""
+    download (stored name -> stored_key -> the storage); None when there is
+    none or the file is missing/unreadable."""
     if not declaration.declarant_signature_path:
         return None
     try:
-        path = resolve_upload_path(declaration.declarant_signature_path)
-        return path.read_bytes() if path.is_file() else None
+        with get_storage().open(stored_key(declaration.declarant_signature_path)) as stream:
+            return stream.read()
     except (UploadError, OSError):
         return None
 

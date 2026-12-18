@@ -21,3 +21,5 @@ PyJWT==2.15.1
 flask-openapi3==4.3.2
 # Runtime: the Swagger UI plugin flask-openapi3 serves at /api/docs when OPENAPI_DOCS=1.
 flask-openapi3-swagger==5.31.0
+# Runtime: the S3 storage backend (app/shared/storage.py).
+boto3==1.45.3
