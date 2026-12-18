@@ -58,7 +58,7 @@ describe("nav config", () => {
     ]);
   });
 
-  it("orders the landing like NAV_ITEMS in app/web/navigation.py", () => {
+  it("orders the landing screens", () => {
     expect(LANDING_ORDER).toEqual([
       "pos",
       "cash-summary",

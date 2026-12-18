@@ -74,8 +74,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 ];
 
 // The first screen after Inicio: the first entry the user may open, in this
-// order, linked from Inicio when it has no block for them. It mirrors NAV_ITEMS
-// in app/web/navigation.py (landing_url()); keep both equal.
+// order, linked from Inicio when it has no block for them. This list is the
+// one source of the landing order.
 export const LANDING_ORDER: readonly string[] = [
   "pos",
   "cash-summary",

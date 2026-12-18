@@ -1,7 +1,6 @@
 // Where the point of sale keeps the order being typed (features/orders). It
 // holds a customer's personal data, so signing out removes it: the shell's
-// user menu through clearStoredOrderDraft, and the Jinja pages' logout form
-// (app/web/templates/_nav.html) with the same key.
+// user menu through clearStoredOrderDraft.
 export const ORDER_DRAFT_STORAGE_KEY = "orders.draft";
 
 // Fired on window when the draft is removed on purpose, so an open screen
