@@ -720,8 +720,8 @@ the screen says "Sin permiso para esta pantalla".
   naming the file ("Se revisaron 3 placas de pedido-4130.pdf.", "Se revisó 1
   placa de …") and a table with Placa (`<Plate>` in the neutral style: the
   API gives no type), Pedidos (one line per order holding the plate: the
-  link-styled button "Pedido 4127" and, on the line under it, the date and
-  the customer; "Sin
+  link-styled button "Pedido 4127", then the date and the customer, each on
+  a line of its own so nothing wraps around a separator; "Sin
   pedido" when none) and Producción (each order's production badge on its
   line). A pedido with no plates says "El archivo no tiene placas para
   revisar. Sube otro pedido." An error shows the API's message under the zone

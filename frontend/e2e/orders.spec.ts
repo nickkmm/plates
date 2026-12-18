@@ -238,7 +238,8 @@ test.describe("a records.view user", () => {
     expect(bodies[0]).toContain('name="file"; filename="pedido-4130.pdf"');
     const rows = lookup.getByRole("table", { name: "Placas del archivo" }).getByRole("row");
     await expect(rows.filter({ hasText: "ABC123" }).getByRole("button", { name: "Pedido 4127" })).toBeVisible();
-    await expect(rows.filter({ hasText: "ABC123" })).toContainText("01/12/2026 · TRANSITOS SAS");
+    await expect(rows.filter({ hasText: "ABC123" })).toContainText("01/12/2026");
+    await expect(rows.filter({ hasText: "ABC123" })).toContainText("TRANSITOS SAS");
     await expect(rows.filter({ hasText: "ABC123" })).toContainText("Entregada");
     await expect(rows.filter({ hasText: "HMF922" })).toContainText("Sin pedido");
 

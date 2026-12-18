@@ -32,10 +32,10 @@ describe("PlateLookupResults", () => {
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent("ABC123");
     expect(within(rows[1]).getByRole("button")).toHaveTextContent("Pedido 4127");
-    expect(rows[1]).toHaveTextContent("01/12/2026 · TRANSITOS SAS");
+    expect(rows[1]).toHaveTextContent("01/12/2026TRANSITOS SAS");
     expect(rows[1]).toHaveTextContent("Entregada");
     expect(within(rows[2]).getByRole("button")).toHaveTextContent("Pedido 4128");
-    expect(rows[2]).toHaveTextContent("01/12/2026 · MARIA LOPEZ");
+    expect(rows[2]).toHaveTextContent("01/12/2026MARIA LOPEZ");
     expect(rows[3]).toHaveTextContent("HMF922");
     expect(rows[3]).toHaveTextContent("Sin pedido");
     expect(within(rows[3]).queryByRole("button")).toBeNull();
