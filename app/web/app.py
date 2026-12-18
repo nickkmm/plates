@@ -5,11 +5,10 @@ domain's blueprint, and holds the 2 routes too small to earn their own
 blueprint (/  and /healthz). The actual routes live in the domain packages.
 In app/declarations/ (the staff review is the Next.js /declarations, on
 the declarations JSON API):
-  public_routes.py -- GET/POST /declaracion (PUBLIC sworn-declaration
-                      form, no login; 503 until Turnstile is configured)
   public_api.py    -- GET /api/public/declaration-form,
-                      POST /api/public/declarations (the same form as a
-                      PUBLIC JSON API; both run submission.py)
+                      POST /api/public/declarations (the PUBLIC JSON API of
+                      the Next.js sworn-declaration form /declaracion, no
+                      login; 503 until Turnstile is configured)
 and in app/orders/routes/:
   records.py       -- GET /records/<id>/edit, POST /records/<id>/save,
                       POST /records/delete, GET/POST /records/search-pdf
@@ -51,7 +50,7 @@ screen (/review is no longer a Flask route; nginx redirects it).
 app/dashboard/api.py serves /api/dashboard for the Next.js home screen
 *Inicio* (`/`), each block only with its permission.
 
-All routes except /logout, /healthz, /declaracion,
+All routes except /logout, /healthz,
 /api/public/declaration-form, /api/public/declarations,
 /api/auth/login|refresh|logout and /api/auth/refresh/continue|logout/continue
 require a logged-in user, read from the JWT in the `access_token` cookie with
@@ -65,8 +64,7 @@ permissions.
 
 Every POST/PUT/PATCH/DELETE also needs a valid CSRF token (Flask-WTF
 CSRFProtect, app/web/csrf.py); a missing or invalid one answers the 400 page
-csrf_error.html. /declaracion checks it by hand, after raising its own body
-cap. See docs/WEB.md, "CSRF protection". The JSON API blueprints are exempt:
+csrf_error.html. See docs/WEB.md, "CSRF protection". The JSON API blueprints are exempt:
 every POST/PUT/PATCH/DELETE under /api/ must send X-Requested-With:
 XMLHttpRequest instead (app/shared/api.py, docs/WEB.md, "JSON API (`/api`)").
 
@@ -104,7 +102,6 @@ from app.customers.api import bp as customers_api_bp
 from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
-from app.declarations.public_routes import bp as public_declaration_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
 from app.orders.drafts_api import bp as order_drafts_api_bp
@@ -212,7 +209,6 @@ app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 
 # Mark the session cookie Secure only behind HTTPS (set COOKIE_SECURE=1 in
@@ -224,13 +220,13 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=_COOKIE_SECURE,
-    # Public /declaracion: PDF (<=10 MB) + two PNG signatures as data URLs
-    # (~270 KB each). Werkzeug 3.1 caps non-file form fields at 500 KB by
-    # default, which would reject a gestor submission.
+    # The declaration API: the notarized PDF (<=10 MB) and the signature, a PNG
+    # data URL in a text field (~270 KB). The public submission raises the
+    # first cap for its photos (app/declarations/public_api.py).
     MAX_CONTENT_LENGTH=12 * 1024 * 1024,
     MAX_FORM_MEMORY_SIZE=2 * 1024 * 1024,
     # The session only holds the CSRF token, which lives for the browser
-    # session, so a slow form or /declaracion is never rejected.
+    # session, so a slow form is never rejected.
     WTF_CSRF_TIME_LIMIT=None,
 )
 
@@ -238,11 +234,10 @@ app.config.update(
 @app.errorhandler(CSRFError)
 def _csrf_error(_exc: CSRFError) -> Response:
     """Missing or invalid CSRF token: a standalone Spanish page with a link
-    back to the public form or to `/`. Rendered straight from the Jinja
-    environment, skipping the context processors, so it never looks up the
-    user or their permissions in the database."""
-    back_url = "/declaracion" if request.path == "/declaracion" else url_for("index")
-    body = app.jinja_env.get_template("csrf_error.html").render(back_url=back_url)
+    back to `/`. Rendered straight from the Jinja environment, skipping
+    the context processors, so it never looks up the user or their
+    permissions in the database."""
+    body = app.jinja_env.get_template("csrf_error.html").render(back_url=url_for("index"))
     response = make_response(body, 400)
     response.headers["Cache-Control"] = "no-store"
     return response

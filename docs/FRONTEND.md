@@ -838,16 +838,19 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
   shows its message and "Reintentar". Loading is a skeleton of the cards
   and a table inside the page frame.
 
-### Public declaration form (`/declaracion` today)
+### Public declaration form (`/declaracion`)
 
-Used by customers on their phones. The Next screen is `/declaration`
-(`src/app/(public)/declaration/`, `src/features/declarations/`): outside the
-app shell, with no login. Its first two steps are built; nothing links or
-routes to it yet, and customers still use the Jinja `/declaracion`.
+Used by customers on their phones, from the QR at the counter. The URL is
+`/declaracion`: `next.config.ts` rewrites it to the route `/declaration`
+(`src/app/(public)/declaration/`, `src/features/declarations/`) and nginx
+sends it to Next (`deploy/nginx/routes/public-declaration.conf`). It is
+outside the app shell, with no login, and `next.config.ts` sends
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
+`Referrer-Policy: same-origin` on both paths.
 
 - **No login redirect.** `SessionProvider` still asks for the session on this
   page, but `loginRedirectPath` (`lib/api/login-redirect.ts`) answers null for
-  `/declaration`, so an anonymous visitor is never sent to `/login`. Another
+  `/declaracion` and `/declaration`, so an anonymous visitor is never sent to `/login`. Another
   public page must be added to the same list.
 - **Options** come from `GET /api/public/declaration-form` (`docs/WEB.md`,
   "Public declaration endpoints") through TanStack Query. A 503 `unavailable`
@@ -857,10 +860,37 @@ routes to it yet, and customers still use the Jinja `/declaracion`.
 - **Mobile-first, step by step** (Form page pattern, a 640px column): *Datos*,
   *Vehículos*, *Fotos*, *Firma*, *Confirmación*. *Siguiente* stays at the bottom
   of the screen, is always enabled, validates only its step and focuses the
-  first bad field; *Atrás* never validates. After *Vehículos* a placeholder says
-  the declaration was not sent.
+  first bad field; *Atrás* never validates. *Confirmación* summarizes
+  everything, with an action per section that opens its step to correct it.
 - **State:** `DeclarationFormProvider` holds the React Hook Form form and the
-  step. The step is not in the URL: it means nothing without its data.
+  step (`hooks/use-step-progress.ts`). The step is not in the URL: it means
+  nothing without its data. The photos, "Perdí mis placas", the accepted terms
+  and the signature live in memory only, in the store of `attachments.ts`
+  behind `AttachmentsProvider`, keyed by the name of the posted field
+  (`card_<i>_front`, ...). Removing a card drops its photos, so a new card
+  that takes its index starts empty, and a photo still being prepared for a
+  slot that is gone or was chosen again is discarded.
+- **Fotos.** Each slot has *Tomar foto* (`capture="environment"`) and *Elegir
+  foto*, both accepting `image/jpeg,image/png,image/webp`. A chosen photo is
+  shrunk to a JPEG of at most 1600 px (quality 0.82), keeping the original when
+  that isn't smaller or fails, then the file to send is checked (type, 5 MB)
+  in `photo-file.ts`. Photos and signature that wouldn't fit in the 40 MB
+  request are refused before uploading.
+- **Firma.** Sections 4 to 6 of the legal text come from `legal-text.json`,
+  which `tests/core/test_declaration_pdf.py` keeps equal to the PDF's copy in
+  `app/declarations/pdf.py`. The signature is kept as a PNG data URL after
+  every stroke; coming back shows it as an image with *Firmar de nuevo*.
+- **Submission** (`context/submission-context.tsx`): Turnstile is drawn on
+  *Confirmación* only when the options carry a site key (its script loads
+  then), and is reset after every failed attempt. The form token is held back
+  until it is 3 seconds old and renewed when close to 2 hours
+  (`api/form-token.ts`). The POST goes through `XMLHttpRequest` for its upload
+  progress (`api/submit-declaration.ts`), once per press, never retried. A 400
+  `invalid_fields` opens the earliest step with an error, each under its field
+  or photo; a 413 (Flask's JSON or nginx's HTML) says the photos are too heavy;
+  any other refusal is a banner on *Confirmación*. Nothing typed, chosen or
+  drawn is lost. A `201` clears everything and shows "Recibimos tu
+  declaración", with no number or status.
 - **Rules:** `schemas.ts` mirrors `declaration_errors`
   (`app/declarations/service.py`). `mapServerErrors` (`server-errors.ts`) turns
   the API's `fields` into a step, a field and a message; a card is found by the
@@ -871,11 +901,8 @@ routes to it yet, and customers still use the Jinja `/declaracion`.
   after a reload, which always opens on *Datos*. **Never saved:** the form
   token, the Turnstile data, the data-policy and marketing choices, the photos
   and the signature. A draft that can't be read is removed. Every step offers
-  *Borrar mis datos*. It has no expiry.
-- **Pending:** the photos (camera capture with a preview, and "Perdí mis
-  placas"), the legal notice with `accept_terms`, the signature, Turnstile, the
-  honeypot and the submission, which must call `clearSavedDraft` when it
-  succeeds; then the `/declaracion` route.
+  *Borrar mis datos*, which also removes the photos and the signature, and
+  says they are not saved on the device. It has no expiry.
 
 ### Users, roles, prices, inventory, customers
 

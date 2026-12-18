@@ -11,6 +11,7 @@ import {
   useDeclarationForm,
   useDeclarationProgress,
 } from "@/features/declarations/context/declaration-form-context";
+import { SubmissionProvider } from "@/features/declarations/context/submission-context";
 import { SAVED_DRAFT_KEY, serializeDraft } from "@/features/declarations/saved-draft";
 import type { DeclarationFormOptions, DeclarationFormValues } from "@/features/declarations/schemas";
 
@@ -138,16 +139,6 @@ describe("DeclarationFormProvider", () => {
     expect(saved()).not.toMatch(/accept|marketing|"SI"/);
   });
 
-  it("clears the saved draft for good, and keeps the form", () => {
-    save(filledValues());
-    const { result, rerender } = renderForm();
-    act(() => result.current.form.clearSavedDraft());
-    rerender();
-    act(() => result.current.form.setValue("accept_data_policy", true));
-    expect(saved()).toBeNull();
-    expect(result.current.form.getValues("declarant.name")).toBe("Ana María Ruiz");
-  });
-
   it("erases everything and goes back to Datos", async () => {
     save(filledValues());
     const { result } = renderForm();
@@ -183,10 +174,14 @@ describe("DeclarationFormProvider", () => {
       return null;
     }
     render(
-      <DeclarationFormProvider rules={FORM_OPTIONS}>
-        <Counter />
-        <DeclarationWizard options={FORM_OPTIONS} />
-      </DeclarationFormProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <DeclarationFormProvider rules={FORM_OPTIONS}>
+          <SubmissionProvider siteKey={null}>
+            <Counter />
+            <DeclarationWizard options={FORM_OPTIONS} />
+          </SubmissionProvider>
+        </DeclarationFormProvider>
+      </QueryClientProvider>,
     );
     const before = wizardRenders;
     fireEvent.change(screen.getByRole("textbox", { name: "Nombre completo" }), { target: { value: "Ana" } });

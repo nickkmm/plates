@@ -76,6 +76,10 @@ folder is where that switch lives.
   letters, digits and `_`, which covers the seeded names and
   `custom_<hex>`). Flask no longer serves any of them.
 
+- `public-declaration.conf`: it sends exactly `/declaracion` to Next, where
+  `next.config.ts` rewrites it to the route `/declaration`. Flask no longer
+  serves `/declaracion`; `/declaration` itself is not routed.
+
 Every other path stays with Flask.
 
 A screen with sub-paths needs two blocks, as `customers.conf` does:

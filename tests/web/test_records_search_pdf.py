@@ -281,3 +281,9 @@ class TestExcelSearch:
         html = resp.get_data(as_text=True)
         assert "ABC12D" in html and "pedido.xlsx" in html
         assert row_counts(db_conn) == before
+
+
+def test_a_multi_megabyte_pedido_is_not_refused_for_its_size(authenticated_client):
+    # Pedido PDFs reach ~4 MB; the global body cap must not reject them.
+    blob = b"%PDF-1.4\n" + b"q" * (4 * 1024 * 1024)
+    assert upload(authenticated_client, blob).status_code != 413

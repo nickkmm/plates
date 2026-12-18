@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cardTitleId, OwnershipCard } from "@/features/declarations/components/ownership-card";
 import { PlatesTotal } from "@/features/declarations/components/plates-total";
 import { StepHeading } from "@/features/declarations/components/step-heading";
+import { useAttachmentActions } from "@/features/declarations/context/attachments-context";
 import { useDeclarationForm } from "@/features/declarations/context/declaration-form-context";
 import { useRecheckRepeated } from "@/features/declarations/hooks/use-recheck-repeated";
 import { type DeclarationRules, emptyCard, nextCardIndex, tooManyCardsMessage } from "@/features/declarations/schemas";
@@ -16,6 +17,7 @@ const LIMIT_ID = "cards-limit";
 export function VehiclesStep({ rules }: { rules: DeclarationRules }) {
   const { control, getValues } = useDeclarationForm();
   const { fields, append, remove } = useFieldArray({ control, name: "cards" });
+  const attachments = useAttachmentActions();
   const recheckRepeated = useRecheckRepeated();
   const titleToFocus = useRef<string | null>(null);
   const atLimit = fields.length >= rules.max_cards;
@@ -33,6 +35,7 @@ export function VehiclesStep({ rules }: { rules: DeclarationRules }) {
 
   const removeCard = (position: number) => {
     titleToFocus.current = cardTitleId(Math.min(position, fields.length - 2));
+    attachments.removeCard(getValues(`cards.${position}.index`));
     remove(position);
     recheckRepeated();
   };

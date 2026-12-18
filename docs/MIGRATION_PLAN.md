@@ -104,7 +104,7 @@ end are.
 | dashboard | `GET /api/dashboard` | new: the home dashboard (*Inicio*, `/`), each block only for users with its permission |
 | declarations | `GET /api/declarations`, `GET /api/declarations/{id}`, `PATCH /api/declarations/{id}` (`status`: approved/rejected; `notarized`: true/false) | `/declaraciones`, `/declaraciones/<id>`, `.../approve`, `.../reject`, `.../notarized`, `.../notarized/undo` (all retired: nginx redirects `/declaraciones` to `/declarations` and `/declaraciones/<id>` to `/declarations?declaration=<id>`) |
 | declarations | `GET /api/declarations/{id}/pdf`, `GET /api/declarations/{id}/files/{kind}`, `GET /api/declarations/{id}/cards/{card_id}/photos/{side}`, `GET /api/declarations/{id}/photos.zip` | the matching `/declaraciones/...` and `/produccion/<id>/declarations/...` downloads, all retired (one endpoint; the permission check accepts production staff for a declaration linked to an order they can see) |
-| declarations (public) | `GET /api/public/declaration-form` (form token + options), `POST /api/public/declarations` (multipart) | `/declaracion` |
+| declarations (public) | `GET /api/public/declaration-form` (form token + options), `POST /api/public/declarations` (multipart) | `/declaracion` (retired: the Next.js form, same URL) |
 | siigo | `POST /api/orders/{id}/siigo-transfer` (retry), `GET /api/siigo-transfers?status=pending`, `GET /api/orders/{id}/siigo-document-preview`, `POST /api/orders/{id}/siigo-documents` | new, see [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md) §7 |
 | portal | `/api/portal/pedidos/...` (customer) and `/api/customer-pedidos/...` (staff) | new, see [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md) |
 
@@ -354,8 +354,8 @@ receipt or electronic invoice. Built in the final architecture as the
 
 - **Public declaration form.** It has no login and stays on the same domain,
   protected by Turnstile plus the form token, with the honeypot and the
-  per-IP rate limit kept (`app/declarations/submission.py`, shared by
-  `/declaracion` and `/api/public`).
+  per-IP rate limit kept (`app/declarations/submission.py`, run by
+  `/api/public`; the form is the Next.js `/declaracion`).
 
 ## Open questions
 

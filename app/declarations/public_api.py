@@ -1,9 +1,9 @@
 """/api/public -- the PUBLIC (no login) JSON API of the sworn-declaration form:
 its options with a fresh form token, and the submission.
 
-It answers like /declaracion (public_routes.py): the same availability gate,
-body cap, protections, rules and messages, all in submission.py. This module
-only turns the outcome into JSON. The 201 body is fixed: an approved, a
+The form itself is the Next.js screen /declaracion. Its availability gate, body
+cap, protections, rules and messages are in submission.py; this module only
+turns the outcome into JSON. The 201 body is fixed: an approved, a
 `pending_review` and a honeypot submission can't be told apart.
 
 Every response carries submission.RESPONSE_HEADERS. The blueprint is exempt

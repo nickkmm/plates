@@ -145,15 +145,16 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `permission_required` from the access-token cookie); depends on no domain
   package.
 - `app/declarations/`: the sworn declarations (the staff review is the
-  Next.js `/declarations` screen, no HTML route here): the
-  public form (`public_routes.py`) and its public JSON API (`public_api.py`,
-  `/api/public`), both running the one submission pipeline (`submission.py`)
+  Next.js `/declarations` screen, no HTML route here): the public JSON API
+  of the public form (`public_api.py`, `/api/public`), running the one
+  submission pipeline (`submission.py`)
   with its anti-spam (`antispam.py`), the submission and review rules, the flag explanations and the download helpers
   (`service.py`), the JSON API (`api.py`, `/api/declarations`: the review
   list, detail and PATCH (approve, reject, notarized) beside the file
-  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). The Next.js
-  public form (`/declaration`, `frontend/src/features/declarations/`) has its
-  first two steps and is not routed yet: customers still use `/declaracion`.
+  downloads; models in `schemas.py`), the PDF (`pdf.py`) and the SQL (`repository.py`). The public
+  form is the Next.js `/declaracion` (rewritten to the route
+  `/declaration`, `frontend/src/features/declarations/`; nginx sends
+  `/declaracion` to Next).
   Every blueprint now lives in its domain package.
 - `app/portal/`: the base of the customer portal, with no routes or API yet:
   the customer pedido state rules (`service.py`) and the SQL of

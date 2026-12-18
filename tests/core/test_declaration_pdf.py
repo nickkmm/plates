@@ -8,16 +8,16 @@ lines.
 from __future__ import annotations
 
 import io
-import re
+import json
 import struct
 import zlib
 from datetime import datetime
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
 import pdfplumber
 
+from app.declarations import pdf
 from app.declarations.pdf import build_declaration_pdf
 from app.declarations.repository import DeclarationCardRecord, DeclarationRecord
 from app.declarations.service import (
@@ -26,7 +26,9 @@ from app.declarations.service import (
     DATA_POLICY_TITLE,
 )
 
-TEMPLATE = Path(__file__).resolve().parents[2] / "app" / "web" / "templates" / "declaration.html"
+LEGAL_TEXT = (
+    Path(__file__).resolve().parents[2] / "frontend" / "src" / "features" / "declarations" / "legal-text.json"
+)
 ISSUED_AT = datetime(2026, 10, 19, 14, 30)
 
 
@@ -309,50 +311,38 @@ def test_output_is_deterministic() -> None:
 
 # --- Drift guard: the legal text on the public form == the text in the PDF ---
 
-class _LegalBlockParser(HTMLParser):
-    """Collects the text of every h3 / p / li inside <div class="legal">. The
-    data-policy block (class "legal data-policy") is skipped: its text is not
-    copied but read from the shared constants in app.declarations.service."""
+def _pdf_legal_sections() -> list[dict[str, Any]]:
+    """pdf.py's legal constants in the shape of legal-text.json."""
+    return [
+        {"title": pdf.SECTION_DECLARATION, "blocks": [
+            {"type": "paragraph", "text": pdf.DECLARATION_INTRO},
+            {"type": "ordered", "items": list(pdf.DECLARATION_ITEMS)},
+        ]},
+        {"title": pdf.SECTION_LEGAL_NOTICE, "blocks": [
+            *({"type": "paragraph", "text": text} for text in pdf.LEGAL_NOTICE_PARAGRAPHS),
+            {"type": "bulleted", "items": list(pdf.LEGAL_NOTICE_OFFENSES)},
+            {"type": "paragraph", "text": pdf.LEGAL_NOTICE_CLOSING},
+        ]},
+        {"title": pdf.SECTION_COMMITMENTS, "blocks": [
+            {"type": "bulleted", "items": list(pdf.COMMITMENTS)},
+        ]},
+    ]
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.depth = 0
-        self.current: list[str] | None = None
-        self.items: list[str] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if self.depth:
-            if tag == "div":
-                self.depth += 1
-            if tag in ("h3", "p", "li"):
-                self.current = []
-        elif tag == "div" and (classes := (dict(attrs).get("class") or "").split()) \
-                and "legal" in classes and "data-policy" not in classes:
-            self.depth = 1
-
-    def handle_endtag(self, tag: str) -> None:
-        if not self.depth:
-            return
-        if tag in ("h3", "p", "li") and self.current is not None:
-            self.items.append(" ".join("".join(self.current).split()))
-            self.current = None
-        elif tag == "div":
-            self.depth -= 1
-
-    def handle_data(self, data: str) -> None:
-        if self.depth and self.current is not None:
-            self.current.append(data)
+def _texts(sections: list[dict[str, Any]]) -> list[str]:
+    texts: list[str] = []
+    for section in sections:
+        texts.append(section["title"])
+        for block in section["blocks"]:
+            texts += block["items"] if "items" in block else [block["text"]]
+    return texts
 
 
 def test_legal_text_matches_public_form() -> None:
-    parser = _LegalBlockParser()
-    parser.feed(TEMPLATE.read_text(encoding="utf-8"))
-    assert len(parser.items) >= 12, "legal block not found / parsed in declaration.html"
+    form = json.loads(LEGAL_TEXT.read_text(encoding="utf-8"))
+    # Both directions: a word changed on either side fails here.
+    assert form == _pdf_legal_sections()
     text = _text(_build(_declaration(), [_card()]))
-    missing = [item for item in parser.items if item and item not in text]
-    assert not missing, f"legal text in declaration.html not found in the PDF: {missing}"
-    # And the other direction for the key phrases (both sides carry them).
-    html = " ".join(re.sub(r"<[^>]+>", " ", TEMPLATE.read_text(encoding="utf-8")).split())
-    for phrase in ("bajo la gravedad del juramento", "artículo 83 de la Constitución Política",
-                   "Falsedad en documento privado (art. 289 C.P.)", "Falso testimonio (art. 442 C.P.)"):
-        assert phrase in html and phrase in text
+    missing = [item for item in _texts(form) if _norm(item) not in text]
+    assert not missing, f"legal text of legal-text.json not found in the PDF: {missing}"
+

@@ -13,7 +13,9 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 
 ### Public sworn-declaration form (`/declaracion`)
 
-- Customers reach it from a QR code at the counter, no login needed.
+- Customers reach it from a QR code at the counter, no login needed. It is a
+  Next.js screen in five steps (*Datos*, *Vehículos*, *Fotos*, *Firma*,
+  *Confirmación*) over the public JSON API.
 - One declaration covers one declarant and one to many ownership cards
   (*tarjetas de propiedad*), each with its reason (loss or wear) and number
   of plates.
@@ -96,8 +98,8 @@ domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 holds the records blueprint (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
-JSON API (`api.py`), the public form (`public_routes.py`, its JSON API
-`public_api.py`, and the pipeline they share, `submission.py` and `antispam.py`),
+JSON API (`api.py`), the public form's JSON API (`public_api.py`, and its
+pipeline, `submission.py` and `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
 declarations SQL (`repository.py`). `app/portal/` holds the base of the
 customer portal: the customer pedido state rules (`service.py`) and SQL

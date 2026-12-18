@@ -1,13 +1,11 @@
-"""The submission pipeline of the PUBLIC (no login) declaration form, shared by
-the HTML page (/declaracion, public_routes.py) and the JSON API
-(/api/public, public_api.py), so their protections can't drift apart.
+"""The submission pipeline of the PUBLIC (no login) declaration form, run by its
+JSON API (/api/public, public_api.py).
 
 `submit_form` reads the current request and runs every step from the honeypot
 to the database; it returns None when the submission was accepted, or a
-`Refusal`. It renders neither HTML nor JSON. Before calling it each route
-answers for itself when `form_enabled()` is False and raises
-`request.max_content_length` to MAX_REQUEST_BYTES (the HTML one then also
-checks its CSRF token).
+`Refusal`. It renders no JSON. Before calling it the route answers for itself
+when `form_enabled()` is False and raises `request.max_content_length` to
+MAX_REQUEST_BYTES.
 
 * Cheapest check first: honeypot, signed form token (minimum and maximum
   age), Turnstile, per-IP rate limit (counted in Postgres), card count,
@@ -69,16 +67,14 @@ from app.shared.uploads import UploadError, resolve_upload_path, save_photo, sav
 # Generous on purpose: customers scan the counter QR on the shop wifi and all
 # share one public IP.
 MAX_SUBMISSIONS_PER_IP_PER_HOUR = 20
-# Whole POST body, on the two submission routes only: the cédula and card
+# Whole POST body, on the submission route only: the cédula and card
 # photos (each <= 5 MB, and the page shrinks them in the browser first) plus
 # the text fields.
 MAX_REQUEST_BYTES = 40 * 1024 * 1024
 
 # Form keys never copied into `submitted_data`: the signature is a huge base64
 # blob (stored as a file) and the rest is anti-spam plumbing.
-_EXCLUDED_RAW_KEYS = frozenset(
-    {"signature", "form_token", "csrf_token", "website", "cf-turnstile-response"}
-)
+_EXCLUDED_RAW_KEYS = frozenset({"signature", "form_token", "website", "cf-turnstile-response"})
 _PERSON_FIELDS = (
     "name", "document_type", "document_number", "address", "neighborhood",
     "municipality", "phone", "email",
@@ -103,10 +99,9 @@ ERR_NOT_FOR_GESTOR = (
     "Este formulario es solo para personas que declaran por sí mismas. "
     "Elige Propietario o Poseedor, o acércate al mostrador de INGSE."
 )
-# The wording of declaration_unavailable.html.
 ERR_UNAVAILABLE = "El formulario no está disponible por ahora. Acércate al mostrador de INGSE."
 
-# On every answer of both routes, errors included.
+# On every answer of the public API, errors included.
 RESPONSE_HEADERS = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -117,8 +112,7 @@ RESPONSE_HEADERS = {
 
 @dataclass(frozen=True)
 class FormOptions:
-    """What the form needs to be drawn. The names are the variables of
-    declaration.html."""
+    """What the form needs to be drawn."""
 
     token: str
     turnstile_site_key: str | None   # None when not set: draw no widget
@@ -138,17 +132,12 @@ class FormOptions:
 @dataclass(frozen=True)
 class Refusal:
     """Why a submission was not accepted. `field_errors` is (form field,
-    message) per error, in the order the HTML page lists them; empty when the
-    refusal is not about the fields."""
+    message) per error; empty when the refusal is not about the fields."""
 
     status: int
     code: str
     message: str
     field_errors: list[tuple[str, str]] = field(default_factory=list)
-
-    @property
-    def messages(self) -> list[str]:
-        return [message for _, message in self.field_errors] or [self.message]
 
     @property
     def fields(self) -> dict[str, str]:
