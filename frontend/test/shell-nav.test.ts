@@ -129,7 +129,7 @@ describe("activeNavEntry", () => {
 });
 
 describe("isLegacyHref", () => {
-  it.each(["/records/search-pdf", "/records/41/edit", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
+  it.each(["/records/search-pdf", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
     "is a full page load for %s",
     (href) => expect(isLegacyHref(href)).toBe(true),
   );

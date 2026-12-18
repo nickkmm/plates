@@ -10,10 +10,8 @@ the declarations JSON API):
                       the Next.js sworn-declaration form /declaracion, no
                       login; 503 until Turnstile is configured)
 and in app/orders/routes/:
-  records.py       -- GET /records/<id>/edit, POST /records/<id>/save,
-                      POST /records/delete, GET/POST /records/search-pdf
-                      (the Flask bridges of the Next.js /orders list: the
-                      edit page and the search by file)
+  records.py       -- GET/POST /records/search-pdf (the Flask bridge of
+                      the Next.js /orders list: the search by file)
 and in app/auth/ (the users and roles screens are the Next.js /users
 and /users/roles):
   routes.py        -- POST /logout (the login page /login is the Next.js
@@ -109,7 +107,6 @@ from app.orders.plates_api import bp as plates_api_bp
 from app.orders.routes.records import bp as records_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
-from app.production.service import PRODUCTION_STATUS_LABELS
 from app.shared.api import http_error_response, init_api, is_api_request
 from app.shared.auth import authenticated, current_user, has_permission
 from app.shared.storage import get_storage
@@ -283,8 +280,6 @@ def _inject_permissions() -> dict:
 
 app.jinja_env.filters["cop"] = format_cop
 app.jinja_env.filters["bogota"] = format_bogota
-# The production-status labels, for _production_badge.html on every screen.
-app.jinja_env.globals["production_status_labels"] = PRODUCTION_STATUS_LABELS
 
 
 @app.get("/", doc_ui=False)

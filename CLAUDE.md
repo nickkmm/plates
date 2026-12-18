@@ -105,14 +105,14 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and the order save use (`service.py`) and its SQL (`repository/`).
-- `app/orders/`: the order edit and search-by-file bridges
+- `app/orders/`: the search-by-file bridge
   (`routes/records.py`; the point of sale `/orders/new`, the duplicates review
-  `/orders/duplicates` and the `/orders` list are the Next.js front end, and `records.py`
-  keeps only `GET /records/<id>/edit`, its save, `/records/delete` and
-  `/records/search-pdf` until the Next.js screens replace them), the orders JSON API
+  `/orders/duplicates` and the `/orders` list with its order panel, which
+  edits, delivers and deletes, are the Next.js front end, and `records.py`
+  keeps only `/records/search-pdf` until the Next.js drop zone replaces it), the orders JSON API
   (`api.py`, `/api/orders`: reads, `POST`, `PUT` and `DELETE`, models in `schemas.py`), the
   ingestion pipeline, `create_order` (the one order save flow, of `POST /api/orders`), `update_order` and `delete_order` (the one edit and
-  delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
+  delete flow, of `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
   `pedido_upload.py`), the order drafts and plate lookups shared by `/records/search-pdf`
   and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
   `/api/plate-lookups`), the duplicates review API (`plates_api.py`, `/api/plates`:

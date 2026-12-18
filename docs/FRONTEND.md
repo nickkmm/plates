@@ -178,7 +178,9 @@ string is a prop, with a generic Spanish default where one makes sense
   statuses to a tone.
 - **ConfirmDialog** is only for destructive actions: its description says
   exactly what is lost, focus starts on Cancel, and it stays open (with
-  `loading`) until the screen closes it.
+  `loading`) until the screen closes it. Focus returns to what opened it,
+  unless `focusOnClose` names another element (the opener was removed by
+  the confirmed action).
 - **Toasts:** one `Toaster` (`components/toaster.tsx`, themed with the
   tokens) is mounted in `src/app/providers.tsx`. Success messages go
   through `toastSuccess(message, { undo: { onUndo } })`, which adds the
@@ -629,7 +631,7 @@ with a 301 to `/production?order=<id>`, the order panel.
 ### Orders (`/orders`)
 
 Reference: Square Order Manager, data-table guidance. Built in #153 in
-`features/orders` (route `src/app/(app)/orders`), on the read-only orders
+`features/orders` (route `src/app/(app)/orders`), on the orders
 API (`WEB.md`, "Orders endpoints"); `records.view` opens it, and without it
 the screen says "Sin permiso para esta pantalla".
 
@@ -654,26 +656,67 @@ the screen says "Sin permiso para esta pantalla".
   table frame. The line under it counts the orders, or says that only the 50
   newest are shown (the API's default limit; there is no pagination, the
   export has them all).
-- **Panel** (read-only, `SidePanel`): "Pedido <n.º>", the date, the
+- **Panel** (`SidePanel`), read mode: "Pedido <n.º>", the date, the
   production badge and "Anulado"; the point-of-sale fields that have a value;
   Cliente; Placas, one row per plate with `<Plate>` (or the type), its range,
   type, city, quantity, unit price ("Sin tarifa" when unpriced) and the flags
   as text badges; Totales; Producción, the status changes oldest first, with
   "Ver en Producción" (`/production?order=<id>`) for `production.view`; Entrega
   when delivered (the signature image when there is one); and Declaración,
-  linked to `/declarations?declaration=<id>` for `declarations.review`. Its footer's
-  only action is *Editar pedido*, a full page load to the Flask edit page.
+  linked to `/declarations?declaration=<id>` for `declarations.review`.
+- **Panel actions** (built in #154): the read-mode footer shows each action
+  only with its permission: *Eliminar pedido* (`records.delete`, destructive,
+  on the left), *Editar* (`orders.capture`) and *Entregar*
+  (`production.deliver`, only on an order "Lista para entregar"). A user with
+  none of them sees no footer. They wrap at 375 px.
+- **Edit mode** (client state of the panel, not in the URL): *Editar* turns
+  the body into a React Hook Form + Zod form (`order-edit-schema.ts`,
+  `OrderEditForm`; its fields read their ids and the saving state from
+  `OrderEditProvider`) prefilled from the order: Pedido (Fecha, not after
+  today in Bogota; N.º de pedido; Solicitado por, with customer names as
+  suggestions but any text accepted; Orden anulada, one switch for the whole
+  order), Pago (Tipo and N.º de comprobante, Forma de pago, Fecha de pago),
+  Despacho (Guía, Referencia del cliente, Fecha de entrega, Responsable de
+  despacho, Quien recibe, Observaciones) and Placas, one row per plate (Tipo,
+  Cantidad, Placa and Hasta through `PlateInput` and `validatePlate`, Ciudad
+  with suggestions, Motivo, Marca, Placa anulada, and "Tarjeta: <licencia>"
+  under a number linked to an ownership card). A saved plate's Valor is
+  text; *Agregar placa* adds a new row whose type prefills an editable Valor
+  from the tariff (blank takes the tariff on save). *Quitar* asks first with
+  `ConfirmDialog` on a saved plate (it is deleted on save) and not on a new
+  one; focus moves to the next row or *Agregar placa*. A saved reposición
+  batch of N > 1 offers *Separar en N placas*: N rows of one, the first with
+  the saved id, the others new with its type, city, motivo, marca and unit
+  price, so the total does not change. *Guardar cambios* sends the whole
+  order to `PUT /api/orders/{id}` (`toOrderUpdate`, rows in screen order);
+  the answer replaces the panel's order, the list and the production
+  queries refetch, the toast says "Pedido <n.º> guardado" and the panel goes
+  back to read mode. A 400 `invalid_fields` shows each message under its
+  field (`lines.<i>` is row i) and focuses the first; the rest, and any
+  other failure, go in one banner at the top, and the edits are kept.
+  *Cancelar* drops the edits; closing the panel with changes asks first
+  ("¿Descartar los cambios?").
+- **Entregar** opens the production `DeliveryPanel` (from
+  `@/features/production`, unchanged) in place of the order panel, one sheet
+  at a time, with `?order=` kept; when it closes, the order panel shows
+  again, with the Entrega block and its signature after a delivery.
+- **Eliminar pedido** asks with `ConfirmDialog` ("¿Eliminar el pedido
+  <n.º>?", "Se eliminará el pedido 4127 con sus 3 placas.", "con su placa."
+  or ". No tiene placas.", from `plate_count`), then sends
+  `DELETE /api/orders/{id}`: on 204 (or 404, already gone) the panel closes,
+  the list refetches and the toast says "Pedido <n.º> eliminado", with no
+  *Deshacer*; a 409 or any other failure shows its message in a banner at
+  the top of the panel.
 - **Palette:** `OrderCommandSource`, mounted once in `(app)/layout.tsx`,
   registers the "Pedidos" source (`records.view`): from 3 characters it asks
   `GET /api/orders?q=&limit=8` and each result ("Pedido 4127, TRANSITOS
   SAS") opens `/orders?order=<id>`.
-- **Flask bridges and redirects:** `/records` and `/records/<id>` answer 301s
-  to `/orders` and `/orders?order=<id>` (`deploy/nginx/routes/orders.conf`,
-  copied in `next.config.ts` for `next dev`). The edit page
-  (`/records/<id>/edit`, with *Eliminar pedido*) and the search by file
-  (`/records/search-pdf`) stay on Flask until their follow-ups.
-- **Follow-ups:** editing and deleting in the panel (`PUT`/`DELETE
-  /api/orders/{id}`), then the edit bridge goes; the "Buscar por archivo" drop
+- **Flask bridge and redirects:** `/records`, `/records/<id>` and the old
+  edit page `/records/<id>/edit` answer 301s to `/orders` and
+  `/orders?order=<id>` (`deploy/nginx/routes/orders.conf`, copied in
+  `next.config.ts` for `next dev`). The search by file
+  (`/records/search-pdf`) stays on Flask until its follow-up.
+- **Follow-ups:** the "Buscar por archivo" drop
   zone that shows each plate's status in a result table
   (`POST /api/plate-lookups`), then the search-pdf bridge goes; from phase 8,
   payments and a **Siigo** block in the panel (transfer `CC-100-…` state with

@@ -141,7 +141,7 @@ class TestEveryGuardedRoute:
             set_access_token(client, 1, "someone", PERMISSION_CODES - set(codes))
             assert client.open(url, method=method, headers=headers).status_code == 403, (method, url)
             visited += 1
-        assert visited >= 50
+        assert visited >= 45
 
 
 class TestNoFlaskLogin:

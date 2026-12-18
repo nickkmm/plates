@@ -67,8 +67,8 @@ voided do not appear on the board.
 The state is also shown, as a badge, in the list and detail of
 `/declarations` (handled declarations), in the `/orders` list and its
 order panel (`/orders?order=<order_id>`, whose «Producción» timeline links to
-Production with «Ver en Producción»), and on the order's edit page
-`/records/<order_id>/edit`.
+Production with «Ver en Producción»). A ready order's panel also offers
+*Entregar*, which opens the same delivery panel as the board.
 
 ## Who can do each step
 
@@ -88,7 +88,7 @@ mirrors these rules (`mayAdvance` / `mayUndo` in
 Undoing a delivery (through the API, which the board uses) voids its signed
 delivery row, if it has one, and keeps the signature file; the order can then
 be delivered again. An order that was ever delivered with a signature (an
-active or voided row) can't be deleted from its edit page (`/records/<order_id>/edit`) nor replaced at
+active or voided row) can't be deleted from its `/orders` panel (`DELETE /api/orders/{id}`) nor replaced at
 the point of sale: both answer «Este pedido ya se entregó con firma; no se puede
 eliminar.» and change nothing.
 

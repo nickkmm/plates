@@ -1036,8 +1036,8 @@ def _build_edit_rows(
 
 
 def update_order(conn: psycopg.Connection[DictRow], order_id: int, edit: OrderEdit) -> UpdatedOrder:
-    """Save a whole edited order, the flow both POST /records/<id>/save and
-    PUT /api/orders/<id> run.
+    """Save a whole edited order, the flow of PUT /api/orders/<id> (the
+    /orders panel's edit).
 
     Every check runs before the first write: OrderNotFoundError for an
     unknown order, then the header and each line (OrderValidationError at the
@@ -1090,8 +1090,8 @@ def update_order(conn: psycopg.Connection[DictRow], order_id: int, edit: OrderEd
 
 
 def delete_order(conn: psycopg.Connection[DictRow], order_id: int) -> None:
-    """Delete an order and its plates, the flow both POST /records/delete and
-    DELETE /api/orders/<id> run. Its production events go with it and its
+    """Delete an order and its plates, the flow of DELETE /api/orders/<id>
+    (the /orders panel's *Eliminar pedido*). Its production events go with it and its
     declaration is kept, unlinked (the foreign keys in init.sql).
 
     Raises OrderNotFoundError for an unknown order and OrderDeliveredError

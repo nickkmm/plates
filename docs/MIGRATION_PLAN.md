@@ -81,7 +81,7 @@ Rules:
 ## API design (resources)
 
 Every endpoint is a **resource** (a noun) plus an HTTP verb, instead of
-today's action URLs (`/produccion/<id>/advance`, `/records/delete`). This is
+the old action URLs (`/produccion/<id>/advance`, `/records/delete`). This is
 the list the phase 4 work implements; the exact request/response fields are
 defined in each domain's `schemas.py` and end up in the OpenAPI contract.
 API paths are English (code), whatever the Spanish screen URLs in the front
@@ -95,7 +95,7 @@ end are.
 | customers | `GET /api/customers?q=`, `GET /api/customers/{id}`, `PATCH /api/customers/{id}`, `GET /api/customers/{id}/ownership-cards` | `/customers`, `/customers/<id>` |
 | pricing | `GET /api/plate-type-prices`, `PUT /api/plate-type-prices/{plate_type}` | `/precios`, `/precios/<plate_type>` |
 | inventory | `GET /api/inventory`, `POST /api/blank-preparations` | `/inventory`, `/inventory/alistado` |
-| orders | `GET /api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=`, `GET /api/orders/export.xlsx` (same filters, the Excel workbook), `POST /api/orders`, `GET /api/orders/cities` (the point of sale's city suggestions), `GET /api/orders/{id}`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}` | `/records`, `/ingest` (POST), `/records/<id>`, `/records/<id>/save`, `/records/delete` |
+| orders | `GET /api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=`, `GET /api/orders/export.xlsx` (same filters, the Excel workbook), `POST /api/orders`, `GET /api/orders/cities` (the point of sale's city suggestions), `GET /api/orders/{id}`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}` | `/records`, `/ingest` (POST), `/records/<id>`, `/records/<id>/edit` and its `/records/<id>/save`, `/records/delete` (moved: the `/orders` panel) |
 | orders | `POST /api/order-drafts` (upload a pedido PDF/Excel, or send `{"declaration_id": n}` for an approved declaration; returns the draft order, saves nothing) | `/ingest/pdf`, `/ingest?declaration_id=` |
 | orders | `POST /api/plate-lookups` (upload a pedido, returns which orders hold each plate, saves nothing) | `/records/search-pdf` |
 | orders | `GET /api/plates?possible_duplicate=true`, `PATCH /api/plates/{id}` (edit fields, or `{"is_possible_duplicate": false}` to resolve), `DELETE /api/plates/{id}` | `/review`, `/review/update`, `/review/resolve`, `/review/delete` (all retired: nginx redirects `/review` to `/orders/duplicates`) |
@@ -279,9 +279,10 @@ Suggested order, simplest first:
    Same behavior as today; the Siigo changes come in phase 8. The read-only
    orders API is done in #145 (see `WEB.md`, "Orders endpoints") and the
    `/orders` list in #153 (see `FRONTEND.md`, "Orders (`/orders`)"): the
-   Jinja list and the old `/records/<id>` are gone. Remaining: editing and
-   deleting in the panel (`PUT`/`DELETE /api/orders/{id}`), which retires the
-   Flask edit page `/records/<id>/edit`; the search by file in Next
+   Jinja list and the old `/records/<id>` are gone. Editing, delivering and
+   deleting in the panel (`PUT`/`DELETE /api/orders/{id}`) are done in #154:
+   the Flask edit page `/records/<id>/edit`, its save and `/records/delete`
+   are gone. Remaining: the search by file in Next
    (`POST /api/plate-lookups`), which retires `/records/search-pdf`; and
    the point of sale. The duplicates review, `/orders/duplicates`, is done in
    #156 over the plates API of #149 (see `FRONTEND.md`, "Duplicates review

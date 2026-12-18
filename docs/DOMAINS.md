@@ -361,8 +361,8 @@ customer fields go through `customer_fields` (`normalize_choice` and
 `app.customers.service.apply_type_rules`).
 
 **`update_order` and `delete_order`, the only ways to edit or delete a
-saved order**, shared by the Jinja `/records/<id>/save` and `/records/delete`
-and by `PUT` and `DELETE /api/orders/{order_id}`. Both run on the caller's
+saved order**, run by `PUT` and `DELETE /api/orders/{order_id}` (the
+`/orders` panel's *Editar* and *Eliminar pedido*). Both run on the caller's
 `conn`, never commit, and raise `OrderNotFoundError` for an unknown order
 before any other check:
 

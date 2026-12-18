@@ -233,10 +233,9 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        for path in ("/records/search-pdf", "/records/42/edit"):
-            resp = client.get(path)
-            assert resp.status_code == 302
-            assert urlparse(resp.headers["Location"]).path == "/login"
+        resp = client.get("/records/search-pdf")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/login"
 
 
 class TestAccessUnchanged:

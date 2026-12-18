@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     { source: "/customers/:id(\\d+)", destination: "/customers?customer=:id", permanent: true },
     { source: "/records", destination: "/orders", permanent: true },
     { source: "/records/:id(\\d+)", destination: "/orders?order=:id", permanent: true },
+    { source: "/records/:id(\\d+)/edit", destination: "/orders?order=:id", permanent: true },
     { source: "/ingest", destination: "/orders/new", permanent: true },
     { source: "/ingest/pdf", destination: "/orders/new", permanent: true },
   ],

@@ -20,16 +20,11 @@ from tests.web._helpers import log_in
 
 class TestLoginRequired:
     def test_redirects_to_login_with_next(self, client):
-        resp = client.get("/records/42/edit")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 302
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/records/42/edit"]
-
-    def test_different_protected_route_also_redirects(self, client):
-        resp = client.get("/records/search-pdf")
-        assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/login"
+        assert parse_qs(location.query).get("next") == ["/records/search-pdf"]
 
     def test_no_session_root_redirects_to_login(self, client):
         resp = client.get("/")
@@ -40,10 +35,10 @@ class TestLoginRequired:
         """request.full_path always has a trailing '?' when there's no query
         string (stripped by login_required); with a real query string it
         doesn't end in '?', so nothing should be trimmed off it."""
-        resp = client.get("/records/5/edit?x=1")
+        resp = client.get("/records/search-pdf?x=1")
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/records/5/edit?x=1"]
+        assert parse_qs(location.query).get("next") == ["/records/search-pdf?x=1"]
 
 
 
@@ -147,13 +142,6 @@ class TestStaleSessionPredatingRoles:
     manually clearing cookies. It must instead be treated like "not logged
     in" -- bounce to /login so a fresh login fixes it themselves. Such a
     cookie also has no 'user_id', which is what marks it stale today."""
-
-    def test_an_order_page_redirects_to_login_instead_of_403(self, client):
-        with client.session_transaction() as sess:
-            sess["user"] = "someone"  # no "role" key -- simulates a pre-roles cookie
-        resp = client.get("/records/42/edit")
-        assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/login"
 
     def test_consulta_allowed_route_also_redirects_to_login(self, client):
         with client.session_transaction() as sess:

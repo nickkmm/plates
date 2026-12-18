@@ -3,7 +3,7 @@ the list's Excel export, and the creation, edit and deletion of an order.
 
 Routes stay thin: read the query or body, call app/orders/service.py (the
 filters, the totals in whole pesos, the workbook, create_order, the save
-flow, and update_order and delete_order, which the Jinja /records runs too),
+flow, update_order and delete_order),
 return a schema from
 app/orders/schemas.py. Reading needs records.view; the point of sale's
 orders.capture alone may only call the list with an exact `plate_number` or
@@ -330,7 +330,7 @@ def _edit(body: OrderUpdate) -> service.OrderEdit:
 
 @bp.put(
     "/<int:order_id>",
-    summary="Save a whole edited order: its header and every plate (the /records save flow)",
+    summary="Save a whole edited order: its header and every plate",
     responses={
         200: OrderOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
     },
