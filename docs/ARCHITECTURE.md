@@ -85,8 +85,8 @@ data), and the routes import
 `app/customers/repository/ownership_cards.py`.
 
 The declarations domain, `app/declarations/`, holds the public
-sworn-declaration form (`public_routes.py`) and its JSON API
-(`public_api.py`, `/api/public`), the submission pipeline both run
+sworn-declaration form's JSON API (`public_api.py`, `/api/public`; the form
+is the Next.js `/declaracion`), the submission pipeline it runs
 (`submission.py`) and its anti-spam checks (`antispam.py`), the submission and review rules
 (`service.py`, with the flag explanations, the list summary, the notarized
 rule and the file download helpers), the JSON API (`api.py`, `schemas.py`:

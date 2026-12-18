@@ -42,8 +42,8 @@ It also covers the declarations domain, `app/declarations/`: the submission
 and review rules (`app/declarations/service.py`), the printable PDF
 (`app/declarations/pdf.py`) and the `declarations`/`declaration_cards` SQL
 (`app/declarations/repository.py`). Its JSON API (`api.py`, behind the
-Next.js `/declarations` review) and the public form (`public_routes.py`,
-`public_api.py`, `submission.py` and `antispam.py`) are in [`WEB.md`](WEB.md).
+Next.js `/declarations` review) and the public form's API (`public_api.py`,
+`submission.py` and `antispam.py`) are in [`WEB.md`](WEB.md).
 
 It also covers the customer portal domain, `app/portal/`: the state rules of
 the customer pedidos (`app/portal/service.py`) and the
@@ -1018,8 +1018,8 @@ notary office. The download route calls it; this module does not touch the datab
 
 Notes: all user text is escaped (reportlab's `Paragraph`
 interprets markup) and reduced to characters the standard fonts can
-print. The legal texts are a copy of the legal section of
-`app/web/templates/declaration.html` (same numbering, because clause
+print. The legal texts are a copy of the public form's
+`frontend/src/features/declarations/legal-text.json` (same numbering, because clause
 4(b) cites "la sección 3"); `tests/core/test_declaration_pdf.py` fails if
 either one is modified without the other. The output is deterministic
 (`invariant=True`).

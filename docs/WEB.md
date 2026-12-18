@@ -26,9 +26,9 @@ edit and search-by-file bridges of the Next.js `/orders` list) and
 (`ingest.py`, `records.py`, `review.py`), which also holds the ingestion
 pipeline (`app/orders/service.py`), the pedido parsers and the orders and
 plates SQL (`app/orders/repository/`); their templates stay in
-`app/web/templates/` too. The public form's `/declaracion`
-route lives in the declarations domain, `app/declarations/`
-(`public_routes.py`, `public_api.py`, `submission.py` and `antispam.py`); the
+`app/web/templates/` too. The public form's JSON API lives in the
+declarations domain, `app/declarations/` (`public_api.py`, `submission.py`
+and `antispam.py`; the form `/declaracion` is the Next.js screen); the
 staff review is the Next.js `/declarations` screen over `/api/declarations`
 (`api.py`). The domain
 also holds the submission and review rules (`service.py`), the PDF
@@ -49,7 +49,6 @@ stay in `app/web/templates/` as well.
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
 | GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Jinja only: rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
 | GET | `/api/auth/logout/continue` | `app/auth/api.py` | Jinja only: revokes the refresh cookie's token, clears both cookies and redirects to `/login` | `login.sign_out` | (redirect) | open |
-| GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST (the pipeline of `submission.py`, shared with `POST /api/public/declarations`): honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as "Solicitado por" ("Requested by") in `/ingest`, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `submission.submit_form` (`declaration_errors`, `submit_declaration`, `declarations_repository.count_recent_by_ip`) | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
 | GET | `/ingest` | `ingest.py` | "Registrar" ("Register") form — full capture of a POS order (Phase 3). With `?declaration_id=N` (the button in `/declarations`) it arrives **pre-filled from an approved declaration not yet attended** (`production_order_id` NULL), just like the PDF: **it saves nothing**. Header: today's date, order no. and payment method empty (staff decide those), customer = the declarant (the gestor if a gestor acted; otherwise, the customer linked to the cards) with all their data. One `placa` line per ownership card, in order: the card's plate type (empty if not recognized), plate, quantity, reason, brand and value = current rate for the type (empty if none); the city is the card's «matriculado en» ("registered in") (uppercased); if the card does not have it, it stays empty and a notice asks for it for `CARRO PARTICULAR`/`CARRO PÚBLICO` lines. Nonexistent or malformed id → 404; pending, rejected, already attended or **approved with some `PÉRDIDA` card whose notarial authentication has not yet been marked as received** → the normal form with a Spanish error (if already attended, it says with which order and links to its detail; `DETERIORO`-only declarations are never blocked this way) | `drafts.draft_from_declaration` (shared with `POST /api/order-drafts`), `orders_repository.distinct_requested_by/cities`, `pricing_repository.current_prices`, `customers_repository.list_customers` | `ingest.html` | `@permission_required("orders.capture")` |
 | POST | `/ingest` | `ingest.py` | Reads the form into a `service.OrderDraft` and saves it through `service.create_order`, the same save flow as `POST /api/orders`: order+plates (resolves/creates customer, snapshots prices); handles the duplicate order/plate notices and the opt-in "Reemplazar" ("Replace"). **The customer's document type and number are mandatory**: right after the declaration re-check and before any line validation, duplicate check or write (normal path, "Reemplazar" and declaration-backed orders alike), a type outside `DOCUMENT_TYPES` or a blank number saves nothing and returns the form as typed with the banner "Completa el tipo y el número de documento del cliente antes de guardar." and a field error under each missing control ("Elige el tipo de documento del cliente.", "Escribe el número de documento del cliente."). A number the matched customer already has is locked in the form but still posted, through the hidden mirror `documentNumberLocked`. **The city is mandatory on every line** (except "Orden anulada" ("Voided order")): the browser requires it (`required`) and the server rejects a line without a city with "Línea N: elige la ciudad…" ("Line N: choose the city…") and saves nothing. The save-flow messages use tú ("Elige una forma de pago.", "Agrega al menos una placa.") and validation banners carry no `Error: ` prefix; an unexpected error still shows `Error: <exc>`. Only `CARRO PARTICULAR` / `CARRO PÚBLICO` depend on a city (left blank so it is chosen); for the other types the form suggests `COLOMBIA` (editable). If it carries the hidden field `declaration_id`, the server **re-validates** the declaration (exists, approved, not attended and, if it has a `PÉRDIDA` card, with the notarial authentication received; otherwise it saves nothing and returns the form as is with the error); the plates of its cards are **not blocked** as "already exists" (the case is replacing a lost or deteriorated plate; typing the same plate twice in the submission still blocks) and, in the **same transaction** as the save (normal path and "Reemplazar"), the declaration is marked attended by the id of the order this save inserted (`declarations_repository.set_declaration_production_order`), never looked up again by number. The hidden field travels in all re-renders (duplicate order/plate notices, errors). Without `declaration_id` the behavior does not change | `service.create_order` (`process_rows`, `replace_order`, `find_duplicate_plate_numbers`, `customers_repository.resolve_or_create_customer`, `orders_repository.find_orders_by_number`, `declarations_repository.set_declaration_production_order`) | `ingest.html` | `@permission_required("orders.capture")` |
 | GET | `/ingest/pdf` | `ingest.py` | Order upload form (PDF or Excel `.xlsx`; field `file`) | — | `ingest_pdf.html` | `@permission_required("orders.capture")` |
@@ -248,13 +247,8 @@ route runs, so nothing changes.
   form's hidden input).
 - A missing or invalid token shows `csrf_error.html` with status 400:
   "La sesión expiró, recarga la página e intenta de nuevo." ("The session expired, reload the page and try again.") and a link to
-  `/declaracion` (if the submission came from there) or to `/`. It is a standalone page,
+  `/`. It is a standalone page,
   with no `_nav.html` and no database queries, with `Cache-Control: no-store`.
-- `/declaracion` is exempt from the automatic check and calls
-  `csrf.protect()` by hand, right after raising its body limit to
-  40 MB: the automatic check reads the form before the route, with the
-  global 12 MB limit, and would reject valid declarations between 12 and 40 MB.
-  Its `form_token`, Turnstile, per-IP limit and the friendly 413 stay the same.
 - `WTF_CSRF_TIME_LIMIT=None`: the token has no expiry of its own, it lasts
   as long as the session, which is the browser session for staff and
   anonymous visitors alike.
@@ -701,19 +695,19 @@ link works (no `X-Requested-With`).
 | GET | `/api/declarations/{declaration_id}/photos.zip` | — | **200** every photo of the declaration, `attachment` `declaracion-<id>-fotos.zip`, `application/zip`, with the entries (`cedula-frente`, `cedula-atras`, `tarjeta-N-PLACA-frente|atras|placas-usadas`, each with its file's extension; files gone from disk skipped); **404** `not_found` when no photo is left |
 
 **Public declaration endpoints** (`app/declarations/public_api.py`, models in
-`app/declarations/schemas.py`): the `/declaracion` form as JSON, with **no
-login**. Both routes run the same pipeline, `app/declarations/submission.py`,
-so the protections, rules, limits and messages are one copy. Every answer,
+`app/declarations/schemas.py`): what the Next.js `/declaracion` form reads
+and sends, with **no login**. The submission runs the pipeline of
+`app/declarations/submission.py`. Every answer,
 errors included, carries `Cache-Control: no-store`, `X-Content-Type-Options:
 nosniff`, `Referrer-Policy: same-origin` and `X-Frame-Options: DENY`. Both
 answer **503** `unavailable` "El formulario no está disponible por ahora.
-Acércate al mostrador de INGSE." exactly when `/declaracion` shows
-`declaration_unavailable.html`.
+Acércate al mostrador de INGSE." while the form is switched off (see "Public
+routes"); the Next.js form then shows that message.
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
 | GET | `/api/public/declaration-form` | — | **200** `{"form_token", "turnstile_site_key", "document_types", "reasons", "vehicle_types", "max_plates_by_type", "max_cards", "data_policy": {"title", "paragraph_1", "paragraph_2_parts"}, "marketing": {"statement", "choice_yes", "choice_no"}}`: a fresh form token, the Turnstile site key (`null` when not set: draw no widget), the options (`vehicle_types` without `ORNAMENTAL`) and the legal text of `app/declarations/service.py` |
-| POST | `/api/public/declarations` | `multipart/form-data` with the fields and files of `POST /declaracion` (see "Public declaration form"), without `csrf_token`; up to 40 MB | **201** `{"received": true}`, the same for a declaration with or without alerts and for a honeypot hit (which stores nothing): it never carries an id, status or alert. Refusals, in the order of the checks: **403** `missing_requested_with`; **503** `unavailable`; **413** `payload_too_large`; **400** `invalid_form_token` (missing, invalid, sent too fast or expired: ask for a new form token); **400** `turnstile_failed` (reset the widget); **429** `rate_limited` (20 submissions from the IP in the last hour); **400** `invalid_fields`; **500** `internal_error` when saving fails. A refusal leaves no row and no file |
+| POST | `/api/public/declarations` | `multipart/form-data` with the fields and files of the public form (see "Public declaration form"); up to 40 MB | **201** `{"received": true}`, the same for a declaration with or without alerts and for a honeypot hit (which stores nothing): it never carries an id, status or alert. Refusals, in the order of the checks: **403** `missing_requested_with`; **503** `unavailable`; **413** `payload_too_large`; **400** `invalid_form_token` (missing, invalid, sent too fast or expired: ask for a new form token); **400** `turnstile_failed` (reset the widget); **429** `rate_limited` (20 submissions from the IP in the last hour); **400** `invalid_fields`; **500** `internal_error` when saving fails. A refusal leaves no row and no file |
 
 The keys of `fields` are the names the form posts: `acting_as`,
 `declarant_<field>`, `declarant_id_front`, `declarant_id_back`, `signature`,
@@ -794,28 +788,29 @@ no doc route is registered, so `/api/docs` (and everything under it) is the
 
 ## Public routes
 
-Only these routes respond without an access token: `/logout`, `/healthz`,
-`/declaracion` (plus `/static`), its JSON API
+Only these routes respond without an access token: `/logout`, `/healthz`
+(plus `/static`), the public declaration form's JSON API
 (`/api/public/declaration-form` and `/api/public/declarations`), the JSON auth routes `/api/auth/login`,
 `/api/auth/refresh` and `/api/auth/logout` (`/api/auth/me` answers 401
 without an access token), and the Jinja-only `/api/auth/refresh/continue`
 and `/api/auth/logout/continue` (without a refresh cookie they only clear
-the cookies and redirect to `/login`). `tests/web/test_public_routes.py` walks
+the cookies and redirect to `/login`). The allowlist test in `tests/web/` walks
 `app.url_map` and fails if any other route answers 200 to an
 anonymous request; adding a public route requires editing its list on purpose.
-The login page `/login` is public too, but it is the Next.js screen behind
-the proxy, not a Flask route.
+The login page `/login` and the declaration form `/declaracion` are public
+too, but they are Next.js screens behind the proxy, not Flask routes.
 
-`/declaracion` and `/api/public` switch themselves off: without Turnstile keys
-(nor `TURNSTILE_BYPASS`) they respond 503, so production exposes nothing until the owner configures
+`/api/public` switches itself off: without Turnstile keys
+(nor `TURNSTILE_BYPASS`) it responds 503, so production exposes nothing until the owner configures
 Cloudflare. `app.py` sets `MAX_CONTENT_LENGTH` to 12 MB for the whole app (the
-PDFs of `/ingest/pdf` need it; the public form no longer uploads a PDF, only
-the PNG signature in base64, about 270 KB); a larger body gets a friendly
-413 on that route.
+PDFs of `/ingest/pdf` need it); `POST /api/public/declarations` raises it to
+40 MB for the photos, and a larger body gets the 413 `payload_too_large`.
 
 ### Public declaration form
 
-This form is **only for people who declare for themselves** ("1 to 1"
+The form is the Next.js screen `/declaracion` (`docs/FRONTEND.md`, "Public
+declaration form"); this is the contract it sends to
+`POST /api/public/declarations`. This form is **only for people who declare for themselves** ("1 to 1"
 procedure): it is not for gestores. A separate public endpoint is planned for
 gestores; the service (`app/declarations/service.py`), the database and the `/declarations`
 review screen already support `acting_as = GESTOR`, but this
@@ -848,20 +843,19 @@ the **reason** (DETERIORO / PÉRDIDA) per card and the **number of plates**
 (1 or 2). The plate type limits the quantity with
 `normalize.max_plates_per_card`: cars (private and public) allow 1
 or 2 (default 2) and the other types only 1. The type-to-maximum map travels to the
-page as JSON in `data-max-by-type`. The **total of plates** is shown
+form in `max_plates_by_type` of `GET /api/public/declaration-form`. The **total of plates** is shown
 summed and read-only; it is never typed or sent.
 
 Cards carry no data from another owner: the declarant is the owner or
 possessor of all of them. If someone sends `acting_as = GESTOR` by hand, the server
-rejects it as a normal validation error (400, before saving
-files): it redraws the form with "Este formulario es solo para
-personas que declaran por sí mismas…" ("This form is only for people who declare for themselves…") and never calls `submit_declaration`. Any
+rejects it as a normal validation error (400 `invalid_fields` on `acting_as`,
+before saving files): "Este formulario es solo para
+personas que declaran por sí mismas…" ("This form is only for people who declare for themselves…"), and never calls `submit_declaration`. Any
 `card_<i>_owner_*` fields that arrive are ignored. **The form has no
-file field**: next to each card's reason there is a note ("Si
-declaras pérdida, INGSE te entregará este documento en el mostrador para que lo
-autentiques en una notaría." ("If you declare a loss, INGSE will hand you this document at the counter for you to have it authenticated at a notary.")) that is visible without JavaScript and that the script
-hides while that card's reason is not PÉRDIDA. The success page
-repeats the notice generically, without revealing status.
+file field** for the notarized document: a card whose reason is PÉRDIDA shows
+a note that INGSE hands the document over at the counter to be authenticated
+at a notary. The received page repeats the notice generically, without
+revealing status.
 
 **What happens on submit:** all declarations arrive «Por revisar»
 (`pending_review`), whether or not they have alerts. Submitting does not create customers or ownership
@@ -870,26 +864,24 @@ approving it, the customer and the cards are created. The sender always sees the
 page («Recibimos tu declaración», "We received your declaration"), with no status or alerts.
 
 Per-IP limit: `MAX_SUBMISSIONS_PER_IP_PER_HOUR` = 20 (single constant in
-`app/declarations/submission.py`), shared by `/declaracion` and
-`POST /api/public/declarations`: both count the same stored declarations.
+`app/declarations/submission.py`), counted on the stored declarations of
+the IP.
 
-POST fields (`application/x-www-form-urlencoded`): `form_token`, `website` (honeypot),
+POST fields (`multipart/form-data`): `form_token`, `website` (honeypot),
 `cf-turnstile-response`, `acting_as`, `declarant_<field>`, `signature` (PNG data
 URL), `accept_terms`, `accept_data_policy`, `marketing_consent` and, for each card with index `i`:
 `card_<i>_plate_number`, `_transit_license`, `_engine_number`,
 `_chassis_number`, `_vehicle_type`, `_registered_in`, `_vehicle_brand`,
-`_reason` and `_plate_quantity`. The person fields are `name`, `document_type`,
+`_reason`, `_plate_quantity`, `_plates_lost` (`1` when ticked) and the photos
+`_front`, `_back` and `_used_plates` (not sent when `_plates_lost` is); the
+declarant's photos are `declarant_id_front` and `declarant_id_back`. The person fields are `name`, `document_type`,
 `document_number`, `address`, `neighborhood`, `municipality`, `phone`, `email`.
 
 The indices are set by the browser and can end up **sparse** (0, 2, 5) when
 cards are removed; the server reads those that arrive, in numeric order. A
 submission with more than `MAX_CARDS` distinct indices is rejected (400, before building anything or saving files),
 and so is one without any card. A non-numeric quantity
-is converted to 0 so that validation rejects it. After a validation
-error all the blocks are redrawn with what the person
-typed (the signature is not returned: it must be signed again). Without
-JavaScript the page still shows the first card, but adding or removing
-cards and the per-type limits require JavaScript.
+is converted to 0 so that validation rejects it.
 
 ## Templates
 
@@ -900,11 +892,8 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 |---|---|
 | `_nav.html` | Shared nav: iterates over `nav_items` (the `NAV_ITEMS` entries the user can open, see `app/web/navigation.py`) and ends with the Salir (Log out) button, which also removes the Next point of sale's draft (`orders.draft` in `localStorage`, customer data) from the browser. |
 | `no_permissions.html` | 403 page for `/` when the user's role has no permission at all: includes `_nav.html` (only Salir remains) and the text "Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol." |
-| `csrf_error.html` | 400 page for a missing or invalid CSRF token (no nav, no login): "La sesión expiró, recarga la página e intenta de nuevo." and a link to `/declaracion` or to `/`. See "CSRF protection". |
+| `csrf_error.html` | 400 page for a missing or invalid CSRF token (no nav, no login): "La sesión expiró, recarga la página e intenta de nuevo." and a link to `/`. See "CSRF protection". |
 | `not_found.html` | 404 page for unknown URLs and `abort(404)` (no nav, no login, no database): "La página que buscas no existe o ya no está disponible." and a "Volver al inicio" link to `/`, or to `/declaracion` for a visitor without a session under `/declaracion/...`. It never shows the URL or the `abort()` message. |
-| `declaration.html` | Public declaration form, only for people who declare for themselves (no nav, no login): one declarant, 1 to 30 repeatable ownership cards (block cloned from a `<template>`) and a single signature. The field names are the contract with `app/declarations/public_routes.py` (see "Public declaration form"). |
-| `declaration_received.html` | Generic confirmation "Recibimos tu declaración" (identical for every declaration, with or without alerts). |
-| `declaration_unavailable.html` | 503 page when the public form is switched off (Turnstile keys missing). |
 | `ingest.html` | Full POS capture form (Phase 3): order fieldset (receipt/customer/payment method mandatory/guide #/order #/dates/person in charge/observations) + table of lines with `reason`/`vehicle_brand`/`unit_price` per plate. `unit_price` is pre-filled by JS from a rate table embedded as JSON (`prices`); the customer fieldset is auto-completed by JS when a name matches the embedded customer list (`customers`). By customer type (`toggleCustomerFields`): Propietario/Poseedor only for `CLIENTE`; Dirección/Barrio/Municipio only for `GESTOR` or `CLIENTE`; `TRÁNSITO` and `EMPRESA` keep only name, document, phone and email (the server enforces it again in `service.customer_fields`). A value the customer already has stored is locked (the type selects and the document number with a mirror hidden input, so the value is still posted; the other fields are just disabled); Tipo de documento and N° de documento are marked required (`*`) and show the server's `field_errors` under them; the lock is only added, it never enables a field that the type's rule disabled. The 3 possible pre-save notices (`notices` from the PDF or from the declaration —with its own title `notices_title`—, `order_duplicates`, plate `duplicates`) + post-save summary panel (which, if the order attended a declaration, says "La declaración #N quedó marcada como atendida" ("Declaration #N was marked as attended")). When it comes from a declaration it carries the hidden input `declaration_id` and a note with a link to the declaration. It keeps ALL typed fields (order + customer + per line) across the round trip of a notice, via the single "sticky" dict (`_sticky_header_from_form`/`_sticky_lines_from_form` in `ingest.py`). |
 | `ingest_pdf.html` | PDF upload via XHR with a progress bar; replaces the document with the response (pre-filled `ingest.html`, including the footer fields since Phase 4). |
 | `records_search_pdf.html` | The search by file: upload form (PDF or `.xlsx`, never saves) and its results table, each "ver pedido" linking to `/orders?order=<id>`. |
