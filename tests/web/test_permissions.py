@@ -36,7 +36,7 @@ def _create_and_log_in(client, conn, *, roles, username="customuser", password="
 
 class TestDeactivation:
     def test_deactivated_user_is_logged_out_on_the_next_request(self, punto_venta_client, db_conn):
-        assert punto_venta_client.get("/ingest").status_code == 200
+        assert punto_venta_client.get("/records/search-pdf").status_code == 200
 
         user = repository.get_user_by_username(db_conn, "puntoventauser")
         assert user is not None
@@ -44,13 +44,13 @@ class TestDeactivation:
         db_conn.commit()
 
         # The current access token still works until it expires...
-        assert punto_venta_client.get("/ingest").status_code == 200
+        assert punto_venta_client.get("/records/search-pdf").status_code == 200
         # ...then the refresh finds the user inactive: /login, cookies cleared.
         expire_access_token(punto_venta_client)
-        resp = punto_venta_client.get("/ingest")
+        resp = punto_venta_client.get("/records/search-pdf")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/api/auth/refresh/continue"
-        resp = punto_venta_client.get("/ingest", follow_redirects=True)
+        resp = punto_venta_client.get("/records/search-pdf", follow_redirects=True)
         assert resp.request.path == "/login"
         assert punto_venta_client.get_cookie("access_token") is None
         assert punto_venta_client.get_cookie("refresh_token", path="/api/auth") is None
@@ -58,17 +58,17 @@ class TestDeactivation:
 
 class TestRoleChange:
     def test_role_change_takes_effect_on_the_next_request(self, produccion_client, db_conn):
-        assert produccion_client.get("/ingest").status_code == 403
+        assert produccion_client.get("/review").status_code == 403
 
         user = repository.get_user_by_username(db_conn, "produccionuser")
         assert user is not None
-        repository.set_user_roles(db_conn, user.id, ["point_of_sale"])
+        repository.set_user_roles(db_conn, user.id, ["admin"])
         db_conn.commit()
 
-        assert produccion_client.get("/ingest").status_code == 403
+        assert produccion_client.get("/review").status_code == 403
         expire_access_token(produccion_client)
-        resp = produccion_client.get("/ingest", follow_redirects=True)
-        assert resp.request.path == "/ingest"
+        resp = produccion_client.get("/review", follow_redirects=True)
+        assert resp.request.path == "/review"
         assert resp.status_code == 200
 
 
@@ -115,7 +115,7 @@ class TestCashSummaryScreenIsNext:
 
     def test_landing_url_of_a_cash_summary_user_is_the_next_screen(self):
         assert landing_url({"cash_summary.view"}) == "/cash-summary"
-        # The point_of_sale codes without orders.capture, whose /ingest comes first.
+        # The point_of_sale codes without orders.capture, whose /orders/new comes first.
         assert landing_url({"cash_summary.view", "declarations.review", "records.view", "production.view"}) == "/cash-summary"
 
     def test_admin_nav_links_the_next_cash_summary(self, authenticated_client):
@@ -169,7 +169,7 @@ class TestAdminAlwaysHasEveryPermission:
             cur.execute("DELETE FROM role_permissions WHERE role = 'admin'")
         db_conn.commit()
 
-        for path in ("/ingest", "/api/cash-summary", "/api/declarations", "/review", "/records/search-pdf",
+        for path in ("/api/orders/cities", "/api/cash-summary", "/api/declarations", "/review", "/records/search-pdf",
                      "/api/plate-type-prices", "/api/inventory"):
             assert authenticated_client.get(path).status_code == 200, path
 

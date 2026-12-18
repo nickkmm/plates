@@ -1,7 +1,7 @@
 """Integration tests for GET and POST /records/search-pdf.
 
 The contract under test: uploading a pedido PDF here is CONSULT ONLY. Unlike
-/ingest/pdf (which leads toward saving through /ingest), this route may never
+POST /api/order-drafts (which leads toward saving), this route may never
 insert/update/delete anything in the database, regardless of what the PDF
 contains -- it only checks each plate the PDF mentions against the existing
 `plates` table and reports whether it's already there.

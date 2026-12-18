@@ -18,7 +18,8 @@ from app.shared.auth import has_permission
 # (endpoint or path, label, permission, active_endpoints). Later tasks append
 # their screens' entries here.
 NAV_ITEMS: list[tuple[str, str, str, tuple[str, ...]]] = [
-    ("ingest.ingest", "Registrar", "orders.capture", ("ingest.ingest", "ingest.ingest_pdf")),
+    # The Next.js point of sale (frontend/src/app/(app)/orders/new).
+    ("/orders/new", "Registrar", "orders.capture", ()),
     # The Next.js cash summary (frontend/src/app/(app)/cash-summary).
     ("/cash-summary", "Cuadre", "cash_summary.view", ()),
     # The Next.js declarations review (frontend/src/app/(app)/declarations).

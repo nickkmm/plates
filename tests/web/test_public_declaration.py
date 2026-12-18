@@ -686,10 +686,10 @@ class TestSizeLimits:
         assert _files(enabled) == []
 
     def test_other_routes_keep_accepting_multi_megabyte_uploads(self, authenticated_client):
-        # /ingest/pdf takes ~4 MB pedido PDFs; the global cap must not reject them.
+        # /records/search-pdf takes ~4 MB pedido PDFs; the global cap must not reject them.
         blob = b"%PDF-1.4\n" + b"q" * (4 * 1024 * 1024)
         resp = authenticated_client.post(
-            "/ingest/pdf", data={"pdf": (_bytes_io(blob), "p.pdf")}, content_type="multipart/form-data",
+            "/records/search-pdf", data={"pdf": (_bytes_io(blob), "p.pdf")}, content_type="multipart/form-data",
         )
         assert resp.status_code != 413
 

@@ -11,9 +11,6 @@ the declarations JSON API):
                       POST /api/public/declarations (the same form as a
                       PUBLIC JSON API; both run submission.py)
 and in app/orders/routes/:
-  ingest.py        -- GET/POST /ingest, GET/POST /ingest/pdf (the
-                      "Registrar" form, by hand or pre-filled from an
-                      uploaded pedido PDF)
   records.py       -- GET /records/<id>/edit, POST /records/<id>/save,
                       POST /records/delete, GET/POST /records/search-pdf
                       (the Flask bridges of the Next.js /orders list: the
@@ -44,7 +41,8 @@ for the Next.js /inventory screen (/inventory is no longer a Flask route).
 app/declarations/api.py serves /api/declarations: the staff review list,
 detail and update (approve, reject, notarized) and the declaration file
 downloads under /api/declarations/<id>/ (files, card photos, PDF and photos ZIP), and
-app/orders/api.py serves the orders API under /api/orders (list, detail,
+app/orders/api.py serves the orders API (the point of sale and the orders
+list of the Next.js front end) under /api/orders (list, detail,
 Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
 /api/order-drafts (an uploaded pedido or an approved declaration as a draft
 order) and /api/plate-lookups (the orders holding each plate of a pedido), and
@@ -111,7 +109,6 @@ from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
 from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.plates_api import bp as plates_api_bp
-from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
 from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
@@ -216,7 +213,6 @@ app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
 app.register_api(permissions_api_bp)
 app.register_blueprint(auth_routes_bp)
-app.register_blueprint(ingest_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
 app.register_blueprint(review_bp)

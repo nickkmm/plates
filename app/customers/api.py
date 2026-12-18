@@ -2,7 +2,7 @@
 and ownership cards.
 
 Routes stay thin: read the input, call app/customers/service.py (the
-customer rules /ingest also uses), return a schema from
+customer rules the order save also uses), return a schema from
 app/customers/schemas.py. Reading needs customers.manage (admin) or
 orders.capture (point of sale, which picks the customer of an order);
 editing needs customers.manage. Every response is `Cache-Control: no-store`.

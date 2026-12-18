@@ -1,8 +1,8 @@
 """The customer rules: search, per-type fields and the edit.
 
 The one home of these rules: the JSON API (app/customers/api.py), which the
-Next.js /customers screen edits through, and /ingest's
-"cliente" fieldset (app.orders.service.customer_fields, through
+Next.js /customers screen edits through, and the point of
+sale's customer fields (app.orders.service.customer_fields, through
 apply_type_rules) all use them. Nothing here commits; the caller does (see
 app/shared/db.py).
 """

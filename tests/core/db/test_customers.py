@@ -62,7 +62,7 @@ class TestResolveOrCreateCustomer:
         assert granada != sergio
 
     def test_new_customer_takes_the_given_attributes(self, db_conn):
-        """Fase 3: the /ingest 'cliente' fieldset writes attributes for a
+        """Fase 3: the point of sale's customer fields writes attributes for a
         genuinely brand-new customer through these keyword args."""
         customer_id = customers_repository.resolve_or_create_customer(
             db_conn, "CLIENTE NUEVO", type="CLIENTE", document_type="CÉDULA",

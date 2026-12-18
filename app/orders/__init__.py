@@ -1,4 +1,4 @@
-"""The orders domain: the point of sale (/ingest, /ingest/pdf), the edit and
+"""The orders domain: the point of sale (the JSON API), the edit and
 search-by-file bridges of the Next.js /orders list (/records/...) and the
 duplicates review (/review) in routes/, the
 orders JSON API (api.py, /api/orders: reads, creation, edit and deletion,

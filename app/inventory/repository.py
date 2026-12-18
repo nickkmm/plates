@@ -29,7 +29,7 @@ def insert_blank_preparation(conn: psycopg.Connection[DictRow], *, prep_date: da
     """Record one ALISTAMIENTO event (blanks prepared / material intake) and
     return the stored row (_BLANK_PREPARATION_COLUMNS).
 
-    Called from process_rows (/ingest's ALISTAMIENTO lines, which ignores the
+    Called from process_rows (the order save's ALISTAMIENTO lines, which ignores the
     row) and from app/inventory/service.py (POST /api/blank-preparations).
     """
     with conn.cursor() as cur:
@@ -48,7 +48,7 @@ def insert_blank_preparation(conn: psycopg.Connection[DictRow], *, prep_date: da
 
 def recent_blank_preparations(conn: psycopg.Connection[DictRow], limit: int) -> list[DictRow]:
     """The `limit` newest ALISTAMIENTO rows, whoever recorded them (the API or
-    /ingest), newest first."""
+    an order save), newest first."""
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT {_BLANK_PREPARATION_COLUMNS} FROM blank_preparations ORDER BY created_at DESC, id DESC LIMIT %s",

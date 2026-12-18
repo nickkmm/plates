@@ -111,8 +111,8 @@ def record_save(order_id):
     """Save every change made on the Registro detail page in one shot: the
     order header (date/number/solicitado por/anulada/POS fields), edits to
     existing plates, any new plate rows added, and the removal of any row the
-    person deleted client-side -- one form, one button, same shape as
-    /ingest's "Guardar orden" rather than a separate save per row.
+    person deleted client-side -- one form, one button, rather than a separate
+    save per row.
 
     The rules are service.update_order's, shared with PUT /api/orders/<id>.
     """
@@ -139,9 +139,9 @@ def records_search_pdf_page():
 @permission_required("records.view")
 def records_search_pdf():
     """Upload a pedido (PDF or Excel .xlsx) to check its plates against the DB. Consult only:
-    this NEVER inserts/updates/deletes anything, unlike /ingest/pdf which leads
-    toward saving. Works even if the PDF's header (order number/date/client) is
-    unreadable -- unlike /ingest/pdf's flow, only the plate lines matter here."""
+    this NEVER inserts/updates/deletes anything, unlike POST /api/order-drafts,
+    which leads toward saving. Works even if the PDF's header (order number/date/client) is
+    unreadable: only the plate lines matter here."""
     upload = request.files.get("file") or request.files.get("pdf")  # "pdf": pages opened before the rename
     if upload is None or not upload.filename:
         return render_template("records_search_pdf.html", pdf_results=None,

@@ -218,8 +218,8 @@ def normalize_plate_type(value: str | None) -> str | None:
 
 # Fase 2 (POS) fixed vocabularies -- constant NAMES are English (code/schema
 # identifiers, per CLAUDE.md), the VALUES are the Spanish business terms
-# staff actually type/see. Every one of these is a <select> in the /ingest
-# form (Fase 3), never free text, so normalize_choice below only ever needs
+# staff actually type/see. Every one of these is a select in the point
+# of sale, never free text, so normalize_choice below only ever needs
 # to reconcile case/accent variance, never invent a value it wasn't given.
 RECEIPT_TYPES = ("FACTURA", "RECIBO", "OTROS")
 # CLIENTE is the old PERSONA NATURAL (renamed by migration 0005); OTROS is gone.

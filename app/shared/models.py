@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 
 class ExtractedRow(BaseModel):
     """One ledger line as extracted from the photo (or Excel), plus (Fase 2)
-    the POS fields captured by /ingest and its future PDF automation.
+    the POS fields captured by the point of sale and its future PDF automation.
 
     Field names are English; values stay in Spanish (real business data).
     Flags default to False/None so the paste-JSON door can omit them and let

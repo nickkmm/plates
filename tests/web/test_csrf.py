@@ -9,7 +9,7 @@ The contract under test:
 - A POST without a valid token answers the Spanish 400 page and the route
   never runs: no row changes and no token cookie is set or cleared.
 - The same POST with the token from a rendered page behaves as it does today.
-- /ingest/pdf accepts the token in the X-CSRFToken header (its XHR sends it).
+- An upload accepts the token in the X-CSRFToken header too.
 - /declaracion checks the token by hand, after raising its own 40 MB cap.
 - /logout is POST-only.
 - Signing in goes through /api/auth/login, which is exempt from the token.
@@ -128,29 +128,32 @@ def _order_numbers() -> list[str]:
         return [row[0] for row in cur.fetchall()]
 
 
-class TestIngest:
+class TestRecordSave:
     _DATA = {
         "payment_method": "OTROS",
-        "order_number": "3000", "order_date": "2026-01-01",
+        "order_number": "3001", "order_date": "2026-01-01",
         "requested_by": "PEDRO",
-        "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
+        "plate_id": [""], "plate_type": ["CARRO PARTICULAR"],
         "plate_number": ["AAA111"], "plate_to": [""], "quantity": ["1"],
-        "city": ["BOGOTA"],
-        "customer_document_type": "CÉDULA", "customer_document_number": "1000000001",
+        "city": ["BOGOTA"], "is_plate_annulled": ["off"],
     }
 
-    def test_ingest(self, staff):
-        _assert_csrf_rejected(staff.post("/ingest", data=self._DATA))
-        assert _order_numbers() == []
-
-        resp = staff.post("/ingest", data={**self._DATA, "csrf_token": _token(staff, "/ingest")})
-        assert resp.status_code == 200
-        assert b"Registrado" in resp.data
+    def test_save(self, staff, db_conn):
+        order_id = _insert_order(db_conn, order_number="3000", order_date=date(2026, 1, 1), requested_by="PEDRO")
+        db_conn.commit()
+        url = f"/records/{order_id}/save"
+        _assert_csrf_rejected(staff.post(url, data=self._DATA))
         assert _order_numbers() == ["3000"]
 
+        token = _token(staff, f"/records/{order_id}/edit")
+        assert staff.post(url, data={**self._DATA, "csrf_token": token}).status_code == 302
+        assert _order_numbers() == ["3001"]
+
+
+class TestUpload:
     def _upload(self, client, **kwargs):
         return client.post(
-            "/ingest/pdf",
+            "/records/search-pdf",
             data={"file": (io.BytesIO(build_pedido_pdf()), "pedido.pdf"), **kwargs.pop("data", {})},
             content_type="multipart/form-data",
             **kwargs,
@@ -160,13 +163,13 @@ class TestIngest:
         _assert_csrf_rejected(self._upload(staff))
 
     def test_pdf_with_the_token_only_in_the_header_is_accepted(self, staff):
-        token = _token(staff, "/ingest/pdf")
+        token = _token(staff, "/records/search-pdf")
         resp = self._upload(staff, headers={"X-CSRFToken": token})
         assert resp.status_code == 200
         assert CSRF_MESSAGE not in resp.get_data(as_text=True)
 
     def test_pdf_with_the_form_field_is_accepted(self, staff):
-        token = _token(staff, "/ingest/pdf")
+        token = _token(staff, "/records/search-pdf")
         assert self._upload(staff, data={"csrf_token": token}).status_code == 200
 
 
