@@ -202,12 +202,8 @@ def _cop(value: Decimal) -> str:
     """Colombian peso display formatting for the PDF export: thousands
     separated by '.', no decimals (e.g. Decimal('1954000') -> '$1.954.000').
 
-    Deliberately duplicated (not imported) from app/web/helpers.format_cop's
-    formula -- this service never imports from app.web (a domain's service is
-    the layer its routes depend on, not the other way around), and this
-    module's PDF rendering is otherwise pure/framework-free, so a one-line
-    local copy is simpler than introducing a shared formatting module for a
-    single formula. Both must stay in sync if the format ever changes.
+    Local to this module: its PDF rendering is otherwise pure and
+    framework-free, and no other Python code formats pesos.
     """
     return f"${value:,.0f}".replace(",", ".")
 

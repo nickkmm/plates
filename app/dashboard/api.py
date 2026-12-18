@@ -5,7 +5,7 @@ blocks and KPIs the access token's permissions open, and the rest are left out
 of the body (`{}` for a user with none). "Today" is the Colombia day, taken
 once per request. Every response is `Cache-Control: no-store`.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py); it only reads.
+It only reads, so the X-Requested-With check (app/shared/api.py) never applies.
 See docs/WEB.md, "API", "Domain API pattern".
 """
 

@@ -12,8 +12,8 @@ through the multipart /delivery endpoint; an advance from ready through
 /events answers 409 signature_required. Every response is
 `Cache-Control: no-store`.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): the POST must
-send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). See
+The POST must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
+defence (app/shared/api.py). See
 docs/WEB.md, "API", "Domain API pattern".
 """
 

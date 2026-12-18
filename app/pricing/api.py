@@ -6,8 +6,8 @@ from app/pricing/schemas.py. Reading needs pricing.manage (admin) or
 orders.capture (point of sale, which suggests the price of each plate);
 editing needs pricing.manage. Every response is `Cache-Control: no-store`.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): the PUT must
-send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). See
+The PUT must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
+defence (app/shared/api.py). See
 docs/WEB.md, "API", "Domain API pattern".
 """
 

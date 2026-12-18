@@ -118,8 +118,8 @@ def authenticate(username: str, password: str) -> UserRecord | None:
     Returns the matching UserRecord on success, None otherwise -- unknown
     username, wrong password, and an account marked inactive all return None
     indistinguishably (never leak which one it was to an unauthenticated
-    caller). Opens its own connection (like every other app/web/* call site
-    does with `db.get_conn()`) rather than taking one as a parameter --
+    caller). Opens its own connection (like the API views do with
+    `db.get_conn()`) rather than taking one as a parameter --
     this is a web-layer module, not part of app/auth/repository/'s
     conn-passing contract.
     """

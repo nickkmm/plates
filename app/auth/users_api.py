@@ -9,9 +9,8 @@ a deactivation and a password change revoke the user's refresh tokens
 (app/auth/refresh_tokens.py) in that same transaction. No response ever carries the password hash. Every endpoint
 needs users.manage. Every response is `Cache-Control: no-store`.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): POST, PATCH
-and PUT must send `X-Requested-With: XMLHttpRequest` instead
-(app/shared/api.py). See docs/WEB.md, "API", "Domain API pattern".
+POST, PATCH and PUT must send `X-Requested-With: XMLHttpRequest`, the
+API's CSRF defence (app/shared/api.py). See docs/WEB.md, "API", "Domain API pattern".
 """
 
 from __future__ import annotations

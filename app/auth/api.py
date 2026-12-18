@@ -10,23 +10,24 @@ the user's current roles and permissions; me reads only the access token,
 never the database. Login, refresh and logout are public; me answers 401
 without a valid access token.
 
-Two GET endpoints, refresh/continue and logout/continue, exist only for the
-Jinja pages, which can't see the refresh cookie (see their docstrings).
+One GET endpoint, refresh/continue, is a redirect for a non-`/api` request
+whose access token expired, which can't see the refresh cookie (see its
+docstring).
 
 The blueprint is a flask-openapi3 APIBlueprint, so the four JSON endpoints
 are described in the committed contract openapi.json (python -m
-app.openapi_export); the two /continue redirects are left out of it.
+app.openapi_export); the /continue redirect is left out of it.
 
-The blueprint is exempt from Flask-WTF CSRF (app/web/app.py): every POST must
-send `X-Requested-With: XMLHttpRequest` instead (app/shared/api.py). This API
-never touches the Flask session. See docs/WEB.md, "JSON API (`/api`)" and "API".
+Every POST must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
+defence (app/shared/api.py). There is no Flask session; see docs/WEB.md,
+"JSON API (`/api`)" and "API".
 """
 
 from __future__ import annotations
 
 from urllib.parse import urlparse
 
-from flask import Response, jsonify, redirect, request, url_for
+from flask import Response, jsonify, redirect, request
 from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import ValidationError
 from werkzeug.wrappers import Response as BaseResponse
@@ -122,12 +123,12 @@ def me() -> Response:
 
 @bp.get("/refresh/continue", doc_ui=False)
 def refresh_continue() -> BaseResponse:
-    """A Jinja page whose access token expired lands here (app/shared/auth.py):
-    the refresh cookie only reaches /api/auth. Rotates the tokens and sends the
-    user back to the safe `next` (or `/`), or, when there is no refresh cookie
-    or it can't be rotated, clears both cookies and sends them to /login.
-    Exists only while Jinja pages exist; phase 6 of docs/MIGRATION_PLAN.md
-    removes it."""
+    """A non-`/api` request whose access token expired lands here
+    (app/shared/auth.py): the refresh cookie only reaches /api/auth. Rotates
+    the tokens and sends the user back to the safe `next` (or `/`), or, when
+    there is no refresh cookie or it can't be rotated, clears both cookies and
+    sends them to /login. The cookie-path task of phase 6 of
+    docs/MIGRATION_PLAN.md removes it."""
     # The same guard as is_safe_next (app/shared/auth.py), written out in the
     # shape CodeQL's py/url-redirection query recognizes as a sanitizer:
     # backslashes become slashes (browsers read them that way, so "/\\host"
@@ -142,16 +143,5 @@ def refresh_continue() -> BaseResponse:
         return auth_login.clear_token_cookies(redirect(login_url(safe_next)))
     if safe_next:
         return auth_login.set_token_cookies(redirect(safe_next), signed_in)
-    return auth_login.set_token_cookies(redirect(url_for("index")), signed_in)
+    return auth_login.set_token_cookies(redirect("/"), signed_in)
 
-
-@bp.get("/logout/continue", doc_ui=False)
-def logout_continue() -> BaseResponse:
-    """Where Jinja POST /logout ends: that request never carries the refresh
-    cookie (it only reaches /api/auth), so the token is revoked here. Clears
-    both cookies and sends the user to /login. Exists only while Jinja pages
-    exist; phase 6 of docs/MIGRATION_PLAN.md removes it."""
-    raw = request.cookies.get(REFRESH_COOKIE)
-    if raw:
-        auth_login.sign_out(raw)
-    return auth_login.clear_token_cookies(redirect(login_url()))

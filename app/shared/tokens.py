@@ -11,7 +11,7 @@ Pure: no web framework, no database. `now` is always passed in, naive UTC
 like app/shared/timezones.py::utc_now() (an aware value is converted to UTC),
 and expiry is checked against it, not the wall clock. Every PyJWT exception is
 translated into TokenError, so callers never see a `jwt.*` exception. The
-secret is read from the environment on every call; app/web/app.py refuses to
+secret is read from the environment on every call; app/main.py refuses to
 start without it.
 """
 

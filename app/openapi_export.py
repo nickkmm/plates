@@ -1,7 +1,7 @@
 """Writes the OpenAPI contract of the JSON API to openapi.json at the repo root.
 
 The contract is generated from the Flask app (the flask-openapi3 APIBlueprints
-and their Pydantic models, app/web/app.py) and committed, so the front end and
+and their Pydantic models, app/main.py) and committed, so the front end and
 reviewers read it from the repo. Regenerate it after changing any /api
 endpoint or model; tests/api/test_openapi.py fails while it is stale.
 
@@ -9,7 +9,7 @@ Usage:
     python -m app.openapi_export           # (re)write openapi.json
     python -m app.openapi_export --check   # exit 1 when openapi.json is stale
 
-Needs no database and no real secrets: app.web.app refuses to import without
+Needs no database and no real secrets: app.main refuses to import without
 SECRET_KEY and JWT_SECRET, so this process alone sets throwaway placeholders
 when they are unset. Nothing it builds is signed with them.
 """
@@ -30,7 +30,7 @@ def generate() -> str:
     """The contract as text: sorted keys, 2-space indent, one trailing newline."""
     os.environ.setdefault("SECRET_KEY", "openapi-export-placeholder")
     os.environ.setdefault("JWT_SECRET", "openapi-export-placeholder")
-    from app.web.app import app
+    from app.main import app
 
     return json.dumps(app.api_doc, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
 
