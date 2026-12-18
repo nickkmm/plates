@@ -397,7 +397,7 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
 - Every path that changes plates or orders calls it (in the `orders`
   service, not per route):
   - order update, `service.update_order` (`app/orders/service.py`), which
-    both `PUT /api/orders/{id}` and `/records/<id>/save` run;
+    `PUT /api/orders/{id}` runs (the `/orders` panel's edit);
   - plate update, `service.update_plate` (changes `plate_type`,
     `plate_number`, `quantity` and `is_voided`), which
     `PATCH /api/plates/{id}` runs (through `service.edit_plate`);
@@ -411,8 +411,8 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
 - `replace_order` (`app/orders/service.py`) deletes and recreates the
   order with a new id: forbidden for an order with any `siigo_transfers` row
   (checked first, Spanish message).
-- Delete (`service.delete_order`, which both `DELETE /api/orders/{id}` and
-  `/records/delete` run, and `replace_order`): the orders service checks the transfer **before** deleting and shows a Spanish
+- Delete (`service.delete_order`, which `DELETE /api/orders/{id}` runs
+  for the `/orders` panel's *Eliminar pedido*, and `replace_order`): the orders service checks the transfer **before** deleting and shows a Spanish
   message; the FK `ON DELETE RESTRICT` is only a backstop
   (neither route catches an FK error, so it would be a 500).
   - `sent` → refused.
@@ -450,7 +450,7 @@ With `SIIGO_TRANSFERS_ENABLED`:
   the "Reemplazar" path (`ingest.py:575-615`), and the PDF-preview duplicate
   check (`ingest.py:691`). "Reemplazar" is hidden and rejected server-side.
   Recovering plate numbers for a reposición batch goes through
-  `/records/<id>/save`.
+  `PUT /api/orders/{id}` (*Separar en N placas* in the `/orders` panel).
 - Plate-number duplicate checks (`find_duplicate_plate_numbers`) are
   unaffected.
 

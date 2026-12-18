@@ -46,9 +46,10 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   range by date and payment method, with PDF download. The old `/cuadre`
   URLs redirect to it.
 - «Pedidos» (`/orders`, the Next.js front end): the order list with filters
-  kept in the URL, Excel export and a read-only side panel per order; its
-  *Editar pedido* opens the Flask edit page (`/records/<id>/edit`) and
-  *Buscar por archivo* the Flask search by file (`/records/search-pdf`).
+  kept in the URL, Excel export and a side panel per order where it is
+  edited (*Editar*), delivered with a signature (*Entregar*) and deleted
+  (*Eliminar pedido*), each with its permission; *Buscar por archivo* opens
+  the Flask search by file (`/records/search-pdf`).
 
 ### Production
 
