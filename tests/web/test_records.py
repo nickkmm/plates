@@ -6,7 +6,7 @@ TestRecordSavePosFields), and POST /records/delete (drops an order and
 all its plates).
 
 Needs both an authenticated client and a real Postgres connection
-(`db_conn`/`clean_db`) -- see tests/web/test_review.py's module
+(`db_conn`/`clean_db`) -- see tests/web/_helpers.py's module
 docstring for the full separate-connection-per-checkout caveat."""
 
 from __future__ import annotations

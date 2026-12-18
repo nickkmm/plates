@@ -93,7 +93,7 @@ def _attention(
     if DECLARATIONS_REVIEW in permissions:
         counted.append(("declarations_to_review", declarations_service.count_to_review(conn), "/declarations"))
     if DUPLICATES_REVIEW in permissions:
-        counted.append(("possible_duplicates", orders_service.count_possible_duplicates(conn), "/review"))
+        counted.append(("possible_duplicates", orders_service.count_possible_duplicates(conn), "/orders/duplicates"))
     items = [
         AttentionItemOut(kind=kind, count=count, href=href, category=None, available=None)
         for kind, count, href in counted if count > 0

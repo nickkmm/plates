@@ -98,7 +98,7 @@ end are.
 | orders | `GET /api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=`, `GET /api/orders/export.xlsx` (same filters, the Excel workbook), `POST /api/orders`, `GET /api/orders/cities` (the point of sale's city suggestions), `GET /api/orders/{id}`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}` | `/records`, `/ingest` (POST), `/records/<id>`, `/records/<id>/save`, `/records/delete` |
 | orders | `POST /api/order-drafts` (upload a pedido PDF/Excel, or send `{"declaration_id": n}` for an approved declaration; returns the draft order, saves nothing) | `/ingest/pdf`, `/ingest?declaration_id=` |
 | orders | `POST /api/plate-lookups` (upload a pedido, returns which orders hold each plate, saves nothing) | `/records/search-pdf` |
-| orders | `GET /api/plates?possible_duplicate=true`, `PATCH /api/plates/{id}` (edit fields, or `{"is_possible_duplicate": false}` to resolve), `DELETE /api/plates/{id}` | `/review`, `/review/update`, `/review/resolve`, `/review/delete` |
+| orders | `GET /api/plates?possible_duplicate=true`, `PATCH /api/plates/{id}` (edit fields, or `{"is_possible_duplicate": false}` to resolve), `DELETE /api/plates/{id}` | `/review`, `/review/update`, `/review/resolve`, `/review/delete` (all retired: nginx redirects `/review` to `/orders/duplicates`) |
 | production | `GET /api/production-orders?status=`, `GET /api/production-orders/{id}`, `POST /api/production-orders/{id}/events` (`{"type": "advance"}` or `{"type": "undo"}`, stored in `production_order_events`); `POST /api/production-orders/{id}/delivery` (multipart: recipient name, optional document, signature PNG; the only way to reach *Entregada*, see "Delivery signature"), `GET /api/production-orders/{id}/delivery/signature` | `/produccion`, `/produccion/<id>`, `/produccion/<id>/advance`, `/produccion/<id>/undo` (all retired: nginx redirects `/produccion` to `/production` and `/produccion/<id>` to `/production?order=<id>`) |
 | cash_summary | `GET /api/cash-summary?from=&to=`, `GET /api/cash-summary/pdf?from=&to=` | `/cuadre`, `/cuadre/pdf` |
 | dashboard | `GET /api/dashboard` | new: the home dashboard (*Inicio*, `/`), each block only for users with its permission |
@@ -282,8 +282,10 @@ Suggested order, simplest first:
    Jinja list and the old `/records/<id>` are gone. Remaining: editing and
    deleting in the panel (`PUT`/`DELETE /api/orders/{id}`), which retires the
    Flask edit page `/records/<id>/edit`; the search by file in Next
-   (`POST /api/plate-lookups`), which retires `/records/search-pdf`; the
-   point of sale; and the duplicates review.
+   (`POST /api/plate-lookups`), which retires `/records/search-pdf`; and
+   the point of sale. The duplicates review, `/orders/duplicates`, is done in
+   #156 over the plates API of #149 (see `FRONTEND.md`, "Duplicates review
+   (`/orders/duplicates`)"): the Jinja `/review` is gone.
 7. `cash_summary` (including the PDF download)
 8. `declarations` (staff screens and the public form, with Turnstile, the
    anti-spam form token and file uploads)

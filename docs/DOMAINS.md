@@ -32,7 +32,7 @@ It also covers the orders domain, `app/orders/`: the ingestion pipeline
 drafts and plate lookups (`app/orders/drafts.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). Its routes (`app/orders/routes/`:
-`records.py`, `review.py`) and its JSON APIs (`app/orders/api.py`,
+`records.py`) and its JSON APIs (`app/orders/api.py`,
 `/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
 `/api/plate-lookups`, models in `app/orders/schemas.py`) are in
 [`WEB.md`](WEB.md), "Orders endpoints" and "Order draft and plate lookup
@@ -387,15 +387,14 @@ before any other check:
   and recalculates the inventory.
 
 **`update_plate`, `mark_plate` and `delete_plate`, the writes of a single
-plate**, shared by the Jinja `/review/update`, `/review/resolve` and
-`/review/delete` and by `PATCH` and `DELETE /api/plates/{plate_id}`. Each
-runs on the caller's `conn`, never commits, and raises `PlateNotFoundError`
-for an unknown plate (`/review` ignores it and goes back to the queue):
+plate**, behind `PATCH` and `DELETE /api/plates/{plate_id}` (the Next.js
+`/orders/duplicates` screen). Each runs on the caller's `conn`, never commits,
+and raises `PlateNotFoundError` for an unknown plate:
 
 - `update_plate(conn, plate_id, *, plate_type, plate_number, quantity,
   is_voided)` writes the four values as given through
   `orders_repository.update_plate` and recalculates the inventory. It is the
-  one edit write; `/review/update` calls it directly, without new checks.
+  one edit write, with no checks of its own.
 - `edit_plate(conn, plate_id, changes)` is the PATCH's edit: it locks the
   plate (`lock_plate`), checks the changes (every bad field at once, as
   `OrderValidationError`), fills in the stored values and calls

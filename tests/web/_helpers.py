@@ -1,9 +1,16 @@
 """Shared setup helpers for tests/web/test_*.py route-integration tests --
 moved out of the old tests/web/test_app.py (Fase 1d step 10 test-file
-split) so test_login.py, test_review.py, test_records.py
+split) so test_login.py, test_records.py
 and test_roles.py can all import them without
 duplicating. Plain functions, not fixtures -- import them
-explicitly, e.g. `from tests.web._helpers import make_row, _insert_order`."""
+explicitly, e.g. `from tests.web._helpers import make_row, _insert_order`.
+
+The tests that use them need a real Postgres connection
+(`db_conn`/`clean_db`, see tests/conftest.py). `db_conn` and the Flask
+route each check out their OWN separate connection from the pool, so any
+setup done through `db_conn` must be committed BEFORE the route is hit, or
+the route's connection won't see it yet (both run at READ COMMITTED).
+Reading state back through `db_conn` afterward needs no extra commit."""
 
 from __future__ import annotations
 

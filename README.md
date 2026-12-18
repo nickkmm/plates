@@ -70,7 +70,9 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 - «Clientes» (`/customers`): customer records with their ownership cards.
 - «Inventario» (`/inventory`): stock per material and the record of each
   Alistamiento (blank preparation).
-- «Revisión» (`/review`): review of flagged possible duplicate plates.
+- «Revisión» (`/orders/duplicates`, the Next.js front end): review of the
+  plates flagged as possible duplicates, each beside its match. The old
+  `/review` redirects to it.
 
 ## How it works
 
@@ -91,7 +93,7 @@ The app is a Flask application with one blueprint per domain, each in its
 domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 `app/inventory/`, `app/production/`, `app/cash_summary/`, `app/orders/` and
 `app/declarations/`), and Jinja templates. `app/orders/`
-holds the records and review blueprints (`routes/`), the
+holds the records blueprint (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
 JSON API (`api.py`), the public form (`public_routes.py`, its JSON API

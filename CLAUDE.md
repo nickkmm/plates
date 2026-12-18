@@ -105,9 +105,9 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
   rules the API and the order save use (`service.py`) and its SQL (`repository/`).
-- `app/orders/`: the order edit and search-by-file bridges and the
-  duplicates review (`routes/`: `records.py`, `review.py`; the point of sale
-  `/orders/new` and the `/orders` list are the Next.js front end, and `records.py`
+- `app/orders/`: the order edit and search-by-file bridges
+  (`routes/records.py`; the point of sale `/orders/new`, the duplicates review
+  `/orders/duplicates` and the `/orders` list are the Next.js front end, and `records.py`
   keeps only `GET /records/<id>/edit`, its save, `/records/delete` and
   `/records/search-pdf` until the Next.js screens replace them), the orders JSON API
   (`api.py`, `/api/orders`: reads, `POST`, `PUT` and `DELETE`, models in `schemas.py`), the
@@ -116,8 +116,8 @@ plates is the internal plate-production and point-of-sale app for INGSE
   `pedido_upload.py`), the order drafts and plate lookups shared by `/records/search-pdf`
   and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
   `/api/plate-lookups`), the duplicates review API (`plates_api.py`, `/api/plates`:
-  the flagged plates, and the edit, review mark and delete of a plate, sharing
-  `update_plate`, `mark_plate` and `delete_plate` of `service.py` with `/review`)
+  the flagged plates, and the edit, review mark and delete of a plate through
+  `update_plate`, `mark_plate` and `delete_plate` of `service.py`)
   and the orders and plates SQL (`repository/`). The Next.js
   point of sale (`/orders/new`, `frontend/src/features/orders/`) fills itself
   from a pedido file or a declaration through `/api/order-drafts`; nginx

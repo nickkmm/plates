@@ -57,18 +57,19 @@ class TestDeactivation:
 
 
 class TestRoleChange:
-    def test_role_change_takes_effect_on_the_next_request(self, produccion_client, db_conn):
-        assert produccion_client.get("/review").status_code == 403
+    def test_role_change_takes_effect_on_the_next_request(self, client, db_conn):
+        repository.create_role(db_conn, name="inventory_clerk", label="Inventario solo",
+                       permissions=["inventory.manage"])
+        user_id = _create_and_log_in(client, db_conn, roles=["inventory_clerk"])
+        assert client.get("/records/search-pdf").status_code == 403
 
-        user = repository.get_user_by_username(db_conn, "produccionuser")
-        assert user is not None
-        repository.set_user_roles(db_conn, user.id, ["admin"])
+        repository.set_user_roles(db_conn, user_id, ["production"])
         db_conn.commit()
 
-        assert produccion_client.get("/review").status_code == 403
-        expire_access_token(produccion_client)
-        resp = produccion_client.get("/review", follow_redirects=True)
-        assert resp.request.path == "/review"
+        assert client.get("/records/search-pdf").status_code == 403
+        expire_access_token(client)
+        resp = client.get("/records/search-pdf", follow_redirects=True)
+        assert resp.request.path == "/records/search-pdf"
         assert resp.status_code == 200
 
 
@@ -169,7 +170,8 @@ class TestAdminAlwaysHasEveryPermission:
             cur.execute("DELETE FROM role_permissions WHERE role = 'admin'")
         db_conn.commit()
 
-        for path in ("/api/orders/cities", "/api/cash-summary", "/api/declarations", "/review", "/records/search-pdf",
+        for path in ("/api/orders/cities", "/api/cash-summary", "/api/declarations",
+                     "/api/plates?possible_duplicate=true", "/records/search-pdf",
                      "/api/plate-type-prices", "/api/inventory"):
             assert authenticated_client.get(path).status_code == 200, path
 
@@ -231,7 +233,7 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        for path in ("/records/search-pdf", "/review"):
+        for path in ("/records/search-pdf", "/records/42/edit"):
             resp = client.get(path)
             assert resp.status_code == 302
             assert urlparse(resp.headers["Location"]).path == "/login"

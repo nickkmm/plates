@@ -69,13 +69,12 @@ repository: it composes the answer from the `service` modules of the orders,
 production, cash summary, declarations, inventory and pricing domains, and
 none of them imports it.
 
-The orders domain, `app/orders/`, holds the records and duplicates
-review blueprints (`routes/records.py`, `routes/review.py`; the point of
-sale is the Next.js `/orders/new`), the ingestion pipeline (`service.py`), the pedido
+The orders domain, `app/orders/`, holds the records blueprint
+(`routes/records.py`; the point of sale is the Next.js `/orders/new`), the ingestion pipeline (`service.py`), the pedido
 parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
 drafts and plate lookups (`drafts.py`), the JSON API (`api.py`,
-`drafts_api.py` and `plates_api.py`, the duplicates review under
-`/api/plates`, which shares its writes with `/review` through `service.py`)
+`drafts_api.py` and `plates_api.py`, `/api/plates` behind the Next.js
+duplicates review, `/orders/duplicates`)
 and the `production_orders`/`plates` SQL (`repository/`, a package with `orders.py`
 and `plates.py`). It imports `app/shared/`, `app/auth/`, `app/customers/`,
 `app/pricing/`, `app/inventory/` and `app/declarations/` (the declarations

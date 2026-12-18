@@ -61,6 +61,9 @@ folder is where that switch lives.
   digits only). Everything else under `/records/` (the edit page
   `/records/<id>/edit`, its save, `/records/delete` and
   `/records/search-pdf`) stays on Flask.
+- `duplicates.conf`: it sends exactly `/orders/duplicates` (the duplicates
+  review) to Next and answers the old `/review` with a 301 to it. The old
+  `POST /review/*` URLs get no redirect: they reach Flask and answer 404.
 - `pos.conf`: it sends exactly `/orders/new` (the point of sale) to Next and
   answers the old capture page `/ingest` with a 301 to `/orders/new` (the
   query string kept, so `?declaration_id=<id>` still opens the prefilled

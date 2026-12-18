@@ -7,7 +7,7 @@ Flask itself no longer serves /login (app/auth/routes.py keeps /logout only).
 Tests that only need to inspect a redirect's Location header (not the
 fully-rendered target page) deliberately avoid the `clean_db` fixture so
 they run with zero DB dependency; the ones that assert a real 200 from a
-DB-backed page (e.g. /review, which queries the flagged plates) or that need `authenticate()` to actually query `users` (Fase
+protected page (e.g. /records/search-pdf) or that need `authenticate()` to actually query `users` (Fase
 2's DB-backed login) request `clean_db` explicitly."""
 
 from __future__ import annotations
@@ -20,11 +20,11 @@ from tests.web._helpers import log_in
 
 class TestLoginRequired:
     def test_redirects_to_login_with_next(self, client):
-        resp = client.get("/review")
+        resp = client.get("/records/42/edit")
         assert resp.status_code == 302
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/review"]
+        assert parse_qs(location.query).get("next") == ["/records/42/edit"]
 
     def test_different_protected_route_also_redirects(self, client):
         resp = client.get("/records/search-pdf")
@@ -62,7 +62,7 @@ class TestLogin:
     def test_valid_credentials_grant_access_to_a_protected_page(self, client, test_credentials, clean_db):
         username, password = test_credentials
         log_in(client, username, password)
-        resp = client.get("/review")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 200
 
     def test_wrong_password_does_not_authenticate(self, client, test_credentials):
@@ -128,7 +128,7 @@ class TestLogin:
         log_in(client, username, password)
         html = client.get("/records/search-pdf").data.decode()
         assert '<a href="/production" class="">Producción</a>' in html and '<a href="/orders" class="on">Pedidos</a>' in html
-        for path in ("/orders/new", "/cash-summary", "/declarations", "/review", "/inventory", "/prices",
+        for path in ("/orders/new", "/cash-summary", "/declarations", "/orders/duplicates", "/inventory", "/prices",
                      "/customers", "/users"):
             assert f'href="{path}' not in html
 
@@ -148,10 +148,10 @@ class TestStaleSessionPredatingRoles:
     in" -- bounce to /login so a fresh login fixes it themselves. Such a
     cookie also has no 'user_id', which is what marks it stale today."""
 
-    def test_full_access_route_redirects_to_login_instead_of_403(self, client):
+    def test_an_order_page_redirects_to_login_instead_of_403(self, client):
         with client.session_transaction() as sess:
             sess["user"] = "someone"  # no "role" key -- simulates a pre-roles cookie
-        resp = client.get("/review")
+        resp = client.get("/records/42/edit")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 
@@ -165,7 +165,7 @@ class TestStaleSessionPredatingRoles:
     def test_the_stale_session_is_cleared(self, client):
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        client.get("/review")
+        client.get("/records/search-pdf")
         with client.session_transaction() as sess:
             assert "user" not in sess
 
@@ -174,11 +174,11 @@ class TestStaleSessionPredatingRoles:
         hand) is enough to fix it, since a real login always sets 'user_id'."""
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        client.get("/review")  # bounced, session cleared
+        client.get("/records/search-pdf")  # bounced, session cleared
 
         username, password = test_credentials
         log_in(client, username, password)
-        resp = client.get("/review")
+        resp = client.get("/records/search-pdf")
         assert resp.status_code == 200
 
 

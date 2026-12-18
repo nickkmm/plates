@@ -23,9 +23,9 @@ old `/cuadre` and `/cuadre/pdf` with a 301
 (`deploy/nginx/routes/cash-summary.conf`). The point of sale is the Next.js
 `/orders/new` screen (`deploy/nginx/routes/pos.conf`, which answers the old
 `/ingest` and `/ingest/pdf` with a 301). The `/records/...` (the
-edit and search-by-file bridges of the Next.js `/orders` list) and
-`/review` routes live in the orders domain, `app/orders/routes/`
-(`records.py`, `review.py`), which also holds the ingestion
+edit and search-by-file bridges of the Next.js `/orders` list) routes live
+in the orders domain, `app/orders/routes/`
+(`records.py`), which also holds the ingestion
 pipeline (`app/orders/service.py`), the pedido parsers and the orders and
 plates SQL (`app/orders/repository/`); their templates stay in
 `app/web/templates/` too. The public form's `/declaracion`
@@ -53,8 +53,7 @@ stay in `app/web/templates/` as well.
 | GET | `/api/auth/logout/continue` | `app/auth/api.py` | Jinja only: revokes the refresh cookie's token, clears both cookies and redirects to `/login` | `login.sign_out` | (redirect) | open |
 | GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST (the pipeline of `submission.py`, shared with `POST /api/public/declarations`): honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as the customer's name at the point of sale, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `submission.submit_form` (`declaration_errors`, `submit_declaration`, `declarations_repository.count_recent_by_ip`) | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
 | GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/pos.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
-| GET | `/review` | `review.py` | Queue of plates with `is_possible_duplicate` | `orders_repository.review_rows` | `review.html` | `@permission_required("duplicates.review")` |
-| POST | `/review/update` \| `/resolve` \| `/delete` | `review.py` | Edits/marks as reviewed/deletes a flagged row | `orders_service.update_plate`, `mark_plate`, `delete_plate`, shared with `/api/plates` (see "Plates endpoints"); an unknown `plate_id` writes nothing | (redirect) | `@permission_required("duplicates.review")` |
+| GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/duplicates.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
 | GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
 | GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
 | GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
@@ -74,7 +73,7 @@ it shares with the API use tú.
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
-every plate that already existed), so it appears in `/review` and in the summary
+every plate that already existed), so it appears in `/orders/duplicates` and in the summary
 ("Posibles duplicados" ("Possible duplicates")) for staff to confirm it.
 
 ## Roles and permissions (`app/shared/auth.py`)
@@ -660,7 +659,7 @@ body over 12 MB answers **413** `payload_too_large`.
 
 **Plates endpoints** (`app/orders/plates_api.py`, models in
 `app/orders/schemas.py`, rules in `app/orders/service.py`): the duplicates
-review as JSON, over the same service functions as `/review`. Every endpoint
+review as JSON, behind the Next.js `/orders/duplicates` screen. Every endpoint
 needs `duplicates.review`, answers **401** `not_authenticated` without a
 valid access token and **403** `forbidden` without the permission, and
 carries `Cache-Control: no-store`; the PATCH and DELETE also need
@@ -903,7 +902,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `declaration_unavailable.html` | 503 page when the public form is switched off (Turnstile keys missing). |
 | `records_search_pdf.html` | The search by file: upload form (PDF or `.xlsx`, never saves) and its results table, each "ver pedido" linking to `/orders?order=<id>`. |
 | `record_detail.html` | The order's edit page (`/records/<id>/edit`) — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as the point of sale), read-only summary for everyone else. Both branches link "← Volver a Pedidos" to `/orders?order=<id>`; with `can('records.delete')` a separate form posts to `/records/delete` (*Eliminar pedido*, after a confirmation naming the order and its plate count). If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
-| `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
 

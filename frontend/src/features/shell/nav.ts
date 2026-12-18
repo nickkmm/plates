@@ -43,7 +43,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon, legacy: false },
       { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon, legacy: false },
-      { id: "review", label: "Revisión", href: "/review", permission: "duplicates.review", icon: CopyCheckIcon, legacy: true },
+      { id: "review", label: "Revisión", href: "/orders/duplicates", permission: "duplicates.review", icon: CopyCheckIcon, legacy: false },
       { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: false },
     ],
   },
@@ -109,18 +109,22 @@ export function landingItem(permissions: ReadonlySet<string>): NavItem | null {
 }
 
 /** True when the entry's href is the pathname or a prefix of it at a "/"; "/" only matches itself. */
-export function isActiveHref(href: string, pathname: string | null): boolean {
-  if (!pathname) return false;
+function isActiveHref(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
- * The href of the one entry that is active on the pathname: the longest that
- * matches, so /orders/new lights up Punto de venta and not Pedidos (/orders).
+ * The entry a pathname belongs to, or null. When several match, it is the one
+ * with the longest href: /orders/duplicates is Revisión, not Pedidos.
  */
-export function activeHref(pathname: string | null): string | null {
-  const matching = [HOME_ITEM, ...NAV_ITEMS].filter((entry) => isActiveHref(entry.href, pathname));
-  return matching.reduce<string | null>((longest, entry) => (entry.href.length > (longest?.length ?? -1) ? entry.href : longest), null);
+export function activeNavEntry(
+  pathname: string | null,
+  entries: readonly NavEntry[] = [HOME_ITEM, ...NAV_ITEMS],
+): NavEntry | null {
+  if (!pathname) return null;
+  return entries
+    .filter((entry) => isActiveHref(entry.href, pathname))
+    .reduce<NavEntry | null>((best, entry) => (best && best.href.length >= entry.href.length ? best : entry), null);
 }
 
 /**
@@ -129,6 +133,5 @@ export function activeHref(pathname: string | null): string | null {
  */
 export function isLegacyHref(href: string): boolean {
   const pathname = href.split(/[?#]/)[0];
-  const item = [HOME_ITEM, ...NAV_ITEMS].find((entry) => isActiveHref(entry.href, pathname));
-  return item?.legacy ?? true;
+  return activeNavEntry(pathname)?.legacy ?? true;
 }
