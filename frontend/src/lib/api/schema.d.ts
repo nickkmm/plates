@@ -339,7 +339,7 @@ export interface paths {
         /** Orders filtered by date, customer, payment method, production status, search or exact lookup */
         get: operations["orders_api_list_orders_get"];
         put?: never;
-        /** Create an order from the point of sale (the /ingest save flow) */
+        /** Create an order from the point of sale with its plates and customer */
         post: operations["orders_api_create_order_post"];
         delete?: never;
         options?: never;
@@ -1834,16 +1834,31 @@ export interface components {
             vehicle_brand: string | null;
         };
         /**
+         * OrderDraftNoticeOut
+         * @description What the person has to settle, in Spanish. `field` is a key of the
+         *     save's field errors (`payment_method`, `lines.<i>.city`, i the 0-based
+         *     index of the line), null when it is about no single field.
+         */
+        OrderDraftNoticeOut: {
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+        };
+        /**
          * OrderDraftOut
          * @description An order pre-filled from a pedido or a declaration, not saved. With
          *     the nulls filled in, the header's fields, `customer`, `lines` and
-         *     `declaration_id` are an OrderCreate. `notices` say in Spanish what to
+         *     `declaration_id` are an OrderCreate. `customer_id` is the stored customer
+         *     the order is for, null when it isn't stored yet. `notices` say what to
          *     complete, `existing_orders` already carry the order number, and
          *     `exempt_plates` are the declaration's plates, which the save doesn't count
          *     as duplicates.
          */
         OrderDraftOut: {
             customer: components["schemas"]["OrderDraftCustomerOut"];
+            /** Customer Id */
+            customer_id: number | null;
             /** Declaration Id */
             declaration_id: number | null;
             /** Exempt Plates */
@@ -1854,7 +1869,7 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["OrderDraftLineOut"][];
             /** Notices */
-            notices: string[];
+            notices: components["schemas"]["OrderDraftNoticeOut"][];
         };
         /**
          * OrderDraftRequest
@@ -4087,7 +4102,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };
