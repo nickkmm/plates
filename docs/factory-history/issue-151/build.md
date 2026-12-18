@@ -7,6 +7,7 @@ STATUS: READY
 - The drafts API returns `{field, message}` notices and `customer_id`; the save's `409 declaration_unusable` carries `attended_order`.
 - The browser draft keeps its source (`DRAFT_VERSION` 2), allows a blank plate type (asked for on save) and sends `declaration_id`.
 - nginx (`pos.conf`), `next.config.ts`, menu, palette, Flask landing and *Crear pedido* move to `/orders/new`; `/ingest` templates, routes and tests are deleted.
+- Round 2: merged `origin/main` (#266, the Next.js duplicates review at `/orders/duplicates`, `/review` retired) and kept both sides; Flask tests no longer use `/review` or `/ingest` as a sample page.
 - Draft PR #267; merge outside point-of-sale hours.
 
 ## Design plan (frontend-design)
@@ -25,6 +26,13 @@ STATUS: READY
 - Front end: `draft-schema.ts` (source, blank plate type), `draft-storage.ts` (v2), `draft-reducer.ts` (notices, `load`, `unlinkDeclaration`), `draft-from-api.ts`, `order-banner.ts`, `api/use-order-drafts.ts`, `hooks/use-prefill.ts`, `context/order-prefill-context.tsx`, `components/load-order-section.tsx`, `components/order-form-banner.tsx` (+ stories), `use-save-order.ts` (structured banner, declaration refusal, toast, declarations refresh), `order-body.ts`, `line-rules.ts`, `validate-draft.ts`, field components and shared `FormField`/`Combobox`/`FileDropzone` gain `notice`/`error`, `plate-line.tsx` (exempt plates), save button and Ctrl+Enter wait while reading, page in Suspense.
 - Shell: `nav.ts` (`pos` entry, `activeHref` longest match), sidebar, palette, `order-block.tsx` (`next/link`).
 - Docs: CLAUDE.md, README.md, frontend/README.md, docs WEB, FRONTEND, DOMAINS, ARCHITECTURE, PRODUCTION, DATABASE, MIGRATION_PLAN, SIIGO_INTEGRATION.
+
+### Round 2 (merge of origin/main)
+- Conflicts resolved keeping #266 and this PR together: `nav.ts`, `sidebar-nav.tsx`, `shell/index.ts` take #266's `activeNavEntry` (longest matching href, which also makes *Punto de venta* the only active entry on `/orders/new`), replacing this PR's `activeHref`; `shell-nav.test.ts` keeps #266's tests plus the `/orders/new` cases (three `/orders` entries now).
+- `app/orders/__init__.py`, `app/orders/routes/__init__.py`, `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/DOMAINS.md`, `docs/WEB.md` (the `/orders/new` and `/orders/duplicates` rows, no `/ingest` or `/review` rows, no `review.html`), `deploy/nginx/routes/README.md` (`duplicates.conf` and `pos.conf`), `tests/test_nginx_conf.py` (both route tests): both sides kept, no `review.py` or `ingest.py` left.
+- `ingest.html` and `tests/web/test_ingest.py` (modified on main) stay deleted.
+- Sample pages: `tests/web/test_login.py` uses `/records/42/edit` (redirect to login with `next`, stale session) and `/records/search-pdf` (200 after login) instead of `/review`; `tests/web/test_permissions.py` role-change test now starts a user with an inventory-only role (403 on `/records/search-pdf`), switches it to `production` and gets 200 after the token refresh, and the old-cookie test uses `/records/42/edit` instead of `/ingest`; `test_login.py`, `test_permissions.py`, `test_roles.py` merge #266's `/orders/duplicates` and `/api/plates` samples with this PR's `/orders/new` and `/api/orders/cities`.
+- `frontend/test/shell.test.tsx`: no nav entry is legacy any more, so the full-page-load palette test registers a legacy command (`/records/41/edit`); `isLegacyHref` cases drop `/review` and add `/orders/new?declaration_id=3` as a router href.
 
 ## Acceptance criteria
 1. [x] Drafts API tests (one notice per line with `field`, no "—"/"(s)", `customer_id` known/unknown/declaration): gate quick on `tests/api` passed.
@@ -143,6 +151,8 @@ icon-buttons, transitions, reduced-motion, page-patterns | n/a or unchanged
 - `pytest tests/test_nginx_conf.py`: 18 passed.
 - `npm run lint`: pass. `npm run typecheck` (tsc): pass. `npm run test -- --run`: 53 files, 577 passed. `npm run gen:api:check`: matches. `npm run build`: pass.
 - `PORT=5800 npx playwright test e2e/orders-new.spec.ts`: 21 passed. `e2e/declarations.spec.ts e2e/shell.spec.ts e2e/dashboard.spec.ts`: 29 passed.
+- Round 2: `factory/bin/gate 070-prefill-the-point-of --quick -n auto tests/api tests/web tests/test_nginx_conf.py tests/core`: ruff, mypy pass; 2538 passed, 2 failed (`test_permissions.py`: `/review` and `/ingest` samples brought in by the merge), fixed; rerun of `test_permissions.py test_login.py`: 43 passed.
+- Round 2: `npm run lint`, `typecheck`, `gen:api:check`, `build`: pass. `npx vitest --run`: 607 of 608 passed, the one failure (`boundaries.test.ts`, an eslint run under load) passes alone (4 passed). `PORT=5800 npx playwright test e2e/orders-new.spec.ts e2e/shell.spec.ts e2e/declarations.spec.ts e2e/dashboard.spec.ts e2e/duplicates.spec.ts`: 62 passed.
 
 ## Log
 ### Round 1
@@ -151,3 +161,8 @@ icon-buttons, transitions, reduced-motion, page-patterns | n/a or unchanged
 - Fixed the two gate failures (contract `oneOf` now lists `DeclarationUnusableResponse`; `_declaration_body` takes its id positionally).
 - Front end: source-aware draft, blank plate type, notices, file and declaration prefill, banner, routing switch, nav active entry, stories, vitest and Playwright tests; docs.
 - Stopped by an API rate limit mid-build and resumed from the uncommitted worktree.
+
+### Round 2
+- Feedback 1 (merge origin/main, keep #266 and this PR together, no `/review` sample pages): merged `origin/main` into the branch (merge commit 3fa8de9), resolved 18 conflicts as listed under Changes, "Round 2", and fixed the stale `/review` references in `CLAUDE.md` that auto-merged.
+- Moved every Flask test that used `/review` (or `/ingest`, reintroduced by the merge) as a sample page to `/records/search-pdf` or `/records/<id>/edit`, which still exist; the role-change test needed a role without `records.view`, since every remaining Flask page asks for it.
+- Ran the checks above and pushed.
