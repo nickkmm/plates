@@ -33,10 +33,9 @@ delete_order raises OrderDeliveredError for an order delivered with a
 signature.
 
 update_plate() and delete_plate() are the only edit and delete of a single
-plate, and mark_plate() sets or clears its review flag: the Jinja /review
-routes and PATCH/DELETE /api/plates/<id> share them (the PATCH edit through
-edit_plate(), which checks the changes first), and each raises
-PlateNotFoundError for an unknown plate. review_plates() and review_plate()
+plate, and mark_plate() sets or clears its review flag: PATCH/DELETE
+/api/plates/<id> run them (the PATCH edit through edit_plate(), which checks
+the changes first), and each raises PlateNotFoundError for an unknown plate. review_plates() and review_plate()
 are the reads of /api/plates.
 
 The orders JSON API's reads live here too (app/orders/api.py): search_orders
@@ -1109,7 +1108,7 @@ def log_updated_order(logger: logging.Logger, username: str, updated: UpdatedOrd
     )
 
 
-# --- Plate edit, review mark and delete (/review and /api/plates/<id>) -----
+# --- Plate edit, review mark and delete (/api/plates/<id>) -----------------
 
 MSG_PLATE_TYPE_UNKNOWN = "No reconocemos ese tipo de placa. Elige uno de la lista."
 MSG_PLATE_QUANTITY_INVALID = (
@@ -1153,8 +1152,8 @@ def update_plate(
     conn: psycopg.Connection[DictRow], plate_id: int, *, plate_type: str, plate_number: str | None,
     quantity: int, is_voided: bool,
 ) -> None:
-    """Write a plate's edit, the one both POST /review/update and PATCH
-    /api/plates/<id> (through edit_plate) run, with the rules of
+    """Write a plate's edit, the one PATCH /api/plates/<id> runs through
+    edit_plate, with the rules of
     orders_repository.update_plate, and recalculate the inventory. The values
     are written as given. Raises PlateNotFoundError. Runs entirely on `conn`
     and never commits: the caller does."""
@@ -1228,8 +1227,7 @@ def mark_plate(conn: psycopg.Connection[DictRow], plate_id: int, *, is_possible_
 
 
 def delete_plate(conn: psycopg.Connection[DictRow], plate_id: int) -> None:
-    """Delete one plate, the flow both POST /review/delete and DELETE
-    /api/plates/<id> run, with the rules of orders_repository.delete_plate,
+    """Delete one plate, the flow DELETE /api/plates/<id> runs, with the rules of orders_repository.delete_plate,
     and recalculate the inventory. Raises PlateNotFoundError. Runs entirely
     on `conn` and never commits: the caller does."""
     if orders_repository.lock_plate(conn, plate_id) is None:
@@ -1493,7 +1491,7 @@ def plates_by_day(conn: psycopg.Connection[DictRow], *, today: date, days: int) 
 
 
 def count_possible_duplicates(conn: psycopg.Connection[DictRow]) -> int:
-    """How many plates wait in the duplicates review (/review)."""
+    """How many plates wait in the duplicates review (/orders/duplicates)."""
     return orders_repository.count_possible_duplicates(conn)
 
 

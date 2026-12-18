@@ -5,11 +5,10 @@ The contract under test:
 - GET ?possible_duplicate=true lists the flagged plates with their order and
   every other non-voided plate with the same number; any other filter is a 400.
 - PATCH edits some fields (clearing the flag, with the price, ownership card
-  and inventory rules of /review/update) or only sets or clears the flag.
+  and inventory rules of service.update_plate) or only sets or clears the flag.
 - DELETE removes the plate and clears the flag of a single flagged survivor.
 - All three need duplicates.review, the PATCH and DELETE X-Requested-With; a
   refused request writes nothing.
-- The Jinja /review keeps its rules over the same service functions.
 
 Needs a real Postgres connection (`clean_db`/`db_conn`).
 """
@@ -383,27 +382,3 @@ class TestAccess:
         _assert_error(_patch(admin, plate_id, {"quantity": 2}), 404, "not_found")
         _assert_error(_patch(admin, plate_id, {"is_possible_duplicate": False}), 404, "not_found")
         _assert_error(_delete(admin, plate_id), 404, "not_found")
-
-
-class TestJinjaReview:
-    """/review runs the same service functions without the PATCH's checks."""
-
-    def _post(self, client, action: str, **data):
-        from app.web.app import app as flask_app
-
-        flask_app.config["WTF_CSRF_ENABLED"] = False  # restored by the client fixture
-        resp = client.post(f"/review/{action}", data=data)
-        assert (resp.status_code, resp.headers["Location"]) == (302, "/review")
-
-    def test_update_still_saves_a_number_that_does_not_fit_its_type(self, admin, db_conn):
-        plate_id = _plate(db_conn)
-        self._post(
-            admin, "update", plate_id=plate_id, plate_type="CARRO PARTICULAR", plate_number="no cabe", quantity="2",
-        )
-        row = _row(db_conn, plate_id)
-        assert (row["plate_number"], row["quantity"], row["is_possible_duplicate"]) == ("no cabe", 2, False)
-
-    def test_an_unknown_plate_still_redirects(self, admin, db_conn):
-        self._post(admin, "update", plate_id=999_999, plate_type="CARRO PARTICULAR", quantity="1")
-        self._post(admin, "resolve", plate_id=999_999)
-        self._post(admin, "delete", plate_id=999_999)

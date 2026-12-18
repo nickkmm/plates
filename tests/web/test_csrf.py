@@ -184,26 +184,19 @@ class TestRecords:
         assert _order_numbers() == []
 
 
-class TestReview:
-    def test_resolve(self, staff, db_conn):
+class TestRecordSave:
+    def test_save(self, staff, db_conn):
         order_id = _insert_order(db_conn, order_number="2300", order_date=date(2026, 1, 1), requested_by="PEDRO")
-        orders_repository.insert_plate(db_conn, order_id=order_id, row=make_row(plate_number="RES111", quantity=3),
-                         is_possible_duplicate=True)
         db_conn.commit()
+        data = {"order_number": "2301", "order_date": "2026-01-01", "requested_by": "PEDRO"}
 
-        def flagged():
-            with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
-                cur.execute("SELECT id, is_possible_duplicate FROM plates WHERE plate_number = 'RES111'")
-                return cur.fetchone()
+        _assert_csrf_rejected(staff.post(f"/records/{order_id}/save", data=data))
+        assert _order_numbers() == ["2300"]
 
-        plate_id, _ = flagged()
-        _assert_csrf_rejected(staff.post("/review/resolve", data={"plate_id": str(plate_id)}))
-        assert flagged() == (plate_id, True)
-
-        token = _token(staff, "/review")
-        resp = staff.post("/review/resolve", data={"plate_id": str(plate_id), "csrf_token": token})
+        token = _token(staff, f"/records/{order_id}/edit")
+        resp = staff.post(f"/records/{order_id}/save", data={**data, "csrf_token": token})
         assert resp.status_code == 302
-        assert flagged() == (plate_id, False)
+        assert _order_numbers() == ["2301"]
 
 
 def _big_file(megabytes: int):

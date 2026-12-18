@@ -464,7 +464,7 @@ class TestUpdatePlateFull:
             assert cur.fetchone() == ("DETERIORO", "MAZDA")
 
     def test_reason_and_vehicle_brand_default_to_null(self, db_conn):
-        """Omitting them (existing callers, e.g. /review's plainer edit path
+        """Omitting them (existing callers, e.g. the duplicates review's plainer edit path
         via update_plate -- a different function -- or a caller that simply
         doesn't have this data) must not raise or silently invent a value."""
         order_id = _insert_order(db_conn, order_number="1217", order_date=date(2026, 1, 1),

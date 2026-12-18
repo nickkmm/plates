@@ -18,7 +18,6 @@ and in app/orders/routes/:
                       POST /records/delete, GET/POST /records/search-pdf
                       (the Flask bridges of the Next.js /orders list: the
                       edit page and the search by file)
-  review.py        -- GET /review, POST /review/update|resolve|delete
 and in app/auth/ (the users and roles screens are the Next.js /users
 and /users/roles):
   routes.py        -- POST /logout (the login page /login is the Next.js
@@ -49,7 +48,8 @@ Excel export, creation, edit and deletion); app/orders/drafts_api.py serves
 /api/order-drafts (an uploaded pedido or an approved declaration as a draft
 order) and /api/plate-lookups (the orders holding each plate of a pedido), and
 app/orders/plates_api.py serves /api/plates (the possible duplicates, and the
-edit, review mark and deletion of a plate, shared with /review).
+edit, review mark and deletion of a plate) for the Next.js /orders/duplicates
+screen (/review is no longer a Flask route; nginx redirects it).
 app/dashboard/api.py serves /api/dashboard for the Next.js home screen
 *Inicio* (`/`), each block only with its permission.
 
@@ -113,7 +113,6 @@ from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.plates_api import bp as plates_api_bp
 from app.orders.routes.ingest import bp as ingest_bp
 from app.orders.routes.records import bp as records_bp
-from app.orders.routes.review import bp as review_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
 from app.production.service import PRODUCTION_STATUS_LABELS
@@ -219,7 +218,6 @@ app.register_blueprint(auth_routes_bp)
 app.register_blueprint(ingest_bp)
 app.register_blueprint(public_declaration_bp)
 app.register_blueprint(records_bp)
-app.register_blueprint(review_bp)
 
 # Mark the session cookie Secure only behind HTTPS (set COOKIE_SECURE=1 in
 # production). Off by default so local plain-HTTP dev still works. The API's
