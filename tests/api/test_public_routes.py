@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import re
 
-from app.web.app import app as flask_app
+from app.main import app as flask_app
 
 PUBLIC_RULES = {
-    "/logout",
     "/healthz",
     # The public declaration form (app/declarations/public_api.py), behind the
     # protections of app/declarations/submission.py. Its page /declaracion is
@@ -20,16 +19,14 @@ PUBLIC_RULES = {
     "/api/public/declaration-form",
     "/api/public/declarations",
     "/static/<path:filename>",
-    # The JSON auth API (app/auth/api.py): public by design, like /logout. The
-    # login page /login is the Next.js screen, not a Flask route. /api/auth/me is not: it refuses an anonymous request with 401.
+    # The JSON auth API (app/auth/api.py): public by design. The login page /login is the Next.js screen, not a Flask route. /api/auth/me is not: it refuses an anonymous request with 401.
     "/api/auth/login",
     "/api/auth/refresh",
     "/api/auth/logout",
-    # Jinja-only GET steps of the token login (app/auth/api.py): refresh and
-    # come back to a page, and finish a logout. Without a refresh cookie they
-    # only clear cookies and redirect to /login.
+    # The GET step of the token login (app/auth/api.py) that refreshes and comes
+    # back to a page; without a refresh cookie it only clears the cookies and
+    # redirects to /login. The cookie-path task removes it.
     "/api/auth/refresh/continue",
-    "/api/auth/logout/continue",
 }
 REFUSED = (302, 401, 403)
 

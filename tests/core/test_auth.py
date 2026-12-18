@@ -12,7 +12,7 @@ The `permission_required`/`authenticated` decorators read only the
 `access_token` cookie (never the database), so they're exercised here
 against a minimal standalone Flask app built just for this test file, with
 tokens issued by the test itself. Route-level access per role is covered in
-tests/web/test_roles.py and tests/web/test_permissions.py.
+tests/api/test_roles.py and tests/api/test_permissions.py.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from app.auth import repository
 from app.shared import auth as shared_auth
 from app.shared import db
 from app.shared.timezones import utc_now
-from tests.web._helpers import set_access_token
+from tests.api._helpers import set_access_token
 
 # --------------------------------------------------------------------------
 # load_users -- ONLY used by app.schema_migrate.backfill_users now
@@ -284,24 +284,18 @@ def guarded_app():
     @permission_required("orders.capture"), one behind @authenticated and one
     under /api.
 
-    Also registers stand-in "auth_api.refresh_continue" and
-    "auth_api.logout_continue" endpoints: app/shared/auth.py builds the
-    refresh redirect with url_for, which would otherwise raise BuildError in
+    Also registers a stand-in "auth_api.refresh_continue" endpoint:
+    app/shared/auth.py builds the refresh redirect with url_for, which would otherwise raise BuildError in
     an app that never registers the real blueprints. The login redirect is the
     plain path /login (login_url), so it needs no endpoint.
     """
     app = flask.Flask(__name__)
-    app.secret_key = "test-only"
 
     auth_api = flask.Blueprint("auth_api", __name__, url_prefix="/api/auth")
 
     @auth_api.get("/refresh/continue")
     def refresh_continue():
         return "refresh"
-
-    @auth_api.get("/logout/continue")
-    def logout_continue():
-        return "logout"
 
     app.register_blueprint(auth_api)
 

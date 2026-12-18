@@ -20,7 +20,7 @@ import pytest
 
 from app.declarations import antispam, submission
 from app.declarations.service import DeclarationError, DeclarationInput, SubmitResult
-from app.web.app import app as flask_app
+from app.main import app as flask_app
 from tests.api._helpers import api_post
 
 FORM_URL = "/api/public/declaration-form"

@@ -1,7 +1,7 @@
 """Tests for the PUBLIC declaration API (app/declarations/public_api.py):
 GET /api/public/declaration-form and POST /api/public/declarations.
 
-Anonymous client with CSRF on (tests/api/conftest.py), with the builders and
+Anonymous client (tests/api/conftest.py), with the builders and
 fixtures of tests/public_declaration_fixtures.py. How the posted fields and
 files are read and stored is tested in test_declaration_submission.py.
 """
@@ -18,10 +18,10 @@ import pytest
 from app.declarations import antispam, service, submission
 from app.declarations import repository as declarations_repository
 from app.declarations.service import MAX_CARDS, SubmitResult
+from app.main import app as flask_app
 from app.orders import repository as orders_repository
 from app.shared import normalize
 from app.shared.api import MSG_INVALID_FIELDS
-from app.web.app import app as flask_app
 from tests.core.db._helpers import _insert_order, make_row
 from tests.public_declaration_fixtures import (  # noqa: F401 -- fixtures
     FORM_URL,
