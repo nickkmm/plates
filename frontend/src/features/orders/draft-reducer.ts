@@ -32,12 +32,15 @@ export type DraftAction =
   | { type: "setPrice"; id: number; price: number | null }
   | { type: "setErrors"; errors: DraftErrors }
   | { type: "setError"; key: string; message: string | undefined }
+  | { type: "load"; draft: OrderDraft; notices: DraftErrors }
+  | { type: "unlinkDeclaration" }
   | { type: "reset" };
 
-export type DraftState = { draft: OrderDraft; errors: DraftErrors };
+/** `notices` are the warnings of a loaded draft, by the same keys as `errors`; they block nothing. */
+export type DraftState = { draft: OrderDraft; errors: DraftErrors; notices: DraftErrors };
 
 export function initialState(draft: OrderDraft | null): DraftState {
-  return { draft: draft ?? createDraft(), errors: {} };
+  return { draft: draft ?? createDraft(), errors: {}, notices: {} };
 }
 
 // Drops the messages of what changed; the same object when there were none.
@@ -46,32 +49,35 @@ function without(errors: DraftErrors, gone: (key: string) => boolean): DraftErro
   return kept.length === Object.keys(errors).length ? errors : Object.fromEntries(kept);
 }
 
+// The draft after a change, without the messages and notices of what changed.
+function change(state: DraftState, draft: OrderDraft, gone: (key: string) => boolean): DraftState {
+  return { draft, errors: without(state.errors, gone), notices: without(state.notices, gone) };
+}
+
 // Without a `field`, the change clears every message of the line.
-function changeLine(state: DraftState, id: number, change: (line: DraftLine) => DraftLine, field?: string): DraftState {
-  return {
-    draft: { ...state.draft, lines: state.draft.lines.map((line) => (line.id === id ? change(line) : line)) },
-    errors: without(state.errors, (key) => (field ? key === lineKey(id, field) : key.startsWith(lineKey(id, "")))),
-  };
+function changeLine(state: DraftState, id: number, update: (line: DraftLine) => DraftLine, field?: string): DraftState {
+  const lines = state.draft.lines.map((line) => (line.id === id ? update(line) : line));
+  return change(state, { ...state.draft, lines }, (key) =>
+    field ? key === lineKey(id, field) : key.startsWith(lineKey(id, "")),
+  );
 }
 
 function changeCustomer(state: DraftState, customer: DraftCustomer, gone: (key: string) => boolean): DraftState {
-  return { draft: { ...state.draft, customer }, errors: without(state.errors, gone) };
+  return change(state, { ...state.draft, customer }, gone);
 }
 
 const isCustomerKey = (key: string) => key === "requested_by" || key.startsWith("customer.");
 
-function addLine({ draft, errors }: DraftState): DraftState {
+function addLine(state: DraftState): DraftState {
+  const { draft } = state;
   const lines = [...draft.lines, createLine(draft.next_line_id)];
-  return { draft: { ...draft, lines, next_line_id: draft.next_line_id + 1 }, errors };
+  return { ...state, draft: { ...draft, lines, next_line_id: draft.next_line_id + 1 } };
 }
 
 // Removing the last line leaves one blank line.
-function removeLine({ draft, errors }: DraftState, id: number): DraftState {
-  const lines = draft.lines.filter((line) => line.id !== id);
-  const next = {
-    draft: { ...draft, lines },
-    errors: without(errors, (key) => key.startsWith(lineKey(id, ""))),
-  };
+function removeLine(state: DraftState, id: number): DraftState {
+  const lines = state.draft.lines.filter((line) => line.id !== id);
+  const next = change(state, { ...state.draft, lines }, (key) => key.startsWith(lineKey(id, "")));
   return lines.length > 0 ? next : addLine(next);
 }
 
@@ -81,10 +87,7 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
   const { draft } = state;
   switch (action.type) {
     case "setHeader":
-      return {
-        draft: { ...draft, header: { ...draft.header, [action.field]: action.value } },
-        errors: without(state.errors, (key) => key === action.field),
-      };
+      return change(state, { ...draft, header: { ...draft.header, [action.field]: action.value } }, (key) => key === action.field);
     case "selectCustomer": {
       const same = draft.customer.kind === "existing" && draft.customer.id === action.id;
       const fields = same ? draft.customer.fields : EMPTY_CUSTOMER_FIELDS;
@@ -117,11 +120,15 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
     case "setPrice":
       return changeLine(state, action.id, (line) => ({ ...line, unit_price: action.price, price_edited: true }), "unit_price");
     case "setErrors":
-      return { draft, errors: action.errors };
+      return { ...state, errors: action.errors };
     case "setError": {
       const errors = without(state.errors, (key) => key === action.key);
-      return { draft, errors: action.message ? { ...errors, [action.key]: action.message } : errors };
+      return { ...state, errors: action.message ? { ...errors, [action.key]: action.message } : errors };
     }
+    case "load":
+      return { draft: action.draft, errors: {}, notices: action.notices };
+    case "unlinkDeclaration":
+      return { ...state, draft: { ...draft, source: { kind: "none" } } };
     case "reset":
       return initialState(null);
   }

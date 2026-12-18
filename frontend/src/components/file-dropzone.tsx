@@ -23,6 +23,8 @@ type FileDropzoneProps = {
   typeError?: (acceptLabel: string) => string;
   sizeError?: (maxSize: string) => string;
   progressLabel?: string;
+  /** Why the screen couldn't use the last file (the server refused it); the zone's own refusal shows first. */
+  error?: string | null;
 };
 
 // ".pdf" and "application/pdf" -> "PDF"; the last two joined with "o".
@@ -63,11 +65,13 @@ export function FileDropzone({
   typeError = (types) => `Este tipo de archivo no se admite. Sube un archivo ${types}.`,
   sizeError = (size) => `El archivo pesa más de ${size}. Sube uno más liviano.`,
   progressLabel = "Subiendo",
+  error: screenError = null,
 }: FileDropzoneProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [ownError, setError] = useState<string | null>(null);
+  const error = ownError ?? screenError;
   const [lastName, setLastName] = useState<string | null>(null);
   const busy = disabled || progress !== null;
 

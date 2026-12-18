@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrderNewScreen } from "@/features/orders";
 import { createDraft } from "@/features/orders/draft-schema";
@@ -49,12 +50,14 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function renderScreen() {
+async function renderScreen(search = "") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   render(
     <QueryClientProvider client={client}>
       <SessionProvider>
-        <OrderNewScreen />
+        <NuqsTestingAdapter searchParams={search} hasMemory>
+          <OrderNewScreen />
+        </NuqsTestingAdapter>
       </SessionProvider>
     </QueryClientProvider>,
   );

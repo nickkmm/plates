@@ -56,6 +56,7 @@ export function CustomerSection() {
         id={fieldId(CUSTOMER_SEARCH_KEY)}
         // A new customer's name is its own field, with the error under it.
         error={isNew ? undefined : field.error}
+        notice={isNew ? undefined : field.notice}
         label="Cliente"
         placeholder="Buscar por nombre o documento"
         searchPlaceholder="Nombre o documento"

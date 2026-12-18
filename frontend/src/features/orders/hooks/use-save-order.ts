@@ -8,9 +8,10 @@ import { useCreateOrder } from "@/features/orders/api/use-create-order";
 import { useDraftActions } from "@/features/orders/context/order-draft-context";
 import { BANNER_KEY, CUSTOMER_LOAD_ERROR_KEY, focusField } from "@/features/orders/field-id";
 import { toTariffs } from "@/features/orders/hooks/use-tariffs";
+import type { OrderBanner } from "@/features/orders/order-banner";
 import { type Confirmations, toOrderBody } from "@/features/orders/order-body";
 import { conflictOf, placeFieldErrors, type SaveConflict } from "@/features/orders/save-conflict";
-import { type Order, orderHref } from "@/features/orders/schemas";
+import { declarationUnusableSchema, type Order, orderHref } from "@/features/orders/schemas";
 import { validateDraft } from "@/features/orders/validate-draft";
 import { type PlateTypePrice, priceKeys } from "@/features/pricing";
 import { ApiError, UNEXPECTED_MESSAGE } from "@/lib/api/errors";
@@ -21,7 +22,7 @@ import { clearStoredOrderDraft } from "@/lib/order-draft-storage";
 export type SaveState = {
   saving: boolean;
   /** The message no field owns, at the top of the form. */
-  banner: string | null;
+  banner: OrderBanner | null;
   conflict: SaveConflict | null;
   /** The order number whose orders are about to be replaced. */
   replacing: string | null;
@@ -34,9 +35,15 @@ export type SaveActions = {
   confirmReplace: () => void;
   /** Closes the dialogs and forgets what was confirmed. */
   cancel: () => void;
+  /** Shows a message at the top of the form and moves the focus to it; null removes it. */
+  showBanner: (banner: OrderBanner | null) => void;
 };
 
 const IDLE: SaveState = { saving: false, banner: null, conflict: null, replacing: null };
+
+// The declarations feature's queries root at ["declarations"]; attending one
+// changes what they show.
+const DECLARATIONS_ROOT_KEY = ["declarations"] as const;
 
 // The save: validate, send, and answer each refusal where it belongs (a field,
 // a dialog or the banner). One request at a time, and every failure keeps what
@@ -60,25 +67,38 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
       if (!focusKey || !focusField(focusKey)) returnTo.current?.focus();
     }
 
-    function showErrors(errors: Record<string, string>, banner: string | null = null) {
+    function showErrors(errors: Record<string, string>, message: string | null = null) {
       dispatch({ type: "setErrors", errors });
-      settle({ banner }, Object.keys(errors)[0] ?? BANNER_KEY);
+      settle({ banner: message ? { kind: "error", message } : null }, Object.keys(errors)[0] ?? BANNER_KEY);
     }
 
     function finish(order: Order) {
       const verb = confirmed.current.replace ? "reemplazado" : "guardado";
+      const { source } = getDraft();
       dispatch({ type: "reset" });
       settle({}, "order_number");
       clearStoredOrderDraft();
+      const attended = source.kind === "declaration" ? `. La declaración #${source.id} quedó atendida.` : "";
       toastSuccess(
-        `Pedido ${order.order_number} ${verb}`,
+        `Pedido ${order.order_number} ${verb}${attended}`,
         canViewOrders ? { link: { label: "Ver pedido", href: orderHref(order.id) } } : undefined,
       );
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
       void queryClient.invalidateQueries({ queryKey: customerKeys.all });
+      if (attended) void queryClient.invalidateQueries({ queryKey: DECLARATIONS_ROOT_KEY });
+    }
+
+    // The declaration can't be attended: the draft keeps everything but the
+    // link, so the next save goes without it.
+    function refuseDeclaration(error: ApiError) {
+      const parsed = declarationUnusableSchema.safeParse(error.details ?? {});
+      dispatch({ type: "unlinkDeclaration" });
+      const attendedOrder = parsed.success ? parsed.data.attended_order : null;
+      settle({ banner: { kind: "declaration_refused", message: error.message, attendedOrder, unlinked: true } }, BANNER_KEY);
     }
 
     function refuse(error: ApiError) {
+      if (error.code === "declaration_unusable") return refuseDeclaration(error);
       const conflict = conflictOf(error);
       if (conflict) {
         // The focus goes back to the form first, so the dialog returns it there.
@@ -89,7 +109,7 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
         const placed = placeFieldErrors(error.fields, getDraft());
         return showErrors(placed.errors, placed.banner);
       }
-      settle({ banner: error.message }, BANNER_KEY);
+      settle({ banner: { kind: "error", message: error.message } }, BANNER_KEY);
     }
 
     async function waitForCustomer(id: number): Promise<Customer | undefined> {
@@ -144,6 +164,11 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
       confirmReplace: () => start({ replace: true }),
       cancel: () => {
         if (!inFlight.current) settle({});
+      },
+      showBanner: (banner) => {
+        if (inFlight.current) return;
+        returnTo.current = null;
+        settle({ banner }, banner ? BANNER_KEY : undefined);
       },
     };
   }, [canViewOrders, dispatch, getDraft, mutateAsync, queryClient]);

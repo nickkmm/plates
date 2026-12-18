@@ -20,6 +20,8 @@ type PlateLineFieldsProps = {
   cities: readonly string[];
   idOf: (field: LineField) => string;
   errorOf: (field: LineField) => string | undefined;
+  /** The warnings a loaded draft left on the line's fields. */
+  noticeOf?: (field: LineField) => string | undefined;
   /** The early warning of the plate field, in an element with this id. */
   warning: { id: string; node: ReactNode };
   onLineType: (type: LineType) => void;
@@ -33,13 +35,13 @@ type PlateLineFieldsProps = {
 
 // The fields of one plate line: only the ones its type takes.
 export function PlateLineFields({
-  line, price, cities, idOf, errorOf, warning, onLineType, onPlateType, onText, onCity, onPrice, onBlur, disabled,
+  line, price, cities, idOf, errorOf, noticeOf, warning, onLineType, onPlateType, onText, onCity, onPrice, onBlur, disabled,
 }: PlateLineFieldsProps) {
   const isRange = takesRangeEnd(line.line_type);
   // A lone plate shares its row with the city, and the three short fields the next one.
   const third = takesPlate(line.line_type) && !isRange ? "sm:col-span-2" : "sm:col-span-3";
   const field = (name: LineField) => ({
-    id: idOf(name), error: errorOf(name), onBlur: () => onBlur(name), disabled,
+    id: idOf(name), error: errorOf(name), notice: noticeOf?.(name), onBlur: () => onBlur(name), disabled,
   });
   const city = field("city");
   const value = field("unit_price");
@@ -60,6 +62,7 @@ export function PlateLineFields({
         <ChoiceField
           {...field("plate_type")}
           label="Tipo de placa"
+          required
           options={PLATE_TYPES}
           value={line.plate_type}
           onChange={(type) => type && onPlateType(type)}
@@ -101,7 +104,7 @@ export function PlateLineFields({
         </div>
       )}
       <div className="col-span-6 sm:col-span-3">
-        <FormField id={city.id} label="Ciudad" error={city.error} required={requiresCity(line.line_type)}>
+        <FormField id={city.id} label="Ciudad" error={city.error} notice={city.notice} required={requiresCity(line.line_type)}>
           <SuggestInput
             id={city.id}
             listLabel="Ciudades"
@@ -112,7 +115,7 @@ export function PlateLineFields({
             disabled={disabled}
             aria-required={requiresCity(line.line_type) || undefined}
             aria-invalid={city.error ? true : undefined}
-            aria-describedby={describedByOf(city.id, city.error)}
+            aria-describedby={describedByOf(city.id, city.error, undefined, city.notice)}
           />
         </FormField>
       </div>

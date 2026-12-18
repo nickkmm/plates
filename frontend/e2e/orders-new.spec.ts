@@ -13,6 +13,7 @@ type Body = {
   requested_by: string;
   customer: Record<string, string | null>;
   lines: Line[];
+  declaration_id: number | null;
   confirm_order_duplicate: boolean;
   confirm_duplicate: boolean;
   replace: boolean;
@@ -38,14 +39,74 @@ async function signIn(page: Page, { id = 1, permissions = PERMISSIONS } = {}) {
   await page.route("**/api/auth/logout", (route) => route.fulfill({ status: 204 }));
 }
 
+const NO_CUSTOMER = {
+  type: null, document_type: null, document_number: null, document_relation: null,
+  phone: null, email: null, address: null, neighborhood: null, municipality: null,
+};
+const HEADER = {
+  order_date: null, order_number: null, requested_by: null, receipt_type: null, receipt_number: null,
+  payment_method: null, tracking_number: null, client_order_number: null, delivery_date: null,
+  payment_date: null, dispatched_by: null, received_by: null, notes: null,
+};
+const draftLine = (changes: object = {}) => ({
+  line_type: "placa", plate_type: "MOTO PARTICULAR", plate_number: null, plate_to: null, quantity: 1,
+  city: null, reason: null, vehicle_brand: null, unit_price: null, ...changes,
+});
+
+// What POST /api/order-drafts answers for the synthetic pedido (tests/pdf_fixtures.py).
+function fileDraft(changes: object = {}) {
+  return {
+    header: { ...HEADER, order_number: "4130", order_date: "2026-05-10", requested_by: "MARIA LOPEZ", payment_method: "TRANSFERENCIA" },
+    customer_id: 12, customer: NO_CUSTOMER,
+    lines: [draftLine({ plate_number: "kwd 92g" }), draftLine({ plate_type: "CARRO PARTICULAR", plate_number: "HMF922", city: "CALI" })],
+    notices: [], existing_orders: [], declaration_id: null, exempt_plates: [], ...changes,
+  };
+}
+
+// Declaration #3: a stored customer, one plate that an order already holds.
+const DECLARATION_DRAFT = {
+  header: { ...HEADER, requested_by: "MARIA LOPEZ" },
+  customer_id: 12, customer: NO_CUSTOMER,
+  lines: [draftLine({ plate_number: "KWD91G", city: "COLOMBIA", reason: "DETERIORO" })],
+  notices: [
+    { field: "order_number", message: "Escribe el N.º de pedido." },
+    { field: "payment_method", message: "Elige la forma de pago." },
+  ],
+  existing_orders: [], declaration_id: 3, exempt_plates: ["KWD91G"],
+};
+
+const ATTENDED = {
+  code: "declaration_unusable",
+  message: "La declaración #3 ya fue atendida por el pedido 4127. Abre ese pedido para revisarla.",
+  attended_order: { id: 41, order_number: "4127" },
+};
+
 // What each test sees: the saved orders, every POST body, and `refuse`, which
-// answers the next POST instead of the store.
+// answers the next POST instead of the store. `draft` answers POST
+// /api/order-drafts: a file gets `fileDraft()`, a declaration DECLARATION_DRAFT.
 async function stubApi(page: Page) {
   const orders: SavedOrder[] = [
     { id: 41, order_number: "4127", order_date: "2026-05-04", customer: "PTO.V", plates: ["KWD91G"], plate_count: 3 },
   ];
   const posts: Body[] = [];
-  const api = { orders, posts, refuse: null as ((route: Route) => Promise<void>) | null };
+  const drafts: string[] = [];
+  const api = {
+    orders, posts, drafts,
+    refuse: null as ((route: Route) => Promise<void>) | null,
+    draft: null as ((route: Route) => Promise<void>) | null,
+  };
+
+  await page.route("**/api/order-drafts", async (route) => {
+    const request = route.request();
+    const isFile = (request.headers()["content-type"] ?? "").startsWith("multipart/form-data");
+    drafts.push(isFile ? "file" : String((request.postDataJSON() as { declaration_id: number }).declaration_id));
+    if (api.draft) {
+      const answer = api.draft;
+      api.draft = null;
+      return answer(route);
+    }
+    return route.fulfill({ json: isFile ? fileDraft() : DECLARATION_DRAFT });
+  });
   const named = ({ id, order_number, order_date, customer }: SavedOrder) => ({ id, order_number, order_date, customer });
 
   await page.route("**/api/orders/cities", (route) => route.fulfill({ json: { items: ["CALI", "PALMIRA", "CANDELARIA"] } }));
@@ -91,7 +152,10 @@ async function stubApi(page: Page) {
       return error(route, 409, "order_number_exists", message, { orders: sameNumber.map(named) });
     }
     const plates = body.lines.flatMap((line) => line.plate_number ?? []);
+    // The save doesn't count the declaration's own plates as duplicates.
+    const exempt = body.declaration_id === DECLARATION_DRAFT.declaration_id ? DECLARATION_DRAFT.exempt_plates : [];
     const repeated = plates
+      .filter((plate) => !exempt.includes(plate))
       .map((plate) => ({ plate_number: plate, orders: orders.filter((order) => order.plates.includes(plate)).map(named) }))
       .filter((plate) => plate.orders.length > 0);
     if (repeated.length > 0 && !body.confirm_duplicate && !body.replace) {
@@ -126,6 +190,21 @@ async function fillOrder(page: Page, { number = "598", plate = "ABC12D" } = {}) 
   await chooseMaria(page);
   await page.getByLabel("Placa", { exact: true }).fill(plate);
 }
+
+// Drops a file on the Cargar pedido zone, as a person dragging it there.
+async function dropFile(page: Page, name = "pedido-4130.pdf", type = "application/pdf") {
+  const dataTransfer = await page.evaluateHandle(
+    ([fileName, fileType]) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(["%PDF-1.4 pedido"], fileName, { type: fileType }));
+      return transfer;
+    },
+    [name, type],
+  );
+  await page.getByRole("button", { name: /Arrastra el pedido/ }).dispatchEvent("drop", { dataTransfer });
+}
+
+const banner = (page: Page) => page.locator("#order-banner");
 
 const save = (page: Page) => page.getByRole("button", { name: "Guardar pedido" }).filter({ visible: true });
 const storedDraft = (page: Page) => page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY);
@@ -388,6 +467,195 @@ test("at 375px the page never scrolls sideways and the bottom bar never covers t
   }
 });
 
+test("dropping the pedido fills the form, says where it came from and saves those values", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await open(page);
+
+  await dropFile(page);
+  await expect(banner(page)).toBeFocused();
+  await expect(banner(page)).toHaveText("Datos cargados del archivo. Revísalos antes de guardar.");
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("4130");
+  await expect(page.locator("#order-order-date")).toHaveValue("2026-05-10");
+  await expect(page.getByLabel("N.º de documento")).toHaveValue("1020304050");
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveCount(2);
+  await expect(page.getByLabel("Placa", { exact: true }).first()).toHaveValue("KWD92G");
+  expect(api.drafts).toEqual(["file"]);
+
+  await save(page).click();
+  await expect(page.getByText("Pedido 4130 guardado")).toBeVisible();
+  expect(api.posts.at(-1)).toMatchObject({
+    order_number: "4130", order_date: "2026-05-10", requested_by: "MARIA LOPEZ", payment_method: "TRANSFERENCIA",
+    declaration_id: null,
+  });
+  expect(api.posts.at(-1)?.lines.map((line) => [line.plate_type, line.plate_number, line.city])).toEqual([
+    ["MOTO PARTICULAR", "KWD92G", "COLOMBIA"],
+    ["CARRO PARTICULAR", "HMF922", "CALI"],
+  ]);
+});
+
+test("with typed data a file asks first: cancelling keeps every value, confirming replaces them", async ({ page }) => {
+  await signIn(page);
+  await stubApi(page);
+  await open(page);
+  await fillOrder(page);
+
+  const ask = page.getByRole("alertdialog", { name: "Reemplazar los datos del pedido" });
+  await dropFile(page);
+  await ask.getByRole("button", { name: "Cancelar" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("598");
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveValue("ABC12D");
+
+  await dropFile(page);
+  await ask.getByRole("button", { name: "Reemplazar datos" }).click();
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("4130");
+  await expect(page.getByLabel("Placa", { exact: true }).first()).toHaveValue("KWD92G");
+});
+
+test("a refused file and a failed request say why, keep the form, and a second try works", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await open(page);
+  await fillOrder(page);
+  const zone = page.getByRole("button", { name: /Arrastra el pedido/ });
+
+  const invalid = "No pudimos leer el archivo. Sube el pedido en PDF o Excel.";
+  api.draft = (route) => error(route, 400, "invalid_file", invalid);
+  await dropFile(page);
+  await expect(page.getByText(invalid)).toBeVisible();
+  await expect(zone).toHaveAccessibleDescription(new RegExp(invalid));
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("598");
+
+  api.draft = (route) => route.abort();
+  await dropFile(page);
+  await expect(page.getByText("No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.")).toBeVisible();
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveValue("ABC12D");
+
+  await dropFile(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reemplazar datos" }).click();
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("4130");
+  await expect(page.getByText(invalid)).toHaveCount(0);
+});
+
+test("a notice shows under its line's field until it is filled, and a line without plate type isn't sent", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await open(page);
+  const notice = "El archivo no marca el tipo de placa. Elígelo antes de guardar.";
+  api.draft = (route) =>
+    route.fulfill({
+      json: fileDraft({
+        lines: [draftLine({ plate_number: "KWD92G" }), draftLine({ plate_type: null, plate_number: "HMF922", city: "CALI" })],
+        notices: [{ field: "lines.1.plate_type", message: notice }, { field: null, message: "Revisa el total del pedido." }],
+      }),
+    });
+  await dropFile(page);
+  await expect(banner(page)).toContainText("Revisa el total del pedido.");
+  const second = page.getByRole("group", { name: "Línea 2" });
+  const type = second.getByRole("combobox", { name: "Tipo de placa" });
+  await expect(type).toHaveAccessibleDescription(notice);
+  await expect(type).not.toHaveAttribute("aria-invalid");
+
+  await save(page).click();
+  await expect(type).toHaveAccessibleDescription("Elige el tipo de placa.");
+  await expect(type).toBeFocused();
+  expect(api.posts).toHaveLength(0);
+
+  await choose(page, "Tipo de placa", "CARRO PARTICULAR", 1);
+  await expect(second.getByText(notice)).toHaveCount(0);
+  await expect(second.getByText("Elige el tipo de placa.")).toHaveCount(0);
+});
+
+test("/ingest?declaration_id=3 opens the point of sale with the declaration, and the save attends it", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await page.goto("/ingest?declaration_id=3");
+
+  await expect(page).toHaveURL(/\/orders\/new$/);
+  await expect(banner(page)).toHaveText("Datos cargados de la declaración #3. Revísalos antes de guardar.");
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveValue("KWD91G");
+  await expect(page.getByLabel("N.º de pedido")).toHaveAccessibleDescription("Escribe el N.º de pedido.");
+  // Its plate is what the order attends: no warning, though order 4127 holds it.
+  await page.waitForTimeout(600);
+  await expect(page.getByText("Ya está en el pedido 4127")).toHaveCount(0);
+
+  await page.getByLabel("N.º de pedido").fill("700");
+  await choose(page, "Forma de pago", "EFECTIVO");
+  await page.reload();
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("700");
+  expect(api.drafts).toEqual(["3"]);
+  await save(page).click();
+  await expect(page.getByText("Pedido 700 guardado. La declaración #3 quedó atendida.")).toBeVisible();
+  expect(api.posts.at(-1)?.declaration_id).toBe(3);
+
+  // The next order goes without it, after a save, a discard or a file.
+  await fillOrder(page, { number: "701" });
+  await save(page).click();
+  await expect(page.getByText("Pedido 701 guardado")).toBeVisible();
+  expect(api.posts.at(-1)?.declaration_id).toBeNull();
+
+  await page.goto("/orders/new?declaration_id=3");
+  await expect(banner(page)).toContainText("declaración #3");
+  await page.getByRole("button", { name: "Descartar borrador" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar borrador" }).click();
+  await fillOrder(page, { number: "702", plate: "ABC13D" });
+  await save(page).click();
+  await expect(page.getByText("Pedido 702 guardado")).toBeVisible();
+  expect(api.posts.at(-1)?.declaration_id).toBeNull();
+
+  await page.goto("/orders/new?declaration_id=3");
+  await expect(banner(page)).toContainText("declaración #3");
+  await dropFile(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reemplazar datos" }).click();
+  await expect(banner(page)).toHaveText("Datos cargados del archivo. Revísalos antes de guardar.");
+  await save(page).click();
+  await expect(page.getByText("Pedido 4130 guardado")).toBeVisible();
+  expect(api.posts.at(-1)?.declaration_id).toBeNull();
+});
+
+test("an attended declaration says so on opening and on saving, and the next save goes without it", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  api.draft = (route) => error(route, 409, "declaration_unusable", ATTENDED.message, { attended_order: ATTENDED.attended_order });
+  await page.goto("/orders/new?declaration_id=3");
+  await expect(banner(page)).toContainText("ya fue atendida por el pedido 4127");
+  await expect(banner(page).getByRole("link", { name: /4127/ })).toHaveAttribute("href", "/orders?order=41");
+  await expect(page).toHaveURL(/\/orders\/new$/);
+
+  await page.goto("/orders/new?declaration_id=3");
+  await expect(banner(page)).toContainText("declaración #3");
+  await page.getByLabel("N.º de pedido").fill("700");
+  await choose(page, "Forma de pago", "EFECTIVO");
+  api.refuse = (route) => error(route, 409, "declaration_unusable", ATTENDED.message, { attended_order: ATTENDED.attended_order });
+  await save(page).click();
+  await expect(banner(page)).toBeFocused();
+  await expect(banner(page)).toContainText("Si guardas de nuevo, el pedido queda sin declaración.");
+  await expect(banner(page).getByRole("link", { name: /4127/ })).toHaveAttribute("href", "/orders?order=41");
+  await expect(page.getByLabel("N.º de pedido")).toHaveValue("700");
+  expect(api.posts.at(-1)?.declaration_id).toBe(3);
+
+  await save(page).click();
+  await page.getByRole("alertdialog", { name: "Esta placa ya existe" }).getByRole("button", { name: "Guardar de todas formas" }).click();
+  await expect(page.getByText("Pedido 700 guardado")).toBeVisible();
+  expect(api.posts.at(-1)?.declaration_id).toBeNull();
+
+  await page.goto("/orders/new?declaration_id=abc");
+  await expect(banner(page)).toHaveText(
+    "No encontramos esa declaración. Búscala en la lista de declaraciones e intenta de nuevo.",
+  );
+});
+
+test("at 375px a loaded file never makes the page scroll sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await signIn(page);
+  await stubApi(page);
+  await open(page);
+  await dropFile(page);
+  await expect(banner(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(colorScheme, () => {
     test.use({ colorScheme });
@@ -402,6 +670,15 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       await save(page).click();
       await expect(page.getByRole("alertdialog")).toBeVisible();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+
+    test(`a loaded declaration with its banner and notices has no accessibility violations in ${colorScheme}`, async ({ page }) => {
+      await signIn(page);
+      await stubApi(page);
+      await page.goto("/orders/new?declaration_id=3");
+      await expect(banner(page)).toContainText("declaración #3");
+      await expect(page.getByText("Elige la forma de pago.")).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
   });

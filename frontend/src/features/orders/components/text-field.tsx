@@ -10,6 +10,8 @@ type TextFieldProps = Omit<ComponentProps<typeof Input>, "id" | "value" | "onCha
   onChange: (value: string) => void;
   error?: string;
   hint?: string;
+  /** A warning of a loaded draft, under the field; the error takes its place. */
+  notice?: string;
   /** A warning under the field that blocks nothing, in an element with this id. */
   warning?: { id: string; node: ReactNode };
 };
@@ -17,12 +19,12 @@ type TextFieldProps = Omit<ComponentProps<typeof Input>, "id" | "value" | "onCha
 // A labeled text (or date, email, number) field of the order, 44px tall, with
 // its error or hint and, under them, its warning. A locked value is read-only.
 export function TextField({
-  id, label, value, onChange, error, hint, warning, required, readOnly, className, ...props
+  id, label, value, onChange, error, hint, notice, warning, required, readOnly, className, ...props
 }: TextFieldProps) {
-  const describedBy = [describedByOf(id, error, hint), warning?.id].filter(Boolean).join(" ");
+  const describedBy = [describedByOf(id, error, hint, notice), warning?.id].filter(Boolean).join(" ");
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <FormField id={id} label={label} error={error} hint={hint} required={required}>
+      <FormField id={id} label={label} error={error} hint={hint} notice={notice} required={required}>
         <Input
           autoComplete="off"
           {...props}

@@ -39,6 +39,8 @@ type ComboboxProps<Option> = {
   id?: string;
   /** The field's own error, under it. */
   error?: string;
+  /** A warning under it that blocks nothing; the error takes its place. */
+  notice?: string;
   required?: boolean;
   /** Focus left the field with its list closed. */
   onBlur?: () => void;
@@ -65,6 +67,7 @@ export function Combobox<Option>({
   errorText,
   id: givenId,
   error,
+  notice,
   required = false,
   onBlur,
   disabled = false,
@@ -84,7 +87,7 @@ export function Combobox<Option>({
   };
 
   return (
-    <FormField id={id} label={label} error={error} required={required}>
+    <FormField id={id} label={label} error={error} notice={notice} required={required}>
       <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <PopoverTrigger
           id={id}
@@ -92,7 +95,7 @@ export function Combobox<Option>({
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-invalid={error ? true : undefined}
-          aria-describedby={describedByOf(id, error)}
+          aria-describedby={describedByOf(id, error, undefined, notice)}
           aria-required={required || undefined}
           disabled={disabled}
           onBlur={() => {

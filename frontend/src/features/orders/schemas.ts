@@ -11,6 +11,7 @@ export type OrderDelivery = NonNullable<Order["delivery"]>;
 export type OrderDeclaration = Order["declarations"][number];
 export type ExistingOrder = components["schemas"]["ExistingOrderOut"];
 export type DuplicatePlate = components["schemas"]["DuplicatePlateOut"];
+export type ApiOrderDraft = components["schemas"]["OrderDraftOut"];
 
 // The closed vocabularies, equal to app/shared/normalize.py. They are stored
 // and shown in capitals, as staff write them.
@@ -38,6 +39,11 @@ const existingOrderSchema = z.object({
 
 // What the 409s of POST /api/orders carry beside their message (ApiError.details).
 export const orderNumberConflictSchema = z.object({ orders: z.array(existingOrderSchema).min(1) });
+// declaration_unusable, of POST /api/orders and POST /api/order-drafts: the order that attended it, if any.
+export const declarationUnusableSchema = z.object({
+  attended_order: z.object({ id: z.number(), order_number: z.string() }).nullable(),
+});
+export type AttendedOrder = NonNullable<z.infer<typeof declarationUnusableSchema>["attended_order"]>;
 export const duplicatePlatesSchema = z.object({
   plates: z.array(z.object({ plate_number: z.string(), orders: z.array(existingOrderSchema) })).min(1),
 });

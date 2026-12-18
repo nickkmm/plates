@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { customerKeys, type Customer } from "@/features/customers";
-import { useDraftActions, useDraftErrors } from "@/features/orders/context/order-draft-context";
+import { useDraftActions, useDraftErrors, useDraftNotices } from "@/features/orders/context/order-draft-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
 import { fieldId } from "@/features/orders/field-id";
 import { validateDraft } from "@/features/orders/validate-draft";
@@ -24,10 +24,11 @@ export function useCheckField(): (key: string) => void {
   );
 }
 
-/** What every field of the form shares: its id, message, blur check and whether a save blocks it. */
+/** What every field of the form shares: its id, message, notice, blur check and whether a save blocks it. */
 export function useDraftField(key: string) {
   const errors = useDraftErrors();
+  const notices = useDraftNotices();
   const check = useCheckField();
   const disabled = useSaving();
-  return { id: fieldId(key), error: errors[key], onBlur: () => check(key), disabled };
+  return { id: fieldId(key), error: errors[key], notice: notices[key], onBlur: () => check(key), disabled };
 }

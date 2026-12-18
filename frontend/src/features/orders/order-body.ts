@@ -59,7 +59,7 @@ export function toOrderBody(draft: OrderDraft, context: BodyContext, confirmatio
       municipality: textOrNull(values.municipality),
     },
     lines: draft.lines.map((line) => lineBody(line, context.tariffs)),
-    declaration_id: null,
+    declaration_id: draft.source.kind === "declaration" ? draft.source.id : null,
     confirm_order_duplicate: confirmations.confirm_order_duplicate ?? false,
     confirm_duplicate: confirmations.confirm_duplicate ?? false,
     replace: confirmations.replace ?? false,
