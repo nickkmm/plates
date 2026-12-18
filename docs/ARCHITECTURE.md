@@ -207,10 +207,9 @@ alias. The proxy sends `/api/` and `/healthz` to Flask (`plates-web`) and
 every other path, `/_next/` included, to Next (`plates-front`). The old Flask
 page URLs (`/records`, `/ingest`, `/usuarios`, `/cuadre`, ...) answer a
 relative 301 to their Next screen from `location` blocks in `nginx.conf`
-itself. The `./deploy/nginx/routes` bind mount of the `proxy` service in
-`docker-compose.yml` (and of the nginx job in `.github/workflows/test.yml`)
-is left over from the per-screen route files and is removed by hand; until
-then Docker mounts an empty folder and nothing includes it. The upstreams are
+itself; the per-screen route files and their `./deploy/nginx/routes` bind
+mounts (`docker-compose.yml` and the nginx job of
+`.github/workflows/test.yml`) are gone. The upstreams are
 set in variables and resolved per request by Docker's DNS
 (`resolver 127.0.0.11`), so nginx starts even when an upstream is down and
 follows a recreated container's new IP. The proxy is on `edge`, so it reaches
