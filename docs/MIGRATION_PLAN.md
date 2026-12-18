@@ -282,9 +282,9 @@ Suggested order, simplest first:
    Jinja list and the old `/records/<id>` are gone. Editing, delivering and
    deleting in the panel (`PUT`/`DELETE /api/orders/{id}`) are done in #154:
    the Flask edit page `/records/<id>/edit`, its save and `/records/delete`
-   are gone. Remaining: the search by file in Next
-   (`POST /api/plate-lookups`), which retires `/records/search-pdf`; and
-   the point of sale. The duplicates review, `/orders/duplicates`, is done in
+   are gone. The search by file is the *Buscar por archivo* panel of
+   `/orders` (`POST /api/plate-lookups`), done in #155: `/records/search-pdf`
+   is gone and answers a 301 to `/orders?lookup=1`. Remaining: the point of sale. The duplicates review, `/orders/duplicates`, is done in
    #156 over the plates API of #149 (see `FRONTEND.md`, "Duplicates review
    (`/orders/duplicates`)"): the Jinja `/review` is gone.
 7. `cash_summary` (including the PDF download)
