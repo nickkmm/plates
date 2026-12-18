@@ -637,8 +637,9 @@ the screen says "Sin permiso para esta pantalla".
 
 - **URL state** (`url-state.ts`, `nuqs`): `q` (the search, debounced),
   `from` / `to` (the order date), `customer`, `payment_method`,
-  `status` (sent as the API's `production_status`) and `order` (the open
-  panel). A reload or a shared link restores the filters and the panel.
+  `status` (sent as the API's `production_status`), `order` (the open
+  panel) and `lookup` (the *Buscar por archivo* panel, written `?lookup=1`;
+  `true` reads as on too). A reload or a shared link restores the filters and the panel.
   `orderQuery` in `schemas.ts` maps them to `GET /api/orders`, empty values
   left out.
 - **Toolbar:** the search ("Buscar por N.º de pedido o placa"), *Filtros*
@@ -646,8 +647,7 @@ the screen says "Sin permiso para esta pantalla".
   pago and Estado, each select with an "all" option; open when the URL holds
   one), *Exportar a Excel* (a plain `<a download>` to
   `/api/orders/export.xlsx` with the same filters) and *Limpiar filtros*,
-  which keeps the open panel. *Buscar por archivo*, in the header, is a full
-  page load to the Flask `/records/search-pdf`.
+  which keeps the open panel.
 - **Table:** Fecha, N.º de pedido (link-coloured, the row's affordance),
   Cliente (with a "Posible duplicado" badge), Ciudad, Placas and Total
   (right-aligned), Forma de pago and Estado (the production badge). A click or
@@ -707,18 +707,40 @@ the screen says "Sin permiso para esta pantalla".
   the list refetches and the toast says "Pedido <n.º> eliminado", with no
   *Deshacer*; a 409 or any other failure shows its message in a banner at
   the top of the panel.
+- **Buscar por archivo** (built in #155): the header button sets `?lookup=1`
+  and opens a `SidePanel` titled "Buscar por archivo" over the list, with no
+  page load (`PlateLookupPanel` owns `usePlateLookup`, a `POST
+  /api/plate-lookups` with the multipart `file`, which saves nothing and
+  invalidates no query; `PlateLookupBody` and `PlateLookupResults` render
+  props). The body: one help line, "Sube un pedido para ver si sus placas ya
+  están en otro pedido. No se guarda nada."; the `FileDropzone` of the point
+  of sale (PDF o Excel, 12 MB); while the request runs the zone is disabled
+  and a status line with the spinner says "Buscando las placas"; then the
+  result, under the zone, so another file replaces it. The result is one line
+  naming the file ("Se revisaron 3 placas de pedido-4130.pdf.", "Se revisó 1
+  placa de …") and a table with Placa (`<Plate>` in the neutral style: the
+  API gives no type), Pedidos (one line per order holding the plate: the
+  link-styled button "Pedido 4127", then the date and the customer, each on
+  a line of its own so nothing wraps around a separator; "Sin
+  pedido" when none) and Producción (each order's production badge on its
+  line). A pedido with no plates says "El archivo no tiene placas para
+  revisar. Sube otro pedido." An error shows the API's message under the zone
+  (a network failure `NETWORK_MESSAGE`, a 413 the 12 MB message) and clears
+  the result; the next result clears the error. A click on an order sets
+  `?order=<id>` and keeps `lookup`: the order panel shows in its place, one
+  sheet at a time, and closing it brings the lookup back with its last result
+  (the panel stays mounted; the result is never in the URL).
 - **Palette:** `OrderCommandSource`, mounted once in `(app)/layout.tsx`,
   registers the "Pedidos" source (`records.view`): from 3 characters it asks
   `GET /api/orders?q=&limit=8` and each result ("Pedido 4127, TRANSITOS
   SAS") opens `/orders?order=<id>`.
-- **Flask bridge and redirects:** `/records`, `/records/<id>` and the old
+- **Redirects:** `/records`, `/records/<id>` and the old
   edit page `/records/<id>/edit` answer 301s to `/orders` and
   `/orders?order=<id>` (`deploy/nginx/routes/orders.conf`, copied in
-  `next.config.ts` for `next dev`). The search by file
-  (`/records/search-pdf`) stays on Flask until its follow-up.
-- **Follow-ups:** the "Buscar por archivo" drop
-  zone that shows each plate's status in a result table
-  (`POST /api/plate-lookups`), then the search-pdf bridge goes; from phase 8,
+  `next.config.ts` for `next dev`). The search by file is the *Buscar por
+  archivo* panel, and the old Flask `/records/search-pdf` answers a 301 to
+  `/orders?lookup=1`. No Flask route is left under `/records`.
+- **Follow-ups:** from phase 8,
   payments and a **Siigo** block in the panel (transfer `CC-100-…` state with
   *Reintentar*, and *Facturar en Siigo* with a preview of the receipt or
   invoice), and an *Envíos a Siigo* list (admin) of the transfers that are
@@ -1313,7 +1335,7 @@ what replaces them:
 | Production intro: "Todas las órdenes creadas por el punto de venta. Cada orden pasa por Por realizar → …" | Removed: the board columns already say it |
 | Cash summary intro: "Agrupado por fecha de la orden y forma de pago. No incluye placas anuladas — nunca se cobraron." | Removed; a tooltip on the total: "No incluye placas anuladas" |
 | "Estas placas no tienen un precio asignado — asignale uno desde el pedido para que entren al cuadre." | "2 placas sin precio no están en el total. Ver pedidos" |
-| "Subí el pedido (PDF o Excel) para revisar si esas placas ya existen — no se guarda nada." | Button "Buscar por archivo" |
+| "Subí el pedido (PDF o Excel) para revisar si esas placas ya existen — no se guarda nada." | The "Buscar por archivo" panel's one help line: "Sube un pedido para ver si sus placas ya están en otro pedido. No se guarda nada." |
 
 Rules:
 

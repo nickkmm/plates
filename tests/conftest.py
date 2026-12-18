@@ -281,7 +281,7 @@ def clean_db(_db_ready: bool, monkeypatch: pytest.MonkeyPatch):
     A real top-level `conn.commit()` would durably write to the actual
     `plates_test` database -- unacceptable, since nothing must survive past
     this fixture's teardown. But `conn.commit()`/`conn.rollback()` are called
-    explicitly, pervasively, by both real app code (`records.py`, `review.py`,
+    explicitly, pervasively, by both real app code (`app/orders/service.py`, `review.py`,
     `app/pricing/routes.py`, `app/inventory/routes.py`) and ~100 existing test call sites -- so
     they can't just be disabled; they have to keep meaning "durably keep what
     I've done so far" / "discard what I've done since the last checkpoint",

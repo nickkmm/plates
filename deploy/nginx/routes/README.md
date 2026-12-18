@@ -59,7 +59,8 @@ folder is where that switch lives.
   list `/records` with a 301 to `/orders` (the query string kept) and
   `/records/<id>` and the old edit page `/records/<id>/edit` with a 301 to
   `/orders?order=<id>` (one regex location on digits only), where the order
-  is edited and deleted now. `/records/search-pdf` stays on Flask.
+  is edited and deleted now. The old search by file `/records/search-pdf`
+  answers a 301 to `/orders?lookup=1`, the *Buscar por archivo* panel.
 - `duplicates.conf`: it sends exactly `/orders/duplicates` (the duplicates
   review) to Next and answers the old `/review` with a 301 to it. The old
   `POST /review/*` URLs get no redirect: they reach Flask and answer 404.

@@ -49,7 +49,8 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
   kept in the URL, Excel export and a side panel per order where it is
   edited (*Editar*), delivered with a signature (*Entregar*) and deleted
   (*Eliminar pedido*), each with its permission; *Buscar por archivo* opens
-  the Flask search by file (`/records/search-pdf`).
+  a side panel that checks a pedido's plates against the saved orders
+  without saving anything. The old `/records/search-pdf` redirects to it.
 
 ### Production
 
@@ -96,7 +97,7 @@ The app is a Flask application with one blueprint per domain, each in its
 domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 `app/inventory/`, `app/production/`, `app/cash_summary/`, `app/orders/` and
 `app/declarations/`), and Jinja templates. `app/orders/`
-holds the records blueprint (`routes/`), the
+holds the orders JSON APIs, the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
 JSON API (`api.py`), the public form's JSON API (`public_api.py`, and its

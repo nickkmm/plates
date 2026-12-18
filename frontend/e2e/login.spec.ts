@@ -24,13 +24,12 @@ test("signing in lands on Inicio", async ({ page }) => {
   expect(new URL(page.url()).pathname).toBe("/");
 });
 
-test("signing in from /login?next=/records/search-pdf lands on that Flask page", async ({ page }) => {
-  await page.goto("/login?next=/records/search-pdf");
+test("signing in from /login?next=/orders lands on Pedidos", async ({ page }) => {
+  await page.goto("/login?next=/orders");
   await signIn(page);
 
-  await expect(page).toHaveURL(/\/records\/search-pdf$/);
-  await expect(page).toHaveTitle("Plates — Buscar por archivo");
-  await expect(page.getByRole("button", { name: "Salir" })).toBeVisible();
+  await expect(page).toHaveURL(/\/orders$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Pedidos" })).toBeVisible();
 });
 
 test("a wrong password shows the error banner", async ({ page }) => {

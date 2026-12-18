@@ -9,7 +9,6 @@ The contract under test:
 - A POST without a valid token answers the Spanish 400 page and the route
   never runs: no row changes and no token cookie is set or cleared.
 - The same POST with the token from a rendered page behaves as it does today.
-- An upload accepts the token in the X-CSRFToken header too.
 - /logout is POST-only.
 - Signing in goes through /api/auth/login, which is exempt from the token.
 - Every posting form in app/web/templates/ carries the token.
@@ -18,7 +17,6 @@ The contract under test:
 from __future__ import annotations
 
 import hashlib
-import io
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -27,8 +25,7 @@ import pytest
 
 from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
-from tests.pdf_fixtures import build_pedido_pdf
-from tests.web._helpers import log_in
+from tests.web._helpers import log_in, log_in_without_permissions
 
 CSRF_MESSAGE = "La sesión expiró, recarga la página e intenta de nuevo."
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "app" / "web" / "templates"
@@ -72,7 +69,8 @@ def _assert_csrf_rejected(resp) -> None:
 
 
 def _logged_in(client) -> bool:
-    return urlparse(client.get("/").headers["Location"]).path != "/login"
+    resp = client.get("/")
+    return resp.status_code != 302 or urlparse(resp.headers["Location"]).path != "/login"
 
 
 class TestLogin:
@@ -92,10 +90,13 @@ class TestLogout:
         _assert_csrf_rejected(staff.post("/logout"))
         assert _logged_in(staff)
 
-    def test_post_with_token_logs_out(self, staff, db_conn):
+    def test_post_with_token_logs_out(self, csrf_on, clean_db, db_conn):
+        # The 403 page of a user without permissions is the one Flask page with _nav.html.
+        staff = csrf_on
+        log_in_without_permissions(staff, db_conn)
         refresh = staff.get_cookie("refresh_token", path="/api/auth")
         assert refresh is not None
-        resp = staff.post("/logout", data={"csrf_token": _token(staff, "/records/search-pdf")})
+        resp = staff.post("/logout", data={"csrf_token": _token(staff, "/")})
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/api/auth/logout/continue"
         resp = staff.get(resp.headers["Location"])
@@ -107,29 +108,6 @@ class TestLogout:
             row = cur.fetchone()
         assert row is not None and row["revoked_at"] is not None
         assert not _logged_in(staff)
-
-
-class TestUpload:
-    def _upload(self, client, **kwargs):
-        return client.post(
-            "/records/search-pdf",
-            data={"file": (io.BytesIO(build_pedido_pdf()), "pedido.pdf"), **kwargs.pop("data", {})},
-            content_type="multipart/form-data",
-            **kwargs,
-        )
-
-    def test_pdf_without_token_is_rejected(self, staff):
-        _assert_csrf_rejected(self._upload(staff))
-
-    def test_pdf_with_the_token_only_in_the_header_is_accepted(self, staff):
-        token = _token(staff, "/records/search-pdf")
-        resp = self._upload(staff, headers={"X-CSRFToken": token})
-        assert resp.status_code == 200
-        assert CSRF_MESSAGE not in resp.get_data(as_text=True)
-
-    def test_pdf_with_the_form_field_is_accepted(self, staff):
-        token = _token(staff, "/records/search-pdf")
-        assert self._upload(staff, data={"csrf_token": token}).status_code == 200
 
 
 def test_every_posting_form_carries_the_token():

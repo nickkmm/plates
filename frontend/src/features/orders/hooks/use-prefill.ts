@@ -12,6 +12,8 @@ import { ApiError, UNEXPECTED_MESSAGE } from "@/lib/api/errors";
 /** Flask's request limit: a bigger file never reaches the API. */
 export const MAX_FILE_BYTES = 12 * 1024 * 1024;
 export const FILE_TOO_BIG = "El archivo pesa más de 12 MB. Sube uno más liviano.";
+/** A pedido file: PDF or Excel. */
+export const PEDIDO_ACCEPT = ["application/pdf", ".pdf", ".xlsx"];
 
 /** A draft that was read and waits for the person to replace what they typed. */
 export type PendingDraft = LoadedDraft & { declarationId: number | null };
@@ -32,7 +34,7 @@ export type PrefillActions = {
   cancelPending: () => void;
 };
 
-const asApiError = (error: unknown) =>
+export const asApiError = (error: unknown) =>
   error instanceof ApiError ? error : new ApiError(0, "unexpected_response", UNEXPECTED_MESSAGE);
 
 // The id of ?declaration_id=, or null when it isn't a whole number from 1.

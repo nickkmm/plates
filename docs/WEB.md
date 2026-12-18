@@ -23,15 +23,16 @@ over `/api/cash-summary` (`app/cash_summary/api.py`), and nginx answers the
 old `/cuadre` and `/cuadre/pdf` with a 301
 (`deploy/nginx/routes/cash-summary.conf`). The point of sale is the Next.js
 `/orders/new` screen (`deploy/nginx/routes/pos.conf`, which answers the old
-`/ingest` and `/ingest/pdf` with a 301). The `/records/search-pdf` routes
-(the search-by-file bridge of the Next.js `/orders` list, whose panel edits
-and deletes an order through `PUT`/`DELETE /api/orders/{order_id}`; nginx
-answers the old `/records`, `/records/<id>` and `/records/<id>/edit` with a
-301, see `deploy/nginx/routes/orders.conf`) live in the orders domain,
-`app/orders/routes/` (`records.py`), which also holds the ingestion
-pipeline (`app/orders/service.py`), the pedido parsers and the orders and
-plates SQL (`app/orders/repository/`); their template stays in
-`app/web/templates/` too. The public form's JSON API lives in the
+`/ingest` and `/ingest/pdf` with a 301). The orders domain, `app/orders/`,
+has no HTML route either: the `/orders` list is the Next.js screen, whose
+panel edits and deletes an order through `PUT`/`DELETE /api/orders/{order_id}`
+and whose *Buscar por archivo* panel looks a pedido's plates up through
+`POST /api/plate-lookups`; nginx answers the old `/records`, `/records/<id>`
+and `/records/<id>/edit` with a 301 to `/orders` or `/orders?order=<id>`, and
+`/records/search-pdf` with a 301 to `/orders?lookup=1`
+(`deploy/nginx/routes/orders.conf`). The domain holds the ingestion pipeline
+(`app/orders/service.py`), the pedido parsers and the orders and plates SQL
+(`app/orders/repository/`). The public form's JSON API lives in the
 declarations domain, `app/declarations/` (`public_api.py`, `submission.py`
 and `antispam.py`; the form `/declaracion` is the Next.js screen); the
 staff review is the Next.js `/declarations` screen over `/api/declarations`
@@ -62,13 +63,6 @@ stay in `app/web/templates/` as well.
 | GET | `/users` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/users.conf`, which also answers the old Spanish URLs with a 301: the list to `/users`, the new-user form to `/users?user=new` and a user's page to `/users?user=<id>`): the users screen (`frontend/src/features/users/`, see `docs/FRONTEND.md`, "Users (`/users`)"), which reads and edits through `/api/users` and `/api/roles`. Flask has no route for it, nor for the old user pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
 | GET | `/users/roles` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/roles.conf`, which also answers the old Spanish URLs with a 301: the list to `/users/roles`, the new-role form to `/users/roles?role=new` and a role's page to `/users/roles?role=<name>`): the "Roles y permisos" screen (`frontend/src/features/roles/`, see `docs/FRONTEND.md`, "Roles (`/users/roles`)"), which reads and writes through `/api/roles` and `/api/permissions`. Flask has no route for it, nor for the old role pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
 | GET | `/declarations` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/declarations.conf`, which also answers the old Spanish URLs, the list and `/<id>`, with a 301 to `/declarations` and `/declarations?declaration=<id>`): the declarations review (`frontend/src/features/declarations/`, see `docs/FRONTEND.md`, "Declarations (`/declarations`)"), which reads, approves, rejects and marks as notarized through `/api/declarations`. Flask has no route for it (404 on Flask alone), nor for the old file downloads, which `/api/declarations/{id}/...` replaces | — | — | the screen asks for `declarations.review`; the API enforces it |
-| GET | `/records/search-pdf` | `records.py` | The empty upload form of the search by file (linked as *Buscar por archivo* from `/orders`) | — | `records_search_pdf.html` | `@permission_required("records.view")` |
-| POST | `/records/search-pdf` | `records.py` | Uploads an order (PDF or `.xlsx`) and checks its plates against the DB (**read-only**); each "ver pedido" link goes to `/orders?order=<id>` | `pedido_upload.read_uploaded_pedido`, `drafts.lookup_plates` (shared with `POST /api/plate-lookups`) | `records_search_pdf.html` | `@permission_required("records.view")` |
-
-`/records/search-pdf` **never writes to the DB** — explicitly documented as
-read-only/preview in its docstring. The lookup it shows is built in
-`app/orders/drafts.py`, shared with `POST /api/plate-lookups`. The messages
-it shares with the API use tú.
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
@@ -633,8 +627,8 @@ lista.», a bad `limit` «El límite tiene que ser un número entre 1 y 500.».
 `/export.xlsx` and `/cities` never reach the detail: `{order_id}` only takes an integer.
 
 **Order draft and plate lookup endpoints** (`app/orders/drafts_api.py`,
-models in `app/orders/schemas.py`, logic in `app/orders/drafts.py`, shared
-with `/records/search-pdf`).
+models in `app/orders/schemas.py`, logic in `app/orders/drafts.py`; the
+lookup is the *Buscar por archivo* panel of the Next.js `/orders`).
 Both only read: nothing is written to the database and the file is not
 stored. Both need `X-Requested-With`, answer **401** `not_authenticated`
 without a valid access token and **403** `forbidden` without their
@@ -889,7 +883,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `no_permissions.html` | 403 page for `/` when the user's role has no permission at all: includes `_nav.html` (only Salir remains) and the text "Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol." |
 | `csrf_error.html` | 400 page for a missing or invalid CSRF token (no nav, no login): "La sesión expiró, recarga la página e intenta de nuevo." and a link to `/`. See "CSRF protection". |
 | `not_found.html` | 404 page for unknown URLs and `abort(404)` (no nav, no login, no database): "La página que buscas no existe o ya no está disponible." and a "Volver al inicio" link to `/`, or to `/declaracion` for a visitor without a session under `/declaracion/...`. It never shows the URL or the `abort()` message. |
-| `records_search_pdf.html` | The search by file: upload form (PDF or `.xlsx`, never saves) and its results table, each "ver pedido" linking to `/orders?order=<id>`. |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
 

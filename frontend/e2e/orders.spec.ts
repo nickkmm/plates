@@ -131,6 +131,34 @@ async function stubOrders(page: Page) {
   return { lists, writes };
 }
 
+// POST /api/plate-lookups answers `answer` (ABC123 in ORDER_42, HMF922 in no
+// order, by default); `bodies` records each request's multipart body.
+async function stubLookup(page: Page, answer: { status: number; json: unknown } = { status: 200, json: LOOKUP }) {
+  const bodies: string[] = [];
+  await page.route("**/api/plate-lookups", (route) => {
+    bodies.push(`${route.request().headers()["content-type"]}\n${route.request().postData() ?? ""}`);
+    return route.fulfill(answer);
+  });
+  return bodies;
+}
+
+const LOOKUP = {
+  items: [
+    { plate_number: "ABC123", orders: [{ id: 42, order_number: "4127", order_date: "2026-12-01", customer: "TRANSITOS SAS", production_status: "delivered" }] },
+    { plate_number: "HMF922", orders: [] },
+  ],
+};
+
+// Drops a synthetic pedido on the lookup panel's zone, like orders-new.spec.ts.
+async function dropPedido(page: Page) {
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["%PDF-1.4 pedido"], "pedido-4130.pdf", { type: "application/pdf" }));
+    return transfer;
+  });
+  await page.getByRole("button", { name: /Arrastra el pedido/ }).dispatchEvent("drop", { dataTransfer });
+}
+
 test.describe("a records.view user", () => {
   let lists: URLSearchParams[];
 
@@ -192,6 +220,49 @@ test.describe("a records.view user", () => {
       await expect(panel.getByRole("button", { name: "Editar" })).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Eliminar pedido" })).toHaveCount(0);
     }
+  });
+
+  test("Buscar por archivo looks up a pedido's plates, and an order opened from it comes back to the result", async ({ page }) => {
+    const bodies = await stubLookup(page);
+    await page.goto("/orders");
+    await expect(page.getByRole("table", { name: "Pedidos" })).toContainText("MARIA LOPEZ");
+    await page.getByRole("button", { name: "Buscar por archivo" }).click();
+    const lookup = page.getByRole("dialog", { name: "Buscar por archivo" });
+    await expect(lookup).toBeVisible();
+    await expect(page).toHaveURL(/\/orders\?lookup=1$/);
+
+    await dropPedido(page);
+    await expect(lookup).toContainText("Se revisaron 2 placas de pedido-4130.pdf.");
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatch(/^multipart\/form-data; boundary=/);
+    expect(bodies[0]).toContain('name="file"; filename="pedido-4130.pdf"');
+    const rows = lookup.getByRole("table", { name: "Placas del archivo" }).getByRole("row");
+    await expect(rows.filter({ hasText: "ABC123" }).getByRole("button", { name: "Pedido 4127" })).toBeVisible();
+    await expect(rows.filter({ hasText: "ABC123" })).toContainText("01/12/2026");
+    await expect(rows.filter({ hasText: "ABC123" })).toContainText("TRANSITOS SAS");
+    await expect(rows.filter({ hasText: "ABC123" })).toContainText("Entregada");
+    await expect(rows.filter({ hasText: "HMF922" })).toContainText("Sin pedido");
+
+    await lookup.getByRole("button", { name: "Pedido 4127" }).click();
+    const order = page.getByRole("dialog", { name: "Pedido 4127" });
+    await expect(order).toBeVisible();
+    await expect(lookup).toBeHidden();
+    await expect(page).toHaveURL(/order=42/);
+    await page.keyboard.press("Escape");
+    await expect(order).toBeHidden();
+    await expect(lookup).toBeVisible();
+    await expect(lookup).toContainText("Se revisaron 2 placas de pedido-4130.pdf.");
+    await expect(page).toHaveURL(/\/orders\?lookup=1$/);
+  });
+
+  test("Buscar por archivo shows the API's message for a file it can't read", async ({ page }) => {
+    const message = "No pudimos leer el archivo. Sube un PDF o un Excel (.xlsx).";
+    await stubLookup(page, { status: 400, json: { error: { code: "invalid_file", message } } });
+    await page.goto("/orders?lookup=1");
+    const lookup = page.getByRole("dialog", { name: "Buscar por archivo" });
+    await dropPedido(page);
+    await expect(lookup.getByRole("alert")).toHaveText(message);
+    await expect(lookup.getByRole("table")).toHaveCount(0);
   });
 
   test("Control+K finds an order by plate and opens its panel", async ({ page }) => {
@@ -321,6 +392,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       await panel.getByRole("button", { name: "Editar" }).click();
       await expect(panel.getByRole("form", { name: "Editar el pedido 4127" })).toBeVisible();
       await panel.getByRole("button", { name: "Agregar placa" }).click();
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+
+    test(`the lookup panel with a result has no accessibility violations in ${colorScheme}`, async ({ page }) => {
+      await signIn(page, VIEW);
+      await stubOrders(page);
+      await stubLookup(page);
+      await page.goto("/orders?lookup=1");
+      const lookup = page.getByRole("dialog", { name: "Buscar por archivo" });
+      await expect(lookup).toBeVisible();
+      await dropPedido(page);
+      await expect(lookup).toContainText("Se revisaron 2 placas de pedido-4130.pdf.");
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
 

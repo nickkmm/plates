@@ -31,8 +31,7 @@ It also covers the orders domain, `app/orders/`: the ingestion pipeline
 `app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`), the order
 drafts and plate lookups (`app/orders/drafts.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
-`orders.py` and `plates.py`). Its routes (`app/orders/routes/`:
-`records.py`) and its JSON APIs (`app/orders/api.py`,
+`orders.py` and `plates.py`). It has no HTML routes; its JSON APIs (`app/orders/api.py`,
 `/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
 `/api/plate-lookups`, models in `app/orders/schemas.py`) are in
 [`WEB.md`](WEB.md), "Orders endpoints" and "Order draft and plate lookup

@@ -13,13 +13,14 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from psycopg.rows import tuple_row
 
 from app.production import repository as production_repository
 from tests.api._helpers import api_login, api_post
 from tests.api.test_order_drafts_api import LOOKUPS, _upload
 from tests.api.test_orders_api import _order
-from tests.conftest import TEST_PASSWORD, TEST_USERNAME
-from tests.pdf_fixtures import build_pedido_pdf, build_pedido_xlsx
+from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
+from tests.pdf_fixtures import build_pdf_without_table, build_pedido_pdf, build_pedido_xlsx
 
 
 @pytest.fixture
@@ -42,6 +43,14 @@ def _plates(*plates: str) -> list[dict[str, str]]:
 
 def _found(items: list[dict]) -> dict[str, list[int]]:
     return {item["plate_number"]: [order["id"] for order in item["orders"]] for item in items}
+
+
+def _row_counts(db_conn) -> tuple[int, int]:
+    with db_conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute("SELECT count(*) FROM production_orders")
+        orders = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM plates")
+        return orders, cur.fetchone()[0]
 
 
 @pytest.mark.parametrize("build", [build_pedido_pdf, build_pedido_xlsx])
@@ -98,3 +107,37 @@ def test_a_body_that_is_not_multipart_has_no_file(admin):
         resp = api_post(admin, LOOKUPS, **kwargs)
         assert resp.status_code == 400
         assert resp.get_json()["error"]["code"] == "invalid_file"
+
+
+@pytest.mark.parametrize("build", [build_pedido_pdf, build_pedido_xlsx])
+def test_saves_nothing_even_when_a_plate_already_exists(admin, db_conn, monkeypatch, build):
+    """A consult: the ingestion never runs, and no row is added or changed."""
+
+    def boom(*args, **kwargs):
+        raise AssertionError("process_rows must never run from a plate lookup")
+
+    monkeypatch.setattr("app.orders.service.process_rows", boom)
+    order_id = _order(db_conn, plates=({"plate_number": "ABC12D"},))
+    before = _row_counts(db_conn)
+    assert _found(_items(admin, build(lines=_plates("ABC12D", "NEW001")))) == {"ABC12D": [order_id], "NEW001": []}
+    assert _row_counts(db_conn) == before
+
+
+@pytest.mark.parametrize("data", [
+    b"esto no es un PDF", b"", build_pdf_without_table(), build_pedido_pdf(lines=[{"item": "1"}]),
+], ids=["text", "empty", "not-a-pedido", "no-lines"])
+def test_a_file_that_is_not_a_pedido_answers_invalid_file(admin, data):
+    resp = _upload(admin, data, url=LOOKUPS, filename="notas.txt")
+    assert resp.status_code == 400
+    assert resp.get_json()["error"]["code"] == "invalid_file"
+
+
+def test_the_production_role_may_look_up(client, clean_db):
+    assert api_login(client, PRODUCCION_USERNAME, PRODUCCION_PASSWORD).status_code == 200
+    assert _found(_items(client, build_pedido_pdf(lines=_plates("AAA111")))) == {"AAA111": []}
+
+
+def test_a_multi_megabyte_pedido_is_not_refused_for_its_size(admin):
+    # Pedido PDFs reach ~4 MB; the 12 MB body cap must not reject them.
+    blob = b"%PDF-1.4\n" + b"q" * (4 * 1024 * 1024)
+    assert _upload(admin, blob, url=LOOKUPS).status_code != 413

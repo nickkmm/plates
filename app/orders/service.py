@@ -25,8 +25,7 @@ DeclarationUnusableError, OrderDeliveredError) the API maps to its own
 answer.
 
 update_order() and delete_order() are likewise the only ways to edit or
-delete a saved order, shared by the Jinja /records routes and PUT/DELETE
-/api/orders/<id>: both raise OrderNotFoundError for an unknown order,
+delete a saved order, for PUT/DELETE /api/orders/<id>: both raise OrderNotFoundError for an unknown order,
 update_order raises OrderValidationError before its first write, and
 delete_order raises OrderDeliveredError for an order delivered with a
 signature.
@@ -948,7 +947,7 @@ def log_created_order(logger: logging.Logger, username: str, created: CreatedOrd
         )
 
 
-# --- Order edit and delete (/records and PUT/DELETE /api/orders/<id>) ------
+# --- Order edit and delete (PUT/DELETE /api/orders/<id>) ------------------
 
 MSG_PLATE_TYPE_REQUIRED = "Elige el tipo de placa."
 MSG_PLATE_NOT_IN_ORDER = "Esta placa no pertenece a esta orden. Recarga la página e intenta de nuevo."

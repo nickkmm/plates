@@ -3,7 +3,8 @@ declaration says, before anything is saved.
 
 draft_from_pedido and draft_from_declaration build the order a person then
 reviews and completes, for POST /api/order-drafts. lookup_plates tells which orders already hold each plate
-of a pedido, shared by /records/search-pdf and POST /api/plate-lookups.
+of a pedido, for POST /api/plate-lookups (the *Buscar por archivo* panel of
+the Next.js /orders).
 
 Everything here only reads, on the caller's connection. What the source left
 blank or ambiguous stays None and, when the person has to settle it, earns a

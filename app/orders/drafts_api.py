@@ -1,8 +1,8 @@
 """/api/order-drafts and /api/plate-lookups -- read-only answers about an
 uploaded pedido (PDF or Excel) or an approved declaration.
 
-Routes stay thin: read the file or the body, call app/orders/drafts.py
-(/records/search-pdf uses its lookup_plates too), return a schema from app/orders/schemas.py. Nothing is written to the
+Routes stay thin: read the file or the body, call app/orders/drafts.py,
+return a schema from app/orders/schemas.py. Nothing is written to the
 database or to disk. A draft needs orders.capture, a lookup records.view;
 both are POSTs, so they must send `X-Requested-With: XMLHttpRequest`
 (app/shared/api.py). Every response is `Cache-Control: no-store`.

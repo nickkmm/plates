@@ -17,10 +17,14 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 
+from werkzeug.security import generate_password_hash
+
+from app.auth import repository as auth_repository
 from app.orders import repository as orders_repository
 from app.shared.models import ExtractedRow
 from app.shared.timezones import utc_now
 from app.shared.tokens import ACCESS_COOKIE, decode_access_token, issue_access_token
+from app.web.navigation import NAV_ITEMS
 
 
 def log_in(client, username: str, password: str):
@@ -31,6 +35,25 @@ def log_in(client, username: str, password: str):
         json={"username": username, "password": password},
         headers={"X-Requested-With": "XMLHttpRequest"},
     )
+
+
+def log_in_without_permissions(client, conn, username: str = "nopermsuser", password: str = "nopermspass123"):
+    """Sign in a user whose only role opens nothing: `/` then renders the 403
+    no_permissions.html page, the one Flask page that still includes
+    _nav.html (its logout form and its CSRF token)."""
+    auth_repository.create_role(conn, name="no_permissions", label="Sin permisos", permissions=[])
+    auth_repository.create_user(conn, username=username, password_hash=generate_password_hash(password),
+                                roles=["no_permissions"])
+    conn.commit()
+    assert log_in(client, username, password).status_code == 200
+
+
+def nav_links(client) -> list[tuple[str, str]]:
+    """The (path, label) of each NAV_ITEMS entry the client's permissions
+    open, as _inject_permissions filters them for _nav.html: no Flask page
+    shows the nav to a user with permissions any more."""
+    permissions = set(client.get("/api/auth/me").get_json()["permissions"])
+    return [(path, label) for path, label, permission, _active in NAV_ITEMS if permission in permissions]
 
 
 def set_access_token(client, user_id: int, username: str, perms: Iterable[str], now: datetime | None = None) -> str:

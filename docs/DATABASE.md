@@ -832,7 +832,7 @@ turned into a derived/computed column because 9 read queries and 2 templates
 use it directly without going through `customers`
 (`recent_orders`, `find_orders_by_number`, `search_orders_by_number`,
 `search_plates_by_number`, `find_orders_for_plate`, `review_rows`,
-`order_detail`, `distinct_requested_by`, `records_search_pdf.html`). A rule to respect in any new code:
+`order_detail`, `distinct_requested_by`). A rule to respect in any new code:
 **every write that sets `customer_id` must also set `requested_by =
 customers.name` in the same operation** — leaving them out of sync is a
 bug, not a valid variant.

@@ -7,7 +7,7 @@ Flask itself no longer serves /login (app/auth/routes.py keeps /logout only).
 Tests that only need to inspect a redirect's Location header (not the
 fully-rendered target page) deliberately avoid the `clean_db` fixture so
 they run with zero DB dependency; the ones that assert a real 200 from a
-protected page (e.g. /records/search-pdf) or that need `authenticate()` to actually query `users` (Fase
+protected endpoint (e.g. GET /api/orders) or that need `authenticate()` to actually query `users` (Fase
 2's DB-backed login) request `clean_db` explicitly."""
 
 from __future__ import annotations
@@ -15,16 +15,16 @@ from __future__ import annotations
 import logging
 from urllib.parse import parse_qs, urlparse
 
-from tests.web._helpers import log_in
+from tests.web._helpers import log_in, nav_links
 
 
 class TestLoginRequired:
     def test_redirects_to_login_with_next(self, client):
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/")
         assert resp.status_code == 302
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/records/search-pdf"]
+        assert parse_qs(location.query).get("next") == ["/"]
 
     def test_no_session_root_redirects_to_login(self, client):
         resp = client.get("/")
@@ -35,10 +35,10 @@ class TestLoginRequired:
         """request.full_path always has a trailing '?' when there's no query
         string (stripped by login_required); with a real query string it
         doesn't end in '?', so nothing should be trimmed off it."""
-        resp = client.get("/records/search-pdf?x=1")
+        resp = client.get("/?x=1")
         location = urlparse(resp.headers["Location"])
         assert location.path == "/login"
-        assert parse_qs(location.query).get("next") == ["/records/search-pdf?x=1"]
+        assert parse_qs(location.query).get("next") == ["/?x=1"]
 
 
 
@@ -57,7 +57,7 @@ class TestLogin:
     def test_valid_credentials_grant_access_to_a_protected_page(self, client, test_credentials, clean_db):
         username, password = test_credentials
         log_in(client, username, password)
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/api/orders")
         assert resp.status_code == 200
 
     def test_wrong_password_does_not_authenticate(self, client, test_credentials):
@@ -121,16 +121,12 @@ class TestLogin:
     def test_production_role_nav_shows_only_production_and_records(self, client, produccion_credentials):
         username, password = produccion_credentials
         log_in(client, username, password)
-        html = client.get("/records/search-pdf").data.decode()
-        assert '<a href="/production" class="">Producción</a>' in html and '<a href="/orders" class="on">Pedidos</a>' in html
-        for path in ("/orders/new", "/cash-summary", "/declarations", "/orders/duplicates", "/inventory", "/prices",
-                     "/customers", "/users"):
-            assert f'href="{path}' not in html
+        assert nav_links(client) == [("/production", "Producción"), ("/orders", "Pedidos")]
 
     def test_admin_nav_links_usuarios_to_the_next_users_screen(self, authenticated_client):
-        html = authenticated_client.get("/records/search-pdf").get_data(as_text=True)
-        assert 'href="/users"' in html and ">Usuarios</a>" in html
-        assert html.index('href="/customers"') < html.index('href="/users"')
+        links = nav_links(authenticated_client)
+        assert ("/users", "Usuarios") in links
+        assert links.index(("/customers", "Clientes")) < links.index(("/users", "Usuarios"))
 
 
 
@@ -146,14 +142,14 @@ class TestStaleSessionPredatingRoles:
     def test_consulta_allowed_route_also_redirects_to_login(self, client):
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 
     def test_the_stale_session_is_cleared(self, client):
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        client.get("/records/search-pdf")
+        client.get("/")
         with client.session_transaction() as sess:
             assert "user" not in sess
 
@@ -162,12 +158,13 @@ class TestStaleSessionPredatingRoles:
         hand) is enough to fix it, since a real login always sets 'user_id'."""
         with client.session_transaction() as sess:
             sess["user"] = "someone"
-        client.get("/records/search-pdf")  # bounced, session cleared
+        client.get("/")  # bounced, session cleared
 
         username, password = test_credentials
         log_in(client, username, password)
-        resp = client.get("/records/search-pdf")
-        assert resp.status_code == 200
+        resp = client.get("/")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/orders/new"
 
 
 
