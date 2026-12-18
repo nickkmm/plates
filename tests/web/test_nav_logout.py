@@ -10,17 +10,18 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests.web._helpers import log_in
+from tests.web._helpers import log_in_without_permissions
 
 ROOT = Path(__file__).resolve().parents[2]
 STORAGE_MODULE = ROOT / "frontend" / "src" / "lib" / "order-draft-storage.ts"
 
 
-def test_the_logout_form_removes_the_order_draft(client, test_credentials):
+def test_the_logout_form_removes_the_order_draft(client, clean_db, db_conn):
     key = re.search(r'ORDER_DRAFT_STORAGE_KEY = "([^"]+)"', STORAGE_MODULE.read_text(encoding="utf-8"))
     assert key is not None
-    assert log_in(client, *test_credentials).status_code == 200
-    html = client.get("/records/search-pdf").get_data(as_text=True)
+    # The 403 page of a user without permissions is the one Flask page with _nav.html.
+    log_in_without_permissions(client, db_conn)
+    html = client.get("/").get_data(as_text=True)
     assert 'class="logout"' in html
     handler = re.search(
         r'querySelector\("form\.logout"\)\.addEventListener\("submit", function \(\) \{(.*?)\n    \}\);', html, re.S,

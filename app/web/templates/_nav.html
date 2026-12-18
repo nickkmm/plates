@@ -13,9 +13,8 @@
   <form method="post" action="{{ url_for('auth_routes.logout') }}" class="logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" title="Cerrar sesión">Salir</button></form>
 </nav>
 <script>
-  // The access token lives 5 minutes. Before a POST form is sent (and before
-  // the /records/search-pdf upload), refresh it when it has under 30 seconds left, so
-  // a form filled in slowly is not lost to a redirect to /login. A failed
+  // The access token lives 5 minutes. Before a POST form is sent, refresh it
+  // when it has under 30 seconds left, so a form filled in slowly is not lost to a redirect to /login. A failed
   // refresh lets the submission go ahead; the server then asks to sign in.
   (function () {
     // Signing out removes the point of sale's draft, which holds personal data

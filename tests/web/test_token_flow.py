@@ -28,7 +28,7 @@ from app.shared import db
 from app.shared.timezones import utc_now
 from app.web.app import app as flask_app
 from tests.conftest import TEST_USERNAME
-from tests.web._helpers import expire_access_token, log_in, set_access_token
+from tests.web._helpers import expire_access_token, log_in, log_in_without_permissions, set_access_token
 
 _TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
 EVIL_NEXTS = ("https://evil.example", "//evil.example", "/\\evil.example", "http:evil.example")
@@ -50,25 +50,26 @@ def _assert_local(location: str) -> None:
 
 
 class TestExpiredTokenRefreshes:
-    def test_records_goes_through_refresh_and_comes_back(self, client, test_credentials):
+    def test_a_page_goes_through_refresh_and_comes_back(self, client, test_credentials):
         log_in(client, *test_credentials)
         expire_access_token(client)
 
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/?x=1")
         assert resp.status_code == 302
         location = urlparse(resp.headers["Location"])
         assert location.path == "/api/auth/refresh/continue"
-        assert parse_qs(location.query) == {"next": ["/records/search-pdf"]}
+        assert parse_qs(location.query) == {"next": ["/?x=1"]}
 
         resp = client.get(resp.headers["Location"])
         assert resp.status_code == 302
-        assert urlparse(resp.headers["Location"]).path == "/records/search-pdf"
+        location = urlparse(resp.headers["Location"])
+        assert (location.path, location.query) == ("/", "x=1")
         cookies = _set_cookies(resp)
         assert _cookie_value(cookies["access_token"])
         assert _cookie_value(cookies["refresh_token"])
 
-        assert client.get(resp.headers["Location"]).status_code == 200
-        assert client.get("/records/search-pdf").status_code == 200
+        # Signed in again: / sends the admin to the point of sale.
+        assert urlparse(client.get(resp.headers["Location"]).headers["Location"]).path == "/orders/new"
 
     def test_me_with_an_expired_token_is_still_a_json_401(self, client, test_credentials):
         log_in(client, *test_credentials)
@@ -173,15 +174,16 @@ class TestNoFlaskLogin:
 
 
 class TestJinjaLogout:
-    def test_logout_revokes_the_refresh_token_and_clears_both_cookies(self, client, test_credentials, db_conn):
+    def test_logout_revokes_the_refresh_token_and_clears_both_cookies(self, client, clean_db, db_conn):
         previous = flask_app.config["WTF_CSRF_ENABLED"]
         flask_app.config["WTF_CSRF_ENABLED"] = True
         try:
-            log_in(client, *test_credentials)
+            # The 403 page of a user without permissions is the one Flask page with _nav.html.
+            log_in_without_permissions(client, db_conn)
             refresh = client.get_cookie("refresh_token", path="/api/auth")
             assert refresh is not None
 
-            match = _TOKEN_RE.search(client.get("/records/search-pdf").get_data(as_text=True))
+            match = _TOKEN_RE.search(client.get("/").get_data(as_text=True))
             assert match is not None
             resp = client.post("/logout", data={"csrf_token": match.group(1)}, follow_redirects=True)
         finally:
@@ -199,7 +201,7 @@ class TestJinjaLogout:
             row = cur.fetchone()
         assert row is not None and row["revoked_at"] is not None
 
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 
@@ -212,13 +214,15 @@ class TestJinjaLogout:
 
 class TestNoDatabaseOnGuardedPages:
     def test_a_guarded_view_answers_with_the_database_down(self, client, monkeypatch):
-        """The access check reads only the cookie, and the /records/search-pdf view
-        renders without a query, so the request succeeds with get_conn
-        patched to raise."""
+        """The access check reads only the cookie, and / picks the landing from
+        the token alone, so the request succeeds with get_conn patched to
+        raise."""
 
         def no_db(*_args, **_kwargs):
             raise AssertionError("no database read expected")
 
         monkeypatch.setattr(db, "get_conn", no_db)
         set_access_token(client, 1, "someone", ["records.view"], now=utc_now() - timedelta(seconds=10))
-        assert client.get("/records/search-pdf").status_code == 200
+        resp = client.get("/")
+        assert resp.status_code == 302
+        assert urlparse(resp.headers["Location"]).path == "/orders"

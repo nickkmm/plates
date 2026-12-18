@@ -113,10 +113,10 @@ class TestLogin:
         assert api_login(client, f"  {TEST_USERNAME}  ", TEST_PASSWORD).status_code == 200
 
     def test_login_does_not_touch_the_flask_session(self, client, clean_db):
-        """And its access token opens the Jinja pages too: one login for both."""
+        """And its access token opens the protected endpoints."""
         resp = api_login(client, TEST_USERNAME, TEST_PASSWORD)
         assert "session" not in _set_cookies(resp)
-        assert client.get("/records/search-pdf").status_code == 200
+        assert client.get("/api/orders").status_code == 200
 
     def test_the_three_login_failures_are_identical(self, client, db_conn):
         repository.create_user(

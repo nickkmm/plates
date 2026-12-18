@@ -22,9 +22,15 @@ from app.auth import repository
 from app.auth.permissions import ADMIN_ROLE, PERMISSION_CODES, effective_permissions
 from app.web.navigation import landing_url
 from tests.conftest import _TEST_USERS
-from tests.web._helpers import expire_access_token, log_in
+from tests.web._helpers import expire_access_token, log_in, nav_links
 
 NO_PERMISSIONS_TEXT = "Tu usuario no tiene permisos asignados. Pide a un administrador que te asigne un rol."
+
+
+def _refresh(client) -> None:
+    """Rotate the tokens the way a page does after the access token expires,
+    so the next API call carries the user's current permissions."""
+    assert client.get("/api/auth/refresh/continue?next=/").status_code == 302
 
 
 def _create_and_log_in(client, conn, *, roles, username="customuser", password="custompass123"):
@@ -36,7 +42,7 @@ def _create_and_log_in(client, conn, *, roles, username="customuser", password="
 
 class TestDeactivation:
     def test_deactivated_user_is_logged_out_on_the_next_request(self, punto_venta_client, db_conn):
-        assert punto_venta_client.get("/records/search-pdf").status_code == 200
+        assert urlparse(punto_venta_client.get("/").headers["Location"]).path == "/orders/new"
 
         user = repository.get_user_by_username(db_conn, "puntoventauser")
         assert user is not None
@@ -44,13 +50,13 @@ class TestDeactivation:
         db_conn.commit()
 
         # The current access token still works until it expires...
-        assert punto_venta_client.get("/records/search-pdf").status_code == 200
+        assert urlparse(punto_venta_client.get("/").headers["Location"]).path == "/orders/new"
         # ...then the refresh finds the user inactive: /login, cookies cleared.
         expire_access_token(punto_venta_client)
-        resp = punto_venta_client.get("/records/search-pdf")
+        resp = punto_venta_client.get("/")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/api/auth/refresh/continue"
-        resp = punto_venta_client.get("/records/search-pdf", follow_redirects=True)
+        resp = punto_venta_client.get("/", follow_redirects=True)
         assert resp.request.path == "/login"
         assert punto_venta_client.get_cookie("access_token") is None
         assert punto_venta_client.get_cookie("refresh_token", path="/api/auth") is None
@@ -61,16 +67,15 @@ class TestRoleChange:
         repository.create_role(db_conn, name="inventory_clerk", label="Inventario solo",
                        permissions=["inventory.manage"])
         user_id = _create_and_log_in(client, db_conn, roles=["inventory_clerk"])
-        assert client.get("/records/search-pdf").status_code == 403
+        assert client.get("/api/orders").status_code == 403
 
         repository.set_user_roles(db_conn, user_id, ["production"])
         db_conn.commit()
 
-        assert client.get("/records/search-pdf").status_code == 403
+        assert client.get("/api/orders").status_code == 403
         expire_access_token(client)
-        resp = client.get("/records/search-pdf", follow_redirects=True)
-        assert resp.request.path == "/records/search-pdf"
-        assert resp.status_code == 200
+        _refresh(client)
+        assert client.get("/api/orders").status_code == 200
 
 
 class TestCustomRole:
@@ -80,7 +85,7 @@ class TestCustomRole:
         _create_and_log_in(client, db_conn, roles=["inventory_clerk"])
 
         assert client.get("/api/inventory").status_code == 200
-        assert client.get("/records/search-pdf").status_code == 403
+        assert client.get("/api/orders").status_code == 403
         assert client.get("/api/plate-type-prices").status_code == 403
 
         resp = client.get("/")
@@ -114,14 +119,16 @@ class TestCashSummaryScreenIsNext:
     """/cash-summary is the Next.js screen (deploy/nginx/routes/cash-summary.conf):
     the nav and the landing point at it, and Flask no longer serves /cuadre."""
 
+    def test_landing_url_of_a_records_only_user_is_the_orders_list(self):
+        assert landing_url({"records.view"}) == "/orders"
+
     def test_landing_url_of_a_cash_summary_user_is_the_next_screen(self):
         assert landing_url({"cash_summary.view"}) == "/cash-summary"
         # The point_of_sale codes without orders.capture, whose /orders/new comes first.
         assert landing_url({"cash_summary.view", "declarations.review", "records.view", "production.view"}) == "/cash-summary"
 
     def test_admin_nav_links_the_next_cash_summary(self, authenticated_client):
-        html = authenticated_client.get("/records/search-pdf").get_data(as_text=True)
-        assert 'href="/cash-summary"' in html and ">Cuadre</a>" in html
+        assert ("/cash-summary", "Cuadre") in nav_links(authenticated_client)
 
     def test_flask_answers_404_to_the_old_cash_summary_pages(self, authenticated_client):
         assert authenticated_client.get("/cuadre").status_code == 404
@@ -171,7 +178,7 @@ class TestAdminAlwaysHasEveryPermission:
         db_conn.commit()
 
         for path in ("/api/orders/cities", "/api/cash-summary", "/api/declarations",
-                     "/api/plates?possible_duplicate=true", "/records/search-pdf",
+                     "/api/plates?possible_duplicate=true", "/api/orders",
                      "/api/plate-type-prices", "/api/inventory"):
             assert authenticated_client.get(path).status_code == 200, path
 
@@ -186,14 +193,12 @@ class TestSeveralRoles:
         self._production_plus_stock(client, db_conn)
 
         assert client.get("/api/inventory").status_code == 200
-        resp = client.get("/records/search-pdf")
-        assert resp.status_code == 200
+        assert client.get("/api/orders").status_code == 200
         assert client.get("/api/plate-type-prices").status_code == 403
 
-        html = resp.get_data(as_text=True)
-        assert 'href="/inventory"' in html
-        assert "Inventario" in html
-        assert "Pedidos" in html
+        links = nav_links(client)
+        assert ("/inventory", "Inventario") in links
+        assert ("/orders", "Pedidos") in links
 
     def test_assigning_and_unassigning_admin_applies_on_the_next_request(self, client, db_conn):
         user_id = self._production_plus_stock(client, db_conn)
@@ -202,18 +207,20 @@ class TestSeveralRoles:
         assert repository.assign_role(db_conn, user_id, ADMIN_ROLE) is True
         db_conn.commit()
         expire_access_token(client)
-        assert client.get("/records/search-pdf", follow_redirects=True).status_code == 200
+        _refresh(client)
+        assert client.get("/api/orders").status_code == 200
         assert client.get("/api/cash-summary").status_code == 200
 
         assert repository.unassign_role(db_conn, user_id, ADMIN_ROLE) is True
         db_conn.commit()
         expire_access_token(client)
-        assert client.get("/records/search-pdf", follow_redirects=True).status_code == 200
+        _refresh(client)
+        assert client.get("/api/orders").status_code == 200
         assert client.get("/api/cash-summary").status_code == 403
 
     def test_user_whose_roles_are_all_removed_gets_the_403_page(self, client, db_conn):
         user_id = _create_and_log_in(client, db_conn, roles=["production"])
-        assert client.get("/records/search-pdf").status_code == 200
+        assert client.get("/api/orders").status_code == 200
 
         assert repository.set_user_roles(db_conn, user_id, []) is True
         db_conn.commit()
@@ -233,7 +240,7 @@ class TestSeveralRoles:
             sess["role"] = ADMIN_ROLE
             sess["user_id"] = user.id
 
-        resp = client.get("/records/search-pdf")
+        resp = client.get("/")
         assert resp.status_code == 302
         assert urlparse(resp.headers["Location"]).path == "/login"
 

@@ -110,9 +110,8 @@ class TestInsertOrder:
 
 class TestUpdateOrder:
     """customer_id defaults to a private sentinel (NOT None) -- omitting it
-    must leave the column completely untouched, since app/orders/routes/
-    records.py's record_save (Fase 3's job) doesn't pass it yet and must not
-    have every existing Registro-detail save silently wipe customer_id."""
+    must leave the column completely untouched, so a caller that doesn't pass
+    it never silently wipes customer_id."""
 
     def test_updates_header_fields(self, db_conn):
         order_id = _insert_order(db_conn, order_number="2001", order_date=date(2026, 1, 1),

@@ -1,6 +1,5 @@
-"""The orders domain: the point of sale (the JSON API) and the
-search-by-file bridge of the Next.js /orders list (/records/search-pdf) in
-routes/, the
+"""The orders domain, with no HTML routes (the point of sale, the /orders list
+and its search by file are the Next.js front end): the
 orders JSON API (api.py, /api/orders: reads, creation, edit and deletion,
 models in schemas.py), the ingestion pipeline, the order create, edit and
 delete flows and the API's reads (service.py), the pedido parsers

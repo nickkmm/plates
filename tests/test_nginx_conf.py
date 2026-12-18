@@ -187,8 +187,10 @@ def test_orders_is_routed_to_next_and_the_old_urls_redirect():
         # The old list keeps its query string; an old order URL opens its panel.
         (["=", "/records"], ["absolute_redirect", "off;", "return", "301", "/orders$is_args$args;"]),
         (["~", r"^/records/(\d+)(?:/edit)?$"], ["absolute_redirect", "off;", "return", "301", "/orders?order=$1;"]),
+        # The old search by file opens the lookup panel.
+        (["=", "/records/search-pdf"], ["absolute_redirect", "off;", "return", "301", "/orders?lookup=1;"]),
     ]
-    # The old edit page opens the panel too; the search by file is left to Flask.
+    # The old edit page opens the panel too; the search by file has its own exact location.
     regex = re.compile(locations[2][0].split()[1])
     assert regex.match("/records/42").group(1) == "42"
     assert regex.match("/records/42/edit").group(1) == "42"
