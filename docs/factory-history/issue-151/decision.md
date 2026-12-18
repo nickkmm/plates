@@ -1,47 +1,47 @@
 ESCALATE
 
 ## Summary
-- Round 2 did what feedback 1 asked. The branch merged `origin/main` (#266, the duplicates review), kept both changes, and moved the Flask tests off `/review` and `/ingest`.
-- At commit 3fa8de9 the gate is `GATE: PASS` (2664 pytest passed), all four round-2 reviews are `VERDICT: PASS`, and all 16 acceptance criteria have evidence.
-- `main` has moved again. #268 merged (it retires the Jinja `/declaracion` for Next), and a trial merge of HEAD with `origin/main` (4b0a661) now conflicts in 6 files.
-- It needs a person's check in any case. It adds a production nginx route (`deploy/nginx/routes/pos.conf`), changes the after-login landing and the Flask menu, and retires the screen staff use to register every order.
+- Round 3 did what feedback 2 asked. The branch merged `origin/main` (#268, the Next.js public declaration form), kept both changes, and moved #268's upload-size test to `/records/search-pdf`.
+- At commit e23425d the gate is `GATE: PASS` (2585 pytest passed), and all four round-3 reviews are `VERDICT: PASS` with no real problem in their Notes. All 16 acceptance criteria have evidence.
+- The branch is up to date: `origin/main` (4b0a661) has no commits that HEAD lacks, and `git merge-tree` merges cleanly.
+- A person still has to check it before merging. It adds a production nginx route (`deploy/nginx/routes/pos.conf`), changes the after-login landing and the Flask menu, and retires the screen staff use to register every order.
 
 ## Why
-Spec, build, gate and reviews are solid, and the change stays inside intake's Scope: no migration, no env var, no new dependency, no workflow or Docker change. But the PR cannot merge cleanly into current `main`, which conflicts with #268 in 6 files. It also changes deploy routing (nginx) and the login landing and menu permissions, and in this project those always need a person.
+The spec, build, gate and reviews are solid, and the change stays inside intake's Scope. It adds no migration, env var or dependency, and changes no workflow, `docker-compose.yml` or `web.Dockerfile`. But it changes production routing (nginx and `next.config.ts`) and the login landing and menu permissions (`app/web/navigation.py`). In this project those always need a person's check before merging. No reviewer has seen the signed-in screen.
 
 ## Acceptance criteria
-1. Drafts API notices `{field, message}`, no "—"/"(s)", `customer_id` known/unknown/declaration: met (`tests/api/test_order_drafts_api.py`, gate green).
-2. 409 `declaration_unusable` with `attended_order`, and null for a rejected declaration, with nothing saved: met (`tests/api/test_orders_create_api.py`, gate green).
-3. Dropping the pedido fills the form and shows the banner, and the save sends those values: met per e2e `orders-new.spec.ts` (API stubbed; pytest covers the real parsing).
-4. Ask before replacing typed data, cancel keeps it: met per e2e.
+1. Drafts API notices are `{field, message}`, with no "—" or "(s)", and `customer_id` is set for a known customer, an unknown one and a declaration: met (`tests/api/test_order_drafts_api.py`, gate green).
+2. A save with an attended declaration answers 409 with `attended_order`, a rejected one answers with null, and nothing is saved: met (`tests/api/test_orders_create_api.py`, gate green).
+3. Dropping the pedido fills the form and shows the banner, and the save sends those values: met per e2e `orders-new.spec.ts`. The API is stubbed there; pytest covers the real parsing.
+4. The screen asks before replacing typed data, and cancelling keeps it: met per e2e.
 5. `invalid_file` and an aborted request keep the data, and a retry works: met per e2e.
-6. Notice under its field; blank plate type refused with "Elige el tipo de placa.": met per e2e and vitest.
-7. `/ingest?declaration_id=3` prefills, no plate warning, sends `declaration_id: 3`: met per e2e.
-8. The link survives a reload and is cleared by a save, a discard or a file: met per e2e.
-9. Attended declaration on opening and on save, link to `/orders?order=<id>`, `abc` not found: met per e2e.
-10. axe in light and dark, no sideways scroll at 375 px: met per e2e. No reviewer saw the signed-in screen.
-11. `pos.conf` locations checked exactly: met. I spot-checked the file: `= /orders/new` goes to `$front`, `/ingest` answers a relative 301 that keeps `$args`, and `/ingest/pdf` answers a relative 301.
-12. Shell nav and *Crear pedido* tests: met per vitest (607/608, with one load flake in `boundaries.test.ts` that passes alone) and e2e (62 passed).
+6. A notice shows under its field, and a blank plate type is refused with "Elige el tipo de placa.": met per e2e and vitest.
+7. `/ingest?declaration_id=3` prefills, shows no plate warning and sends `declaration_id: 3`: met per e2e.
+8. The declaration link survives a reload and is cleared by a save, a discard or a file: met per e2e.
+9. An attended declaration is shown on opening and on saving, with a link to `/orders?order=<id>`, and `abc` shows the not-found message: met per e2e.
+10. axe passes in light and dark, and there is no sideways scroll at 375 px: met per e2e. No reviewer saw the signed-in screen.
+11. The test checks the three `pos.conf` locations exactly: met. I spot-checked the file at HEAD: `= /orders/new` goes to `$front`, and `/ingest` (keeping `$args`) and `/ingest/pdf` answer a relative 301 with `absolute_redirect off`.
+12. The shell nav and *Crear pedido* tests pass: met per vitest (628 passed) and e2e (38 + 30 passed in round 3).
 13. A `point_of_sale` user lands on `/orders/new`: met (`tests/web/test_roles.py`, gate green).
-14. Ingest files gone, no live `/ingest` link: met. I re-ran both commands at HEAD: `git ls-files | grep ...` prints nothing, and `git grep -n '/ingest' -- app frontend/src` prints nothing.
-15. Deleted test classes mapped, plus the three PR texts: met (build.md).
-16. 'not routed yet' and the WEB.md docs: met per build.md (it only matches the public declaration form).
+14. The ingest files are gone and no live `/ingest` link is left: met. I re-ran both commands at HEAD and both print nothing.
+15. The deleted test classes are mapped, and build.md has the three PR texts: met (build.md).
+16. 'not routed yet' and the WEB.md docs: met. I re-ran `git grep 'not routed yet' -- CLAUDE.md docs/FRONTEND.md` and it prints nothing.
 
 ## For the human
 Recommendation: don't merge yet
 
-1. **Merge current `main` again and rerun the gate.** Since round 2, `main` merged #268 (the Next.js public declaration form, which retires the Jinja `/declaracion`). `git merge-tree HEAD origin/main` now conflicts in:
-   - `app/web/app.py` (both sides unregister a blueprint: keep both removals)
-   - `docs/WEB.md` and `frontend/README.md`
-   - `tests/web/test_csrf.py` (#268 removed the public-form CSRF tests, and this branch moved samples off `/ingest`)
-   - `tests/web/test_ingest_pdf.py` (deleted here, modified on main): keep it deleted
-   - `tests/web/test_public_declaration.py` (deleted on main, modified here): keep it deleted
+These rules say a person must check the change first:
+- It changes deploy routing (`deploy/nginx/routes/pos.conf`).
+- It changes the after-login landing and the menu permissions (`app/web/navigation.py`).
 
-   Also check that `CLAUDE.md` (which auto-merges) no longer says the public form is "not routed yet" alongside this PR's point-of-sale text. Feedback round 2 can do this, the same way it did for #266.
-2. **Once it is merged and green, check these by hand:**
-   - `deploy/nginx/routes/pos.conf` and `frontend/next.config.ts`. This is new production routing, and every push to `main` deploys.
-   - `app/web/navigation.py`: the after-login landing and the Flask menu now go to `/orders/new` for `orders.capture`.
-   - `tests/web/test_permissions.py` and `test_login.py`: the role-change test now uses a custom inventory-only role, because every remaining Flask page needs `records.view`.
-   - `app/orders/drafts.py`: the declaration draft now matches the declarant's name to a stored customer by canonical name. The security review judged this acceptable.
-   - Open `/orders/new` signed in, in light and dark, at 1280x800 and 375 px. No reviewer saw the signed-in form. Check the *Cargar pedido* block, the blue banner, and the contrast of the warning-tone notices (about 4.6:1 in light mode). Also check that N.º de pedido shows without scrolling.
-3. **Merge outside point-of-sale hours.** An `/ingest` tab left open during the deploy loses its unsaved order.
+Otherwise the PR is clean, green and conflict-free with current `main`. Merge it once you have checked these:
+
+1. `deploy/nginx/routes/pos.conf` and `frontend/next.config.ts`. This is new production routing: `/orders/new` goes to Next, and `/ingest` and `/ingest/pdf` answer a 301. In `next.config.ts`, check that #268's `/declaracion` rewrite and headers are still there next to the new redirects.
+2. `app/web/navigation.py` and `app/web/app.py`. The after-login landing and the Flask menu now go to `/orders/new` for `orders.capture`, and neither `ingest_bp` nor `public_declaration_bp` is registered any more.
+3. `tests/web/test_permissions.py` and `tests/web/test_login.py`. The role-change test now uses a custom inventory-only role, because every remaining Flask page needs `records.view`.
+4. `app/orders/drafts.py`. A declaration draft now matches the declarant's name to a stored customer by canonical name. The security review judged this acceptable.
+5. Open `/orders/new` signed in, in light and dark, at 1280x800 and 375 px, on the local stack. Check:
+   - the *Cargar pedido* block and the blue banner;
+   - the contrast of the warning-tone notices (about 4.6:1 in light);
+   - that N.º de pedido shows without scrolling.
+6. Merge outside point-of-sale hours. An `/ingest` tab left open during the deploy loses its unsaved order.

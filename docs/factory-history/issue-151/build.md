@@ -8,6 +8,7 @@ STATUS: READY
 - The browser draft keeps its source (`DRAFT_VERSION` 2), allows a blank plate type (asked for on save) and sends `declaration_id`.
 - nginx (`pos.conf`), `next.config.ts`, menu, palette, Flask landing and *Crear pedido* move to `/orders/new`; `/ingest` templates, routes and tests are deleted.
 - Round 2: merged `origin/main` (#266, the Next.js duplicates review at `/orders/duplicates`, `/review` retired) and kept both sides; Flask tests no longer use `/review` or `/ingest` as a sample page.
+- Round 3: merged `origin/main` again (#268, the Next.js public declaration form at `/declaracion`, Jinja `/declaracion` retired) and kept both sides.
 - Draft PR #267; merge outside point-of-sale hours.
 
 ## Design plan (frontend-design)
@@ -33,6 +34,13 @@ STATUS: READY
 - `ingest.html` and `tests/web/test_ingest.py` (modified on main) stay deleted.
 - Sample pages: `tests/web/test_login.py` uses `/records/42/edit` (redirect to login with `next`, stale session) and `/records/search-pdf` (200 after login) instead of `/review`; `tests/web/test_permissions.py` role-change test now starts a user with an inventory-only role (403 on `/records/search-pdf`), switches it to `production` and gets 200 after the token refresh, and the old-cookie test uses `/records/42/edit` instead of `/ingest`; `test_login.py`, `test_permissions.py`, `test_roles.py` merge #266's `/orders/duplicates` and `/api/plates` samples with this PR's `/orders/new` and `/api/orders/cities`.
 - `frontend/test/shell.test.tsx`: no nav entry is legacy any more, so the full-page-load palette test registers a legacy command (`/records/41/edit`); `isLegacyHref` cases drop `/review` and add `/orders/new?declaration_id=3` as a router href.
+
+### Round 3 (second merge of origin/main)
+- `app/web/app.py`: neither `ingest_bp` (this PR) nor `public_declaration_bp` (#268) is registered any more.
+- `tests/web/test_ingest_pdf.py` (deleted here, changed on main) and `tests/web/test_public_declaration.py` (deleted on main, changed here) stay deleted; #268's "a multi-megabyte pedido is not refused for its size" test, which main had moved into `test_ingest_pdf.py`, now lives in `tests/web/test_records_search_pdf.py` against `/records/search-pdf`.
+- `tests/web/test_csrf.py` docstring: no `/ingest/pdf` nor `/declaracion` bullet.
+- `docs/WEB.md`: only the Next `/orders/new` row (no `/ingest` or Jinja `/declaracion` rows), no `ingest*.html` or `declaration*.html` template rows, and the body-size paragraph names `POST /api/order-drafts` plus #268's 40 MB `/api/public/declarations`.
+- `frontend/README.md`: this PR's `/orders/new` sentence plus #268's `/declaracion` rewrite sentence. `next.config.ts` auto-merged: this PR's `/ingest` redirects beside #268's rewrites and headers.
 
 ## Acceptance criteria
 1. [x] Drafts API tests (one notice per line with `field`, no "—"/"(s)", `customer_id` known/unknown/declaration): gate quick on `tests/api` passed.
@@ -153,6 +161,7 @@ icon-buttons, transitions, reduced-motion, page-patterns | n/a or unchanged
 - `PORT=5800 npx playwright test e2e/orders-new.spec.ts`: 21 passed. `e2e/declarations.spec.ts e2e/shell.spec.ts e2e/dashboard.spec.ts`: 29 passed.
 - Round 2: `factory/bin/gate 070-prefill-the-point-of --quick -n auto tests/api tests/web tests/test_nginx_conf.py tests/core`: ruff, mypy pass; 2538 passed, 2 failed (`test_permissions.py`: `/review` and `/ingest` samples brought in by the merge), fixed; rerun of `test_permissions.py test_login.py`: 43 passed.
 - Round 2: `npm run lint`, `typecheck`, `gen:api:check`, `build`: pass. `npx vitest --run`: 607 of 608 passed, the one failure (`boundaries.test.ts`, an eslint run under load) passes alone (4 passed). `PORT=5800 npx playwright test e2e/orders-new.spec.ts e2e/shell.spec.ts e2e/declarations.spec.ts e2e/dashboard.spec.ts e2e/duplicates.spec.ts`: 62 passed.
+- Round 3: `factory/bin/gate 070-prefill-the-point-of --quick -n auto tests`: ruff, mypy pass, 2585 passed. `npm run lint`, `typecheck`, `gen:api:check`, `build`: pass. `npx vitest --run`: 55 files, 628 passed. `PORT=5800 npx playwright test e2e/orders-new.spec.ts e2e/shell.spec.ts e2e/declarations.spec.ts`: 38 passed; `e2e/declaration.spec.ts e2e/declaration-stack.spec.ts`: 30 passed, 1 skipped.
 
 ## Log
 ### Round 1
@@ -165,4 +174,9 @@ icon-buttons, transitions, reduced-motion, page-patterns | n/a or unchanged
 ### Round 2
 - Feedback 1 (merge origin/main, keep #266 and this PR together, no `/review` sample pages): merged `origin/main` into the branch (merge commit 3fa8de9), resolved 18 conflicts as listed under Changes, "Round 2", and fixed the stale `/review` references in `CLAUDE.md` that auto-merged.
 - Moved every Flask test that used `/review` (or `/ingest`, reintroduced by the merge) as a sample page to `/records/search-pdf` or `/records/<id>/edit`, which still exist; the role-change test needed a role without `records.view`, since every remaining Flask page asks for it.
+- Ran the checks above and pushed.
+
+### Round 3
+- Feedback 2 (merge origin/main again for #268, keep both sides): merged `origin/main` (merge commit e23425d) and resolved the 6 conflicts as listed under Changes, "Round 3"; kept #268's rewrites, headers, nginx routes, deleted templates and routes and docs.
+- Moved #268's multi-megabyte upload test to `/records/search-pdf`, since both files it lived in are deleted.
 - Ran the checks above and pushed.
