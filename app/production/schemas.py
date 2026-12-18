@@ -170,6 +170,7 @@ class StatusConflictResponse(BaseModel):
 class ProductionOrderQuery(BaseModel):
     status: str | None = None
     customer: str | None = None
+    customer_id: str | None = None
     delivery_from: str | None = None
     delivery_to: str | None = None
     q: str | None = None

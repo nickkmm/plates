@@ -216,14 +216,15 @@ def list_production_orders(
 
 def search_production_orders(
     conn: psycopg.Connection[DictRow], *, statuses: Collection[str] | None, customer: str | None,
-    delivery_from: date | None, delivery_to: date | None, query: str | None,
+    customer_id: int | None, delivery_from: date | None, delivery_to: date | None, query: str | None,
     delivered_since: datetime, limit: int = 200,
 ) -> list[ProductionOrderCard]:
     """Orders for the production orders API, fully voided orders excluded.
 
     `statuses` keeps those production_status values (None = every status).
     `customer` keeps the orders whose requested_by contains it (stripped,
-    case-insensitive). `delivery_from` / `delivery_to` are inclusive bounds on
+    case-insensitive); `customer_id` keeps those linked to that customer.
+    `delivery_from` / `delivery_to` are inclusive bounds on
     delivery_date; with either one, orders without a delivery_date are left
     out. `query` searches like list_production_orders. A delivered order is
     kept only when its status_changed_at is at or after `delivered_since`
@@ -238,6 +239,9 @@ def search_production_orders(
     if customer and customer.strip():
         where.append("o.requested_by ILIKE %s")
         params.append(f"%{customer.strip()}%")
+    if customer_id is not None:
+        where.append("o.customer_id = %s")
+        params.append(customer_id)
     if delivery_from is not None:
         where.append("o.delivery_date >= %s")
         params.append(delivery_from)

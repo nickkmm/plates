@@ -4,6 +4,7 @@ export { useMoveOrder } from "@/features/production/api/use-move-order";
 export { useProductionOrder } from "@/features/production/api/use-production-order";
 export { useProductionOrders } from "@/features/production/api/use-production-orders";
 export { BoardSkeleton } from "@/features/production/components/board-skeleton";
+export { CardPlates } from "@/features/production/components/card-plates";
 export { DeliveryPanel } from "@/features/production/components/delivery-panel";
 export { OrderDetailPanel } from "@/features/production/components/order-detail-panel";
 export { ProductionScreen } from "@/features/production/components/production-screen";
