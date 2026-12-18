@@ -119,6 +119,7 @@ flowchart LR
             WEB["plates-web<br/>127.0.0.1:8000→8000"]
             FRONT["plates-front (Next.js)<br/>port 3000, not published"]
             DB[("plates-db-1<br/>127.0.0.1:5433→5432")]
+            STORE[("plates-seaweedfs (S3)<br/>port 8333, not published")]
         end
         subgraph edge["network: edge (informes_informes_net, external)"]
             PROXY
@@ -131,6 +132,7 @@ flowchart LR
     PROXY -->|"/_next/, migrated screens<br/>plates-front:3000"| FRONT
     FRONT -->|"API_INTERNAL_URL=http://web:8000"| WEB
     WEB -->|"DB_HOST=plates-db-1<br/>DB_PORT=5432"| DB
+    WEB -->|"S3_ENDPOINT_URL=http://plates-seaweedfs:8333"| STORE
 ```
 
 **File storage.** Uploaded files (the declaration PDFs, photos and
@@ -138,10 +140,63 @@ signatures, and the delivery signatures) are saved, read and deleted only
 through `app/shared/storage.py`. It has two backends, chosen by
 `STORAGE_BACKEND`: `local` (the default, the `UPLOADS_DIR` folder, the
 `plates_uploads` volume) and `s3` (a private S3-compatible bucket, path-style,
-set by the five `S3_*` variables). Production stays on `local` until the
-MinIO task. The bucket is never public: every download streams through the
-API after its permission check (`send_stored_file`), with no pre-signed URLs
-and no redirects.
+set by the five `S3_*` variables). The bucket server, SeaweedFS, now runs in
+the stack (below). Production stays on `local` until the owner switches it
+by the runbook in "Switching uploads to SeaweedFS (runbook)". The bucket is
+never public: every download streams through the API after its permission
+check (`send_stored_file`), with no pre-signed URLs and no redirects.
+
+**Object store (`seaweedfs`, `seaweedfs-init`).** `plates-seaweedfs` runs
+the official `chrislusf/seaweedfs` image, pinned to an exact version tag, as
+one `weed server` with its S3 gateway on port 8333. It is only on
+`internal` and publishes no port: only `web` reaches it, as
+`plates-seaweedfs:8333` (the container name, never the service name, for the
+same `edge` DNS reason as `DB_HOST`). Its data is the `plates_seaweedfs_data`
+volume. It gets `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` by
+interpolation from `.env`, not `env_file`, so none of the app's other secrets
+enter it. At start it writes them into its S3 config as the **one** identity,
+the app's, allowed only `Read`, `Write` and `List` on that bucket. There is
+no admin identity and no anonymous access. It refuses to start when one of
+the three is empty, because an S3 gateway with no identity would serve
+anyone. Its Iceberg and Lance catalog ports and its IAM API are turned off.
+The one-shot `plates-seaweedfs-init` waits for it to be healthy, then creates
+the bucket through the SeaweedFS shell (the app identity can't create
+buckets). It is safe to re-run: an existing bucket is left alone. `web`
+always depends on both (`service_healthy` and
+`service_completed_successfully`), because Compose can't make a dependency
+depend on `STORAGE_BACKEND`. So production's `.env` needs the three values
+even while it stays on `local`, or `web` doesn't start.
+
+### Switching uploads to SeaweedFS (runbook)
+
+1. **Before merging the PR that adds SeaweedFS**, add the five `S3_*` values
+   to the `ENV_FILE_B64` secret, and leave `STORAGE_BACKEND=local`:
+   `S3_ENDPOINT_URL=http://plates-seaweedfs:8333`, `S3_BUCKET=plates-uploads`,
+   `S3_REGION=us-east-1`, and an `S3_ACCESS_KEY_ID` and an
+   `S3_SECRET_ACCESS_KEY` made with
+   `python -c "import secrets; print(secrets.token_hex(32))"`. Otherwise
+   `seaweedfs` refuses to start, `web` doesn't start, and the deploy fails at
+   `/healthz`. To refresh the secret, edit the production `.env`, encode it
+   with `base64 -w0 .env`, and paste the output into `ENV_FILE_B64` (repo
+   settings, environment `production`).
+2. Deploy: merge the PR.
+3. On the VPS, in `/opt/plates`, run
+   `docker compose exec -T web python -m app.copy_uploads_to_bucket --dry-run`,
+   then the same without `--dry-run`. Repeat until it exits 0. It copies
+   every file of `/srv/uploads` to the bucket under the same name and checks
+   that every file the database references is there. It never overwrites a
+   different file (a conflict) and never deletes anything.
+4. Set `STORAGE_BACKEND=s3` in `ENV_FILE_B64`.
+5. Redeploy (re-run the deploy workflow).
+6. Verify: open a declaration's photos and a delivery signature in the app,
+   then run `docker compose exec -T web python -m app.copy_uploads_to_bucket`
+   again. It should exit 0 with `copied: 0`.
+7. Keep the `plates_uploads` volume until the owner confirms. Removing it is
+   manual and not part of this runbook.
+
+**Rollback:** set `STORAGE_BACKEND=local` in `ENV_FILE_B64` and redeploy.
+Files uploaded while on `s3` exist only in the bucket, so they are missing
+from `local` until they are copied back by hand.
 
 **In-stack proxy.** `plates-proxy` (service `proxy`, image pinned to an exact
 nginx tag, config in `deploy/nginx/nginx.conf`) holds the `plates_web` alias

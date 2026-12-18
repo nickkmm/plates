@@ -10,7 +10,8 @@ README does not cover.
 
 - **Fixed container names and ports**: `plates-db-1` (host `5433`),
   `plates-web` (host `8000`), `plates-proxy` (host `8090`) and
-  `plates-front` (no host port, reached through `plates-proxy`). Only **one** instance of each can run at a
+  `plates-front` (no host port, reached through `plates-proxy`), `plates-seaweedfs` and
+  `plates-seaweedfs-init` (no host port). Only **one** instance of each can run at a
   time on a given machine — if you need to bring the project up from two
   different worktrees/branches in parallel (e.g. two agents working at the
   same time), they have to coordinate so they do not step on the same
@@ -22,6 +23,24 @@ README does not cover.
   name "/plates-web" is already in use`, it is almost always a stopped
   container left over from a previous run: `docker rm -f plates-web` and
   retry.
+- **`docker compose up web` also starts `seaweedfs` and `seaweedfs-init`**,
+  even with `STORAGE_BACKEND=local`, so a local `.env` needs `S3_BUCKET`,
+  `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` for that: `seaweedfs` refuses
+  to start without them. `docker compose up -d db` alone doesn't need them.
+- **Reaching SeaweedFS from the host** (to run the app outside Docker with
+  `STORAGE_BACKEND=s3`, or to look at the bucket with boto3): it has no host
+  port, so publish one in an uncommitted `docker-compose.override.yml`
+  (Compose reads it automatically; never commit it):
+
+  ```yaml
+  services:
+    seaweedfs:
+      ports:
+        - "127.0.0.1:8333:8333"
+  ```
+
+  Then use `S3_ENDPOINT_URL=http://127.0.0.1:8333` outside Docker. To list the
+  bucket: `docker exec plates-seaweedfs sh -c "echo 'fs.ls /buckets/<bucket>' | weed shell -master=localhost:9333"`.
 - The `edge` network (`informes_informes_net`) is `external: true` — it
   has to be created once by hand in a new environment (`docker network create
   informes_informes_net`) if the neighboring stack has not already created it.
@@ -159,8 +178,8 @@ hand just like the `cargador.ingse.co` block). Locally, directly at
 | `OPENAPI_DOCS` | `app/web/app.py` | Exactly `1` serves Swagger UI at `/api/docs` (see `docs/WEB.md`, "API"); anything else, including unset, registers no doc route, so `/api/docs` answers the JSON 404. Leave it empty in production. The committed `openapi.json` is the same either way. |
 | `SENTRY_DSN` | `app/web/app.py` | Optional — if not set, Sentry is not even initialized (local dev and tests never send anything). |
 | `UPLOADS_DIR` | `app/shared/storage.py` (`local` backend only) | Folder where the authenticated PDFs, the signatures and the ID card and vehicle registration photos from the public form are stored. Default `/srv/uploads`; in Compose it is the `plates_uploads` volume. **The volume is NOT covered by `pg_dump` backups**: it must be backed up separately. Tests use a temporary folder. |
-| `STORAGE_BACKEND` | `app/shared/storage.py`, `app/web/app.py` | Where uploaded files are kept: `local` (the default when unset or blank, the `UPLOADS_DIR` folder) or `s3` (a private S3-compatible bucket). Any other value raises `RuntimeError` at startup. Production stays on `local` until the MinIO task. Tests always run on `local` (`tests/conftest.py` clears it). |
-| `S3_ENDPOINT_URL` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` | `app/shared/storage.py` | The bucket of the `s3` backend, addressed path-style. Required only with `STORAGE_BACKEND=s3`: a missing or blank one raises `RuntimeError` at startup, naming every missing variable. Once production switches to `s3`, they must be added to the `ENV_FILE_B64` secret. |
+| `STORAGE_BACKEND` | `app/shared/storage.py`, `app/web/app.py` | Where uploaded files are kept: `local` (the default when unset or blank, the `UPLOADS_DIR` folder) or `s3` (a private S3-compatible bucket). Any other value raises `RuntimeError` at startup. Production stays on `local` until it is switched by the runbook in [`ARCHITECTURE.md`](ARCHITECTURE.md#switching-uploads-to-seaweedfs-runbook). Tests always run on `local` (`tests/conftest.py` clears it). |
+| `S3_ENDPOINT_URL` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` | `app/shared/storage.py` | The bucket of the `s3` backend, addressed path-style. Required only with `STORAGE_BACKEND=s3`: a missing or blank one raises `RuntimeError` at startup, naming every missing variable. `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are also the bucket name and the one identity of the `seaweedfs` container, which refuses to start without them, so they are needed whenever `web` runs in Compose. The endpoint is `http://plates-seaweedfs:8333` in Compose (the container name, never `seaweedfs`, same `edge` reason as `DB_HOST`). The keys may only hold letters, digits, `.`, `_` and `-`. They go in the `ENV_FILE_B64` secret before the SeaweedFS deploy: see the runbook in [`ARCHITECTURE.md`](ARCHITECTURE.md#switching-uploads-to-seaweedfs-runbook). |
 | `TURNSTILE_SITE_KEY` | public form | Public Cloudflare Turnstile key (shown in the widget). In local development the test keys that Cloudflare publishes work. |
 | `TURNSTILE_SECRET_KEY` | `app/declarations/antispam.py` | Secret key to verify the token on the server. If missing (and there is no bypass), verification **fails closed**: the submission is rejected. In production it must be added to the `ENV_FILE_B64` secret. |
 | `TURNSTILE_BYPASS` | `app/declarations/antispam.py` | `1`/`true` skips the Turnstile verification without calling the network. Only for development and tests; leave empty in production. Without bypass and without both keys (`TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`), `/api/public` responds 503 "El formulario no está disponible por ahora" (the form is not available right now): to try the form locally export `TURNSTILE_BYPASS=1`. |

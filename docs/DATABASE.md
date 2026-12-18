@@ -592,7 +592,7 @@ deleting it and keeps the PNG, so every signature stays auditable.
 | `production_order_id` | INTEGER | NOT NULL, FK → `production_orders(id)` `ON DELETE RESTRICT` | An order with a delivery row, active or voided, can't be deleted: `delete_order` and `replace_order` (`app/orders/service.py`) refuse it first with «Este pedido ya se entregó con firma; no se puede eliminar.» |
 | `received_by_name` | TEXT | NOT NULL | Who received the plates, trimmed, at most 120 characters (checked by the API). |
 | `received_by_document` | TEXT | nullable | Their document, trimmed, at most 30 characters; blank is stored as `NULL`. |
-| `signature_key` | TEXT | NOT NULL | The stored PNG's random name in the uploads volume (`save_signature_file`); the object key in phase 5. |
+| `signature_key` | TEXT | NOT NULL | The stored PNG's random name in the uploads storage (the `plates_uploads` volume or the SeaweedFS bucket, by `STORAGE_BACKEND`) (`save_signature_file`). |
 | `delivered_by` | INTEGER | FK → `users(id)`, nullable | Who delivered it. |
 | `delivered_at` | TIMESTAMP | NOT NULL DEFAULT now() | When. |
 | `voided_at` | TIMESTAMP | nullable | Set when the delivery is undone; `NULL` = the active delivery. |
@@ -727,8 +727,8 @@ lives.
 | `reviewed_at` | TIMESTAMP | nullable | |
 | `review_note` | TEXT | nullable | Required when rejecting. |
 | `submitted_data` | JSONB | NOT NULL | Exact copy of what was declared, with the canonical shape `{"acting_as", "declarant": {...}, "cards": [{...}], "raw": {...}}` (see below). |
-| `declarant_signature_path` | TEXT | nullable | The declarant's single signature; it covers all the cards. File name in the uploads volume. |
-| `declarant_id_front_path` / `declarant_id_back_path` | TEXT | nullable | Photos of the declarant's ID card (front / back), names in the uploads volume. NULL in declarations prior to migration 0012. |
+| `declarant_signature_path` | TEXT | nullable | The declarant's single signature; it covers all the cards. File name in the uploads storage (the `plates_uploads` volume or the SeaweedFS bucket, by `STORAGE_BACKEND`). |
+| `declarant_id_front_path` / `declarant_id_back_path` | TEXT | nullable | Photos of the declarant's ID card (front / back), names in the uploads storage. NULL in declarations prior to migration 0012. |
 | `production_order_id` | INTEGER | FK `production_orders(id)` ON DELETE SET NULL, nullable | Order that handled the declaration ("Crear pedido" (create order) from an approved declaration, migration 0010). NULL = pending to be handled; when the order is deleted or replaced it goes back to pending to be handled. Index `declarations_production_order_id_idx`. |
 | `notarized_pdf_path` | TEXT | nullable | **Unused in the public flow**: the form no longer receives any PDF (for a loss, the staff hands over the declaration as a PDF and the customer brings it notarized; see `notarized_received_*` of migration 0011). The column is kept (nullable, with no migration dropping it) for compatibility with existing rows; `submit_declaration` no longer writes it. |
 | `submitter_ip` / `user_agent` | TEXT | nullable | For the per-IP limit and traceability. |
@@ -772,8 +772,8 @@ card** and only serve to warn the reviewer: every declaration stays in
 | `plate_quantity` | INTEGER | NOT NULL | Plates requested for that card: 1..`normalize.max_plates_per_card(vehicle_type)` (2 for cars, 1 for the rest; validated in code). The declaration's total quantity is the sum, never typed in. |
 | `plate_number` / `transit_license` | TEXT | NOT NULL | Normalized (plate with `clean_plate`, license in uppercase without leading/trailing spaces). They are not repeated within a declaration. |
 | `engine_number` / `chassis_number` / `registered_in` / `vehicle_brand` | TEXT | nullable | Same fields as `ownership_cards`. |
-| `card_front_path` / `card_back_path` | TEXT | nullable | Photos of the ownership card (front / back), names in the uploads volume. NULL in declarations prior to migration 0012. |
-| `used_plates_photo_path` | TEXT | nullable | Photo of the used plate(s) that the customer hands in, name in the uploads volume. Required on every card, whether the reason is `DETERIORO` or `PÉRDIDA`, unless the customer ticks «Perdí mis placas» (I lost my plates) on that card (it is stored as `plates_lost: true` in the card in `submitted_data`); NULL in that case and in declarations prior to migration 0014. |
+| `card_front_path` / `card_back_path` | TEXT | nullable | Photos of the ownership card (front / back), names in the uploads storage (the `plates_uploads` volume or the SeaweedFS bucket, by `STORAGE_BACKEND`). NULL in declarations prior to migration 0012. |
+| `used_plates_photo_path` | TEXT | nullable | Photo of the used plate(s) that the customer hands in, name in the uploads storage. Required on every card, whether the reason is `DETERIORO` or `PÉRDIDA`, unless the customer ticks «Perdí mis placas» (I lost my plates) on that card (it is stored as `plates_lost: true` in the card in `submitted_data`); NULL in that case and in declarations prior to migration 0014. |
 | `vehicle_type` | TEXT | nullable | A value of `normalize.PLATE_TYPES`. |
 | `owner_relation` | TEXT | nullable | `DUEÑO` / `POSEEDOR`: the declarant's (`PROPIETARIO` → `DUEÑO`, `POSEEDOR` → `POSEEDOR`) or, if it is a gestor, the one they indicated for that card. |
 | `owner_data` | JSONB | NOT NULL | The person who owns that card (a copy of the declarant when it is not a gestor). |
