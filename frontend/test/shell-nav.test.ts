@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
+import { activeNavEntry, HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
 
 const ALL = new Set([
   "orders.capture",
@@ -35,7 +35,7 @@ describe("nav config", () => {
         [
           ["Punto de venta", "/ingest", "orders.capture", true],
           ["Pedidos", "/orders", "records.view", false],
-          ["Revisión", "/review", "duplicates.review", true],
+          ["Revisión", "/orders/duplicates", "duplicates.review", false],
           ["Clientes", "/customers", "customers.manage", false],
         ],
       ],
@@ -105,13 +105,34 @@ describe("the declarations entry", () => {
   });
 });
 
+describe("activeNavEntry", () => {
+  it("is only the most specific entry when several match", () => {
+    expect(activeNavEntry("/orders/duplicates")?.label).toBe("Revisión");
+    expect(activeNavEntry("/orders")?.label).toBe("Pedidos");
+    expect(activeNavEntry("/orders/otra")?.label).toBe("Pedidos");
+  });
+
+  it("does not depend on the order of the entries", () => {
+    const entries = NAV_GROUPS.flatMap((group) => group.items).filter((item) => item.href.startsWith("/orders"));
+    expect(entries).toHaveLength(2);
+    expect(activeNavEntry("/orders/duplicates", entries)?.id).toBe("review");
+    expect(activeNavEntry("/orders/duplicates", [...entries].reverse())?.id).toBe("review");
+  });
+
+  it("is Inicio only on / and nothing elsewhere", () => {
+    expect(activeNavEntry("/")?.id).toBe("home");
+    expect(activeNavEntry("/desconocida")).toBeNull();
+    expect(activeNavEntry(null)).toBeNull();
+  });
+});
+
 describe("isLegacyHref", () => {
   it.each(["/records/search-pdf", "/records/41/edit", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
     "is a full page load for %s",
     (href) => expect(isLegacyHref(href)).toBe(true),
   );
 
-  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
+  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
     "goes through the router for %s",
     (href) => expect(isLegacyHref(href)).toBe(false),
   );
