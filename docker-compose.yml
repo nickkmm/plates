@@ -169,7 +169,7 @@ services:
 
   # Next.js front end (frontend/, standalone build). Only on `internal`, with
   # no published port: it is reached through plates-proxy, which sends it
-  # /_next/ and the screens listed in deploy/nginx/routes/.
+  # /_next/ and every page that isn't /api/ or /healthz.
   front:
     build:
       context: .
@@ -200,7 +200,6 @@ services:
     restart: unless-stopped
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/routes:/etc/nginx/routes:ro
     ports:
       # Localhost only -- for local dev and on-VPS debugging of the full stack.
       - "127.0.0.1:8090:8000"
