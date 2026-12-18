@@ -12,6 +12,8 @@ export type OrderDeclaration = Order["declarations"][number];
 export type ExistingOrder = components["schemas"]["ExistingOrderOut"];
 export type DuplicatePlate = components["schemas"]["DuplicatePlateOut"];
 export type ApiOrderDraft = components["schemas"]["OrderDraftOut"];
+export type PlateLookup = components["schemas"]["PlateLookupOut"];
+export type PlateLookupOrder = PlateLookup["orders"][number];
 
 // The closed vocabularies, equal to app/shared/normalize.py. They are stored
 // and shown in capitals, as staff write them.
@@ -110,6 +112,11 @@ export function orderListSummary(count: number): string {
     return `Se muestran los ${ORDER_LIST_LIMIT} pedidos más recientes. Filtra o exporta para ver el resto.`;
   }
   return orderCountText(count);
+}
+
+/** The line over the lookup result: "Se revisaron 3 placas de pedido-4130.pdf.", "Se revisó 1 placa de …". */
+export function plateLookupSummary(count: number, fileName: string): string {
+  return count === 1 ? `Se revisó 1 placa de ${fileName}.` : `Se revisaron ${count} placas de ${fileName}.`;
 }
 
 /** "CÉDULA 1020304050 (DUEÑO)": the parts the customer has. */

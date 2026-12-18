@@ -6,9 +6,7 @@ import { FileDropzone } from "@/components/file-dropzone";
 import { FormSection } from "@/features/orders/components/form-section";
 import { usePrefillActions, usePrefillState } from "@/features/orders/context/order-prefill-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
-import { MAX_FILE_BYTES } from "@/features/orders/hooks/use-prefill";
-
-const ACCEPT = ["application/pdf", ".pdf", ".xlsx"];
+import { MAX_FILE_BYTES, PEDIDO_ACCEPT } from "@/features/orders/hooks/use-prefill";
 
 // "Cargar pedido": one pedido file (PDF or Excel) fills the form. It is read
 // first; replacing what was typed is asked only then.
@@ -21,7 +19,7 @@ export function LoadOrderSection() {
   return (
     <FormSection title="Cargar pedido">
       <FileDropzone
-        accept={ACCEPT}
+        accept={PEDIDO_ACCEPT}
         acceptLabel="PDF o Excel"
         maxSizeBytes={MAX_FILE_BYTES}
         onFile={loadFile}
