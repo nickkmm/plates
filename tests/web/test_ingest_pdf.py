@@ -441,3 +441,12 @@ class TestExcelUpload:
         resp = upload(authenticated_client, buf.getvalue(), "otro.zip")
         assert resp.status_code == 400
         assert "Excel" in resp.get_data(as_text=True)
+
+
+def test_a_multi_megabyte_pedido_is_not_refused_for_its_size(authenticated_client):
+    # Pedido PDFs reach ~4 MB; the global body cap must not reject them.
+    blob = b"%PDF-1.4\n" + b"q" * (4 * 1024 * 1024)
+    resp = authenticated_client.post(
+        "/ingest/pdf", data={"pdf": (io.BytesIO(blob), "p.pdf")}, content_type="multipart/form-data",
+    )
+    assert resp.status_code != 413

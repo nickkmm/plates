@@ -1,10 +1,9 @@
 """Tests for the PUBLIC declaration API (app/declarations/public_api.py):
 GET /api/public/declaration-form and POST /api/public/declarations.
 
-Anonymous client with CSRF on (tests/api/conftest.py). The form builders and
-the fixtures (uploads in a tmp dir, rolled-back database, TURNSTILE_BYPASS) are
-those of the /declaracion tests, which post the same fields; the parsing rules
-shared by both routes are tested there.
+Anonymous client with CSRF on (tests/api/conftest.py), with the builders and
+fixtures of tests/public_declaration_fixtures.py. How the posted fields and
+files are read and stored is tested in test_declaration_submission.py.
 """
 
 from __future__ import annotations
@@ -23,11 +22,12 @@ from app.orders import repository as orders_repository
 from app.shared import normalize
 from app.shared.api import MSG_INVALID_FIELDS
 from app.web.app import app as flask_app
-from tests.api._helpers import api_post
 from tests.core.db._helpers import _insert_order, make_row
-from tests.web.test_public_declaration import (  # noqa: F401 -- fixtures
+from tests.public_declaration_fixtures import (  # noqa: F401 -- fixtures
+    FORM_URL,
     JPEG,
     PDF,
+    SUBMIT_URL,
     _assert_security_headers,
     _card,
     _count,
@@ -38,18 +38,12 @@ from tests.web.test_public_declaration import (  # noqa: F401 -- fixtures
     _token,
     _two_cards_form,
     enabled,
+    post,
     uploads,
 )
 
-FORM_URL = "/api/public/declaration-form"
-SUBMIT_URL = "/api/public/declarations"
 RECEIVED = {"received": True}
 KEYS = ("TURNSTILE_BYPASS", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY")
-
-
-def post(client, data: dict, *, ip: str | None = None):
-    headers = {"X-Real-IP": ip} if ip else {}
-    return api_post(client, SUBMIT_URL, data=data, headers=headers, content_type="multipart/form-data")
 
 
 def _assert_refused(resp, status: int, code: str, message: str) -> None:
@@ -131,9 +125,6 @@ class TestAvailability:
         _assert_refused(client.get(FORM_URL), 503, "unavailable", submission.ERR_UNAVAILABLE)
         _assert_refused(post(client, _form()), 503, "unavailable", submission.ERR_UNAVAILABLE)
         _assert_nothing_stored(db_conn, enabled)
-        # the same words as the page, under the same conditions
-        page = client.get("/declaracion")
-        assert page.status_code == 503 and submission.ERR_UNAVAILABLE in page.get_data(as_text=True)
 
 
 class TestAccepted:
@@ -256,6 +247,8 @@ class TestFieldErrors:
         ({"signature": None}, "signature", "Falta la firma del declarante."),
         ({"accept_terms": None}, "accept_terms", "Debe aceptar los términos de la declaración."),
         ({"accept_data_policy": None}, "accept_data_policy", "Debe autorizar el tratamiento de datos personales."),
+        ({"marketing_consent": None}, "marketing_consent",
+         "Indique si autoriza el envío de información comercial."),
         ({"marketing_consent": "TAL VEZ"}, "marketing_consent",
          "Indique si autoriza el envío de información comercial."),
         ({"card_0_plate_number": ""}, "card_0_plate_number", "Tarjeta 1: Falta la placa."),

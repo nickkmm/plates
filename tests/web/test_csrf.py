@@ -10,7 +10,6 @@ The contract under test:
   never runs: no row changes and no token cookie is set or cleared.
 - The same POST with the token from a rendered page behaves as it does today.
 - /ingest/pdf accepts the token in the X-CSRFToken header (its XHR sends it).
-- /declaracion checks the token by hand, after raising its own 40 MB cap.
 - /logout is POST-only.
 - Signing in goes through /api/auth/login, which is exempt from the token.
 - Every posting form in app/web/templates/ carries the token.
@@ -34,14 +33,6 @@ from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
 from tests.pdf_fixtures import build_pedido_pdf
 from tests.web._helpers import _insert_order, log_in, make_row
-from tests.web.test_public_declaration import (  # noqa: F401 -- fixtures
-    _files,
-    _form,
-    enabled,
-    post,
-    stub,
-    uploads,
-)
 
 CSRF_MESSAGE = "La sesión expiró, recarga la página e intenta de nuevo."
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "app" / "web" / "templates"
@@ -204,42 +195,6 @@ class TestReview:
         resp = staff.post("/review/resolve", data={"plate_id": str(plate_id), "csrf_token": token})
         assert resp.status_code == 302
         assert flagged() == (plate_id, False)
-
-
-def _big_file(megabytes: int):
-    return (io.BytesIO(b"z" * (megabytes * 1024 * 1024)), "relleno.bin")
-
-
-class TestPublicDeclaration:
-    def test_without_token_is_rejected_and_stores_nothing(self, csrf_on, stub, enabled):
-        csrf_on.get("/declaracion")
-        resp = post(csrf_on, _form())
-        _assert_csrf_rejected(resp)
-        assert 'href="/declaracion"' in resp.get_data(as_text=True)
-        assert stub.validated == [] and stub.submitted == []
-        assert _files(enabled) == []
-
-    def test_with_token_is_accepted(self, csrf_on, stub, enabled):
-        token = _token(csrf_on, "/declaracion")
-        resp = post(csrf_on, _form(csrf_token=token))
-        assert resp.status_code == 200
-        assert "Recibimos tu declaración" in resp.get_data(as_text=True)
-        assert len(stub.submitted) == 1
-        assert "csrf_token" not in stub.inp.submitted_data
-
-    def test_a_13_mb_body_with_token_is_not_413(self, csrf_on, stub, enabled):
-        token = _token(csrf_on, "/declaracion")
-        resp = post(csrf_on, _form(csrf_token=token, junk=_big_file(13)))
-        assert resp.status_code == 200
-        assert len(stub.submitted) == 1
-
-    def test_an_over_40_mb_body_still_gets_the_friendly_413(self, csrf_on, stub, enabled):
-        token = _token(csrf_on, "/declaracion")
-        resp = post(csrf_on, _form(csrf_token=token, junk=_big_file(41)))
-        assert resp.status_code == 413
-        assert "demasiado grandes" in resp.get_data(as_text=True)
-        assert stub.submitted == []
-        assert _files(enabled) == []
 
 
 def test_every_posting_form_carries_the_token():

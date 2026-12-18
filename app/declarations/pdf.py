@@ -4,7 +4,7 @@ For PÉRDIDA, staff hands the client the very declaration they submitted on the
 public form (/declaracion) as a PDF so the client can get it notarized. The
 layout follows the paper form (data/DECLARACION_JURAMENTADA_CLIENTE_INGSE_13.docx)
 and the legal statements are the ones shown on the public form
-(app/web/templates/declaration.html, "legal" block): the constants below are a
+(frontend/src/features/declarations/legal-text.json): the constants below are a
 copy of that text, kept in sync by tests/core/test_declaration_pdf.py (drift
 guard). The personal-data authorization (section 7) is NOT copied: it reads
 the same constants as the form (app/declarations/service.py), and it is printed
@@ -60,7 +60,7 @@ COMPANY_CONTACT = "Tel 3176410267 – 3173712906 · servicioalcliente@ingse.co"
 TITLE = "DECLARACIÓN JURAMENTADA"
 SUBTITLE = "Solicitud de duplicado de placa(s) por deterioro o pérdida"
 
-# --- Legal text: a copy of the "legal" block of app/web/templates/declaration.html ---
+# --- Legal text: a copy of frontend/src/features/declarations/legal-text.json ---
 SECTION_DECLARATION = "4. DECLARACIÓN Y AUTORIZACIÓN"
 DECLARATION_INTRO = "Manifiesto de manera libre y voluntaria, bajo la gravedad del juramento, que:"
 DECLARATION_ITEMS = (

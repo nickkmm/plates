@@ -14,9 +14,9 @@ from app.web.app import app as flask_app
 PUBLIC_RULES = {
     "/logout",
     "/healthz",
-    "/declaracion",
-    # The same form as JSON (app/declarations/public_api.py), behind the same
-    # protections (app/declarations/submission.py).
+    # The public declaration form (app/declarations/public_api.py), behind the
+    # protections of app/declarations/submission.py. Its page /declaracion is
+    # the Next.js screen, not a Flask route.
     "/api/public/declaration-form",
     "/api/public/declarations",
     "/static/<path:filename>",
