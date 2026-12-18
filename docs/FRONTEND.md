@@ -391,12 +391,15 @@ focus; a failed refresh keeps the last data.
   attention and activity; chart and láminas). With blocks for only one
   column, it takes the full width.
 
-### Point of sale (`/orders/new`, not routed yet)
+### Point of sale (`/orders/new`)
 
 Reference: Shopify POS and Square checkout. The screen is
 `src/app/(app)/orders/new/` and `src/features/orders/`, for
-`orders.capture`. nginx, the menu and the palette's "Nuevo pedido" still
-open Flask's `/ingest`, which keeps working; a later task moves them.
+`orders.capture`. nginx sends `/orders/new` to Next (`pos.conf`) and answers
+the old `/ingest` with a 301 that keeps its query string, and `/ingest/pdf`
+with a 301; the menu's *Punto de venta* and the palette's "Nuevo pedido"
+open it, and on it only *Punto de venta* is the active menu entry (the
+longest matching entry, so *Pedidos* stays off).
 
 - **Layout** (form pattern, page variant): the form on the left (*Pedido*,
   *Cliente*, *Placas*, set apart by hairlines, not cards) and a sticky
@@ -415,13 +418,15 @@ open Flask's `/ingest`, which keeps working; a later task moves them.
   400 ms after the last change and at once when the page is hidden or left.
   It holds personal data, so it carries the user id and a format version, and
   a draft of another user, of another version or unreadable is deleted
-  without being shown. It is removed by a save, by *Descartar borrador* and
-  by logging out, here and in the Jinja pages (`_nav.html`), through
+  without being shown. It also keeps its source: none, a file, or a
+  declaration with its id and exempt plates. It is removed by a save, by *Descartar borrador* and
+  by logging out (here and in the Jinja pages, `_nav.html`) and loading another source, through
   `lib/order-draft-storage.ts`; its event drops a pending write, which would
   bring the draft back. An expired session keeps it. Raise `DRAFT_VERSION`
   when the shape changes.
 - **Date:** today in Bogotá until someone picks one, read again when saving,
-  so a draft left overnight isn't dated yesterday.
+  so a draft left overnight isn't dated yesterday. A file whose date can't
+  be read leaves it blank, so it is asked for.
 - **Customer:** the combobox searches `GET /api/customers?q=`; a failed
   search says so and offers no creation. *Crear cliente nuevo* opens the
   fields inline, and a name that only differs from a found customer in case
@@ -433,7 +438,10 @@ open Flask's `/ingest`, which keeps working; a later task moves them.
   field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*
   is free text with the suggestions of `GET /api/orders/cities`, and a
   nationwide plate type gets an editable `COLOMBIA`. *Valor* is the tariff
-  until someone types a price.
+  until someone types a price. A loaded line may have no plate type yet: an
+  empty required select, with no format example, format error or tariff, and
+  the save asks for it ("Elige el tipo de placa."), since the API would skip
+  the line.
 - **Total** (`totals.ts`): price times quantity, without *Pedido anulado* and
   *Placa anulada*; a blank price counts as the tariff, which is what the save
   stores. Lines with no price at all are left out and counted in one line.
@@ -451,8 +459,30 @@ open Flask's `/ingest`, which keeps working; a later task moves them.
 - **Shortcuts:** `Ctrl+Enter` saves, `Alt+N` adds a line, `/` opens the
   customer search. They do nothing while a dialog, a list or the palette is
   open.
-- **Later:** the pedido upload (PDF/Excel) as a drop zone that fills this
-  form.
+- **Prefill** (`hooks/use-prefill.ts`, `draft-from-api.ts`): *Cargar pedido*,
+  at the top, takes one PDF or `.xlsx` up to 12 MB (`FileDropzone`), and
+  `?declaration_id=<id>` (*Crear pedido* of `/declarations`) loads that
+  declaration; both go through `POST /api/order-drafts`. The source is read
+  first (the zone and *Guardar pedido* wait, "Leyendo el archivo", no
+  percentage) and replacing a draft with anything in it is asked only then.
+  `customer_id` selects the stored customer; the draft's values only fill its
+  gaps. The banner says where the data came from (the declaration's number
+  links to it for `declarations.review`) and takes the focus; each notice
+  with a `field` is a warning under that field (`aria-describedby`) until
+  the field changes, and the rest are listed in the banner. A refused file
+  (wrong type, too big, unreadable, `413`, `403`, network) says why next to
+  the zone and touches nothing. Once settled, `declaration_id` leaves the
+  URL with a replace, so a reload never overwrites the edits; a network
+  failure keeps it and offers *Reintentar*, and a stored draft already
+  linked to it is kept without a request. An attended or unusable
+  declaration shows the API's message, with the attending order linked for
+  `records.view`; an unknown or malformed id says "No encontramos esa
+  declaración…". The declaration's plates show no "Ya está en el pedido".
+- **Declaration on save:** the save sends `declaration_id`; a
+  `409 declaration_unusable` keeps everything typed, shows the same banner
+  and unlinks the declaration ("Si guardas de nuevo, el pedido queda sin
+  declaración."). A save that attends one says so in its toast and refreshes
+  the declarations queries.
 
 - **Siigo** (phase 8, last; [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md)):
   the order number becomes read-only ("Se asigna al guardar"); payment method includes
@@ -693,8 +723,8 @@ answers the old `/declaraciones` with a 301, and the old detail
   offers *Deshacer*. Once the declaration has an order the switch is off
   limits, with the reason under it. Without that step the PDF is an optional
   download.
-- **Order links:** *Crear pedido* (`/ingest?declaration_id=<id>`, a full
-  page load) once the declaration is ready; an attended one links to its
+- **Order links:** *Crear pedido* (`/orders/new?declaration_id=<id>`, through
+  the router) once the declaration is ready; an attended one links to its
   order's panel, `/orders?order=<id>`.
 - **Errors:** a refused change (`409`) shows the API's message in a banner at
   the top of the detail and refetches it and the lists; any other failure is

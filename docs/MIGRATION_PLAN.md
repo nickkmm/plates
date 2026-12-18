@@ -58,7 +58,7 @@ app/                         Flask API (back end)
   pricing/
   inventory/
   production/
-  orders/                    point of sale (/ingest), records, review
+  orders/                    point of sale API, records, review
   cash_summary/
   dashboard/                 what Inicio shows, from the other domains' services (no SQL)
   declarations/              staff screens + the public form

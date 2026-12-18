@@ -11,8 +11,8 @@ rules; they always go through a domain's `service.py` or `repository`:
 ```mermaid
 flowchart TD
     subgraph Gateways["Ingestion gateways"]
-        M["Manual form<br/>(/ingest)"]
-        PDF["Order upload: PDF or Excel<br/>(/ingest/pdf)"]
+        M["Point of sale<br/>(/orders/new, POST /api/orders)"]
+        PDF["Order upload: PDF or Excel<br/>(POST /api/order-drafts)"]
         MIG["Excel migration<br/>(app/migrate.py, one-off)"]
     end
     M --> ER["ExtractedRow<br/>(app/shared/models.py)"]
@@ -69,9 +69,9 @@ repository: it composes the answer from the `service` modules of the orders,
 production, cash summary, declarations, inventory and pricing domains, and
 none of them imports it.
 
-The orders domain, `app/orders/`, holds the point of sale, records and
-duplicates review blueprints (`routes/ingest.py`, `routes/records.py`,
-`routes/review.py`), the ingestion pipeline (`service.py`), the pedido
+The orders domain, `app/orders/`, holds the records and duplicates
+review blueprints (`routes/records.py`, `routes/review.py`; the point of
+sale is the Next.js `/orders/new`), the ingestion pipeline (`service.py`), the pedido
 parsers (`pdf_extract.py`, `xlsx_extract.py`, `pedido_upload.py`), the order
 drafts and plate lookups (`drafts.py`), the JSON API (`api.py`,
 `drafts_api.py` and `plates_api.py`, the duplicates review under

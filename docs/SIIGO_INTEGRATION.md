@@ -252,8 +252,7 @@ The NT sequence must continue without gaps or duplicates, so a Postgres
   concurrent saves; a rollback returns the number. No row → the feature is
   not cut over yet → error "Falta configurar el último número de NT".
 - **Where the number is assigned:** only in the point-of-sale order-create
-  service (`POST /api/orders`; today POST `/ingest`,
-  `app/orders/routes/ingest.py`), right before
+  service (`POST /api/orders`, `service.create_order`), right before
   `insert_order`, as the **last** statement before it so the row lock is held
   briefly. Never in `process_rows` (it groups rows by `order_number` and can
   create several orders per call, `app/orders/service.py`) and never

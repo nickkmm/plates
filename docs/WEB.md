@@ -20,10 +20,12 @@ Next.js `/production` screen (see [`PRODUCTION.md`](PRODUCTION.md)). The cash
 summary has no Flask route either: it is the Next.js `/cash-summary` screen
 over `/api/cash-summary` (`app/cash_summary/api.py`), and nginx answers the
 old `/cuadre` and `/cuadre/pdf` with a 301
-(`deploy/nginx/routes/cash-summary.conf`). The `/ingest`, `/records/...` (the
+(`deploy/nginx/routes/cash-summary.conf`). The point of sale is the Next.js
+`/orders/new` screen (`deploy/nginx/routes/pos.conf`, which answers the old
+`/ingest` and `/ingest/pdf` with a 301). The `/records/...` (the
 edit and search-by-file bridges of the Next.js `/orders` list) and
 `/review` routes live in the orders domain, `app/orders/routes/`
-(`ingest.py`, `records.py`, `review.py`), which also holds the ingestion
+(`records.py`, `review.py`), which also holds the ingestion
 pipeline (`app/orders/service.py`), the pedido parsers and the orders and
 plates SQL (`app/orders/repository/`); their templates stay in
 `app/web/templates/` too. The public form's `/declaracion`
@@ -49,11 +51,8 @@ stay in `app/web/templates/` as well.
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
 | GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Jinja only: rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
 | GET | `/api/auth/logout/continue` | `app/auth/api.py` | Jinja only: revokes the refresh cookie's token, clears both cookies and redirects to `/login` | `login.sign_out` | (redirect) | open |
-| GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST (the pipeline of `submission.py`, shared with `POST /api/public/declarations`): honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as "Solicitado por" ("Requested by") in `/ingest`, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `submission.submit_form` (`declaration_errors`, `submit_declaration`, `declarations_repository.count_recent_by_ip`) | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
-| GET | `/ingest` | `ingest.py` | "Registrar" ("Register") form — full capture of a POS order (Phase 3). With `?declaration_id=N` (the button in `/declarations`) it arrives **pre-filled from an approved declaration not yet attended** (`production_order_id` NULL), just like the PDF: **it saves nothing**. Header: today's date, order no. and payment method empty (staff decide those), customer = the declarant (the gestor if a gestor acted; otherwise, the customer linked to the cards) with all their data. One `placa` line per ownership card, in order: the card's plate type (empty if not recognized), plate, quantity, reason, brand and value = current rate for the type (empty if none); the city is the card's «matriculado en» ("registered in") (uppercased); if the card does not have it, it stays empty and a notice asks for it for `CARRO PARTICULAR`/`CARRO PÚBLICO` lines. Nonexistent or malformed id → 404; pending, rejected, already attended or **approved with some `PÉRDIDA` card whose notarial authentication has not yet been marked as received** → the normal form with a Spanish error (if already attended, it says with which order and links to its detail; `DETERIORO`-only declarations are never blocked this way) | `drafts.draft_from_declaration` (shared with `POST /api/order-drafts`), `orders_repository.distinct_requested_by/cities`, `pricing_repository.current_prices`, `customers_repository.list_customers` | `ingest.html` | `@permission_required("orders.capture")` |
-| POST | `/ingest` | `ingest.py` | Reads the form into a `service.OrderDraft` and saves it through `service.create_order`, the same save flow as `POST /api/orders`: order+plates (resolves/creates customer, snapshots prices); handles the duplicate order/plate notices and the opt-in "Reemplazar" ("Replace"). **The customer's document type and number are mandatory**: right after the declaration re-check and before any line validation, duplicate check or write (normal path, "Reemplazar" and declaration-backed orders alike), a type outside `DOCUMENT_TYPES` or a blank number saves nothing and returns the form as typed with the banner "Completa el tipo y el número de documento del cliente antes de guardar." and a field error under each missing control ("Elige el tipo de documento del cliente.", "Escribe el número de documento del cliente."). A number the matched customer already has is locked in the form but still posted, through the hidden mirror `documentNumberLocked`. **The city is mandatory on every line** (except "Orden anulada" ("Voided order")): the browser requires it (`required`) and the server rejects a line without a city with "Línea N: elige la ciudad…" ("Line N: choose the city…") and saves nothing. The save-flow messages use tú ("Elige una forma de pago.", "Agrega al menos una placa.") and validation banners carry no `Error: ` prefix; an unexpected error still shows `Error: <exc>`. Only `CARRO PARTICULAR` / `CARRO PÚBLICO` depend on a city (left blank so it is chosen); for the other types the form suggests `COLOMBIA` (editable). If it carries the hidden field `declaration_id`, the server **re-validates** the declaration (exists, approved, not attended and, if it has a `PÉRDIDA` card, with the notarial authentication received; otherwise it saves nothing and returns the form as is with the error); the plates of its cards are **not blocked** as "already exists" (the case is replacing a lost or deteriorated plate; typing the same plate twice in the submission still blocks) and, in the **same transaction** as the save (normal path and "Reemplazar"), the declaration is marked attended by the id of the order this save inserted (`declarations_repository.set_declaration_production_order`), never looked up again by number. The hidden field travels in all re-renders (duplicate order/plate notices, errors). Without `declaration_id` the behavior does not change | `service.create_order` (`process_rows`, `replace_order`, `find_duplicate_plate_numbers`, `customers_repository.resolve_or_create_customer`, `orders_repository.find_orders_by_number`, `declarations_repository.set_declaration_production_order`) | `ingest.html` | `@permission_required("orders.capture")` |
-| GET | `/ingest/pdf` | `ingest.py` | Order upload form (PDF or Excel `.xlsx`; field `file`) | — | `ingest_pdf.html` | `@permission_required("orders.capture")` |
-| POST | `/ingest/pdf` | `ingest.py` | Parses the order (PDF or `.xlsx`, told apart by **content**, not by extension; also accepts the old field name `pdf`) including footer fields, and re-renders `ingest.html` pre-filled (**saves nothing**). An old `.xls`, a zip that is not Excel or any other file gives a Spanish error (400) | `pedido_upload.read_uploaded_pedido`, `drafts.draft_from_pedido` (shared with `POST /api/order-drafts`) | `ingest.html` | `@permission_required("orders.capture")` |
+| GET/POST | `/declaracion` | `app/declarations/public_routes.py` | Public sworn-declaration form (QR at the counter), only for people who declare for themselves (PROPIETARIO / POSEEDOR; a `GESTOR` sent by hand is rejected with 400; the endpoint for gestores is planned). POST (the pipeline of `submission.py`, shared with `POST /api/public/declarations`): honeypot, signed token, Turnstile, per-IP limit (20/hour; customers share the shop's wifi IP), reads 1 to 30 ownership cards (`card_<i>_*`) with a single declarant and a single signature, saves the signature and the **mandatory photos** (the declarant's ID card and the ownership card, front and back of each, and the photo of the used plate(s) of each card, for both deterioration and loss, unless the customer ticks «Perdí mis placas» ("I lost my plates") on that card (`card_<i>_plates_lost`; then that photo is neither requested nor saved and the declaration detail says so); JPG/PNG/WebP detected by content, max. 5 MB each, the browser shrinks them before sending; the body of this POST allows up to 40 MB) in `UPLOADS_DIR`, validates and saves the declaration always as `pending_review` («Por revisar», "To review") **without creating anything** (customer and ownership cards are created when the point of sale approves it). Responds **503** (`declaration_unavailable.html`) while `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_BYPASS`) are not set. The declarant's name cannot contain digits (same rule as the customer's name at the point of sale, so staff can create the order afterwards): the browser warns (`pattern`) and the server rejects it with 400. The success page is identical for every declaration (with or without alerts): it never reveals status, alerts or the previous owner | `submission.submit_form` (`declaration_errors`, `submit_declaration`, `declarations_repository.count_recent_by_ip`) | `declaration.html`, `declaration_received.html`, `declaration_unavailable.html` | **no login** (the only public route that writes) |
+| GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/pos.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
 | GET | `/review` | `review.py` | Queue of plates with `is_possible_duplicate` | `orders_repository.review_rows` | `review.html` | `@permission_required("duplicates.review")` |
 | POST | `/review/update` \| `/resolve` \| `/delete` | `review.py` | Edits/marks as reviewed/deletes a flagged row | `orders_service.update_plate`, `mark_plate`, `delete_plate`, shared with `/api/plates` (see "Plates endpoints"); an unknown `plate_id` writes nothing | (redirect) | `@permission_required("duplicates.review")` |
 | GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
@@ -68,11 +67,10 @@ stay in `app/web/templates/` as well.
 | POST | `/records/search-pdf` | `records.py` | Uploads an order (PDF or `.xlsx`) and checks its plates against the DB (**read-only**); each "ver pedido" link goes to `/orders?order=<id>` | `pedido_upload.read_uploaded_pedido`, `drafts.lookup_plates` (shared with `POST /api/plate-lookups`) | `records_search_pdf.html` | `@permission_required("records.view")` |
 | POST | `/records/delete` | `records.py` | Deletes a whole order and its plates (the *Eliminar pedido* form of the edit page) through `service.delete_order`, like `DELETE /api/orders/{order_id}`. An order delivered with a signature re-renders with «Este pedido ya se entregó con firma; no se puede eliminar.» and 400; an unknown order redirects like a deleted one | `service.delete_order` | (redirect to `/orders`) | `@permission_required("records.delete")` |
 
-`/ingest/pdf` (POST), `GET /ingest?declaration_id=N` and `/records/search-pdf`
-**never write to the DB** — explicitly documented as read-only/preview
-in their docstrings. The draft and the lookup they show are built in
-`app/orders/drafts.py`; the routes only turn a draft into the form's fields
-(`_form_from_draft`). The messages and notices they share with the API use tú.
+`/records/search-pdf` **never writes to the DB** — explicitly documented as
+read-only/preview in its docstring. The lookup it shows is built in
+`app/orders/drafts.py`, shared with `POST /api/plate-lookups`. The messages
+it shares with the API use tú.
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
@@ -102,8 +100,8 @@ every plate that already existed), so it appears in `/review` and in the summary
   - `admin` **always has all permissions**, whatever
     `role_permissions` stores for it (`effective_permissions`), so no
     admin can end up locked out.
-  - `point_of_sale`: `orders.capture` (`/ingest`, `/ingest/pdf`,
-    `/records/<id>/save`), `cash_summary.view` (`/cash-summary`, `/api/cash-summary`),
+  - `point_of_sale`: `orders.capture` (`/orders/new`, `/api/orders`,
+    `/api/order-drafts`, `/records/<id>/save`), `cash_summary.view` (`/cash-summary`, `/api/cash-summary`),
     `declarations.review` (`/declarations`, `/api/declarations`), `records.view` and the
     production codes.
   - `production`: `records.view` (read-only) and the production
@@ -177,9 +175,8 @@ every plate that already existed), so it appears in `/review` and in the summary
   (`X-Requested-With: XMLHttpRequest`, `credentials: "same-origin"`) and,
   on 200, resets the deadline to 300 seconds; it always resolves. A
   `submit` listener on the document waits for it before sending any
-  `form[method=post]` of the page (except the logout form), and the XHR of
-  `ingest_pdf.html` awaits it before sending, so a form filled in over more
-  than 5 minutes is not lost. If the refresh fails the submission goes ahead
+  `form[method=post]` of the page (except the logout form), so a form filled
+  in over more than 5 minutes is not lost. If the refresh fails the submission goes ahead
   and the server's redirect to `/login` applies.
 - **User administration**: administrators (permission
   `users.manage`) create users, assign them roles, activate or
@@ -243,9 +240,8 @@ route runs, so nothing changes.
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   ```
 
-- Every JS request that changes data sends the token in the
-  `X-CSRFToken` header (like the XHR in `ingest_pdf.html`, which reads it from the
-  form's hidden input).
+- Every JS request of a Jinja page that changes data sends the token in the
+  `X-CSRFToken` header, read from the form's hidden input.
 - A missing or invalid token shows `csrf_error.html` with status 400:
   "La sesión expiró, recarga la página e intenta de nuevo." ("The session expired, reload the page and try again.") and a link to
   `/declaracion` (if the submission came from there) or to `/`. It is a standalone page,
@@ -421,8 +417,8 @@ for the next domain.
   response, query and path models, and `service.py` the business rules, shared
   with the domain's Jinja routes while they exist, so both answer the same way
   (`app/customers/service.py` is the one home of the customer edit rules:
-  `PATCH /api/customers/<id>` calls `update_customer`, and /ingest's
-  customer fieldset uses `apply_type_rules`). The routes stay thin: read the input, call the
+  `PATCH /api/customers/<id>` calls `update_customer`, and `create_order`
+  uses `apply_type_rules`). The routes stay thin: read the input, call the
   service, turn its exceptions into error responses, return a schema.
 - **Registration** in `app/web/app.py`: `csrf.exempt(customers_api_bp)` and
   `app.register_api(customers_api_bp)`, next to `auth_api`.
@@ -635,7 +631,7 @@ lista.», a bad `limit` «El límite tiene que ser un número entre 1 y 500.».
 |---|---|---|---|
 | GET | `/api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=` | — | **200** `{"items": [{"id", "order_number", "order_date", "customer", "cities", "plate_count", "total", "payment_method", "production_status", "is_possible_duplicate", "matched_plates"}]}`, newest first (`order_date`, `created_at`, `id`, as the old /records list); `customer` is `requested_by`, `cities` the distinct cities of its plates, `is_possible_duplicate` true when any plate is flagged; with `plate_number`, `matched_plates` lists the plates the lookup matched, each `{"id", "plate_number", "plate_type", "quantity", "city"}`, otherwise `[]`; **400** `invalid_filter` |
 | GET | `/api/orders/{order_id}` | — | **200** `{"id", "order_number", "order_date", "requested_by", "receipt_type", "receipt_number", "payment_method", "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by", "received_by", "notes", "is_voided", "customer", "plates", "plate_count", "total", "production_status", "events", "delivery", "declarations"}`: the point-of-sale header; `is_voided` true when any plate is voided; `customer` `null` without `customer_id`, otherwise `{"id", "name", "type", "document_type", "document_number", "document_relation", "phone", "email", "address", "neighborhood", "municipality"}`; every plate by id, voided ones included, `{"id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand", "unit_price", "is_voided", "is_plate_annulled", "is_batch_replacement", "is_possible_duplicate", "ownership_card_id", "card_transit_license"}` (`unit_price` whole pesos or `null`); `events` and `delivery` as `GET /api/production-orders/{order_id}` answers them; `declarations` the linked ones by id, `[{"id", "status"}]`. Needs `records.view`; **404** `not_found` |
-| POST | `/api/orders` | `{"order_date", "order_number", "requested_by", "receipt_type"?, "receipt_number"?, "payment_method"?, "tracking_number"?, "client_order_number"?, "delivery_date"?, "payment_date"?, "dispatched_by"?, "received_by"?, "notes"?, "customer": {"type"?, "document_type"?, "document_number"?, "document_relation"?, "phone"?, "email"?, "address"?, "neighborhood"?, "municipality"?}, "lines": [{"line_type", "plate_type"?, "plate_number"?, "plate_to"?, "quantity"?, "city"?, "reason"?, "vehicle_brand"?, "unit_price"?}], "declaration_id"?, "confirm_order_duplicate"?, "confirm_duplicate"?, "replace"?}` (`OrderCreate`; dates `YYYY-MM-DD`, `unit_price` whole pesos, `line_type` one of `placa`, `rango`, `reposicion`, `anulada_orden`, `muestra`, `placa_anulada`) | Needs `orders.capture` and `X-Requested-With`. Saves the order through `service.create_order`, the same flow, checks and order of checks as `POST /ingest` (a line with a blank `plate_type` is skipped; the first failing check answers), and commits. **201** the created order exactly as `GET /api/orders/{order_id}` answers it. **400** `invalid_body` (not a JSON object or not matching the schema); **400** `invalid_fields` (`FieldErrorResponse`) with the first failing check: `fields.declaration_id` «La declaración indicada no existe.», `customer.document_type` and `customer.document_number` together, `order_date`, `requested_by`, `payment_method` «Elige una forma de pago.», `lines.<i>.<field>` for a line (`i` the 0-based position in `lines`; `city`, `plate_number`, `plate_to`), `lines` «Agrega al menos una placa.»; **409** `order_number_exists` (`OrderNumberExistsResponse`, `error.orders: [{"id", "order_number", "order_date", "customer"}]`) unless `confirm_order_duplicate`; **409** `duplicate_plates` (`DuplicatePlatesResponse`, `error.plates: [{"plate_number", "orders"}]`, `orders` empty for a plate only repeated in the body) unless `confirm_duplicate`, the declaration's own plates exempt; **409** `declaration_unusable` for a pending, rejected, already attended or not yet notarized declaration; **409** `order_delivered` when `replace` would delete an order delivered with a signature. `replace` replaces every order with that number, with no collision or duplicate check. With `declaration_id` the declaration is linked to the id of the created order in the same transaction. Logs `order created: user=<username> order_number=<n> plates=<lines>` (or `order replaced: ...`), like `POST /ingest` |
+| POST | `/api/orders` | `{"order_date", "order_number", "requested_by", "receipt_type"?, "receipt_number"?, "payment_method"?, "tracking_number"?, "client_order_number"?, "delivery_date"?, "payment_date"?, "dispatched_by"?, "received_by"?, "notes"?, "customer": {"type"?, "document_type"?, "document_number"?, "document_relation"?, "phone"?, "email"?, "address"?, "neighborhood"?, "municipality"?}, "lines": [{"line_type", "plate_type"?, "plate_number"?, "plate_to"?, "quantity"?, "city"?, "reason"?, "vehicle_brand"?, "unit_price"?}], "declaration_id"?, "confirm_order_duplicate"?, "confirm_duplicate"?, "replace"?}` (`OrderCreate`; dates `YYYY-MM-DD`, `unit_price` whole pesos, `line_type` one of `placa`, `rango`, `reposicion`, `anulada_orden`, `muestra`, `placa_anulada`) | Needs `orders.capture` and `X-Requested-With`. Saves the order through `service.create_order`, the one order save flow (a line with a blank `plate_type` is skipped, so the point of sale refuses one first; the first failing check answers), and commits. **201** the created order exactly as `GET /api/orders/{order_id}` answers it. **400** `invalid_body` (not a JSON object or not matching the schema); **400** `invalid_fields` (`FieldErrorResponse`) with the first failing check: `fields.declaration_id` «La declaración indicada no existe.», `customer.document_type` and `customer.document_number` together, `order_date`, `requested_by`, `payment_method` «Elige una forma de pago.», `lines.<i>.<field>` for a line (`i` the 0-based position in `lines`; `city`, `plate_number`, `plate_to`), `lines` «Agrega al menos una placa.»; **409** `order_number_exists` (`OrderNumberExistsResponse`, `error.orders: [{"id", "order_number", "order_date", "customer"}]`) unless `confirm_order_duplicate`; **409** `duplicate_plates` (`DuplicatePlatesResponse`, `error.plates: [{"plate_number", "orders"}]`, `orders` empty for a plate only repeated in the body) unless `confirm_duplicate`, the declaration's own plates exempt; **409** `declaration_unusable` (`DeclarationUnusableResponse`) for a pending, rejected, already attended or not yet notarized declaration, with `error.attended_order` `{"id", "order_number"}` when it was attended (also by another save that attended it during this one), otherwise `null`; nothing is saved; **409** `order_delivered` when `replace` would delete an order delivered with a signature. `replace` replaces every order with that number, with no collision or duplicate check. With `declaration_id` the declaration is linked to the id of the created order in the same transaction. Logs `order created: user=<username> order_number=<n> plates=<lines>` (or `order replaced: ...`) |
 | PUT | `/api/orders/{order_id}` | `{"order_date", "order_number", "requested_by", "is_voided", "receipt_type"?, "receipt_number"?, "payment_method"?, "tracking_number"?, "client_order_number"?, "delivery_date"?, "payment_date"?, "dispatched_by"?, "received_by"?, "notes"?, "lines": [{"id"?, "plate_type"?, "plate_number"?, "plate_to"?, "quantity"?, "city"?, "reason"?, "vehicle_brand"?, "unit_price"?, "is_plate_annulled"?}]}` (`OrderUpdate`; an optional header field left out is cleared; a line without `id` is a new plate) | Needs `orders.capture` and `X-Requested-With`. Saves the whole order through `service.update_order`, the same flow as `POST /records/<id>/save`, and commits. **200** the saved order exactly as `GET /api/orders/{order_id}` answers it. A plate missing from `lines` is deleted (`[]` keeps the order with no plates); `is_voided` applies to every plate; `requested_by` may point the order to another customer but never changes a customer's data; `unit_price` is ignored for an existing plate (it keeps its price, or takes the current tariff when its type changes) and a new plate without one takes the current tariff; a new plate that already exists is flagged, never blocked. **400** `invalid_body` (not a JSON object or not matching the schema); **400** `invalid_fields` (`FieldErrorResponse`) with the first failing check and nothing saved: `requested_by`, `order_date`, then per line (`i` the 0-based position in `lines`) `lines.<i>.id` «Esta placa no pertenece a esta orden. Recarga la página e intenta de nuevo.» or «Esta placa está repetida. Recarga la página e intenta de nuevo.», `lines.<i>.plate_type` «Elige el tipo de placa.» (blank on a line with `id`; a new line with a blank type is skipped), `lines.<i>.plate_number`, `lines.<i>.plate_to`; **404** `not_found`. Logs `record saved: user=<username> order_id=<id> order_number=<n>`, like `POST /records/<id>/save` |
 | DELETE | `/api/orders/{order_id}` | — | Needs `records.delete` and `X-Requested-With`. Deletes the order through `service.delete_order`, the same flow as `POST /records/delete`, and recalculates the inventory. **204** empty: its plates and production history are deleted, a linked declaration is kept and unlinked. **404** `not_found`; **409** `order_delivered` «Este pedido ya se entregó con firma; no se puede eliminar.» for an order with a signed delivery, active or voided |
 | GET | `/api/orders/export.xlsx?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=` | — | Needs `records.view` (`orders.capture` alone gets **403**, even with a lookup). **200** every matching order (no limit; `limit` is ignored), `attachment` `pedidos_<from>_<to>.xlsx` (a missing `from` is `inicio`, a missing `to` today in Colombia), `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`: one sheet, a header row `Fecha`, `Orden`, `Cliente`, `Ciudad`, `Placas`, `Total`, `Forma de pago`, `Estado de producción`, `Posible duplicado`, then one row per order in list order: the date as a date, the cities joined with `, `, plates and total as numbers, a blank payment method when there is none, the status's Spanish label, `Sí`/`No`; every text cell is written as a literal string, so a value starting with `=` is never a formula; **400** `invalid_filter` |
@@ -645,7 +641,7 @@ lista.», a bad `limit` «El límite tiene que ser un número entre 1 y 500.».
 
 **Order draft and plate lookup endpoints** (`app/orders/drafts_api.py`,
 models in `app/orders/schemas.py`, logic in `app/orders/drafts.py`, shared
-with `/ingest/pdf`, `GET /ingest?declaration_id=` and `/records/search-pdf`).
+with `/records/search-pdf`).
 Both only read: nothing is written to the database and the file is not
 stored. Both need `X-Requested-With`, answer **401** `not_authenticated`
 without a valid access token and **403** `forbidden` without their
@@ -659,7 +655,7 @@ body over 12 MB answers **413** `payload_too_large`.
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
-| POST | `/api/order-drafts` | multipart `file`, or JSON `{"declaration_id": int}` | Needs `orders.capture`. **200** `{"header", "customer", "lines", "notices", "existing_orders", "declaration_id", "exempt_plates"}`, every key always present: `header` the order-level fields of `POST /api/orders`, `customer` and each of `lines` the fields of its `customer` and `lines` (dates `YYYY-MM-DD`, `quantity` an integer, `unit_price` whole pesos), `null` for what is unknown; once the nulls are filled in, `{...header, customer, lines, declaration_id}` is a `POST /api/orders` body. `notices` say in Spanish what to complete. From a file: `unit_price` is always `null`, `existing_orders` are the orders with exactly that number (`[{"id", "order_number", "order_date", "customer"}]`, `[]` when it could not be read), `declaration_id` is `null` and `exempt_plates` is `[]`. From a declaration: one line per card with the current tariff when its type has one, `existing_orders` is `[]` and `exempt_plates` are its cleaned plates, which `POST /api/orders` does not count as duplicates. **400** `invalid_body` (any other body, or a `declaration_id` that is missing or not an integer); **404** `not_found` for an unknown declaration; **409** `declaration_unusable` (`DeclarationUnusableResponse`) for a pending, rejected, already attended or not yet notarized one, with `error.attended_order` `{"id", "order_number"}` when attended, otherwise `null` |
+| POST | `/api/order-drafts` | multipart `file`, or JSON `{"declaration_id": int}` | Needs `orders.capture`. **200** `{"header", "customer_id", "customer", "lines", "notices", "existing_orders", "declaration_id", "exempt_plates"}`, every key always present: `header` the order-level fields of `POST /api/orders`, `customer` and each of `lines` the fields of its `customer` and `lines` (dates `YYYY-MM-DD`, `quantity` an integer, `unit_price` whole pesos), `null` for what is unknown; once the nulls are filled in, `{...header, customer, lines, declaration_id}` is a `POST /api/orders` body. `customer_id` is the stored customer the order is for (the declaration's linked customer, otherwise the customer whose canonical name matches `header.requested_by`), `null` when it isn't stored yet. `notices` say in Spanish what to complete, each `{"field", "message"}`: `field` is a key of the save's field errors (`order_number`, `order_date`, `requested_by`, `payment_method`, `lines.<i>.plate_type`, `lines.<i>.city`, `i` the 0-based index of the line), or `null` when it concerns no single field; a problem on several lines gives one notice per line. From a file: `unit_price` is always `null`, `existing_orders` are the orders with exactly that number (`[{"id", "order_number", "order_date", "customer"}]`, `[]` when it could not be read), `declaration_id` is `null` and `exempt_plates` is `[]`. From a declaration: one line per card with the current tariff when its type has one, `existing_orders` is `[]` and `exempt_plates` are its cleaned plates, which `POST /api/orders` does not count as duplicates. **400** `invalid_body` (any other body, or a `declaration_id` that is missing or not an integer); **404** `not_found` for an unknown declaration; **409** `declaration_unusable` (`DeclarationUnusableResponse`) for a pending, rejected, already attended or not yet notarized one, with `error.attended_order` `{"id", "order_number"}` when attended, otherwise `null` |
 | POST | `/api/plate-lookups` | multipart `file` | Needs `records.view`. **200** `{"items": [{"plate_number", "orders": [{"id", "order_number", "order_date", "customer", "production_status"}]}]}`: one item per distinct real plate (`is_real_plate`), cleaned, in document order, with both ends of a range; `orders` are those holding it on a plate that is not voided (`find_orders_for_plate`'s rule), each once, `[]` when none. The header may be unreadable; a pedido with no real plate gives `"items": []`. A request that is not multipart has no file: **400** `invalid_file` |
 
 **Plates endpoints** (`app/orders/plates_api.py`, models in
@@ -809,7 +805,7 @@ the proxy, not a Flask route.
 `/declaracion` and `/api/public` switch themselves off: without Turnstile keys
 (nor `TURNSTILE_BYPASS`) they respond 503, so production exposes nothing until the owner configures
 Cloudflare. `app.py` sets `MAX_CONTENT_LENGTH` to 12 MB for the whole app (the
-PDFs of `/ingest/pdf` need it; the public form no longer uploads a PDF, only
+pedidos of `POST /api/order-drafts` need it; the public form no longer uploads a PDF, only
 the PNG signature in base64, about 270 KB); a larger body gets a friendly
 413 on that route.
 
@@ -905,10 +901,8 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `declaration.html` | Public declaration form, only for people who declare for themselves (no nav, no login): one declarant, 1 to 30 repeatable ownership cards (block cloned from a `<template>`) and a single signature. The field names are the contract with `app/declarations/public_routes.py` (see "Public declaration form"). |
 | `declaration_received.html` | Generic confirmation "Recibimos tu declaración" (identical for every declaration, with or without alerts). |
 | `declaration_unavailable.html` | 503 page when the public form is switched off (Turnstile keys missing). |
-| `ingest.html` | Full POS capture form (Phase 3): order fieldset (receipt/customer/payment method mandatory/guide #/order #/dates/person in charge/observations) + table of lines with `reason`/`vehicle_brand`/`unit_price` per plate. `unit_price` is pre-filled by JS from a rate table embedded as JSON (`prices`); the customer fieldset is auto-completed by JS when a name matches the embedded customer list (`customers`). By customer type (`toggleCustomerFields`): Propietario/Poseedor only for `CLIENTE`; Dirección/Barrio/Municipio only for `GESTOR` or `CLIENTE`; `TRÁNSITO` and `EMPRESA` keep only name, document, phone and email (the server enforces it again in `service.customer_fields`). A value the customer already has stored is locked (the type selects and the document number with a mirror hidden input, so the value is still posted; the other fields are just disabled); Tipo de documento and N° de documento are marked required (`*`) and show the server's `field_errors` under them; the lock is only added, it never enables a field that the type's rule disabled. The 3 possible pre-save notices (`notices` from the PDF or from the declaration —with its own title `notices_title`—, `order_duplicates`, plate `duplicates`) + post-save summary panel (which, if the order attended a declaration, says "La declaración #N quedó marcada como atendida" ("Declaration #N was marked as attended")). When it comes from a declaration it carries the hidden input `declaration_id` and a note with a link to the declaration. It keeps ALL typed fields (order + customer + per line) across the round trip of a notice, via the single "sticky" dict (`_sticky_header_from_form`/`_sticky_lines_from_form` in `ingest.py`). |
-| `ingest_pdf.html` | PDF upload via XHR with a progress bar; replaces the document with the response (pre-filled `ingest.html`, including the footer fields since Phase 4). |
 | `records_search_pdf.html` | The search by file: upload form (PDF or `.xlsx`, never saves) and its results table, each "ver pedido" linking to `/orders?order=<id>`. |
-| `record_detail.html` | The order's edit page (`/records/<id>/edit`) — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as `ingest.html`), read-only summary for everyone else. Both branches link "← Volver a Pedidos" to `/orders?order=<id>`; with `can('records.delete')` a separate form posts to `/records/delete` (*Eliminar pedido*, after a confirmation naming the order and its plate count). If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
+| `record_detail.html` | The order's edit page (`/records/<id>/edit`) — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as the point of sale), read-only summary for everyone else. Both branches link "← Volver a Pedidos" to `/orders?order=<id>`; with `can('records.delete')` a separate form posts to `/records/delete` (*Eliminar pedido*, after a confirmation naming the order and its plate count). If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
 | `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
@@ -916,28 +910,27 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 ```mermaid
 sequenceDiagram
     actor U as Usuario
-    participant B as Navegador
-    participant W as Flask /ingest/pdf
+    participant B as Navegador (/orders/new)
+    participant D as POST /api/order-drafts
     participant PE as pedido_upload.py (pdf_extract / xlsx_extract)
-    participant I as Flask /ingest
+    participant O as POST /api/orders
     participant I2 as app/orders/service.py
     participant DB as db/ / Postgres
 
-    U->>B: uploads the order (PDF or Excel)
-    B->>W: POST /ingest/pdf (XHR)
-    W->>PE: read_uploaded_pedido(bytes)
-    PE-->>W: ParsedPedido (header + lines)
-    W->>DB: find_orders_by_number(order_number)
-    DB-->>W: matches, if any
-    W-->>B: pre-filled ingest.html (+ notices)
-    B-->>U: replaces the document (form already filled)
-    U->>B: reviews/corrects and "Guardar orden"
-    B->>I: POST /ingest
-    I->>I2: process_rows(conn, rows)
+    U->>B: drops the order (PDF or Excel) on Cargar pedido
+    B->>D: multipart file
+    D->>PE: read_uploaded_pedido(bytes)
+    PE-->>D: ParsedPedido (header + lines)
+    D->>DB: find_orders_by_number, get_customer_by_name
+    D-->>B: draft (+ notices, existing_orders, customer_id)
+    B-->>U: asks before replacing typed data, fills the form
+    U->>B: reviews/corrects and "Guardar pedido"
+    B->>O: OrderCreate
+    O->>I2: create_order(conn, draft)
     I2->>DB: insert_order + insert_plate (x N)
     I2->>DB: recalc_inventory
-    DB-->>I: commit
-    I-->>B: save summary
+    DB-->>O: commit
+    O-->>B: 201 the order (toast)
 ```
 
 ## Flow 2 — Re-upload the PDF of an old order: detect and merge/replace
@@ -945,24 +938,24 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor U as Usuario
-    participant I as Flask /ingest
+    participant O as POST /api/orders
     participant I2 as app/orders/service.py
     participant DB as db/ / Postgres
 
-    U->>I: POST /ingest (order_number already exists)
-    I->>DB: find_orders_by_number(order_number)
-    DB-->>I: 1 or more existing orders
-    I-->>U: "order already exists" notice +<br/>buttons: Guardar como nueva / Reemplazar
+    U->>O: save (order_number already exists)
+    O->>DB: find_orders_by_number(order_number)
+    DB-->>O: 1 or more existing orders
+    O-->>U: 409 order_number_exists: dialog with<br/>Guardar de todas formas / Reemplazar
     alt Reemplazar (merge)
-        U->>I: POST /ingest (replace_order=1)
-        I->>I2: replace_order(conn, order_number, rows)
+        U->>O: save again (replace: true)
+        O->>I2: replace_order(conn, order_number, rows)
         I2->>DB: delete_order (for each match)
         I2->>DB: insert_order + insert_plate (new data)
         I2->>DB: recalc_inventory
-        DB-->>I: commit
+        DB-->>O: commit
     else Save as new anyway
-        U->>I: POST /ingest (confirm_order_duplicate=1)
-        I->>I2: process_rows(conn, rows)
+        U->>O: save again (confirm_order_duplicate: true)
+        O->>I2: process_rows(conn, rows)
         I2->>DB: insert_order (2nd row, same order_number)
     end
 ```

@@ -7,7 +7,9 @@ It serves the login page, `/login` (`src/app/(auth)/login/` and
 `src/features/auth/`), and `/`, the home dashboard *Inicio* (`src/app/(app)/` and
 `src/features/dashboard/`) inside the app shell (`src/features/shell/`),
 and `/customers`, the first migrated domain screen (`src/app/(app)/customers/`
-and `src/features/customers/`); every other path is still a Flask page.
+and `src/features/customers/`), followed by the other domain screens, the
+point of sale `/orders/new` (`src/features/orders/`) among them; the paths no
+screen has moved yet are still Flask pages.
 `/declaration`, the public declaration form (`src/app/(public)/declaration/` and
 `src/features/declarations/`, no login), exists but is not routed yet.
 It ships as the `plates-front` container, built from

@@ -101,27 +101,27 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/pricing/`, `app/inventory/`: no HTML routes (the `/prices` and
   `/inventory` screens are the Next.js front end): each domain's JSON API
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
-  (`repository.py`; the inventory one also records /ingest's ALISTAMIENTO lines).
+  (`repository.py`; the inventory one also records the point of sale's ALISTAMIENTO lines).
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
   front end): its JSON API (`api.py`, models in `schemas.py`), the customer
-  rules the API and /ingest use (`service.py`) and its SQL (`repository/`).
-- `app/orders/`: the point of sale, the order edit and search-by-file
-  bridges and the duplicates review (`routes/`: `ingest.py`, `records.py`,
-  `review.py`; the `/orders` list is the Next.js front end, and `records.py`
+  rules the API and the order save use (`service.py`) and its SQL (`repository/`).
+- `app/orders/`: the order edit and search-by-file bridges and the
+  duplicates review (`routes/`: `records.py`, `review.py`; the point of sale
+  `/orders/new` and the `/orders` list are the Next.js front end, and `records.py`
   keeps only `GET /records/<id>/edit`, its save, `/records/delete` and
   `/records/search-pdf` until the Next.js screens replace them), the orders JSON API
   (`api.py`, `/api/orders`: reads, `POST`, `PUT` and `DELETE`, models in `schemas.py`), the
-  ingestion pipeline, `create_order` (the one order save flow of `POST /ingest`
-  and `POST /api/orders`), `update_order` and `delete_order` (the one edit and
+  ingestion pipeline, `create_order` (the one order save flow, of `POST /api/orders`), `update_order` and `delete_order` (the one edit and
   delete flow of `/records` and `PUT`/`DELETE /api/orders/<id>`) and the API's reads (`service.py`), the pedido parsers (`pdf_extract.py`, `xlsx_extract.py`,
-  `pedido_upload.py`), the order drafts and plate lookups shared by the pages
+  `pedido_upload.py`), the order drafts and plate lookups shared by `/records/search-pdf`
   and the API (`drafts.py`; `drafts_api.py`, `/api/order-drafts` and
   `/api/plate-lookups`), the duplicates review API (`plates_api.py`, `/api/plates`:
   the flagged plates, and the edit, review mark and delete of a plate, sharing
   `update_plate`, `mark_plate` and `delete_plate` of `service.py` with `/review`)
   and the orders and plates SQL (`repository/`). The Next.js
-  point of sale (`/orders/new`, `frontend/src/features/orders/`) exists but is
-  not routed yet: nginx and the menu still open `/ingest`.
+  point of sale (`/orders/new`, `frontend/src/features/orders/`) fills itself
+  from a pedido file or a declaration through `/api/order-drafts`; nginx
+  answers the old `/ingest` and `/ingest/pdf` with a 301 to it.
 - CSRF: every `method="post"` form and every JS request that changes data
   must carry the CSRF token (`csrf_token()` field or `X-CSRFToken` header);
   see `docs/WEB.md`, "CSRF protection". `/api` requests are exempt from the

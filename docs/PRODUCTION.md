@@ -20,7 +20,7 @@ the panel.
    declaration and approves or rejects it. If it has cards reported lost, it
    must also arrive notarized (authenticated by the notary's office).
 3. **Order.** With the declaration approved, the point of sale creates the
-   order in `/ingest` («Crear pedido»). The order starts in the state *Por realizar* (to be made) and
+   order at the point of sale, `/orders/new` («Crear pedido»). The order starts in the state *Por realizar* (to be made) and
    the declaration becomes *Atendida* (handled).
 4. **Production.** Production advances the order on the board, with the
    card's button or by dragging the card: *En realización* (in progress) and
@@ -86,8 +86,8 @@ mirrors these rules (`mayAdvance` / `mayUndo` in
 Undoing a delivery (through the API, which the board uses) voids its signed
 delivery row, if it has one, and keeps the signature file; the order can then
 be delivered again. An order that was ever delivered with a signature (an
-active or voided row) can't be deleted from its edit page (`/records/<order_id>/edit`) nor replaced in
-`/ingest`: both answer «Este pedido ya se entregó con firma; no se puede
+active or voided row) can't be deleted from its edit page (`/records/<order_id>/edit`) nor replaced at
+the point of sale: both answer «Este pedido ya se entregó con firma; no se puede
 eliminar.» and change nothing.
 
 ## Stale state

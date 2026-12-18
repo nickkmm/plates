@@ -31,7 +31,7 @@ It also covers the orders domain, `app/orders/`: the ingestion pipeline
 `app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`), the order
 drafts and plate lookups (`app/orders/drafts.py`) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
-`orders.py` and `plates.py`). Its routes (`app/orders/routes/`: `ingest.py`,
+`orders.py` and `plates.py`). Its routes (`app/orders/routes/`:
 `records.py`, `review.py`) and its JSON APIs (`app/orders/api.py`,
 `/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
 `/api/plate-lookups`, models in `app/orders/schemas.py`) are in
@@ -270,7 +270,7 @@ concrete case this closes.
   the orders the call inserted.
 - **`find_duplicate_plate_numbers(conn, rows)`** — read-only dry run:
   returns the set of plate numbers that *would* be flagged as possible
-  duplicates if inserted now. Used by the `/ingest` form to warn before
+  duplicates if inserted now. Used by the order save to warn before
   saving, in the same transaction as the actual save.
 - **`process_rows(conn, rows, created_by=None) -> Summary`** — normalizes
   each row → separates ALISTAMIENTO from real plates → counts repeats
@@ -296,15 +296,14 @@ concrete case this closes.
   `requested_by` — any disagreement within the same `order_number` generates a
   `review_notes` per field.
 - **`replace_order(conn, order_number, rows, created_by=None) -> Summary`**
-  — explicit, opt-in action ("Reemplazar" button in `/ingest`): deletes
+  — explicit, opt-in action (*Reemplazar* at the point of sale): deletes
   **all** existing orders matching `order_number` (there can be
   2+, there is no `UNIQUE`) along with their plates, and then inserts a
   single new order from `rows`. It requires all `rows`
   to share the same `order_number` (otherwise `ValueError`) and at
   least one row. **The new plates take the rate in effect AT THE TIME
   OF THE REPLACEMENT**, not the one in effect on the order's original date —
-  documented, not a bug (the `confirm()` text of "Reemplazar" in
-  `ingest.html` also warns about this).
+  documented, not a bug.
 - **`is_alistado(row)`** (public since Phase 1d, formerly the private
   `_is_alistado` — `app/migrate.py` imports it across the module boundary) —
   detects an ALISTAMIENTO row by looking at both `requested_by` and
@@ -339,8 +338,8 @@ concrete case this closes.
   a multi-order batch); `replace_order` is deliberately limited to
   a single `order_number` and cannot span several orders.
 
-**`create_order`, the one save flow of a point-of-sale order**, shared by
-the Jinja `POST /ingest` and `POST /api/orders`:
+**`create_order`, the one save flow of a point-of-sale order**, of
+`POST /api/orders`:
 `create_order(conn, draft, *, created_by, declaration_id=None,
 confirm_order_duplicate=False, confirm_duplicate=False, replace=False) ->
 CreatedOrder`. `draft` is an `OrderDraft` (the header, a `DraftCustomer` and
@@ -551,9 +550,9 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 
 | Function | What it does |
 |---|---|
-| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`/`update_order`) calls this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `app/orders/routes/ingest.py` calls it with the attributes typed in the "cliente" fieldset. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
+| `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`/`update_order`) calls this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `create_order` calls it with the attributes of the order's customer. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
 | `get_customer(conn, customer_id)` / `get_customer_by_name(conn, name)` | Point lookups. |
-| `list_customers(conn)` | All customers, alphabetical — embedded whole as JSON in `ingest.html` (Phase 3) so the JS auto-fills the customer fieldset when a typed name matches, same pattern as `distinct_requested_by`/`distinct_cities` (this app has no AJAX endpoints); also used by `GET /api/customers` (through `service.search_customers`). |
+| `list_customers(conn)` | All customers, alphabetical; used by `GET /api/customers` (through `service.search_customers`), which the point of sale's customer search calls. |
 | `update_customer(conn, customer_id, *, name, type, document_type, ...)` | REAL overwrite, no `COALESCE` — unlike `resolve_or_create_customer`, this one does replace (or delete, if `None` is passed) an attribute the customer already had. It is the only function that can do so (including `address`/`neighborhood`/`municipality`; `transit_license` no longer exists in `customers`); it is used exclusively by `PATCH /api/customers/<id>` (the Next.js `/customers` screen), the admin screen for manually correcting a mistyped value or completing one of the 191 customers from the historical backfill. No uniqueness pre-check on `name` — a rename that collides with another existing customer raises `psycopg.errors.UniqueViolation`, which the service turns into a 409 `customer_name_exists` with a Spanish message instead of a 500. The service (`app/customers/service.py::update_customer`) validates the merged customer first: a `document_number` with no `document_type` is refused (`CustomerValidationError` on `document_type`, "Elige el tipo de documento para este número."); a type with no number is allowed. |
 
 ### `app/customers/repository/ownership_cards.py` (Phase 2 declarations)
