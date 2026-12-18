@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NGINX_CONF = ROOT / "deploy" / "nginx" / "nginx.conf"
-ROUTES_DIR = ROOT / "deploy" / "nginx" / "routes"
 COMPOSE = ROOT / "docker-compose.yml"
 TEST_WORKFLOW = ROOT / ".github" / "workflows" / "test.yml"
 
@@ -73,173 +72,87 @@ def test_no_location_sets_its_own_headers():
         assert "proxy_set_header" not in body
 
 
-def test_route_files_set_no_headers():
-    routes = sorted(ROUTES_DIR.glob("*.conf"))
-    assert routes
-    for route in routes:
-        assert "proxy_set_header" not in _without_comments(route.read_text(encoding="utf-8")), route.name
+# Every old Flask URL and its relative 301 target (the locations of nginx.conf).
+OLD_URL_REDIRECTS = [
+    (("=", "/precios"), "/prices"),
+    (("=", "/produccion"), "/production"),
+    (("~", r"^/produccion/(\d+)$"), "/production?order=$1"),
+    (("=", "/declaraciones"), "/declarations"),
+    (("~", r"^/declaraciones/(\d+)$"), "/declarations?declaration=$1"),
+    (("=", "/cuadre"), "/cash-summary?from=$arg_desde&to=$arg_hasta"),
+    (("=", "/cuadre/pdf"), "/api/cash-summary/pdf?from=$arg_desde&to=$arg_hasta"),
+    (("=", "/usuarios"), "/users"),
+    (("=", "/usuarios/nuevo"), "/users?user=new"),
+    (("~", r"^/usuarios/(\d+)$"), "/users?user=$1"),
+    (("=", "/usuarios/roles"), "/users/roles"),
+    (("=", "/usuarios/roles/nuevo"), "/users/roles?role=new"),
+    (("~", r"^/usuarios/roles/([A-Za-z0-9_]+)$"), "/users/roles?role=$1"),
+    (("=", "/records"), "/orders$is_args$args"),
+    (("~", r"^/records/(\d+)(?:/edit)?$"), "/orders?order=$1"),
+    (("=", "/records/search-pdf"), "/orders?lookup=1"),
+    (("=", "/review"), "/orders/duplicates"),
+    (("=", "/ingest"), "/orders/new$is_args$args"),
+    (("=", "/ingest/pdf"), "/orders/new"),
+]
 
 
-def test_login_is_routed_to_next():
-    conf = _without_comments((ROUTES_DIR / "login.conf").read_text(encoding="utf-8"))
-    match = re.search(r"\blocation\s*=\s*/login\s*\{([^}]*)\}", conf)
-    assert match
-    assert match.group(1).split() == ["proxy_pass", "$front;"]
+def _locations() -> dict[tuple[str, ...], list[str]]:
+    """Each `location` of nginx.conf, keyed by its modifier and path, with its
+    body split into words."""
+    conf = _conf()
+    matches = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    locations = {tuple(path.split()): body.split() for path, body in matches}
+    assert len(locations) == len(matches)
+    return locations
 
 
-def test_customers_is_routed_to_next():
-    conf = _without_comments((ROUTES_DIR / "customers.conf").read_text(encoding="utf-8"))
-    for location in (r"=\s*/customers", r"/customers/"):
-        match = re.search(rf"\blocation\s*{location}\s*\{{([^}}]*)\}}", conf)
-        assert match, location
-        assert match.group(1).split() == ["proxy_pass", "$front;"]
+def _regex(path: str) -> re.Pattern[str]:
+    """The regex of the `location ~ <path>` of nginx.conf, compiled."""
+    assert ("~", path) in _locations()
+    return re.compile(path)
 
 
-def test_inventory_is_routed_to_next():
-    conf = _without_comments((ROUTES_DIR / "inventory.conf").read_text(encoding="utf-8"))
-    locations = re.findall(r"\blocation\s*([^{]*)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [(["=", "/inventory"], ["proxy_pass", "$front;"])]
+def test_pages_go_to_next_and_only_the_api_to_flask():
+    locations = _locations()
+    assert locations[("/",)] == ["proxy_pass", "$front;"]
+    to_flask = [path for path, body in locations.items() if "$web;" in body]
+    assert to_flask == [("/api/",), ("=", "/healthz")]
+    for path in to_flask:
+        assert locations[path] == ["proxy_pass", "$web;"]
 
 
-def test_public_declaration_is_routed_to_next():
-    conf = _without_comments((ROUTES_DIR / "public-declaration.conf").read_text(encoding="utf-8"))
-    locations = re.findall(r"\blocation\s*([^{]*)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/declaracion"], ["proxy_pass", "$front;"]),
-    ]
+def test_routes_include_is_gone():
+    assert "include" not in _conf()
 
 
-def test_prices_is_routed_to_next_and_the_old_url_redirects():
-    conf = _without_comments((ROUTES_DIR / "prices.conf").read_text(encoding="utf-8"))
-    match = re.search(r"\blocation\s*=\s*/prices\s*\{([^}]*)\}", conf)
-    assert match
-    assert match.group(1).split() == ["proxy_pass", "$front;"]
-    # The old Spanish URL: a relative 301, never built from nginx's own host and port.
-    redirects = re.findall(r"\blocation\s*=\s*/(\w+)\s*\{([^}]*)\}", conf)
-    assert [(path, body.split()) for path, body in redirects if path != "prices"] == [
-        ("prec" + "ios", ["absolute_redirect", "off;", "return", "301", "/prices;"]),
-    ]
+def test_every_old_url_redirects_to_its_next_page():
+    locations = _locations()
+    redirects = {path: body for path, body in locations.items() if "return" in body}
+    # Relative 301s, never built from nginx's own host and port.
+    assert redirects == {
+        path: ["absolute_redirect", "off;", "return", "301", f"{target};"] for path, target in OLD_URL_REDIRECTS
+    }
 
 
-def test_production_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "production.conf").read_text(encoding="utf-8"))
-    old = "/produc" + "cion"
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/production"], ["proxy_pass", "$front;"]),
-        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
-        (["=", old], ["absolute_redirect", "off;", "return", "301", "/production;"]),
-        # The old order detail opens the order panel.
-        (["~", f"^{old}/(\\d+)$"], ["absolute_redirect", "off;", "return", "301", "/production?order=$1;"]),
-    ]
+def test_old_url_regexes_match_only_their_own_paths():
+    assert _regex(r"^/records/(\d+)(?:/edit)?$").match("/records/42").group(1) == "42"
+    assert _regex(r"^/records/(\d+)(?:/edit)?$").match("/records/42/edit").group(1) == "42"
+    assert _regex(r"^/usuarios/(\d+)$").match("/usuarios/12").group(1) == "12"
+    assert _regex(r"^/usuarios/roles/([A-Za-z0-9_]+)$").match("/usuarios/roles/point_of_sale").group(1) == (
+        "point_of_sale"
+    )
+    assert _regex(r"^/produccion/(\d+)$").match("/produccion/7").group(1) == "7"
+    assert _regex(r"^/declaraciones/(\d+)$").match("/declaraciones/7").group(1) == "7"
+    # The users regex is digits only, so it leaves the roles URLs alone.
+    assert not _regex(r"^/usuarios/(\d+)$").match("/usuarios/roles")
+    for path in ("/records/search-pdf", "/records/42/save"):
+        assert not _regex(r"^/records/(\d+)(?:/edit)?$").match(path)
 
 
-def test_declarations_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "declarations.conf").read_text(encoding="utf-8"))
-    old = "/declara" + "ciones"
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/declarations"], ["proxy_pass", "$front;"]),
-        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
-        (["=", old], ["absolute_redirect", "off;", "return", "301", "/declarations;"]),
-        # The old detail opens the declaration.
-        (["~", f"^{old}/(\\d+)$"], ["absolute_redirect", "off;", "return", "301", "/declarations?declaration=$1;"]),
-    ]
-
-
-def test_cash_summary_is_routed_to_next_and_the_old_urls_redirect_with_the_range():
-    conf = _without_comments((ROUTES_DIR / "cash-summary.conf").read_text(encoding="utf-8"))
-    old = "/cua" + "dre"
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/cash-summary"], ["proxy_pass", "$front;"]),
-        # The old Spanish URLs: relative 301s that carry desde/hasta as from/to.
-        (["=", old], ["absolute_redirect", "off;", "return", "301", "/cash-summary?from=$arg_desde&to=$arg_hasta;"]),
-        (
-            ["=", old + "/pdf"],
-            ["absolute_redirect", "off;", "return", "301", "/api/cash-summary/pdf?from=$arg_desde&to=$arg_hasta;"],
-        ),
-    ]
-
-
-def test_users_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "users.conf").read_text(encoding="utf-8"))
-    old = "/usu" + "arios"
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/users"], ["proxy_pass", "$front;"]),
-        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
-        (["=", old], ["absolute_redirect", "off;", "return", "301", "/users;"]),
-        (["=", old + "/nu" + "evo"], ["absolute_redirect", "off;", "return", "301", "/users?user=new;"]),
-        (["~", "^" + old + r"/(\d+)$"], ["absolute_redirect", "off;", "return", "301", "/users?user=$1;"]),
-    ]
-    # The roles URLs are roles.conf's: the users regex leaves them alone.
-    regex = re.compile(locations[3][0].split()[1])
-    assert not regex.match(old + "/roles") and not regex.match(old + "/roles/nu" + "evo")
-    assert regex.match(old + "/12")
-
-
-def test_orders_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "orders.conf").read_text(encoding="utf-8"))
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/orders"], ["proxy_pass", "$front;"]),
-        # The old list keeps its query string; an old order URL opens its panel.
-        (["=", "/records"], ["absolute_redirect", "off;", "return", "301", "/orders$is_args$args;"]),
-        (["~", r"^/records/(\d+)(?:/edit)?$"], ["absolute_redirect", "off;", "return", "301", "/orders?order=$1;"]),
-        # The old search by file opens the lookup panel.
-        (["=", "/records/search-pdf"], ["absolute_redirect", "off;", "return", "301", "/orders?lookup=1;"]),
-    ]
-    # The old edit page opens the panel too; the search by file has its own exact location.
-    regex = re.compile(locations[2][0].split()[1])
-    assert regex.match("/records/42").group(1) == "42"
-    assert regex.match("/records/42/edit").group(1) == "42"
-    for path in ("/records/42/save", "/records/delete", "/records/search-pdf", "/records/x/edit"):
-        assert not regex.match(path)
-
-
-def test_point_of_sale_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "pos.conf").read_text(encoding="utf-8"))
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/orders/new"], ["proxy_pass", "$front;"]),
-        # The old page keeps its query string (?declaration_id=<id>); the upload page has none.
-        (["=", "/ingest"], ["absolute_redirect", "off;", "return", "301", "/orders/new$is_args$args;"]),
-        (["=", "/ingest/pdf"], ["absolute_redirect", "off;", "return", "301", "/orders/new;"]),
-    ]
-
-
-def test_duplicates_is_routed_to_next_and_the_old_url_redirects():
-    conf = _without_comments((ROUTES_DIR / "duplicates.conf").read_text(encoding="utf-8"))
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/orders/duplicates"], ["proxy_pass", "$front;"]),
-        # The old Flask URL: a relative 301, never built from nginx's own host and port.
-        (["=", "/review"], ["absolute_redirect", "off;", "return", "301", "/orders/duplicates;"]),
-    ]
-
-
-def test_roles_is_routed_to_next_and_the_old_urls_redirect():
-    conf = _without_comments((ROUTES_DIR / "roles.conf").read_text(encoding="utf-8"))
-    old = "/usu" + "arios/roles"
-    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
-    assert [(path.split(), body.split()) for path, body in locations] == [
-        (["=", "/users/roles"], ["proxy_pass", "$front;"]),
-        # The old Spanish URLs: relative 301s, never built from nginx's own host and port.
-        (["=", old], ["absolute_redirect", "off;", "return", "301", "/users/roles;"]),
-        (["=", old + "/nu" + "evo"], ["absolute_redirect", "off;", "return", "301", "/users/roles?role=new;"]),
-        (["~", "^" + old + r"/([A-Za-z0-9_]+)$"], ["absolute_redirect", "off;", "return", "301", "/users/roles?role=$1;"]),
-    ]
-    regex = re.compile(locations[3][0].split()[1])
-    assert regex.match(old + "/point_of_sale") and regex.match(old + "/custom_1a2b3c4d")
-    assert not regex.match(old + "/custom_1/delete")
-
-
-def test_resolver_body_size_and_routes_include():
+def test_resolver_and_body_size():
     conf = _conf()
     assert "resolver 127.0.0.11" in conf
     assert "client_max_body_size 40m" in conf
-    assert "include /etc/nginx/routes/*.conf" in conf
 
 
 def test_ci_checks_the_same_nginx_image_as_compose():
