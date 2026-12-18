@@ -1,17 +1,17 @@
-"""Sign-in, refresh and sign-out, shared by the Jinja `/logout`
-(app/auth/routes.py) and the JSON auth API (app/auth/api.py), which the
-Next.js login page (`/login`) calls.
+"""Sign-in, refresh and sign-out behind the JSON auth API (app/auth/api.py),
+which the Next.js login page (`/login`) calls.
 
 `authenticate` checks a username and password against the `users` table.
 `sign_in` and `refresh` return the user, their effective permissions (the
 union over their roles, app/auth/permissions.py) and a raw refresh token;
 `set_token_cookies` turns that into the two httpOnly, SameSite=Lax
 cookies (Secure when COOKIE_SECURE is on): `access_token`, the 5-minute JWT
-of app/shared/tokens.py on path `/`, and `refresh_token`, the opaque token
+of app/shared/tokens.py on path `/api`, and `refresh_token`, the opaque token
 of app/auth/refresh_tokens.py on path `/api/auth`. Both cookies live
-REFRESH_TOKEN_LIFETIME, so a page still receives an expired access token and
-can send the user through a refresh (app/shared/auth.py); the JWT inside
-still expires after ACCESS_TOKEN_LIFETIME.
+REFRESH_TOKEN_LIFETIME; the JWT inside still expires after
+ACCESS_TOKEN_LIFETIME, and the Next.js client refreshes on the 401. Setting or
+clearing the access cookie also expires one left at path `/` from before
+phase 6 of docs/MIGRATION_PLAN.md.
 
 load_users()/load_roles() parse the old AUTH_USERS/AUTH_ROLES env vars. They
 are used ONLY by app.schema_migrate.backfill_users, the one-time,
@@ -45,8 +45,11 @@ ROLE_ADMIN = "admin"
 # Any response type: the cookie helpers hand back the response they were given.
 R = TypeVar("R", bound=Response)
 
-_ACCESS_PATH = "/"
+_ACCESS_PATH = "/api"
 _REFRESH_PATH = "/api/auth"
+# Where the access cookie lived before phase 6 of docs/MIGRATION_PLAN.md: every
+# set and clear expires the one a browser may still hold there.
+_LEGACY_ACCESS_PATH = "/"
 
 
 @dataclass(frozen=True)
@@ -203,12 +206,14 @@ def set_token_cookies(response: R, signed_in: SignedIn) -> R:
     """Set a fresh access token for the user and the refresh token on `response`."""
     user = signed_in.user
     access = issue_access_token(user.id, user.username, signed_in.permissions, utc_now())
+    _delete_cookie(response, ACCESS_COOKIE, _LEGACY_ACCESS_PATH)
     _set_cookie(response, ACCESS_COOKIE, access, path=_ACCESS_PATH)
     _set_cookie(response, REFRESH_COOKIE, signed_in.raw_refresh, path=_REFRESH_PATH)
     return response
 
 
 def clear_access_cookie(response: R) -> R:
+    _delete_cookie(response, ACCESS_COOKIE, _LEGACY_ACCESS_PATH)
     _delete_cookie(response, ACCESS_COOKIE, _ACCESS_PATH)
     return response
 

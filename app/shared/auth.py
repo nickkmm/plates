@@ -7,53 +7,40 @@ the effective permissions computed at login or refresh. Nothing here reads the
 database, so a deactivation or a role change takes effect when the user's
 access token expires (5 minutes) and the refresh reloads them.
 
-Without a valid token a request is refused: an `/api` request with the JSON
-401, a genuine but expired token with a redirect through
-`auth_api.refresh_continue` (which rotates the tokens and comes back), and
-anything else with a redirect to the login page, `/login` (login_url), which
-is the Next.js screen behind the proxy, not a Flask route. Endpoints are
-named through url_for, never imported, so this module depends on no domain
-package.
+Without a valid token (missing, invalid or expired) every request is refused
+with the JSON 401; the Next.js client then refreshes or sends the user to
+`/login`. This module depends on no domain package.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from functools import wraps
 from typing import Any
-from urllib.parse import urlencode, urlparse
 
-from flask import abort, g, redirect, request, url_for
+from flask import abort, g, request
 from werkzeug.wrappers import Response
 
-from app.shared.api import http_error_response, is_api_request
+from app.shared.api import http_error_response
 from app.shared.timezones import utc_now
-from app.shared.tokens import ACCESS_COOKIE, AccessClaims, ExpiredTokenError, TokenError, decode_access_token
+from app.shared.tokens import ACCESS_COOKIE, AccessClaims, TokenError, decode_access_token
 
 View = Callable[..., Any]
-
-# The Next.js login screen (frontend/src/app/(auth)/login), routed by the proxy.
-LOGIN_PATH = "/login"
 
 
 def _load() -> None:
     """Decode the access cookie once per request, caching the claims (or
-    None) and whether the token was genuine but expired on flask.g."""
+    None) on flask.g."""
     if "_access_claims_loaded" in g:
         return
     claims: AccessClaims | None = None
-    expired = False
     token = request.cookies.get(ACCESS_COOKIE)
     if token:
-        try:
+        with suppress(TokenError):
             claims = decode_access_token(token, utc_now())
-        except ExpiredTokenError:
-            expired = True
-        except TokenError:
-            pass
     g._access_claims_loaded = True
     g.access_claims = claims
-    g.access_token_expired = expired
 
 
 def current_user() -> AccessClaims | None:
@@ -80,44 +67,9 @@ def has_permission(code: str) -> bool:
     return user is not None and code in user.perms
 
 
-def is_safe_next(target: str | None) -> bool:
-    """True if `target` is a safe local relative path (guards open redirects)."""
-    if not target or not target.startswith("/"):
-        return False
-    # Reject protocol-relative ("//host") and backslash tricks ("/\\host").
-    if target.startswith("//") or target.startswith("/\\"):
-        return False
-    parsed = urlparse(target)
-    return not parsed.scheme and not parsed.netloc
-
-
-def login_url(next_path: str | None = None) -> str:
-    """The login page, with `next` (url-encoded) when one is given."""
-    if not next_path:
-        return LOGIN_PATH
-    return f"{LOGIN_PATH}?{urlencode({'next': next_path})}"
-
-
-def _next_target() -> str:
-    """Where to come back to: the requested path for GET and HEAD. Any other
-    method comes back to `/`, because the redirect turns it into a GET,
-    which a POST-only URL would answer with a 405."""
-    if request.method not in ("GET", "HEAD"):
-        return "/"
-    next_url = request.full_path
-    if next_url.endswith("?"):
-        next_url = next_url[:-1]
-    return next_url
-
-
 def _refuse() -> Response:
     """The answer to a request without a valid access token."""
-    if is_api_request():
-        return http_error_response(401)
-    _load()
-    if g.access_token_expired:
-        return redirect(url_for("auth_api.refresh_continue", next=_next_target()))
-    return redirect(login_url(_next_target()))
+    return http_error_response(401)
 
 
 def authenticated(view: View) -> View:

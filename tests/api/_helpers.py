@@ -54,18 +54,21 @@ def permissions(client) -> set[str]:
     return set(resp.get_json()["permissions"])
 
 
-def set_access_token(client, user_id: int, username: str, perms: Iterable[str], now: datetime | None = None) -> str:
-    """Put an access token issued at `now` (default: now) on the client, the
-    way login does. A `now` more than 5 minutes ago gives an expired token."""
+def set_access_token(
+    client, user_id: int, username: str, perms: Iterable[str], now: datetime | None = None, path: str = "/api"
+) -> str:
+    """Put an access token issued at `now` (default: now) on the client, at
+    `path` (default: `/api`, the way login does). A `now` more than 5 minutes
+    ago gives an expired token."""
     token = issue_access_token(user_id, username, perms, now or utc_now())
-    client.set_cookie(ACCESS_COOKIE, token, path="/")
+    client.set_cookie(ACCESS_COOKIE, token, path=path)
     return token
 
 
 def expire_access_token(client) -> None:
     """Replace the client's access token with the same claims issued 6
     minutes ago, as if the user had waited past its 5-minute lifetime."""
-    cookie = client.get_cookie(ACCESS_COOKIE)
+    cookie = client.get_cookie(ACCESS_COOKIE, path="/api")
     assert cookie is not None
     claims = decode_access_token(cookie.value, utc_now())
     set_access_token(client, claims.user_id, claims.username, claims.perms, now=utc_now() - timedelta(minutes=6))

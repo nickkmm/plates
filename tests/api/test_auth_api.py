@@ -2,8 +2,9 @@
 `/api` plumbing (app/shared/api.py).
 
 The contract under test:
-- Login sets the httpOnly, SameSite=Lax `access_token` (path /, a JWT that
-  expires after 5 min in a 30-day cookie) and `refresh_token` (path
+- Login sets the httpOnly, SameSite=Lax `access_token` (path /api, a JWT that
+  expires after 5 min in a 30-day cookie; the one a browser may still hold at
+  path / from before phase 6 is expired) and `refresh_token` (path
   /api/auth, 30 days) cookies, Secure when
   COOKIE_SECURE is on; its three failures are byte-identical 401s with no cookie.
 - /me reads only the access token; refresh rotates the refresh token, detects
@@ -50,14 +51,40 @@ def _attributes(header: str) -> set[str]:
     return {part.strip() for part in header.split(";")[1:]}
 
 
+def _cookie_paths(resp) -> list[tuple[str, str, str]]:
+    """(name, path, value) of every raw Set-Cookie header, in order: a cookie
+    may be set twice, at two paths."""
+    paths = []
+    for header in resp.headers.getlist("Set-Cookie"):
+        path = next(attr for attr in _attributes(header) if attr.startswith("Path="))
+        paths.append((header.split("=", 1)[0], path.removeprefix("Path="), _cookie_value(header)))
+    return paths
+
+
+def _is_expired(header: str) -> bool:
+    return _cookie_value(header) == "" and "Max-Age=0" in _attributes(header)
+
+
+def _assert_access_at_api_and_legacy_expired(resp) -> None:
+    """One live access_token at /api, and the one at / expired."""
+    access = [header for header in resp.headers.getlist("Set-Cookie") if header.startswith("access_token=")]
+    assert len(access) == 2
+    by_path = {next(a for a in _attributes(h) if a.startswith("Path=")): h for h in access}
+    assert set(by_path) == {"Path=/api", "Path=/"}
+    live, legacy = by_path["Path=/api"], by_path["Path=/"]
+    assert _cookie_value(live)
+    assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000"} <= _attributes(live)
+    _assert_access_lifetime(live)
+    assert _is_expired(legacy)
+    assert {"HttpOnly", "SameSite=Lax"} <= _attributes(legacy)
+
+
 def _assert_cleared(resp) -> None:
-    cookies = _set_cookies(resp)
-    assert set(cookies) == {"access_token", "refresh_token"}
-    for header in cookies.values():
-        assert _cookie_value(header) == ""
-        assert "Max-Age=0" in _attributes(header)
-    assert "Path=/" in _attributes(cookies["access_token"])
-    assert "Path=/api/auth" in _attributes(cookies["refresh_token"])
+    assert sorted((name, path) for name, path, _ in _cookie_paths(resp)) == [
+        ("access_token", "/"), ("access_token", "/api"), ("refresh_token", "/api/auth"),
+    ]
+    for header in resp.headers.getlist("Set-Cookie"):
+        assert _is_expired(header)
 
 
 def _assert_access_lifetime(header: str) -> None:
@@ -94,7 +121,7 @@ class TestLogin:
         assert body["permissions"] == sorted(PERMISSION_CODES)
 
         cookies = _set_cookies(resp)
-        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/"} <= _attributes(cookies["access_token"])
+        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api"} <= _attributes(cookies["access_token"])
         _assert_access_lifetime(cookies["access_token"])
         assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api/auth"} <= _attributes(
             cookies["refresh_token"]
@@ -107,6 +134,11 @@ class TestLogin:
             "user": {"id": admin.id, "username": TEST_USERNAME},
             "permissions": sorted(PERMISSION_CODES),
         }
+
+    def test_login_sets_the_access_cookie_at_api_and_expires_the_one_at_root(self, client, clean_db):
+        resp = api_login(client, TEST_USERNAME, TEST_PASSWORD)
+        assert resp.status_code == 200
+        _assert_access_at_api_and_legacy_expired(resp)
 
     def test_login_strips_the_username(self, client, clean_db):
         assert api_login(client, f"  {TEST_USERNAME}  ", TEST_PASSWORD).status_code == 200
@@ -209,7 +241,7 @@ class TestRefresh:
         assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api/auth"} <= _attributes(
             cookies["refresh_token"]
         )
-        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/"} <= _attributes(cookies["access_token"])
+        assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api"} <= _attributes(cookies["access_token"])
         _assert_access_lifetime(cookies["access_token"])
 
         client.set_cookie("refresh_token", old_refresh, path="/api/auth")
@@ -219,6 +251,12 @@ class TestRefresh:
 
         client.set_cookie("refresh_token", new_refresh, path="/api/auth")
         _assert_error(_refresh(client), 401, "not_authenticated")
+
+    def test_sets_the_access_cookie_at_api_and_expires_the_one_at_root(self, client, clean_db):
+        api_login(client, TEST_USERNAME, TEST_PASSWORD)
+        resp = _refresh(client)
+        assert resp.status_code == 200
+        _assert_access_at_api_and_legacy_expired(resp)
 
     def test_without_a_cookie_is_401(self, client):
         resp = _refresh(client)

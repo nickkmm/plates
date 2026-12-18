@@ -23,10 +23,6 @@ PUBLIC_RULES = {
     "/api/auth/login",
     "/api/auth/refresh",
     "/api/auth/logout",
-    # The GET step of the token login (app/auth/api.py) that refreshes and comes
-    # back to a page; without a refresh cookie it only clears the cookies and
-    # redirects to /login. The cookie-path task removes it.
-    "/api/auth/refresh/continue",
 }
 REFUSED = (302, 401, 403)
 
