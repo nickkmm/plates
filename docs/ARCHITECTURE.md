@@ -192,7 +192,8 @@ even while it stays on `local`, or `web` doesn't start.
    then run `docker compose exec -T web python -m app.copy_uploads_to_bucket`
    again. It should exit 0 with `copied: 0`.
 7. Keep the `plates_uploads` volume until the owner confirms. Removing it is
-   manual and not part of this runbook.
+   manual and not part of this runbook. Until then the nightly backup still
+   archives it next to the bucket (see [`BACKUPS.md`](BACKUPS.md)).
 
 **Rollback:** set `STORAGE_BACKEND=local` in `ENV_FILE_B64` and redeploy.
 Files uploaded while on `s3` exist only in the bucket, so they are missing

@@ -321,9 +321,11 @@ different set of files.
   publishing images) on the `internal` network only (never exposed to the
   internet), with its data in a Docker volume. Production switches to it by
   the runbook in `docs/ARCHITECTURE.md`.
-- `scripts/backup_plates.sh` and `docs/BACKUPS.md` are updated for the new
-  location, and the backup copies the bucket **off the VPS**: with MinIO on
-  the same machine, a lost VPS would otherwise lose the files too.
+- **Done:** `scripts/backup_plates.sh` archives the bucket nightly (rclone
+  on the internal network) and copies each run's archives **off the VPS**
+  with rclone to the remote in `/etc/plates-backup.env`: with the bucket on
+  the same machine, a lost VPS would otherwise lose the files too. Backup,
+  restore and the off-site setup are in `docs/BACKUPS.md`.
 
 ### Phase 6: cleanup
 
