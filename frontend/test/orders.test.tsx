@@ -93,7 +93,7 @@ describe("orders screen", () => {
     expect(screen.getAllByRole("button", { name: "Limpiar filtros" })).toHaveLength(2);
   });
 
-  it("opens the read-only panel from a row, with Editar pedido as the only action", async () => {
+  it("opens the read-only panel from a row, with no actions for records.view alone", async () => {
     mockApi();
     renderScreen();
     fireEvent.click(await screen.findByRole("cell", { name: "4127" }));
@@ -114,7 +114,10 @@ describe("orders screen", () => {
     expect(within(dialog).queryByRole("link", { name: "Declaración 12" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("link", { name: "Ver en Producción" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: "Editar pedido" })).toHaveAttribute("href", "/records/42/edit");
+    for (const name of ["Editar", "Entregar", "Eliminar pedido"]) {
+      expect(within(dialog).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(within(dialog).queryByRole("link", { name: /Editar/ })).not.toBeInTheDocument();
   });
 
   it("links the declaration and production with their permissions", async () => {
@@ -139,6 +142,6 @@ describe("orders screen", () => {
     renderScreen("?order=999");
     const dialog = await screen.findByRole("dialog", { name: "Pedido" });
     expect(await within(dialog).findByText("No encontramos este pedido")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("link", { name: "Editar pedido" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
   });
 });

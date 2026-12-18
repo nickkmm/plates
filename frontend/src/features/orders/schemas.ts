@@ -48,7 +48,7 @@ export const duplicatePlatesSchema = z.object({
   plates: z.array(z.object({ plate_number: z.string(), orders: z.array(existingOrderSchema) })).min(1),
 });
 
-/** The order's read-only panel on the /orders screen. */
+/** The order's panel on the /orders screen. */
 export function orderHref(id: number): string {
   return `/orders?order=${id}`;
 }
