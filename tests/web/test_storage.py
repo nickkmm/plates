@@ -143,6 +143,18 @@ def test_get_storage_s3_names_missing_settings(monkeypatch):
     assert "S3_ENDPOINT_URL" not in message and "test-access" not in message
 
 
+def test_s3_storage_from_env_names_missing_settings(monkeypatch):
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    for name, value in S3_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("S3_REGION")
+    monkeypatch.setenv("S3_ENDPOINT_URL", "")
+    with pytest.raises(RuntimeError) as excinfo:
+        storage.s3_storage_from_env()
+    message = str(excinfo.value)
+    assert "S3_REGION" in message and "S3_ENDPOINT_URL" in message and "S3_BUCKET" not in message
+
+
 def test_get_storage_unknown_backend(monkeypatch):
     monkeypatch.setenv("STORAGE_BACKEND", "ftp")
     with pytest.raises(RuntimeError):

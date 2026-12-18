@@ -118,6 +118,12 @@ def get_storage() -> Storage:
         return LocalStorage(local_root())
     if backend != "s3":
         raise RuntimeError(f"STORAGE_BACKEND must be 'local' or 's3', not {backend!r}.")
+    return s3_storage_from_env()
+
+
+def s3_storage_from_env() -> S3Storage:
+    """The bucket of the five S3_* settings, whatever STORAGE_BACKEND says.
+    RuntimeError naming the missing ones."""
     values = [(os.environ.get(name) or "").strip() for name in _S3_SETTINGS]
     missing = [name for name, value in zip(_S3_SETTINGS, values, strict=True) if not value]
     if missing:
