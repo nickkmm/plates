@@ -8,7 +8,7 @@ const LINK =
 
 // The order side of the declaration: Crear pedido once it is ready, what is
 // missing while it waits for the notarized copy, and the order that
-// attended it. Crear pedido is Flask's, so it loads the page.
+// attended it. Crear pedido opens the point of sale filled from the declaration.
 export function OrderBlock({ declaration }: { declaration: Declaration }) {
   const order = declaration.attended_order;
   if (order) {
@@ -30,9 +30,9 @@ export function OrderBlock({ declaration }: { declaration: Declaration }) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success bg-success-tint p-4">
         <p className="text-sm text-foreground">Declaración aprobada. Falta registrar el pedido de las placas declaradas.</p>
-        <a href={`/ingest?declaration_id=${declaration.id}`} className={buttonVariants({ variant: "primary" })}>
+        <Link href={`/orders/new?declaration_id=${declaration.id}`} className={buttonVariants({ variant: "primary" })}>
           Crear pedido
-        </a>
+        </Link>
       </div>
     );
   }

@@ -123,7 +123,7 @@ test("/ stays on Inicio, the active entry, and links a user with no block to the
   await signIn(page, ["orders.capture"]);
   await page.goto("/");
 
-  await expect(page.getByRole("link", { name: "Ir a Punto de venta" })).toHaveAttribute("href", "/ingest");
+  await expect(page.getByRole("link", { name: "Ir a Punto de venta" })).toHaveAttribute("href", "/orders/new");
   await expect(sidebar(page).getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveURL(/\/$/);
 });

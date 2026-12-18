@@ -153,8 +153,8 @@ describe("Inicio", () => {
 
     await head();
     const link = screen.getByRole("link", { name: "Ir a Punto de venta" });
-    expect(link).toHaveAttribute("href", "/ingest");
-    expect(link).not.toHaveAttribute("data-router");
+    expect(link).toHaveAttribute("href", "/orders/new");
+    expect(link).toHaveAttribute("data-router");
     expect(requests).toEqual([]);
   });
 

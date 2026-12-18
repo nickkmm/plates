@@ -41,7 +41,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: "sales",
     label: "Ventas",
     items: [
-      { id: "ingest", label: "Punto de venta", href: "/ingest", permission: "orders.capture", icon: ShoppingCartIcon, legacy: true },
+      { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon, legacy: false },
       { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon, legacy: false },
       { id: "review", label: "Revisión", href: "/review", permission: "duplicates.review", icon: CopyCheckIcon, legacy: true },
       { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: false },
@@ -77,7 +77,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 // order, linked from Inicio when it has no block for them. It mirrors NAV_ITEMS
 // in app/web/navigation.py (landing_url()); keep both equal.
 export const LANDING_ORDER: readonly string[] = [
-  "ingest",
+  "pos",
   "cash-summary",
   "declarations",
   "production",
@@ -112,6 +112,15 @@ export function landingItem(permissions: ReadonlySet<string>): NavItem | null {
 export function isActiveHref(href: string, pathname: string | null): boolean {
   if (!pathname) return false;
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * The href of the one entry that is active on the pathname: the longest that
+ * matches, so /orders/new lights up Punto de venta and not Pedidos (/orders).
+ */
+export function activeHref(pathname: string | null): string | null {
+  const matching = [HOME_ITEM, ...NAV_ITEMS].filter((entry) => isActiveHref(entry.href, pathname));
+  return matching.reduce<string | null>((longest, entry) => (entry.href.length > (longest?.length ?? -1) ? entry.href : longest), null);
 }
 
 /**

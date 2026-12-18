@@ -242,7 +242,7 @@ describe("the detail", () => {
     );
     mockApi();
     renderScreen("?stage=all&declaration=3");
-    expect(await screen.findByRole("link", { name: "Crear pedido" })).toHaveAttribute("href", "/ingest?declaration_id=3");
+    expect(await screen.findByRole("link", { name: "Crear pedido" })).toHaveAttribute("href", "/orders/new?declaration_id=3");
     fireEvent.click(screen.getByText("DECLARANTE 4"));
     expect(await screen.findByRole("link", { name: "8123" })).toHaveAttribute("href", "/orders?order=77");
     expect(screen.getAllByText(/En realización/).length).toBeGreaterThan(0);

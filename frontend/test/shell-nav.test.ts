@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
+import { activeHref, HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
 
 const ALL = new Set([
   "orders.capture",
@@ -33,7 +33,7 @@ describe("nav config", () => {
       [
         "Ventas",
         [
-          ["Punto de venta", "/ingest", "orders.capture", true],
+          ["Punto de venta", "/orders/new", "orders.capture", false],
           ["Pedidos", "/orders", "records.view", false],
           ["Revisión", "/review", "duplicates.review", true],
           ["Clientes", "/customers", "customers.manage", false],
@@ -60,7 +60,7 @@ describe("nav config", () => {
 
   it("orders the landing like NAV_ITEMS in app/web/navigation.py", () => {
     expect(LANDING_ORDER).toEqual([
-      "ingest",
+      "pos",
       "cash-summary",
       "declarations",
       "production",
@@ -117,9 +117,21 @@ describe("isLegacyHref", () => {
   );
 });
 
+describe("activeHref", () => {
+  it.each([
+    ["/orders/new", "/orders/new"],
+    ["/orders", "/orders"],
+    ["/", "/"],
+    ["/production", "/production"],
+    ["/desconocida", null],
+  ])("on %s is %s, the only active entry", (pathname, href) => {
+    expect(activeHref(pathname)).toBe(href);
+  });
+});
+
 describe("landingItem", () => {
   it("follows the NAV_ITEMS order", () => {
-    expect(landingItem(ALL)?.href).toBe("/ingest");
+    expect(landingItem(ALL)?.href).toBe("/orders/new");
     expect(landingItem(PRODUCTION_ROLE)?.href).toBe("/production");
     expect(landingItem(new Set(["records.view"]))?.href).toBe("/orders");
     expect(landingItem(new Set(["cash_summary.view", "declarations.review"]))?.href).toBe("/cash-summary");

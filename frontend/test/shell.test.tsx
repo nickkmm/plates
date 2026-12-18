@@ -98,7 +98,7 @@ describe("app shell", () => {
   });
 
   it("opens the palette with Ctrl+K and goes to an entry with a full page load", async () => {
-    mockApi(["production.view", "orders.capture"]);
+    mockApi(["production.view", "orders.capture", "duplicates.review"]);
     renderShell();
     await screen.findByRole("navigation", { name: "Principal" });
 
@@ -108,10 +108,10 @@ describe("app shell", () => {
     expect(within(dialog).getByRole("option", { name: "Nuevo pedido" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Cuadre de hoy" })).not.toBeInTheDocument();
 
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "punto de" } });
-    fireEvent.click(within(dialog).getByRole("option", { name: "Punto de venta" }));
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "revis" } });
+    fireEvent.click(within(dialog).getByRole("option", { name: "Revisión" }));
 
-    expect(assign).toHaveBeenCalledWith("/ingest");
+    expect(assign).toHaveBeenCalledWith("/review");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -260,6 +260,21 @@ describe("registerCommands", () => {
     expect(within(dialog).getByRole("option", { name: "Inventario" })).toBeInTheDocument();
     expect(within(dialog).queryByText("Placas")).not.toBeInTheDocument();
     unregister();
+  });
+});
+
+describe("Punto de venta in the navigation", () => {
+  it.each([
+    ["/orders/new", "Punto de venta"],
+    ["/orders", "Pedidos"],
+  ])("on %s only %s is active", async (pathname, label) => {
+    mockApi(["orders.capture", "records.view"]);
+    route.pathname = pathname;
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const active = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(active.map((link) => link.textContent)).toEqual([label]);
+    expect(within(nav).getByRole("link", { name: "Punto de venta" })).toHaveAttribute("href", "/orders/new");
   });
 });
 

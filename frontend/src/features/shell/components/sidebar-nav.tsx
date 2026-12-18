@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { NavLink } from "@/features/shell/components/nav-link";
-import { HOME_ITEM, isActiveHref, type NavGroup } from "@/features/shell/nav";
+import { activeHref, HOME_ITEM, type NavGroup } from "@/features/shell/nav";
 
 type SidebarNavProps = {
   groups: readonly NavGroup[];
@@ -17,12 +17,13 @@ type SidebarNavProps = {
 // component. Collapsed, the headings stay for screen readers and a rule
 // separates the groups.
 export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id, counts }: SidebarNavProps) {
+  const active = activeHref(pathname);
   return (
     <nav id={id} aria-label="Principal" className="flex flex-col gap-4">
       {groups.length > 0 && (
         <NavLink
           item={HOME_ITEM}
-          active={isActiveHref(HOME_ITEM.href, pathname)}
+          active={active === HOME_ITEM.href}
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
@@ -37,7 +38,7 @@ export function SidebarNav({ groups, pathname, collapsed = false, onNavigate, id
               <li key={item.id}>
                 <NavLink
                   item={item}
-                  active={isActiveHref(item.href, pathname)}
+                  active={active === item.href}
                   collapsed={collapsed}
                   onNavigate={onNavigate}
                   count={counts?.[item.id]}

@@ -6,5 +6,5 @@ export { StatusMessage } from "@/features/shell/components/status-message";
 export { registerCommands } from "@/features/shell/commands";
 export type { Command, CommandSource } from "@/features/shell/commands";
 export { CommandPaletteProvider, useCommandPalette } from "@/features/shell/context/command-palette-context";
-export { HOME_ITEM, LANDING_ORDER, NAV_GROUPS, isLegacyHref, landingItem, visibleNavGroups } from "@/features/shell/nav";
+export { activeHref, HOME_ITEM, LANDING_ORDER, NAV_GROUPS, isLegacyHref, landingItem, visibleNavGroups } from "@/features/shell/nav";
 export type { NavEntry, NavGroup, NavItem } from "@/features/shell/nav";

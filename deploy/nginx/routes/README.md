@@ -61,6 +61,11 @@ folder is where that switch lives.
   digits only). Everything else under `/records/` (the edit page
   `/records/<id>/edit`, its save, `/records/delete` and
   `/records/search-pdf`) stays on Flask.
+- `pos.conf`: it sends exactly `/orders/new` (the point of sale) to Next and
+  answers the old capture page `/ingest` with a 301 to `/orders/new` (the
+  query string kept, so `?declaration_id=<id>` still opens the prefilled
+  form) and its upload page `/ingest/pdf` with a 301 to `/orders/new`.
+  Flask no longer serves either path.
 - `roles.conf`: it sends exactly `/users/roles` to Next and answers the old
   Spanish URLs with a 301: `/usuarios/roles` to `/users/roles`,
   `/usuarios/roles/nuevo` to `/users/roles?role=new` and
