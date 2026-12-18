@@ -20,8 +20,8 @@ Next.js `/production` screen (see [`PRODUCTION.md`](PRODUCTION.md)). The cash
 summary has no Flask route either: it is the Next.js `/cash-summary` screen
 over `/api/cash-summary` (`app/cash_summary/api.py`), and nginx answers the
 old `/cuadre` and `/cuadre/pdf` with a 301
-(`deploy/nginx/routes/cash-summary.conf`). The point of sale is the Next.js
-`/orders/new` screen (`deploy/nginx/routes/pos.conf`, which answers the old
+(`deploy/nginx/nginx.conf`). The point of sale is the Next.js
+`/orders/new` screen (`deploy/nginx/nginx.conf`, which answers the old
 `/ingest` and `/ingest/pdf` with a 301). The orders domain, `app/orders/`,
 has no HTML route either: the `/orders` list is the Next.js screen, whose
 panel edits and deletes an order through `PUT`/`DELETE /api/orders/{order_id}`
@@ -29,7 +29,7 @@ and whose *Buscar por archivo* panel looks a pedido's plates up through
 `POST /api/plate-lookups`; nginx answers the old `/records`, `/records/<id>`
 and `/records/<id>/edit` with a 301 to `/orders` or `/orders?order=<id>`, and
 `/records/search-pdf` with a 301 to `/orders?lookup=1`
-(`deploy/nginx/routes/orders.conf`). The domain holds the ingestion pipeline
+(`deploy/nginx/nginx.conf`). The domain holds the ingestion pipeline
 (`app/orders/service.py`), the pedido parsers and the orders and plates SQL
 (`app/orders/repository/`). The public form's JSON API lives in the
 declarations domain, `app/declarations/` (`public_api.py`, `submission.py`
@@ -43,22 +43,21 @@ also holds the submission and review rules (`service.py`), the PDF
 
 | Method | Path | Blueprint | What it does | Calls from `core` | Template | Auth |
 |---|---|---|---|---|---|---|
-| GET | `/` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/shell.conf`): the home dashboard, *Inicio* (`frontend/src/features/dashboard/`, fed by `GET /api/dashboard`), or "Sin permisos" for a user who can open no screen. Not a Flask route: Flask alone answers the JSON 404 | — | — | the screen asks for a signed-in user |
+| GET | `/` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`): the home dashboard, *Inicio* (`frontend/src/features/dashboard/`, fed by `GET /api/dashboard`), or "Sin permisos" for a user who can open no screen. Not a Flask route: Flask alone answers the JSON 404 | — | — | the screen asks for a signed-in user |
 | GET | `/healthz` | `app/main.py` | Liveness probe | — | — | open |
-| GET | `/login` | — (Next.js) | Not a Flask route: the Next.js login screen, sent to `plates-front` by `deploy/nginx/routes/login.conf` (see "Login" below). Flask alone answers 404 | — | — | open |
+| GET | `/login` | — (Next.js) | Not a Flask route: the Next.js login screen, sent to `plates-front` by `deploy/nginx/nginx.conf` (see "Login" below). Flask alone answers 404 | — | — | open |
 | POST | `/api/auth/login` | `app/auth/api.py` | JSON login: sets the `access_token` and `refresh_token` cookies (see "JSON API (`/api`)") | `login.sign_in`, `login.set_token_cookies` | (JSON) | open |
 | POST | `/api/auth/refresh` | `app/auth/api.py` | Rotates the refresh token and reissues both cookies with the user's current permissions | `refresh_tokens.rotate`, `repository.get_user_by_id` | (JSON) | open (refresh cookie) |
 | POST | `/api/auth/logout` | `app/auth/api.py` | Revokes the refresh token and clears both cookies; 204 | `refresh_tokens.revoke` | — | open |
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
-| GET | `/api/auth/refresh/continue` | `app/auth/api.py` | Kept until the cookie-path task of phase 6 ([`MIGRATION_PLAN.md`](MIGRATION_PLAN.md)): the landing of a non-`/api` request whose access token expired. Rotates the tokens and redirects to the safe `next` (or `/`); without a refresh cookie, or when the refresh fails, clears both cookies and redirects to `/login` | `login.refresh` | (redirect) | open (refresh cookie) |
-| GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/pos.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
-| GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/duplicates.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
-| GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
-| GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
-| GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
-| GET | `/users` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/users.conf`, which also answers the old Spanish URLs with a 301: the list to `/users`, the new-user form to `/users?user=new` and a user's page to `/users?user=<id>`): the users screen (`frontend/src/features/users/`, see `docs/FRONTEND.md`, "Users (`/users`)"), which reads and edits through `/api/users` and `/api/roles`. Flask has no route for it, nor for the old user pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
-| GET | `/users/roles` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/roles.conf`, which also answers the old Spanish URLs with a 301: the list to `/users/roles`, the new-role form to `/users/roles?role=new` and a role's page to `/users/roles?role=<name>`): the "Roles y permisos" screen (`frontend/src/features/roles/`, see `docs/FRONTEND.md`, "Roles (`/users/roles`)"), which reads and writes through `/api/roles` and `/api/permissions`. Flask has no route for it, nor for the old role pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
-| GET | `/declarations` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/declarations.conf`, which also answers the old Spanish URLs, the list and `/<id>`, with a 301 to `/declarations` and `/declarations?declaration=<id>`): the declarations review (`frontend/src/features/declarations/`, see `docs/FRONTEND.md`, "Declarations (`/declarations`)"), which reads, approves, rejects and marks as notarized through `/api/declarations`. Flask has no route for it (404 on Flask alone), nor for the old file downloads, which `/api/declarations/{id}/...` replaces | — | — | the screen asks for `declarations.review`; the API enforces it |
+| GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
+| GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
+| GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
+| GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
+| GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
+| GET | `/users` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs with a 301: the list to `/users`, the new-user form to `/users?user=new` and a user's page to `/users?user=<id>`): the users screen (`frontend/src/features/users/`, see `docs/FRONTEND.md`, "Users (`/users`)"), which reads and edits through `/api/users` and `/api/roles`. Flask has no route for it, nor for the old user pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
+| GET | `/users/roles` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs with a 301: the list to `/users/roles`, the new-role form to `/users/roles?role=new` and a role's page to `/users/roles?role=<name>`): the "Roles y permisos" screen (`frontend/src/features/roles/`, see `docs/FRONTEND.md`, "Roles (`/users/roles`)"), which reads and writes through `/api/roles` and `/api/permissions`. Flask has no route for it, nor for the old role pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
+| GET | `/declarations` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs, the list and `/<id>`, with a 301 to `/declarations` and `/declarations?declaration=<id>`): the declarations review (`frontend/src/features/declarations/`, see `docs/FRONTEND.md`, "Declarations (`/declarations`)"), which reads, approves, rejects and marks as notarized through `/api/declarations`. Flask has no route for it (404 on Flask alone), nor for the old file downloads, which `/api/declarations/{id}/...` replaces | — | — | the screen asks for `declarations.review`; the API enforces it |
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
@@ -104,15 +103,11 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     permissions don't hold the code → 403. Each route asks for a single code,
     and **no route that writes accepts `records.view`**. The wrapper exposes
     its codes as `required_permissions`.
-  - Without a valid token: an `/api` request gets the JSON 401; a genuine
-    but **expired** token redirects (302) to
-    `/api/auth/refresh/continue?next=<path>`, which rotates the tokens and
-    comes back; anything else (no cookie, a forged or malformed token)
-    redirects to `/login?next=<path>`. Every Flask route but `/healthz` is
-    under `/api` now, so only the JSON 401 is reached; the cookie-path task
-    of phase 6 removes the two redirects. `next` is the requested path for
-    GET and HEAD and `/` for any other method, because the redirect turns
-    into a GET and a POST-only URL would answer 405.
+  - Without a valid token (no cookie, a forged, malformed or **expired**
+    token) every request gets the JSON 401 `not_authenticated`, never a
+    redirect. The Next.js client refreshes on that 401 and retries, or sends
+    the user to `/login?next=<path>` (`frontend/README.md`, "Token
+    refresh").
   - `@authenticated` does the same checks without asking for a permission; only
     `/api/dashboard` uses it.
   - `has_permission(code)` returns `True` only if the token's permissions
@@ -124,18 +119,16 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     the user's refresh tokens, so that refresh sends them to `/login`.
   - Arriving from an external link (for example WhatsApp) keeps a
     signed-in user signed in: the token cookies are `SameSite=Lax`, so the
-    browser sends them on a top-level GET navigation from another site (an
-    expired access token goes through `/api/auth/refresh/continue` as
-    usual). It never sends them on a cross-site POST, `fetch` or iframe.
+    browser sends them on a top-level GET navigation from another site, and
+    the Next.js page's own API calls refresh an expired access token as
+    usual. It never sends them on a cross-site POST, `fetch` or iframe.
 - **Login** — `/login` is not a Flask route: it is the Next.js screen
   (`frontend/src/app/(auth)/login/`, `frontend/src/features/auth/`) that
-  `plates-proxy` routes to `plates-front` (`deploy/nginx/routes/login.conf`;
-  `/` is routed to Next too, by `shell.conf`).
+  `plates-proxy` routes to `plates-front`, like every path but `/api/` and
+  `/healthz` (`deploy/nginx/nginx.conf`).
   It signs in through `POST /api/auth/login`, then makes a full navigation
   to the safe `next` or to `/`, the home dashboard (*Inicio*); a user already signed in (`/api/auth/me`) is sent there
-  at once. Flask alone answers 404 to `/login`. The redirects to it are the
-  plain path `/login?next=...` built by `login_url()` in
-  `app/shared/auth.py`. `app/auth/login.py` holds the sign-in code of the
+  at once. Flask alone answers 404 to `/login`. `app/auth/login.py` holds the sign-in code of the
   JSON `/api/auth/*`: `authenticate`
   queries `users` (via `app/auth/repository/users.py`) on every login;
   `sign_in` also computes the effective permissions and issues a refresh
@@ -200,8 +193,7 @@ The JSON API lives under `/api`. Its shared plumbing is `app/shared/api.py`
 `auth_api` blueprint in `app/auth/api.py`, a flask-openapi3 `APIBlueprint`
 registered with `app.register_api`, with their Pydantic models in
 `app/auth/schemas.py`. The four JSON endpoints are in the OpenAPI contract
-(see "API"); `/api/auth/refresh/continue` is registered with
-`doc_ui=False` and stays out of it. It uses the JWT access tokens of
+(see "API"). It uses the JWT access tokens of
 `app/shared/tokens.py` and the refresh tokens of `app/auth/refresh_tokens.py`
 (see [`MIGRATION_PLAN.md`](MIGRATION_PLAN.md), "Decisions"). There is no
 Flask session: the Next.js `/login` screen sets the cookies through this
@@ -216,7 +208,6 @@ permissions"). The customers endpoints
 | POST | `/api/auth/refresh` | — (reads the `refresh_token` cookie) | **200** with the login body, built from the user's **current** roles and permissions, and both cookies reissued (the refresh token is rotated); **401** `not_authenticated` and both cookies cleared for a missing cookie, an unknown, expired or reused token (reuse revokes the whole family) or a user who no longer exists or is inactive (all their refresh tokens are revoked) |
 | POST | `/api/auth/logout` | — | **204**, empty body: revokes the `refresh_token` cookie's token if there is one (an unknown one is a no-op) and clears both cookies. Needs no access token |
 | GET | `/api/auth/me` | — (reads the `access_token` cookie) | **200** `{"user": {"id", "username"}, "permissions": [...]}` from the token's claims, with no database read (so no roles: the token carries none); **401** `not_authenticated` for a missing, invalid or expired token |
-| GET | `/api/auth/refresh/continue?next=<path>` | — (reads the `refresh_token` cookie) | Kept until the cookie-path task. **302** to `next` (or to `/` when `next` fails `is_safe_next`) with both cookies reissued; without a refresh cookie, or when the refresh fails, **302** to `/login?next=<next>` (the `next` only when it is safe) with both cookies cleared. Never redirects off-site |
 
 Every `/api/auth` response carries `Cache-Control: no-store`.
 
@@ -225,7 +216,7 @@ right away with the same name, path and attributes):
 
 | Cookie | Value | Attributes |
 |---|---|---|
-| `access_token` | the JWT (`issue_access_token`, claims `sub`, `username`, `perms`, `iat`, `exp`); the JWT itself expires after `ACCESS_TOKEN_LIFETIME` (5 minutes, its `exp`) | `HttpOnly`, `SameSite=Lax`, `Max-Age=2592000` (`REFRESH_TOKEN_LIFETIME`, so a page still receives an expired token and can tell a refresh may work), `Path=/` |
+| `access_token` | the JWT (`issue_access_token`, claims `sub`, `username`, `perms`, `iat`, `exp`); the JWT itself expires after `ACCESS_TOKEN_LIFETIME` (5 minutes, its `exp`) | `HttpOnly`, `SameSite=Lax`, `Max-Age=2592000` (`REFRESH_TOKEN_LIFETIME`), `Path=/api`: sent only to the API, never to a page. Every set and clear also expires an `access_token` at `Path=/`, the path before phase 6, so a browser drops the old one at its next login, refresh or logout |
 | `refresh_token` | the raw opaque refresh token (only its hash is stored) | `HttpOnly`, `SameSite=Lax`, `Max-Age=2592000` (`REFRESH_TOKEN_LIFETIME`), `Path=/api/auth` (logout must receive it to revoke it) |
 
 Both carry `Secure` when `COOKIE_SECURE` is on (`app/main.py` reads it once
@@ -258,10 +249,7 @@ error answers too.
 XMLHttpRequest` answers **403** `missing_requested_with` before the view
 runs. A cross-site form can't set that header, so together with
 `SameSite=Lax` (no cookie on a cross-site POST) it is the API's CSRF defence
-(see "CSRF protection"). GET is not checked. With `Lax`, a cross-site link
-does carry the cookies to the GET `/api/auth/refresh/continue`, which only
-rotates the tokens and redirects on-site, the accepted cost of staying signed
-in from external links.
+(see "CSRF protection"). GET is not checked.
 
 **Revocation.** In the users API (`app/auth/users_api.py`, behind `/users`), changing a
 user's set of roles, deactivating them or resetting their password revokes
@@ -283,8 +271,8 @@ Tests: `tests/api/`.
 `app` (`app/main.py`) is a flask-openapi3 `OpenAPI` app titled "plates
 API". Every JSON endpoint lives on an `APIBlueprint`, so its path, Pydantic
 models and responses end up in the contract `openapi.json` at the repo root.
-`/healthz` and `/api/auth/refresh/continue` are registered with
-`doc_ui=False`, so neither they nor `/static` are in the contract. flask-openapi3's default `422` validation response is removed
+`/healthz` is registered with `doc_ui=False`, so neither it nor `/static`
+is in the contract. flask-openapi3's default `422` validation response is removed
 from the contract, since no view uses its request validation and the app
 never answers 422.
 
@@ -715,9 +703,7 @@ Only these routes respond without an access token: `/healthz`
 (plus `/static`), the public declaration form's JSON API
 (`/api/public/declaration-form` and `/api/public/declarations`), the JSON auth routes `/api/auth/login`,
 `/api/auth/refresh` and `/api/auth/logout` (`/api/auth/me` answers 401
-without an access token), and `/api/auth/refresh/continue` (without a
-refresh cookie it only clears the cookies and redirects to `/login`; the
-cookie-path task removes it). The allowlist test
+without an access token). The allowlist test
 `tests/api/test_public_routes.py` walks
 `app.url_map` and fails if any other route answers 200 to an
 anonymous request; adding a public route requires editing its list on purpose.

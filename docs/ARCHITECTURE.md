@@ -128,9 +128,9 @@ flowchart LR
         end
     end
     NGINX -->|"proxy_pass → alias plates_web"| PROXY
-    PROXY -->|"/api/, /healthz, everything else<br/>plates-web:8000"| WEB
-    PROXY -->|"/_next/, migrated screens<br/>plates-front:3000"| FRONT
-    FRONT -->|"API_INTERNAL_URL=http://web:8000"| WEB
+    PROXY -->|"/api/, /healthz<br/>plates-web:8000"| WEB
+    PROXY -->|"every page, /_next/<br/>plates-front:3000"| FRONT
+    FRONT -.->|"API_INTERNAL_URL=http://web:8000<br/>(set, unused: no server-side fetch)"| WEB
     WEB -->|"DB_HOST=plates-db-1<br/>DB_PORT=5432"| DB
     WEB -->|"S3_ENDPOINT_URL=http://plates-seaweedfs:8333"| STORE
 ```
@@ -203,11 +203,14 @@ from `local` until they are copied back by hand.
 nginx tag, config in `deploy/nginx/nginx.conf`) holds the `plates_web` alias
 on `edge`, so the informes nginx still proxies `placas.ingse.co` to
 `plates_web:8000` and needs no change. `web` stays on `edge` without an
-alias. The proxy sends `/api/`, `/healthz` and every other path to Flask
-(`plates-web`), and `/_next/` (Next's static assets) to `plates-front`. A
-screen moves to Next when a `deploy/nginx/routes/<screen>.conf` file with its
-`location` blocks is added (see `deploy/nginx/routes/README.md`). Today
-`login.conf` routes `/login` and `shell.conf` routes `/` to Next. The upstreams are
+alias. The proxy sends `/api/` and `/healthz` to Flask (`plates-web`) and
+every other path, `/_next/` included, to Next (`plates-front`). The old Flask
+page URLs (`/records`, `/ingest`, `/usuarios`, `/cuadre`, ...) answer a
+relative 301 to their Next screen from `location` blocks in `nginx.conf`
+itself. The `./deploy/nginx/routes` bind mount of the `proxy` service in
+`docker-compose.yml` (and of the nginx job in `.github/workflows/test.yml`)
+is left over from the per-screen route files and is removed by hand; until
+then Docker mounts an empty folder and nothing includes it. The upstreams are
 set in variables and resolved per request by Docker's DNS
 (`resolver 127.0.0.11`), so nginx starts even when an upstream is down and
 follows a recreated container's new IP. The proxy is on `edge`, so it reaches

@@ -66,7 +66,6 @@ frontend/src/
     api/
       schema.d.ts               generated types (never edited by hand)
       client.ts                 browser client: X-Requested-With, token refresh
-      server.ts                 server-only client (API_INTERNAL_URL + cookies)
       errors.ts                 ApiError and unwrap
       login-redirect.ts         redirect to /login with a safe next
     auth/                       session from /api/auth/me: SessionProvider,
@@ -140,6 +139,11 @@ everything the user reads on screen is Spanish.
     - If shared client state outgrows Context (many independent slices,
       frequent updates), the next step is a small store (`zustand`), decided
       per case.
+11. **User data is fetched client-side only.** The `access_token` cookie is
+    on `Path=/api`, so the browser never sends it with a page request: no
+    server component or route handler fetches user data. It goes through the
+    browser client (`src/lib/api/client.ts`) and TanStack Query, which
+    refresh an expired token on the 401.
 
 ### Shared list components
 
@@ -321,13 +325,11 @@ around every signed-in Next page.
   every 30 s; an entry asks for one with `countLabel` in `nav.ts`.
 - **One navigation config:** `src/features/shell/nav.ts` holds every entry
   (Spanish label, `href`, permission code, icon) and is read by the sidebar,
-  the palette and *Inicio*. An entry with `legacy: true` points at
-  today's Flask URL and is a plain `<a>` (a full page load); a screen task
-  sets its own entry's `legacy` to `false` and its new `href` when the
-  screen moves to Next, and nothing else in the shell changes. A link whose
-  `href` is data or belongs to another feature is an `AppLink`
-  (`@/features/shell`): a plain `<a>` or the Next router, by those same
-  `legacy` flags (`isLegacyHref`).
+  the palette and *Inicio*, and every entry opens through `next/link`. A
+  link whose `href` is data or belongs to another feature is an `AppLink`
+  (`@/features/shell`): the Next router for an href under a nav entry, and
+  a plain `<a>` (a full page load) for one under none, such as an `/api`
+  download (`isFullPageHref`).
 - **Landing:** every sign-in without `next` lands on `/`, which is *Inicio*
   (below), or "Sin permisos" for a user who can open no screen. The file also
   holds `LANDING_ORDER`, the one source of the landing order: the first
@@ -345,14 +347,14 @@ around every signed-in Next page.
   `registerCommands({ id, heading, permission?, getCommands(query) })` from
   its own `index.ts` (imported from `@/features/shell`), without editing
   the shell; `getCommands` returns, or resolves to, a list of
-  `{ id, label, href, legacy?, keywords? }`, the group shows under its
+  `{ id, label, href, keywords? }`, the group shows under its
   heading only to users with its permission, and the call returns the
   function that removes it. The first source is the orders one
   (`OrderCommandSource` in `features/orders`, mounted in `(app)/layout.tsx`
   so it works from every page; see "Orders (`/orders`)"). The palette's open state is
   `CommandPaletteProvider` in `src/app/providers.tsx`; its shortcut and
   dialog live in the shell, so `/login` has none.
-- **Routes:** `/` (`deploy/nginx/routes/shell.conf`) and any unknown URL
+- **Routes:** `/` and any unknown URL
   that reaches Next (`(app)/[...slug]`) render inside the shell, the latter
   as "Página no encontrada". The not-found, no-permission, error and loading
   states are full-content states of the shell's main area: a heading, one
@@ -736,7 +738,7 @@ the screen says "Sin permiso para esta pantalla".
   SAS") opens `/orders?order=<id>`.
 - **Redirects:** `/records`, `/records/<id>` and the old
   edit page `/records/<id>/edit` answer 301s to `/orders` and
-  `/orders?order=<id>` (`deploy/nginx/routes/orders.conf`, copied in
+  `/orders?order=<id>` (`deploy/nginx/nginx.conf`, copied in
   `next.config.ts` for `next dev`). The search by file is the *Buscar por
   archivo* panel, and the old Flask `/records/search-pdf` answers a 301 to
   `/orders?lookup=1`. No Flask route is left under `/records`.
@@ -924,7 +926,7 @@ endpoints"). nginx sends `/cash-summary` to Next and answers the old
 Used by customers on their phones, from the QR at the counter. The URL is
 `/declaracion`: `next.config.ts` rewrites it to the route `/declaration`
 (`src/app/(public)/declaration/`, `src/features/declarations/`) and nginx
-sends it to Next (`deploy/nginx/routes/public-declaration.conf`). It is
+sends it to Next (`deploy/nginx/nginx.conf`). It is
 outside the app shell, with no login, and `next.config.ts` sends
 `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: same-origin` on both paths.
@@ -1051,8 +1053,8 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
 - The e2e spec stubs the domain API with an in-memory store, so a save
   surviving a reload is tested without a backend; the redirect lives in
   `next.config.ts` for the same reason (it works under `next dev`).
-- Moving a screen also means: its `nav.ts` entry to `legacy: false` and an
-  nginx route file (no Flask route or Jinja is left to touch).
+- Moving a screen also meant: its `nav.ts` entry and an nginx route (today
+  the proxy sends every page to Next, so a new screen needs neither).
 
 ### Prices (`/prices`)
 
@@ -1060,7 +1062,7 @@ The second migrated domain screen, `src/app/(app)/prices/` and
 `src/features/pricing/`, for `pricing.manage` (a signed-in user without it
 gets "Sin permiso para esta pantalla"). It reads and edits through the
 pricing API (`docs/WEB.md`, "Pricing endpoints"). The old URL `/precios`
-answers a 301 to `/prices` in `deploy/nginx/routes/prices.conf`.
+answers a 301 to `/prices` in `deploy/nginx/nginx.conf`.
 
 - **List:** `DataTable` (List / Index pattern with no search, filters,
   sorting or pagination: the list is always the 7 plate types, in the API's
@@ -1101,8 +1103,8 @@ answers a 301 to `/prices` in `deploy/nginx/routes/prices.conf`.
 - Query helpers every feature needs live in `src/lib/api/`
   (`retryUnlessClientError` in `retry.ts`), since one feature may not import
   another's internals.
-- An old Spanish URL keeps working with a 301 in the screen's nginx route
-  file (`absolute_redirect off`, see `deploy/nginx/routes/README.md`).
+- An old Spanish URL keeps working with a 301 in `deploy/nginx/nginx.conf`
+  (`absolute_redirect off`, so the Location stays relative).
 
 ### Inventory (`/inventory`)
 
@@ -1165,7 +1167,7 @@ The fourth migrated domain screen, `src/app/(app)/users/` and
 `src/features/users/`, for `users.manage` (a signed-in user without it gets
 "Sin permiso para esta pantalla"). It reads and writes through the users API
 and the read-only roles list (`docs/WEB.md`, "Users endpoints" and "Roles
-endpoints"). The old URLs answer a 301 in `deploy/nginx/routes/users.conf`:
+endpoints"). The old URLs answer a 301 in `deploy/nginx/nginx.conf`:
 `/usuarios` to `/users`, `/usuarios/nuevo` to `/users?user=new` and
 `/usuarios/<id>` to `/users?user=<id>`. "Roles y permisos" is its own
 screen, `/users/roles` (below).
@@ -1242,7 +1244,7 @@ The fifth migrated domain screen, `src/app/(app)/users/roles/` and
 `src/features/roles/`, for `users.manage` (a signed-in user without it gets
 "Sin permiso para esta pantalla"). It reads and writes through the roles
 and permissions API (`docs/WEB.md`, "Roles endpoints"). The old URLs answer
-a 301 in `deploy/nginx/routes/roles.conf`: `/usuarios/roles` to
+a 301 in `deploy/nginx/nginx.conf`: `/usuarios/roles` to
 `/users/roles`, `/usuarios/roles/nuevo` to `/users/roles?role=new` and
 `/usuarios/roles/<name>` to `/users/roles?role=<name>`. It has no sidebar
 entry: it is reached from the "Roles y permisos" link on `/users`, and

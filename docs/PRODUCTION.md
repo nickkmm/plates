@@ -5,7 +5,7 @@ all the orders created by the point of sale and takes them through to
 delivery. The board is the Next.js screen `frontend/src/app/(app)/production`
 (see [`FRONTEND.md`](FRONTEND.md), "Production (`/production`)"), which
 moves orders through the JSON API `app/production/api.py`; the old URL
-`/produccion` answers a 301 to `/production` (`deploy/nginx/routes/production.conf`).
+`/produccion` answers a 301 to `/production` (`deploy/nginx/nginx.conf`).
 The business rules are in `app/production/service.py` (no Flask) and the data
 layer in `app/production/repository.py`. An order's detail is the order
 panel of the same screen, `/production?order=<order_id>`; the old Flask
