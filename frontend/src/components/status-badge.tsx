@@ -19,22 +19,27 @@ export function StatusBadge({
   tone,
   label,
   className,
+  wrap = false,
 }: {
   tone: StatusTone;
   label: string;
   className?: string;
+  // Lets a long label break over two lines instead of being cut, for a
+  // narrow cell that can't give the badge its full width.
+  wrap?: boolean;
 }) {
   return (
     <span
       data-tone={tone}
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+        "inline-flex max-w-full items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold",
+        wrap ? "rounded-md" : "rounded-full",
         TONE_CLASSES[tone],
         className,
       )}
     >
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-      <span className="truncate">{label}</span>
+      <span className={wrap ? "break-words whitespace-normal" : "truncate"}>{label}</span>
     </span>
   );
 }

@@ -43,8 +43,9 @@ export function PlateLookupRows({ item, onOpenOrder }: PlateLookupRowsProps) {
                 <span className="break-words text-muted-foreground">{order.customer}</span>
               </div>
             </TableCell>
-            <TableCell className="py-3 pr-4 align-top">
+            <TableCell className="py-3 pr-4 align-top whitespace-normal">
               <StatusBadge
+                wrap
                 tone={STATUS_TONES[order.production_status] ?? "neutral"}
                 label={PRODUCTION_STATUS_LABELS[order.production_status] ?? order.production_status}
               />
