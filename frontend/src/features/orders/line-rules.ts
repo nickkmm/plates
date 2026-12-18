@@ -31,13 +31,14 @@ const PLATE_FORMATS: Record<PlateType, { pattern: RegExp; description: string; e
   ORNAMENTAL: CAR,
 };
 
-/** The format shown in an empty plate field. */
-export function plateExample(plateType: PlateType): string {
-  return PLATE_FORMATS[plateType].example;
+/** The format shown in an empty plate field; none until the plate type is chosen. */
+export function plateExample(plateType: PlateType | ""): string {
+  return plateType ? PLATE_FORMATS[plateType].example : "";
 }
 
-/** validate_plate's message for a typed number, or null when it fits its type. */
-export function validatePlate(value: string, plateType: PlateType): string | null {
+/** validate_plate's message for a typed number, or null when it fits its type (or there is no type yet). */
+export function validatePlate(value: string, plateType: PlateType | ""): string | null {
+  if (!plateType) return null;
   const { pattern, description } = PLATE_FORMATS[plateType];
   return pattern.test(value) ? null : `La placa '${value}' no tiene el formato de ${plateType}: ${description}.`;
 }
@@ -64,9 +65,10 @@ export function isCharged(type: LineType): boolean {
   return type !== "anulada_orden" && type !== "placa_anulada";
 }
 
-// _CITY_SPECIFIC_TYPES: the other types are nationwide.
-export function isCitySpecific(plateType: PlateType): boolean {
-  return plateType === "CARRO PARTICULAR" || plateType === "CARRO PÚBLICO";
+// _CITY_SPECIFIC_TYPES: the other types are nationwide. A line with no type
+// yet gets no suggested city either.
+export function isCitySpecific(plateType: PlateType | ""): boolean {
+  return plateType === "" || plateType === "CARRO PARTICULAR" || plateType === "CARRO PÚBLICO";
 }
 
 /** A blank city of a nationwide type becomes an editable COLOMBIA. */

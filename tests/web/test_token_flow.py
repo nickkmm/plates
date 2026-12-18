@@ -212,7 +212,7 @@ class TestJinjaLogout:
 
 class TestNoDatabaseOnGuardedPages:
     def test_a_guarded_view_answers_with_the_database_down(self, client, monkeypatch):
-        """The access check reads only the cookie, and the /ingest/pdf view
+        """The access check reads only the cookie, and the /records/search-pdf view
         renders without a query, so the request succeeds with get_conn
         patched to raise."""
 
@@ -220,5 +220,5 @@ class TestNoDatabaseOnGuardedPages:
             raise AssertionError("no database read expected")
 
         monkeypatch.setattr(db, "get_conn", no_db)
-        set_access_token(client, 1, "someone", ["orders.capture"], now=utc_now() - timedelta(seconds=10))
-        assert client.get("/ingest/pdf").status_code == 200
+        set_access_token(client, 1, "someone", ["records.view"], now=utc_now() - timedelta(seconds=10))
+        assert client.get("/records/search-pdf").status_code == 200

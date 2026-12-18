@@ -25,9 +25,7 @@ from app.shared.normalize import normalize_requested_by
 class CustomerRecord:
     """One `customers` row -- returned by lookups. Consumed today by
     resolve_or_create_customer's own ON CONFLICT branch; get_customer/
-    get_customer_by_name exist for Fase 3's /ingest autocomplete ("si el
-    nombre tipeado matchea customers.name, se reutilizan automáticamente sus
-    datos") and record_save's customer_id re-resolution, per the plan."""
+    get_customer_by_name serve the order drafts (the stored customer a name belongs to) and record_save's customer_id re-resolution, per the plan."""
 
     id: int
     name: str
@@ -67,11 +65,8 @@ def get_customer_by_name(conn: psycopg.Connection[DictRow], name: str) -> Custom
 
 
 def list_customers(conn: psycopg.Connection[DictRow]) -> list[CustomerRecord]:
-    """Every customer, alphabetically -- embedded whole into /ingest (Fase 3)
-    so its JS can auto-fill the 'cliente' fieldset the instant a typed name
-    matches an existing customer, the same "embed the small lookup list"
-    pattern already used for distinct_requested_by/distinct_cities (this app
-    has no JSON/AJAX endpoints anywhere else)."""
+    """Every customer, alphabetically; app/customers/service.py filters them for
+    GET /api/customers."""
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
         cur.execute(f"SELECT {_SELECT_COLUMNS} FROM customers ORDER BY name")
         return cur.fetchall()
@@ -97,7 +92,7 @@ def resolve_or_create_customer(
     RETURNING id" idiom, which is safe under concurrent inserts -- a plain
     SELECT-then-INSERT would race.
 
-    The keyword attributes (Fase 3's /ingest "cliente" fieldset) are written
+    The keyword attributes (the point of sale's customer fields) are written
     on the INSERT branch for a genuinely brand-new customer, same as always.
     For an EXISTING customer, the ON CONFLICT branch fills in ONLY the
     attributes that are still NULL on that row (COALESCE(existing, new)) --

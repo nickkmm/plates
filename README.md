@@ -38,10 +38,10 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 - Notarization step: declarations for lost plates produce a printable PDF the
   customer has authenticated at a notary; staff mark it as received before
   the order can be created.
-- «Registrar» (`/ingest`): order capture, pre-filled from an approved
-  declaration («Crear pedido») or from an uploaded PDF or Excel order form
-  (`/ingest/pdf`), with customer, payment method, per-plate prices and
-  duplicate warnings.
+- «Punto de venta» (`/orders/new`, Next.js): order capture, pre-filled from an
+  approved declaration («Crear pedido») or from a dropped PDF or Excel order
+  form, with customer, payment method, per-plate prices and duplicate
+  warnings. The old `/ingest` URLs redirect to it.
 - «Cuadre de caja» (`/cash-summary`, Next.js): the cash summary of a date
   range by date and payment method, with PDF download. The old `/cuadre`
   URLs redirect to it.
@@ -85,7 +85,7 @@ flowchart TD
     B -->|"Approved, plates lost"| N["Falta autenticación"]
     B -->|"Approved, plates worn"| L["Lista para pedido"]
     N -->|"Notarized PDF received"| L
-    L -->|"Crear pedido in /ingest"| P["Por realizar"]
+    L -->|"Crear pedido at the point of sale"| P["Por realizar"]
     P --> I["En realización"]
     I --> F["Lista para entregar"]
     F -->|"Customer picks up"| E["Entregada"]
@@ -95,7 +95,7 @@ The app is a Flask application with one blueprint per domain, each in its
 domain package (`app/auth/`, `app/customers/`, `app/pricing/`,
 `app/inventory/`, `app/production/`, `app/cash_summary/`, `app/orders/` and
 `app/declarations/`), and Jinja templates. `app/orders/`
-holds the point of sale and records blueprints (`routes/`), the
+holds the records blueprint (`routes/`), the
 ingestion pipeline (`service.py`), the pedido parsers and the orders and
 plates SQL (`repository/`). `app/declarations/` holds the review's
 JSON API (`api.py`), the public form's JSON API (`public_api.py`, and its

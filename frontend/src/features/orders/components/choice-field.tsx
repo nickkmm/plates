@@ -17,19 +17,21 @@ type ChoiceFieldProps<Value extends string> = {
   /** Adds an option for no value; without it the field starts unchosen. */
   noneLabel?: string;
   error?: string;
+  /** A warning of a loaded draft, under the field; the error takes its place. */
+  notice?: string;
   required?: boolean;
   disabled?: boolean;
 };
 
 // A labeled select of a closed vocabulary, 44px tall.
 export function ChoiceField<Value extends string>({
-  id, label, options, labels, value, onChange, onBlur, noneLabel, error, required, disabled,
+  id, label, options, labels, value, onChange, onBlur, noneLabel, error, notice, required, disabled,
 }: ChoiceFieldProps<Value>) {
   const [open, setOpen] = useState(false);
   const shown = value || (noneLabel ? NONE : "");
 
   return (
-    <FormField id={id} label={label} error={error} required={required}>
+    <FormField id={id} label={label} error={error} notice={notice} required={required}>
       <Select
         open={open}
         onOpenChange={setOpen}
@@ -45,7 +47,7 @@ export function ChoiceField<Value extends string>({
           }}
           aria-required={required || undefined}
           aria-invalid={error ? true : undefined}
-          aria-describedby={describedByOf(id, error)}
+          aria-describedby={describedByOf(id, error, undefined, notice)}
           className="w-full min-w-0 data-[size=default]:h-11"
         >
           <SelectValue placeholder="Elegir" />

@@ -10,7 +10,7 @@
 > columns of `production_orders`/`plates` below. **The complete feature is
 > already in production** (Phases 1-5b, see
 > `ARCHITECTURE_AND_POS_PLAN.md` at the repo root for the full history):
-> `/ingest` captures all the POS fields, `/prices` manages
+> the point of sale (`/orders/new`) captures all the POS fields, `/prices` manages
 > `plate_type_prices`, `/cash-summary` aggregates the totals, and `app/auth/login.py`
 > queries `users` on every login. This document reflects that final state.
 >
@@ -285,10 +285,10 @@ first index outside a PK/UNIQUE — see quirks for both.
 | `order_number` | TEXT | NOT NULL | `TEXT`, not `INTEGER`, on purpose — there are real non-numeric numbers (e.g. `"NT 895"`). No `UNIQUE`. |
 | `order_date` | DATE | NOT NULL | Actual business date, distinct from `created_at`. |
 | `requested_by` | TEXT | NOT NULL | "Solicitado por" (requested by) — normalized in `app/shared/normalize.py`. Since Phase 1, a denormalized copy of `customers.name` — see quirks. |
-| `receipt_type` | TEXT | nullable | Expected value: `normalize.RECEIPT_TYPES` (`FACTURA`/`RECIBO`/`OTROS`); manual-entry field in `/ingest`, with no printed equivalent on the order PDF. Before Phase 1c, this column was called `comprobante_tipo`. |
+| `receipt_type` | TEXT | nullable | Expected value: `normalize.RECEIPT_TYPES` (`FACTURA`/`RECIBO`/`OTROS`); manual-entry field at the point of sale, with no printed equivalent on the order PDF. Before Phase 1c, this column was called `comprobante_tipo`. |
 | `receipt_number` | TEXT | nullable | Same — no vocabulary normalization, it is a free number/code. Before Phase 1c, `comprobante_numero`. |
 | `customer_id` | INTEGER | FK → `customers(id)`, nullable | Nullable because not every historical `requested_by` value resolves to a clean customer — see the backfill in `app/schema_migrate.py` and quirks. Before Phase 1c, `cliente_id`. |
-| `payment_method` | TEXT | nullable | Expected value: `normalize.PAYMENT_METHODS` (`EFECTIVO`/`TRANSFERENCIA`/`CRÉDITO`/`OTROS`). **Required in `/ingest`** since Phase 3 (it is the key that the cash summary, `/cash-summary`, groups by) — it stays `NULL` on every order from before that phase, hence the "SIN FORMA DE PAGO" (no payment method) bucket in the cash summary (see quirks). Before Phase 1c, `forma_pago`. |
+| `payment_method` | TEXT | nullable | Expected value: `normalize.PAYMENT_METHODS` (`EFECTIVO`/`TRANSFERENCIA`/`CRÉDITO`/`OTROS`). **Required at the point of sale** since Phase 3 (it is the key that the cash summary, `/cash-summary`, groups by) — it stays `NULL` on every order from before that phase, hence the "SIN FORMA DE PAGO" (no payment method) bucket in the cash summary (see quirks). Before Phase 1c, `forma_pago`. |
 | `tracking_number` | TEXT | nullable | Before Phase 1c, `guia_numero`. |
 | `client_order_number` | TEXT | nullable | The printed `PEDIDO #:` number — it is **not** the same as `order_number` (`ORDEN DE PRODUCCIÓN`), do not confuse them. Before Phase 1c, `pedido_numero`. |
 | `delivery_date` | DATE | nullable | Unlike `order_date`, a future date here is valid and expected. Before Phase 1c, `fecha_entrega`. |
@@ -331,7 +331,7 @@ etc.), now with attributes of its own.
 | `id` | SERIAL | PK | |
 | `name` | TEXT | NOT NULL UNIQUE | **Canonical** form: `normalize.normalize_requested_by(value)`. See quirks — it is the first `UNIQUE` in the schema apart from the PKs. Before Phase 1c, this column was called `nombre`. |
 | `type` | TEXT | nullable | Expected value: `normalize.CUSTOMER_TYPES` (`TRÁNSITO`/`EMPRESA`/`GESTOR`/`CLIENTE`). `CLIENTE` is the former `PERSONA NATURAL` (renamed by migration `0005`); `OTROS` no longer exists (those rows became `NULL`). Do not confuse with the *values* of `plates.reason` or with `document_type`. |
-| `document_type` | TEXT | nullable | Expected value: `normalize.DOCUMENT_TYPES` (`NIT`/`CÉDULA`/`CÉDULA DE EXTRANJERÍA`/`OTROS`). A `document_number` requires a type: the customer edit (`update_customer`) refuses a number without one, and `POST /ingest` refuses an order until both are filled in. A type without a number is allowed. Missing types were filled by migration `0020`. |
+| `document_type` | TEXT | nullable | Expected value: `normalize.DOCUMENT_TYPES` (`NIT`/`CÉDULA`/`CÉDULA DE EXTRANJERÍA`/`OTROS`). A `document_number` requires a type: the customer edit (`update_customer`) refuses a number without one, and the order save (`POST /api/orders`) refuses an order until both are filled in. A type without a number is allowed. Missing types were filled by migration `0020`. |
 | `document_number` | TEXT | nullable | Always `TEXT`, even if it is sometimes numeric — a NIT carries a check digit/hyphens. |
 | `document_relation` | TEXT | nullable | Owner/Holder (`DUEÑO`/`POSEEDOR`/`OTROS`). Only meaningful if `type = 'CLIENTE'`; it must stay `NULL` in any other case (enforced on the server, not only in the HTML). |
 | `phone` | TEXT | nullable | |
@@ -371,11 +371,11 @@ this feature (see `app/schema_migrate.py::backfill_customers`, renamed from
 `schema_migrations` is still `"0002_backfill_clientes"`, untouched — see the
 `schema_migrations` note below).
 
-Since **Phase 3**, `/ingest` resolves/creates a `customers` row for each saved
+Since **Phase 3**, the order save resolves/creates a `customers` row for each saved
 order (`customers_repository.resolve_or_create_customer`, via
-`normalize.normalize_requested_by`) — if the typed name matches an existing
-one, the form's JS auto-fills the rest of its attributes from the full list of
-customers embedded in `ingest.html`; if it does not match, a new customer is
+`normalize.normalize_requested_by`) — the point of sale searches the stored
+customers (`/api/customers`) and shows the chosen one's attributes, and a
+drafted order carries the matched `customer_id`; if it does not match, a new customer is
 created with the typed attributes. For a customer that ALREADY exists, each
 attribute is filled with `COALESCE(existing, new)` — it never overwrites a
 value the customer already has (this prevents an order with a mistyped datum
@@ -735,7 +735,7 @@ lives.
 | `accepted_terms_at` | TIMESTAMP | nullable | |
 | `accepted_data_policy_at` | TIMESTAMP | nullable | Migration 0013. When the declarant ticked the authorization for the processing of personal data (Ley 1581 de 2012) on the public form. NULL in declarations prior to migration 0013: those people never signed that authorization, and their PDF does not show it. |
 | `accepts_marketing` | BOOLEAN | nullable | Migration 0013. YES / NO answer to «autorizo el envío de información comercial y ofertas» (I authorize the sending of commercial information and offers): `TRUE` = YES, `FALSE` = NO, NULL = no answer (declarations prior to migration 0013). |
-| `notarized_received_at` | TIMESTAMP | nullable | Migration 0011. When the staff received back the document notarized at a notary's office (only declarations with some card for `PÉRDIDA`). NULL = not yet; in the meantime "Crear pedido" is blocked (also on the server, in `/ingest`). |
+| `notarized_received_at` | TIMESTAMP | nullable | Migration 0011. When the staff received back the document notarized at a notary's office (only declarations with some card for `PÉRDIDA`). NULL = not yet; in the meantime "Crear pedido" is blocked (also on the server, in `POST /api/order-drafts` and `POST /api/orders`). |
 | `notarized_received_by` | INTEGER | FK `users(id)`, nullable | Who marked it as received. |
 
 Indexes: `declarations_status_idx (status)` and

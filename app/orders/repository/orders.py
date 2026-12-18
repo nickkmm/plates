@@ -23,8 +23,8 @@ from app.shared.normalize import clean_plate
 @dataclass
 class OrderSummary:
     """One "order + aggregated plates" row, the shared shape returned by
-    recent_orders/find_orders_by_number/search_orders_by_number and rendered
-    by ingest.html.
+    recent_orders/find_orders_by_number/search_orders_by_number for the
+    warnings about an order number already used.
 
     `cities` is never NULL (COALESCE'd to '{}' in SQL) -- an order with no
     plates, or none with a city, gets an empty list, not None. `plates` CAN be
@@ -335,7 +335,7 @@ def find_orders_by_number(conn: psycopg.Connection[DictRow], order_number: str) 
     Same row shape as recent_orders() (id, order_number, order_date,
     requested_by, cities, n_plates, total_qty, plates summary string), but an
     exact match (not ILIKE) -- a stray partial match must never wrongly
-    trigger the /ingest "esta orden ya existe" warning.
+    trigger the point of sale's "Ya existe el pedido" warning.
 
     order_number has no unique constraint in the schema, and historically
     nothing ever checked for a collision here (only plate_number dedup did),

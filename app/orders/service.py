@@ -10,20 +10,19 @@ their first parameter (Fase 1d) -- they read/write through an already-open
 connection the CALLER owns, exactly like every repository function, and
 never commit/rollback it themselves. Before Fase 1d each of the three opened
 its OWN `db.get_conn()` internally, which meant a single logical operation
-(e.g. POST /ingest: check duplicates, then insert) actually ran across
+(e.g. saving an order: check duplicates, then insert) actually ran across
 multiple separate transactions -- not atomic, and the kind of bug that gets
 more expensive to keep doing wrong once real money (unit_price) is on the
 line. See tests/core/test_ingestion.py's atomicity test for the specific
 failure mode this closes.
 
-create_order() is the one save flow of a point-of-sale order, shared by the
-Jinja POST /ingest and POST /api/orders: the declaration check, the customer
-document rule, the header and line rules, the order-number collision and
+create_order() is the one save flow of a point-of-sale order, run by POST
+/api/orders: the declaration check, the customer document rule, the header and line rules, the order-number collision and
 plate duplicate checks, the customer, then process_rows/replace_order and the
 declaration link, all on the caller's connection. Each refusal is its own
 exception (OrderValidationError, OrderNumberExistsError, DuplicatePlatesError,
-DeclarationUnusableError, OrderDeliveredError) the two doors map to their
-own answer.
+DeclarationUnusableError, OrderDeliveredError) the API maps to its own
+answer.
 
 update_order() and delete_order() are likewise the only ways to edit or
 delete a saved order, shared by the Jinja /records routes and PUT/DELETE
@@ -212,8 +211,8 @@ def _snapshot_unit_price(row: ExtractedRow, prices: dict[str, Decimal]) -> Extra
     re-snapshot rule -- see docs/DATABASE.md / app/orders/repository/plates.py's
     _resnapshot_unit_price for the other two, which apply on EDIT instead).
 
-    If `row` already carries a unit_price (the /ingest form always sends one,
-    pre-filled via JS from the current tariff and left editable -- real
+    If `row` already carries a unit_price (the point of sale always sends one,
+    pre-filled from the current tariff and left editable -- real
     prices vary by negotiated discount), it's kept verbatim. Only a row with
     no unit_price at all (e.g. the historical Excel migration door, which
     never sets one) falls back to the CURRENT suggested tariff for its
@@ -232,7 +231,7 @@ def find_duplicate_plate_numbers(
     """Read-only: which plate_numbers in this batch would be flagged
     is_possible_duplicate if inserted right now (already in the DB, or
     repeated within the batch itself). Mirrors process_rows' own detection
-    logic without writing anything — used by the /ingest form to warn
+    logic without writing anything — used by create_order to warn
     before saving, not just after.
     """
     normalized = [normalize_row(r) for r in rows]
@@ -340,7 +339,7 @@ def replace_order(
     """Fuse-replace every existing order under `order_number` with one fresh
     order built from `rows`.
 
-    An explicit, opt-in action (see the /ingest "Reemplazar" button) for the
+    An explicit, opt-in action (see the point of sale's "Reemplazar" button) for the
     case where a big historical reposición batch (one placeholder plates row,
     no plate identities -- see is_batch_replacement) gets its real plate
     numbers recovered later, e.g. by re-uploading the original pedido PDF.
@@ -431,7 +430,7 @@ def replace_order(
     return summary
 
 
-# --- Order creation (POST /ingest and POST /api/orders) -------------------
+# --- Order creation (POST /api/orders) -------------------------------------
 
 MSG_DECLARATION_NOT_FOUND = "La declaración indicada no existe."
 MSG_DOCUMENT_MISSING = "Completa el tipo y el número de documento del cliente antes de guardar."
@@ -449,8 +448,7 @@ MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para gua
 # never exist and must not reach the database.
 MAX_DECLARATION_ID = 2_147_483_647
 
-# The point-of-sale header fields of an OrderHeader, and an OrderDraft's customer fields
-# (the /ingest form names them customer_<field>).
+# The point-of-sale header fields of an OrderHeader, and an OrderDraft's customer fields.
 DRAFT_HEADER_FIELDS: tuple[str, ...] = (
     "order_date", "order_number", "requested_by", "receipt_type", "receipt_number", "payment_method",
     "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by",
@@ -604,12 +602,25 @@ class DeclarationCheck:
     attended_order: dict | None = None
 
 
+def _attended_error(
+    conn: psycopg.Connection[DictRow], declaration_id: int, order_id: int,
+) -> DeclarationUnusableError:
+    """The refusal of a declaration the order `order_id` already attended."""
+    order, _ = orders_repository.order_detail(conn, order_id)
+    order_number = order["order_number"] if order else str(order_id)
+    return DeclarationUnusableError(
+        f"La declaración #{declaration_id} ya fue atendida por el pedido {order_number}. "
+        "Abre ese pedido para revisarla.",
+        {"id": order_id, "order_number": order_number},
+    )
+
+
 def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | None) -> DeclarationCheck:
     """Re-read the declaration and decide if it is usable: it must exist, be
     `approved`, not yet attended (production_order_id NULL) and, when any card
-    is a PÉRDIDA, have its notarized copy received. Used by the GET /ingest
-    prefill and the order drafts AND, again, by create_order (all through
-    usable_declaration) -- the server never trusts the hidden input."""
+    is a PÉRDIDA, have its notarized copy received. Used by the order
+    drafts AND, again, by create_order (both through usable_declaration) --
+    the server never trusts the id it is sent."""
     declaration = None
     if declaration_id is not None and 0 < declaration_id <= MAX_DECLARATION_ID:
         declaration = declarations_repository.get_declaration(conn, declaration_id)
@@ -619,24 +630,19 @@ def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | N
     if declaration.status == STATUS_PENDING_REVIEW:
         return DeclarationCheck(
             declaration,
-            error=f"{label} todavía está pendiente de revisión: apruébala antes de crear la orden.",
+            error=f"{label} todavía está pendiente de revisión: apruébala antes de crear el pedido.",
         )
     if declaration.status != STATUS_APPROVED:
         return DeclarationCheck(
             declaration,
             error=(
-                f"{label} fue rechazada: no se puede crear una orden desde ella. "
+                f"{label} fue rechazada: no se puede crear un pedido desde ella. "
                 "Pide al cliente que envíe una nueva."
             ),
         )
     if declaration.production_order_id is not None:
-        order, _ = orders_repository.order_detail(conn, declaration.production_order_id)
-        order_number = order["order_number"] if order else str(declaration.production_order_id)
-        return DeclarationCheck(
-            declaration,
-            error=f"{label} ya fue atendida por la orden {order_number}. Abre esa orden para revisarla.",
-            attended_order={"id": declaration.production_order_id, "order_number": order_number},
-        )
+        attended = _attended_error(conn, declaration.id, declaration.production_order_id)
+        return DeclarationCheck(declaration, error=attended.message, attended_order=attended.attended_order)
     cards = declarations_repository.list_declaration_cards(conn, declaration.id)
     if requires_notarization(cards) and declaration.notarized_received_at is None:
         # PÉRDIDA: the client must bring the notarized copy back first.
@@ -644,7 +650,7 @@ def check_declaration(conn: psycopg.Connection[DictRow], declaration_id: int | N
             declaration,
             error=(
                 f"{label} tiene tarjetas por pérdida y falta la autenticación notarial: "
-                "marca la autenticación como recibida en la declaración antes de crear la orden."
+                "marca la autenticación como recibida en la declaración antes de crear el pedido."
             ),
         )
     return DeclarationCheck(declaration, cards=cards)
@@ -696,8 +702,8 @@ def customer_fields(customer: DraftCustomer) -> dict[str, str | None]:
     handled separately). An unrecognized vocabulary value becomes None.
 
     Per-type applicability is app.customers.service.apply_type_rules: the
-    /ingest HTML already disables the inputs that don't apply client-side so
-    a browser never sends them, but a raw request could still carry a stale
+    point of sale already disables the inputs that don't apply, so a browser
+    never sends them, but a raw request could still carry a stale
     value, so it is enforced again here rather than trusted from the client.
     """
     return apply_type_rules({
@@ -852,8 +858,10 @@ def _link_declaration(conn: psycopg.Connection[DictRow], declaration_id: int, or
     transaction as the save, and refuses -- rolling the whole save back -- if
     someone else attended it meanwhile."""
     declaration = declarations_repository.get_declaration(conn, declaration_id)
-    if declaration is None or declaration.production_order_id is not None:
-        raise DeclarationUnusableError(f"La declaración #{declaration_id} ya fue atendida por otra orden.")
+    if declaration is None:
+        raise DeclarationNotFoundError()
+    if declaration.production_order_id is not None:
+        raise _attended_error(conn, declaration_id, declaration.production_order_id)
     declarations_repository.set_declaration_production_order(conn, declaration_id, order_id)
 
 
@@ -862,9 +870,8 @@ def create_order(
     declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
     replace: bool = False,
 ) -> CreatedOrder:
-    """Save one point-of-sale order, the flow both POST /ingest and POST
-    /api/orders run. The checks run in this order and the first failure
-    raises with nothing written:
+    """Save one point-of-sale order, the flow POST /api/orders runs. The checks
+    run in this order and the first failure raises with nothing written:
 
     1. the declaration, when `declaration_id` is given (usable_declaration):
        DeclarationNotFoundError / DeclarationUnusableError;

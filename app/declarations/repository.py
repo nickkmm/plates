@@ -461,7 +461,7 @@ def set_declaration_production_order(
     conn: psycopg.Connection[DictRow], declaration_id: int, production_order_id: int | None,
 ) -> None:
     """Mark a declaration as attended by an order (or clear it with None).
-    Does not check the declaration's status -- the caller (the /ingest save)
+    Does not check the declaration's status -- the caller (the order save)
     only passes approved declarations."""
     with conn.cursor() as cur:
         cur.execute(

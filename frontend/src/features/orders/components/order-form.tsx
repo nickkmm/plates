@@ -1,14 +1,16 @@
 "use client";
 
-import { FormBanner } from "@/components/form-banner";
 import { PageHeader } from "@/components/page-header";
 import { CustomerSection } from "@/features/orders/components/customer-section";
+import { LoadOrderSection } from "@/features/orders/components/load-order-section";
+import { OrderFormBanner } from "@/features/orders/components/order-form-banner";
 import { OrderHeaderSection } from "@/features/orders/components/order-header-section";
 import { OrderSummaryPanel } from "@/features/orders/components/order-summary-panel";
 import { PlateLinesSection } from "@/features/orders/components/plate-lines-section";
 import { ReplaceOrderDialog } from "@/features/orders/components/replace-order-dialog";
 import { SaveBar } from "@/features/orders/components/save-bar";
 import { SaveConflictDialog } from "@/features/orders/components/save-conflict-dialog";
+import { usePrefillActions, usePrefillState } from "@/features/orders/context/order-prefill-context";
 import { useSaveActions, useSaveState } from "@/features/orders/context/order-save-context";
 import { BANNER_KEY, fieldId } from "@/features/orders/field-id";
 import { useOrderShortcuts } from "@/features/orders/hooks/use-order-shortcuts";
@@ -19,7 +21,10 @@ import { usePermission } from "@/lib/auth";
 export function OrderForm() {
   const { banner, conflict, saving } = useSaveState();
   const { cancel, confirmConflict, askToReplace } = useSaveActions();
+  const { reading } = usePrefillState();
+  const { retryDeclaration } = usePrefillActions();
   const canViewOrders = usePermission("records.view");
+  const canReviewDeclarations = usePermission("declarations.review");
   useOrderShortcuts();
 
   return (
@@ -31,18 +36,25 @@ export function OrderForm() {
           tabIndex={-1}
           className="scroll-mt-20 rounded-lg outline-none focus-visible:outline-3 focus-visible:outline-ring"
         >
-          <FormBanner message={banner} />
+          <OrderFormBanner
+            banner={banner}
+            onRetry={retryDeclaration}
+            retrying={reading === "declaration"}
+            canViewOrders={canViewOrders}
+            canReviewDeclarations={canReviewDeclarations}
+          />
         </div>
       )}
       <form
         noValidate
         aria-label="Nuevo pedido"
-        aria-busy={saving}
+        aria-busy={saving || reading !== null}
         onSubmit={(event) => event.preventDefault()}
         // The top bar and the bottom bar never cover the focused field.
         className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] [&_:is(input,button)]:scroll-mt-24 [&_:is(input,button)]:scroll-mb-28"
       >
         <div className="flex min-w-0 flex-col gap-6">
+          <LoadOrderSection />
           <OrderHeaderSection />
           <CustomerSection />
           <PlateLinesSection />

@@ -57,3 +57,7 @@ export const TooLargeRejected: Story = {
 export const Uploading: Story = { args: { progress: 45, fileName: "pedido-4127.pdf" } };
 
 export const Disabled: Story = { args: { disabled: true } };
+
+export const RefusedByTheScreen: Story = {
+  args: { error: "No pudimos leer el archivo. Revisa que sea el pedido en PDF o Excel e intenta de nuevo." },
+};

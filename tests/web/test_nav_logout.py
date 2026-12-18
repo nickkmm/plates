@@ -20,7 +20,7 @@ def test_the_logout_form_removes_the_order_draft(client, test_credentials):
     key = re.search(r'ORDER_DRAFT_STORAGE_KEY = "([^"]+)"', STORAGE_MODULE.read_text(encoding="utf-8"))
     assert key is not None
     assert log_in(client, *test_credentials).status_code == 200
-    html = client.get("/ingest").get_data(as_text=True)
+    html = client.get("/records/search-pdf").get_data(as_text=True)
     assert 'class="logout"' in html
     handler = re.search(
         r'querySelector\("form\.logout"\)\.addEventListener\("submit", function \(\) \{(.*?)\n    \}\);', html, re.S,

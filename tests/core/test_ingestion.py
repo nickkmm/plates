@@ -375,7 +375,7 @@ class TestDuplicateDetection:
 
 
 class TestFindDuplicatePlateNumbers:
-    """Read-only pre-check used by /ingest to warn before saving -- must agree
+    """Read-only pre-check used by the order save to warn before saving -- must agree
     with process_rows' own is_possible_duplicate logic without writing anything."""
 
     def test_empty_when_nothing_conflicts(self, db_conn):

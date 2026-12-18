@@ -33,7 +33,7 @@ describe("nav config", () => {
       [
         "Ventas",
         [
-          ["Punto de venta", "/ingest", "orders.capture", true],
+          ["Punto de venta", "/orders/new", "orders.capture", false],
           ["Pedidos", "/orders", "records.view", false],
           ["Revisión", "/orders/duplicates", "duplicates.review", false],
           ["Clientes", "/customers", "customers.manage", false],
@@ -60,7 +60,7 @@ describe("nav config", () => {
 
   it("orders the landing like NAV_ITEMS in app/web/navigation.py", () => {
     expect(LANDING_ORDER).toEqual([
-      "ingest",
+      "pos",
       "cash-summary",
       "declarations",
       "production",
@@ -108,15 +108,17 @@ describe("the declarations entry", () => {
 describe("activeNavEntry", () => {
   it("is only the most specific entry when several match", () => {
     expect(activeNavEntry("/orders/duplicates")?.label).toBe("Revisión");
+    expect(activeNavEntry("/orders/new")?.label).toBe("Punto de venta");
     expect(activeNavEntry("/orders")?.label).toBe("Pedidos");
     expect(activeNavEntry("/orders/otra")?.label).toBe("Pedidos");
   });
 
   it("does not depend on the order of the entries", () => {
     const entries = NAV_GROUPS.flatMap((group) => group.items).filter((item) => item.href.startsWith("/orders"));
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     expect(activeNavEntry("/orders/duplicates", entries)?.id).toBe("review");
     expect(activeNavEntry("/orders/duplicates", [...entries].reverse())?.id).toBe("review");
+    expect(activeNavEntry("/orders/new", [...entries].reverse())?.id).toBe("pos");
   });
 
   it("is Inicio only on / and nothing elsewhere", () => {
@@ -127,12 +129,12 @@ describe("activeNavEntry", () => {
 });
 
 describe("isLegacyHref", () => {
-  it.each(["/records/search-pdf", "/records/41/edit", "/review", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
+  it.each(["/records/search-pdf", "/records/41/edit", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
     "is a full page load for %s",
     (href) => expect(isLegacyHref(href)).toBe(true),
   );
 
-  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
+  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/orders/new?declaration_id=3", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
     "goes through the router for %s",
     (href) => expect(isLegacyHref(href)).toBe(false),
   );
@@ -140,7 +142,7 @@ describe("isLegacyHref", () => {
 
 describe("landingItem", () => {
   it("follows the NAV_ITEMS order", () => {
-    expect(landingItem(ALL)?.href).toBe("/ingest");
+    expect(landingItem(ALL)?.href).toBe("/orders/new");
     expect(landingItem(PRODUCTION_ROLE)?.href).toBe("/production");
     expect(landingItem(new Set(["records.view"]))?.href).toBe("/orders");
     expect(landingItem(new Set(["cash_summary.view", "declarations.review"]))?.href).toBe("/cash-summary");

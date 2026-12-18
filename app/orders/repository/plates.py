@@ -48,7 +48,7 @@ def existing_plate_numbers(conn: psycopg.Connection[DictRow], candidates: Iterab
 def find_orders_for_plate(conn: psycopg.Connection[DictRow], plate_number: str) -> list[dict]:
     """Existing live (non-voided) orders that already used this plate_number.
 
-    Used by the /ingest form to show the data-entry person exactly where a
+    Used by the point of sale to show the data-entry person exactly where a
     plate they're about to save already appears, before it's saved again.
     """
     with conn.cursor() as cur:

@@ -1,9 +1,8 @@
 """/api/order-drafts and /api/plate-lookups -- read-only answers about an
 uploaded pedido (PDF or Excel) or an approved declaration.
 
-Routes stay thin: read the file or the body, call app/orders/drafts.py (the
-same functions the Jinja /ingest, /ingest/pdf and /records/search-pdf use),
-return a schema from app/orders/schemas.py. Nothing is written to the
+Routes stay thin: read the file or the body, call app/orders/drafts.py
+(/records/search-pdf uses its lookup_plates too), return a schema from app/orders/schemas.py. Nothing is written to the
 database or to disk. A draft needs orders.capture, a lookup records.view;
 both are POSTs, so they must send `X-Requested-With: XMLHttpRequest`
 (app/shared/api.py). Every response is `Cache-Control: no-store`.
@@ -22,19 +21,19 @@ from app.orders.drafts import PrefilledOrder, draft_from_declaration, draft_from
 from app.orders.pdf_extract import ParsedPedido, PdfExtractError
 from app.orders.pedido_upload import read_uploaded_pedido
 from app.orders.schemas import (
-    DeclarationUnusableDetail,
     DeclarationUnusableResponse,
-    DraftAttendedOrderOut,
     ExistingOrderOut,
     OrderDraftCustomerOut,
     OrderDraftHeaderOut,
     OrderDraftLineOut,
+    OrderDraftNoticeOut,
     OrderDraftOut,
     OrderDraftRequest,
     PedidoUpload,
     PlateLookupList,
     PlateLookupOut,
     PlateOrderOut,
+    declaration_unusable,
 )
 from app.shared import db
 from app.shared.api import ErrorResponse, error_response
@@ -89,12 +88,13 @@ def _uploaded_pedido() -> ParsedPedido:
 def _draft_out(draft: PrefilledOrder) -> OrderDraftOut:
     return OrderDraftOut(
         header=OrderDraftHeaderOut(**vars(draft.header)),
+        customer_id=draft.customer_id,
         customer=OrderDraftCustomerOut(**vars(draft.customer)),
         lines=[
             OrderDraftLineOut(**{**vars(line), "unit_price": service.pesos(line.unit_price)})
             for line in draft.lines
         ],
-        notices=draft.notices,
+        notices=[OrderDraftNoticeOut(**vars(notice)) for notice in draft.notices],
         existing_orders=[
             ExistingOrderOut(id=o.id, order_number=o.order_number, order_date=o.order_date, customer=o.requested_by)
             for o in draft.existing_orders
@@ -134,10 +134,7 @@ def create_order_draft() -> Response:
     except service.DeclarationNotFoundError:
         return error_response(404, "not_found", MSG_DECLARATION_NOT_FOUND)
     except service.DeclarationUnusableError as exc:
-        return _json(DeclarationUnusableResponse(error=DeclarationUnusableDetail(
-            code="declaration_unusable", message=exc.message,
-            attended_order=DraftAttendedOrderOut(**exc.attended_order) if exc.attended_order else None,
-        )), 409)
+        return _json(declaration_unusable(exc.message, exc.attended_order), 409)
 
 
 @bp.post(

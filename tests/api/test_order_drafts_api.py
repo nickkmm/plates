@@ -23,6 +23,7 @@ from decimal import Decimal
 import pytest
 from psycopg.rows import tuple_row
 
+from app.customers import repository as customers_repository
 from app.declarations import repository as declarations_repository
 from app.declarations import service as decl
 from app.orders import drafts, service
@@ -35,13 +36,13 @@ from tests.api.test_orders_api import _order
 from tests.api.test_production_api import _assert_error, _custom_role_user
 from tests.conftest import PUNTO_VENTA_PASSWORD, PUNTO_VENTA_USERNAME, TEST_PASSWORD, TEST_USERNAME
 from tests.core.test_declarations import TODAY, _card, _input, _reviewer_id
+from tests.declaration_fixtures import _submit_approved, two_card_declaration
 from tests.pdf_fixtures import (
     build_pdf_with_unrelated_table,
     build_pdf_without_table,
     build_pedido_pdf,
     build_pedido_xlsx,
 )
-from tests.web.test_ingest import _approved_declaration, _two_card_declaration
 
 DRAFTS = "/api/order-drafts"
 LOOKUPS = "/api/plate-lookups"
@@ -66,8 +67,11 @@ def _draft(resp) -> dict:
     assert resp.headers["Cache-Control"] == "no-store"
     body = resp.get_json()
     assert set(body) == {
-        "header", "customer", "lines", "notices", "existing_orders", "declaration_id", "exempt_plates",
+        "header", "customer_id", "customer", "lines", "notices", "existing_orders", "declaration_id", "exempt_plates",
     }
+    for notice in body["notices"]:
+        assert set(notice) == {"field", "message"}
+        assert "—" not in notice["message"] and "(s)" not in notice["message"]
     assert set(body["header"]) == set(service.DRAFT_HEADER_FIELDS)
     assert set(body["customer"]) == set(OrderCustomerIn.model_fields)
     assert all(set(line) == set(OrderLineIn.model_fields) for line in body["lines"])
@@ -79,6 +83,10 @@ def _line(**fields) -> dict:
         "line_type": "placa", "plate_type": None, "plate_number": None, "plate_to": None, "quantity": 1,
         "city": None, "reason": None, "vehicle_brand": None, "unit_price": None, **fields,
     }
+
+
+def _notices(body: dict) -> list[tuple[str | None, str]]:
+    return [(notice["field"], notice["message"]) for notice in body["notices"]]
 
 
 def _counts(db_conn) -> list[int]:
@@ -141,11 +149,33 @@ class TestFileDraft:
         assert body["header"]["order_date"] is None
         assert body["header"]["payment_method"] is None
         assert body["lines"][0]["plate_type"] is None
-        assert body["notices"] == [
-            "No se pudo leer la fecha del pedido — complétala antes de guardar.",
-            "El archivo no indica la forma de pago — elígela antes de guardar.",
-            "El archivo no marca el tipo de placa en la(s) línea(s) 1 — elígelo antes de guardar.",
+        assert _notices(body) == [
+            ("order_date", "No pudimos leer la fecha del pedido. Elígela antes de guardar."),
+            ("payment_method", "El archivo no indica la forma de pago. Elígela antes de guardar."),
+            ("lines.0.plate_type", "El archivo no marca el tipo de placa. Elígelo antes de guardar."),
         ]
+
+    def test_each_line_without_a_type_has_its_own_notice(self, admin):
+        body = _draft(_upload(admin, build_pedido_pdf(forma_pago="EFECTIVO", order_date="01/01/2026", lines=[
+            {"item": "1", "placa": "ABC123"},
+            {"item": "2", "placa": "KWD91G", "tipo": "MOTO"},
+            {"item": "3", "placa": "DEF456"},
+        ])))
+        message = "El archivo no marca el tipo de placa. Elígelo antes de guardar."
+        assert _notices(body) == [("lines.0.plate_type", message), ("lines.2.plate_type", message)]
+
+    def test_an_unknown_payment_method_is_null_with_a_notice(self, admin):
+        body = _draft(_upload(admin, build_pedido_pdf(forma_pago="BITCOIN")))
+        assert body["header"]["payment_method"] is None
+        assert "payment_method" in [field for field, _ in _notices(body)]
+
+    def test_the_customer_id_is_the_stored_customer_of_that_name(self, admin, db_conn):
+        assert _draft(_upload(admin, build_pedido_pdf()))["customer_id"] is None
+        customer_id = customers_repository.resolve_or_create_customer(db_conn, "CLIENTE DEMO", phone="1")
+        body = _draft(_upload(admin, build_pedido_pdf(client="Cliente  demo", telefono="3001234567")))
+        assert body["customer_id"] == customer_id
+        # The file's values, not the stored ones: the form decides which win.
+        assert body["customer"]["phone"] == "3001234567"
 
     def test_a_complete_pedido_has_no_notice(self, admin):
         assert _draft(_upload(admin, build_pedido_pdf(**FULL, order_date="01/01/2026")))["notices"] == []
@@ -157,10 +187,11 @@ class TestFileDraft:
         )))
         assert body["header"]["order_number"] is None and body["header"]["requested_by"] is None
         assert body["header"]["order_date"] == future.isoformat()
-        assert [n.split(" — ")[0] for n in body["notices"]] == [
-            "No se pudo leer el N° de orden de producción",
-            f"La fecha del archivo ({future.isoformat()}) es futura",
-            "No se pudo leer el cliente",
+        assert body["customer_id"] is None
+        assert _notices(body) == [
+            ("order_number", "No pudimos leer el N.º de pedido. Escríbelo antes de guardar."),
+            ("order_date", f"La fecha del archivo ({future:%d/%m/%Y}) es futura. Corrígela antes de guardar."),
+            ("requested_by", "No pudimos leer el cliente. Elígelo antes de guardar."),
         ]
         assert body["existing_orders"] == []
 
@@ -191,7 +222,7 @@ class TestFileDraft:
 class TestDeclarationDraft:
     def test_two_cards(self, admin, db_conn):
         pricing_repository.set_price(db_conn, "CARRO PARTICULAR", Decimal("180000"), "t")
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         body = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
         assert body["header"] == {
             **dict.fromkeys(service.DRAFT_HEADER_FIELDS),
@@ -208,28 +239,52 @@ class TestDeclarationDraft:
                   vehicle_brand="HONDA"),
         ]
         assert type(body["lines"][0]["unit_price"]) is int
-        assert body["notices"] == ["Completa el N° de orden y elige la forma de pago."]
+        assert _notices(body) == [
+            ("order_number", "Escribe el N.º de pedido."), ("payment_method", "Elige la forma de pago."),
+        ]
+        customer_row = customers_repository.get_customer_by_name(db_conn, "MARIA LOPEZ")
+        assert customer_row is not None and body["customer_id"] == customer_row.id
         assert body["existing_orders"] == []
         assert body["declaration_id"] == declaration_id
         assert body["exempt_plates"] == ["ABC123", "KWD91G"]
 
     def test_a_gestor_declaration_drafts_for_the_gestor(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn, gestor=True)
+        declaration_id = two_card_declaration(db_conn, gestor=True)
         body = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
         assert body["header"]["requested_by"] == "GESTORIA SUR"
         assert body["customer"]["type"] == "GESTOR"
+        gestor = customers_repository.get_customer_by_name(db_conn, "GESTORIA SUR")
+        assert gestor is not None and body["customer_id"] == gestor.id
+
+    def test_without_a_linked_customer_the_declarant_is_matched_by_name(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        customer = customers_repository.get_customer_by_name(db_conn, "MARIA LOPEZ")
+        assert customer is not None
+        with db_conn.cursor() as cur:
+            cur.execute("UPDATE declaration_cards SET customer_id = NULL WHERE declaration_id = %s", (declaration_id,))
+        body = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
+        assert body["customer_id"] == customer.id
+        assert "requested_by" not in [field for field, _ in _notices(body)]
+
+        with db_conn.cursor() as cur:
+            cur.execute("UPDATE customers SET name = 'OTRA PERSONA' WHERE id = %s", (customer.id,))
+        body = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
+        assert (body["customer_id"], body["header"]["requested_by"]) == (None, "MARIA LOPEZ")
+        assert "requested_by" in [field for field, _ in _notices(body)]
 
     def test_a_card_without_a_city_earns_a_notice(self, admin, db_conn):
-        declaration_id = _approved_declaration(db_conn, _input(cards=[
+        declaration_id = _submit_approved(db_conn, _input(cards=[
             _card(plate_number="ABC123", transit_license="LIC-1", registered_in=""),
         ]))
         body = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
         assert body["lines"][0]["city"] is None
-        assert body["notices"][1].startswith("Completa la ciudad de la(s) línea(s) 1:")
+        assert _notices(body)[2:] == [
+            ("lines.0.city", "Completa la ciudad: las placas de CARRO PARTICULAR son de una ciudad específica."),
+        ]
 
     def test_a_completed_draft_creates_the_order_without_confirming_its_plates(self, admin, db_conn):
         _order(db_conn, "100", plates=({"plate_number": "ABC123"},))
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         draft = _draft(api_post(admin, DRAFTS, json={"declaration_id": declaration_id}))
         body = {
             **draft["header"], **{key: draft[key] for key in ("customer", "lines", "declaration_id")},
@@ -256,15 +311,18 @@ class TestDeclarationDraft:
         decl.reject_declaration(db_conn, pending, _reviewer_id(db_conn), "no corresponde")
         error = self._refused(admin, pending)
         assert "fue rechazada" in error["message"] and error["attended_order"] is None
-        error = self._refused(admin, _two_card_declaration(db_conn, notarized=False))
+        error = self._refused(admin, two_card_declaration(db_conn, notarized=False))
         assert "autenticación notarial" in error["message"] and error["attended_order"] is None
+        undone = two_card_declaration(db_conn)
+        declarations_repository.set_declaration_notarized_received(db_conn, undone, received_by=None, received=False)
+        assert "autenticación notarial" in self._refused(admin, undone)["message"]
 
     def test_attended(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         order_id = _order(db_conn, "5555")
         declarations_repository.set_declaration_production_order(db_conn, declaration_id, order_id)
         error = self._refused(admin, declaration_id)
-        assert "ya fue atendida por la orden 5555" in error["message"]
+        assert "ya fue atendida por el pedido 5555" in error["message"]
         assert error["attended_order"] == {"id": order_id, "order_number": "5555"}
 
 
@@ -360,7 +418,7 @@ class TestAccess:
 
 def test_nothing_is_written(admin, db_conn, monkeypatch, tmp_path):
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path))
-    declaration_id = _two_card_declaration(db_conn)
+    declaration_id = two_card_declaration(db_conn)
     before = _counts(db_conn)
     for resp in (
         _upload(admin, build_pedido_pdf()),
@@ -389,10 +447,11 @@ def test_no_message_or_notice_uses_voseo(db_conn):
 
     line = ParsedLine(line_type="placa", plate_type="")
     for order_date in (None, date(2999, 1, 1)):
-        texts += drafts.draft_from_pedido(db_conn, ParsedPedido(order_date=order_date, lines=[line])).notices
+        pedido = ParsedPedido(order_date=order_date, lines=[line])
+        texts += [notice.message for notice in drafts.draft_from_pedido(db_conn, pedido).notices]
 
     # Every declaration notice: no saved customer, an unknown type and a card without a city.
-    declaration_id = _two_card_declaration(db_conn)
+    declaration_id = two_card_declaration(db_conn)
     with db_conn.cursor() as cur:
         cur.execute(
             "UPDATE declaration_cards SET customer_id = NULL, registered_in = NULL WHERE declaration_id = %s",
@@ -402,9 +461,13 @@ def test_no_message_or_notice_uses_voseo(db_conn):
             "UPDATE declaration_cards SET vehicle_type = 'TRACTOR' WHERE declaration_id = %s AND plate_number = 'KWD91G'",
             (declaration_id,),
         )
+        cur.execute("UPDATE customers SET name = 'OTRA PERSONA' WHERE name = 'MARIA LOPEZ'")
     notices = drafts.draft_from_declaration(db_conn, declaration_id).notices
-    assert len(notices) == 4
-    texts += notices
+    assert [notice.field for notice in notices] == [
+        "order_number", "payment_method", "requested_by", "lines.0.city", "lines.1.plate_type",
+    ]
+    texts += [notice.message for notice in notices]
 
     for text in texts:
         assert not [word for word in VOSEO if word in text], text
+        assert "orden" not in text.lower() and "—" not in text, text

@@ -3164,11 +3164,48 @@
         "title": "OrderDraftLineOut",
         "type": "object"
       },
+      "OrderDraftNoticeOut": {
+        "description": "What the person has to settle, in Spanish. `field` is a key of the\nsave's field errors (`payment_method`, `lines.<i>.city`, i the 0-based\nindex of the line), null when it is about no single field.",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "OrderDraftNoticeOut",
+        "type": "object"
+      },
       "OrderDraftOut": {
-        "description": "An order pre-filled from a pedido or a declaration, not saved. With\nthe nulls filled in, the header's fields, `customer`, `lines` and\n`declaration_id` are an OrderCreate. `notices` say in Spanish what to\ncomplete, `existing_orders` already carry the order number, and\n`exempt_plates` are the declaration's plates, which the save doesn't count\nas duplicates.",
+        "description": "An order pre-filled from a pedido or a declaration, not saved. With\nthe nulls filled in, the header's fields, `customer`, `lines` and\n`declaration_id` are an OrderCreate. `customer_id` is the stored customer\nthe order is for, null when it isn't stored yet. `notices` say what to\ncomplete, `existing_orders` already carry the order number, and\n`exempt_plates` are the declaration's plates, which the save doesn't count\nas duplicates.",
         "properties": {
           "customer": {
             "$ref": "#/components/schemas/OrderDraftCustomerOut"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
           },
           "declaration_id": {
             "anyOf": [
@@ -3207,7 +3244,7 @@
           },
           "notices": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/OrderDraftNoticeOut"
             },
             "title": "Notices",
             "type": "array"
@@ -3215,6 +3252,7 @@
         },
         "required": [
           "header",
+          "customer_id",
           "customer",
           "lines",
           "notices",
@@ -7736,6 +7774,9 @@
                       "$ref": "#/components/schemas/DuplicatePlatesResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/DeclarationUnusableResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorResponse"
                     }
                   ]
@@ -7745,7 +7786,7 @@
             "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered"
           }
         },
-        "summary": "Create an order from the point of sale (the /ingest save flow)",
+        "summary": "Create an order from the point of sale with its plates and customer",
         "tags": [
           "orders"
         ]

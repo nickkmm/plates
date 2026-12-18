@@ -49,7 +49,8 @@ const customerSchema = z.discriminatedUnion("kind", [
 const lineSchema = z.object({
   id: z.number().int(),
   line_type: z.enum(LINE_TYPES),
-  plate_type: z.enum(PLATE_TYPES),
+  // Blank when a pedido or a declaration didn't say: the save asks for it.
+  plate_type: choice(PLATE_TYPES),
   plate_number: z.string(),
   plate_to: z.string(),
   quantity: z.string(),
@@ -63,8 +64,17 @@ const lineSchema = z.object({
   price_edited: z.boolean(),
 });
 
+// Where the draft was filled from. A declaration's plates are the ones the
+// order attends, so they are no duplicates.
+const sourceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("file") }),
+  z.object({ kind: z.literal("declaration"), id: z.number().int(), exempt_plates: z.array(z.string()) }),
+]);
+
 // The order being typed, exactly as it is kept in localStorage.
 export const orderDraftSchema = z.object({
+  source: sourceSchema,
   header: headerSchema,
   customer: customerSchema,
   lines: z.array(lineSchema).min(1),
@@ -77,6 +87,7 @@ export type DraftCustomer = z.infer<typeof customerSchema>;
 export type CustomerFields = z.infer<typeof customerFieldsSchema>;
 export type CustomerField = keyof CustomerFields;
 export type DraftLine = z.infer<typeof lineSchema>;
+export type DraftSource = z.infer<typeof sourceSchema>;
 
 export const CUSTOMER_FIELDS = Object.keys(customerFieldsSchema.shape) as CustomerField[];
 
@@ -94,7 +105,7 @@ export const EMPTY_CUSTOMER_FIELDS: CustomerFields = {
 
 export const IMPLICIT_CITY = "COLOMBIA";
 
-/** A new line, as /ingest starts it: one MOTO PARTICULAR plate. */
+/** A new line, as the point of sale starts it: one MOTO PARTICULAR plate. */
 export function createLine(id: number): DraftLine {
   return {
     id,
@@ -114,6 +125,7 @@ export function createLine(id: number): DraftLine {
 
 export function createDraft(): OrderDraft {
   return {
+    source: { kind: "none" },
     header: {
       order_number: "",
       order_date: null,
@@ -134,12 +146,12 @@ export function createDraft(): OrderDraft {
   };
 }
 
-/** Nothing typed yet: there is nothing to keep or to lose. */
+/** Nothing typed or loaded yet: there is nothing to keep or to lose. */
 export function isBlankDraft(draft: OrderDraft): boolean {
   const blank = createDraft();
   return (
     draft.lines.length === 1 &&
-    JSON.stringify([draft.header, draft.customer, { ...draft.lines[0], id: 1 }]) ===
-      JSON.stringify([blank.header, blank.customer, blank.lines[0]])
+    JSON.stringify([draft.source, draft.header, draft.customer, { ...draft.lines[0], id: 1 }]) ===
+      JSON.stringify([blank.source, blank.header, blank.customer, blank.lines[0]])
   );
 }

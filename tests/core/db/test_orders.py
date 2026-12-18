@@ -272,7 +272,7 @@ class TestRecentOrders:
 
 class TestFindOrdersByNumber:
     """Same row shape as recent_orders(), but WHERE order_number = %s exactly
-    -- used to warn /ingest before it silently creates a second
+    -- used to warn the point of sale before it silently creates a second
     production_orders row under a number that already exists."""
 
     def test_no_match_returns_empty_list(self, db_conn):

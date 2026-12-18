@@ -3,11 +3,11 @@ the list's Excel export, and the creation, edit and deletion of an order.
 
 Routes stay thin: read the query or body, call app/orders/service.py (the
 filters, the totals in whole pesos, the workbook, create_order, the save
-flow the Jinja POST /ingest runs too, and update_order and delete_order, which
-the Jinja /records runs too), return a schema from
+flow, and update_order and delete_order, which the Jinja /records runs too),
+return a schema from
 app/orders/schemas.py. Reading needs records.view; the point of sale's
 orders.capture alone may only call the list with an exact `plate_number` or
-`order_number` lookup (the /ingest duplicate warnings), read the city
+`order_number` lookup (the point of sale's duplicate warnings), read the city
 suggestions, create orders and edit them. Deleting needs records.delete.
 Production and declarations data come through those domains' services. Every
 response is `Cache-Control: no-store`. The POST, PUT and
@@ -28,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 from app.orders import service
 from app.orders.schemas import (
     CityList,
+    DeclarationUnusableResponse,
     DuplicatePlateOut,
     DuplicatePlatesDetail,
     DuplicatePlatesResponse,
@@ -46,6 +47,7 @@ from app.orders.schemas import (
     OrderQuery,
     OrderSummaryOut,
     OrderUpdate,
+    declaration_unusable,
 )
 from app.production.schemas import ProductionDeliveryOut, ProductionEventOut
 from app.shared import db
@@ -64,7 +66,9 @@ bp = APIBlueprint("orders_api", __name__, url_prefix="/api/orders", abp_tags=[Ta
 # only: the views validate the body by hand, so every bad body answers invalid_body
 # (flask-openapi3's own validation would answer its 422 body). Their nested
 # models are registered beside them.
-for _model in (OrderCreate, OrderUpdate, OrderNumberExistsResponse, DuplicatePlatesResponse):
+for _model in (
+    OrderCreate, OrderUpdate, OrderNumberExistsResponse, DuplicatePlatesResponse, DeclarationUnusableResponse,
+):
     _schema = _model.model_json_schema(ref_template="#/components/schemas/{model}")
     for _name, _definition in _schema.pop("$defs", {}).items():
         bp.components_schemas[_name] = Schema(**_definition)
@@ -79,7 +83,9 @@ _CREATE_CONFLICT = {
     "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered",
     "content": {"application/json": {"schema": {"oneOf": [
         {"$ref": f"#/components/schemas/{name}"}
-        for name in ("OrderNumberExistsResponse", "DuplicatePlatesResponse", "ErrorResponse")
+        for name in (
+            "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse", "ErrorResponse",
+        )
     ]}}},
 }
 
@@ -92,8 +98,7 @@ _XLSX_FILE = {
     "description": "The orders as an Excel workbook",
     "content": {XLSX_MIMETYPE: {"schema": {"type": "string", "format": "binary"}}},
 }
-# The order-level point-of-sale fields of the detail (ingest.py's
-# _STICKY_HEADER_FIELDS), read from order_detail's dict.
+# The order-level point-of-sale fields of the detail, read from order_detail's dict.
 _HEADER_FIELDS = (
     "id", "order_number", "order_date", "requested_by", "receipt_type", "receipt_number", "payment_method",
     "tracking_number", "client_order_number", "delivery_date", "payment_date", "dispatched_by",
@@ -129,7 +134,7 @@ def _blank(value: str | None) -> bool:
 )
 @permission_required(READ_PERMISSION, CAPTURE_PERMISSION)
 def list_orders(query: OrderQuery) -> Response:
-    # orders.capture alone only looks an order up exactly (the /ingest warnings).
+    # orders.capture alone only looks an order up exactly (the point of sale's warnings).
     if READ_PERMISSION not in signed_in_user().perms and _blank(query.plate_number) and _blank(query.order_number):
         return http_error_response(403)
     try:
@@ -252,7 +257,7 @@ def _existing(order_id: int, order_number: str, order_date: date, requested_by: 
 
 @bp.post(
     "",
-    summary="Create an order from the point of sale (the /ingest save flow)",
+    summary="Create an order from the point of sale with its plates and customer",
     responses={
         201: OrderOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 409: _CREATE_CONFLICT,
     },
@@ -281,7 +286,7 @@ def create_order() -> Response:
     except service.DeclarationNotFoundError as exc:
         return field_error_response({"declaration_id": exc.message})
     except service.DeclarationUnusableError as exc:
-        return error_response(409, "declaration_unusable", exc.message)
+        return _json(declaration_unusable(exc.message, exc.attended_order), 409)
     except service.OrderValidationError as exc:
         return field_error_response(exc.fields)
     except service.OrderNumberExistsError as exc:

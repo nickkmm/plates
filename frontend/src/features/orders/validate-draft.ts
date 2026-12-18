@@ -58,6 +58,7 @@ function checkPlate(line: DraftLine, field: "plate_number" | "plate_to", missing
 }
 
 function checkLine(line: DraftLine, report: Report) {
+  if (!line.plate_type) report(lineKey(line.id, "plate_type"), "Elige el tipo de placa.");
   if (parseQuantity(line.quantity) === null) {
     report(lineKey(line.id, "quantity"), "Escribe un número entero, desde 0.");
   }

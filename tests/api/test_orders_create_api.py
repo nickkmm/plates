@@ -1,10 +1,9 @@
-"""Integration tests for POST /api/orders (app/orders/api.py) and the
-create_order service it shares with the Jinja POST /ingest.
+"""Integration tests for POST /api/orders (app/orders/api.py) and its
+create_order service.
 
 The contract under test:
 - A valid body answers 201 with the created order in the GET /api/orders/<id>
-  shape; the order is saved through app.orders.service.create_order, the same
-  flow (checks, order, messages, log line) as POST /ingest.
+  shape; the order is saved through app.orders.service.create_order.
 - A field the save refuses answers 400 invalid_fields (`lines.<i>.<field>`
   for a line, i the 0-based index); an order number already used answers 409
   order_number_exists, plates already saved 409 duplicate_plates, an unusable
@@ -20,23 +19,22 @@ Needs a real Postgres connection (`clean_db`/`db_conn`).
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 
 import pytest
-from psycopg.rows import dict_row, tuple_row
+from psycopg.rows import tuple_row
 
+from app.customers import repository as customers_repository
 from app.declarations import repository as declarations_repository
 from app.declarations import service as decl
 from app.orders import repository as orders_repository
 from app.orders import service
 from app.production import repository as production_repository
-from app.web.app import app as flask_app
 from tests.api._helpers import api_login, api_post
 from tests.api.test_orders_api import DETAIL_KEYS, _order
 from tests.api.test_production_api import _assert_error, _custom_role_user
 from tests.conftest import PUNTO_VENTA_PASSWORD, PUNTO_VENTA_USERNAME, TEST_PASSWORD, TEST_USERNAME
 from tests.core.test_declarations import TODAY, _card, _input, _reviewer_id
-from tests.web.test_ingest import _two_card_declaration
+from tests.declaration_fixtures import two_card_declaration
 
 URL = "/api/orders"
 DOC = {"document_type": "CÉDULA", "document_number": "1000000001"}
@@ -56,8 +54,8 @@ def _body(**overrides) -> dict:
     }
 
 
-def _declaration_body(declaration_id: int, **overrides) -> dict:
-    """The order _two_card_declaration's pre-filled form would send."""
+def _declaration_body(declaration_id: int, /, **overrides) -> dict:
+    """The order two_card_declaration's pre-filled form would send."""
     return _body(**{
         "order_number": "7000", "requested_by": "MARIA LOPEZ", "payment_method": "EFECTIVO",
         "declaration_id": declaration_id,
@@ -154,6 +152,44 @@ class TestCreate:
         ]
         assert body["total"] == 270000
 
+    def test_placa_and_placa_anulada_may_have_no_number(self, admin):
+        body = _created(_post(admin, _body(lines=[
+            _line(plate_number=None), _line(line_type="placa_anulada", plate_number=" "),
+            _line(line_type="placa_anulada", plate_number="AAA111"),
+        ])))
+        assert [(p["plate_number"], p["is_plate_annulled"]) for p in body["plates"]] == [
+            (None, False), (None, True), ("AAA111", True),
+        ]
+
+    def test_every_header_and_customer_field_is_saved(self, admin):
+        header = {
+            "order_date": "2026-01-02", "order_number": "7000", "requested_by": "MARIA LOPEZ",
+            "receipt_type": "FACTURA", "receipt_number": "F-1", "payment_method": "EFECTIVO",
+            "tracking_number": "G-1", "client_order_number": "PC-1", "delivery_date": "2026-01-05",
+            "payment_date": "2026-01-03", "dispatched_by": "ANA", "received_by": "LUIS", "notes": "Urgente",
+        }
+        customer = {
+            "type": "CLIENTE", "document_type": "CÉDULA", "document_number": "1000000001",
+            "document_relation": "DUEÑO", "phone": "3001234567", "email": "maria@example.com",
+            "address": "CALLE 1", "neighborhood": "CENTRO", "municipality": "CALI",
+        }
+        body = _created(_post(admin, _body(**header, customer=customer)))
+        assert {name: body[name] for name in header} == header
+        assert {name: body["customer"][name] for name in customer} == customer
+
+    def test_a_stored_customer_only_gets_what_it_lacks(self, admin, db_conn):
+        customer_id = customers_repository.resolve_or_create_customer(
+            db_conn, "PEDRO", type="EMPRESA", document_type="NIT", phone="111",
+        )
+        body = _created(_post(admin, _body(customer={
+            "type": "CLIENTE", "document_type": "CÉDULA", "document_number": "900", "phone": "999",
+        })))
+        stored = body["customer"]
+        assert stored["id"] == customer_id
+        assert (stored["type"], stored["document_type"], stored["document_number"], stored["phone"]) == (
+            "EMPRESA", "NIT", "900", "111",
+        )
+
     def test_lines_with_a_blank_plate_type_are_skipped(self, admin):
         body = _created(_post(admin, _body(lines=[_line(plate_type=""), _line(plate_number="BBB222")])))
         assert [p["plate_number"] for p in body["plates"]] == ["BBB222"]
@@ -208,6 +244,14 @@ class TestConflicts:
         assert [p["plate_number"] for p in body["plates"]] == ["NEW100"]
         assert _count(db_conn, "plates") == 1
 
+    def test_replace_without_the_customer_document_leaves_the_old_order(self, admin, db_conn):
+        old_id = _order(db_conn, "5004", plates=({"plate_number": "OLD400"},))
+        resp = _post(admin, _body(order_number="5004", customer={"document_type": "NIT"}, replace=True))
+        error = _assert_error(resp, 400, "invalid_fields")
+        assert list(error["fields"]) == ["customer.document_number"]
+        assert _order_ids(db_conn, "5004") == [old_id]
+        assert _count(db_conn, "plates") == 1
+
     def test_replace_is_refused_over_a_delivered_order(self, admin, db_conn):
         old_id = _order(db_conn, "5005", plates=({"plate_number": "OLD500"},))
         production_repository.insert_delivery(
@@ -227,27 +271,86 @@ class TestConflicts:
 
 class TestDeclarations:
     def test_the_declaration_plates_are_exempt_and_it_is_linked(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         _order(db_conn, "6000", plates=({"plate_number": "ABC123"},))
         body = _created(_post(admin, _declaration_body(declaration_id)))
         assert _linked_order(db_conn, declaration_id) == body["id"]
         assert body["declarations"] == [{"id": declaration_id, "status": "approved"}]
 
     def test_an_attended_declaration_is_refused(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn)
-        _created(_post(admin, _declaration_body(declaration_id)))
+        declaration_id = two_card_declaration(db_conn)
+        attending = _created(_post(admin, _declaration_body(declaration_id)))
         error = _assert_error(
             _post(admin, _declaration_body(declaration_id, order_number="7001", confirm_duplicate=True)),
             409, "declaration_unusable",
         )
-        assert "ya fue atendida por la orden 7000" in error["message"]
+        assert "ya fue atendida por el pedido 7000" in error["message"]
+        assert error["attended_order"] == {"id": attending["id"], "order_number": "7000"}
         assert _order_ids(db_conn, "7001") == []
+
+    def test_a_declaration_attended_by_another_save_meanwhile_is_refused(self, admin, db_conn, monkeypatch):
+        declaration_id = two_card_declaration(db_conn)
+        other = _order(db_conn, "6500", plates=({"plate_number": "ZZZ999"},))
+        check = service.usable_declaration
+
+        def attended_after_the_check(conn, checked_id):
+            usable = check(conn, checked_id)
+            declarations_repository.set_declaration_production_order(conn, checked_id, other)
+            return usable
+
+        monkeypatch.setattr(service, "usable_declaration", attended_after_the_check)
+        error = _assert_error(_post(admin, _declaration_body(declaration_id)), 409, "declaration_unusable")
+        assert error["attended_order"] == {"id": other, "order_number": "6500"}
+
+    def test_without_the_declaration_its_plates_are_not_exempt(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        _order(db_conn, "6000", plates=({"plate_number": "ABC123"},))
+        _assert_error(_post(admin, _declaration_body(declaration_id, declaration_id=None)), 409, "duplicate_plates")
+        _created(_post(admin, _declaration_body(declaration_id, declaration_id=None, confirm_duplicate=True)))
+        assert _linked_order(db_conn, declaration_id) is None
+
+    def test_a_declaration_plate_typed_twice_still_blocks(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        body = _declaration_body(declaration_id, lines=[_line(plate_number="ABC123"), _line(plate_number="ABC123")])
+        error = _assert_error(_post(admin, body), 409, "duplicate_plates")
+        assert [plate["plate_number"] for plate in error["plates"]] == ["ABC123"]
+        assert _linked_order(db_conn, declaration_id) is None
+
+    def test_only_the_other_plates_block_until_confirmed(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        _order(db_conn, "6000", plates=({"plate_number": "ABC123"}, {"plate_number": "ZZZ999"}))
+        body = _declaration_body(declaration_id, lines=[_line(plate_number="ABC123"), _line(plate_number="ZZZ999")])
+        error = _assert_error(_post(admin, body), 409, "duplicate_plates")
+        assert [plate["plate_number"] for plate in error["plates"]] == ["ZZZ999"]
+        assert _linked_order(db_conn, declaration_id) is None
+        order = _created(_post(admin, {**body, "confirm_duplicate": True}))
+        assert _linked_order(db_conn, declaration_id) == order["id"]
+
+    def test_a_reprinted_plate_is_still_flagged_for_the_review(self, admin, db_conn):
+        """The exemption only lifts the block before the save."""
+        declaration_id = two_card_declaration(db_conn)
+        _order(db_conn, "6000", plates=({"plate_number": "ABC123"},))
+        body = _created(_post(admin, _declaration_body(declaration_id)))
+        assert [p["plate_number"] for p in body["plates"] if p["is_possible_duplicate"]] == ["ABC123"]
+
+    def test_a_refused_field_leaves_the_declaration_unattended(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        resp = _post(admin, _declaration_body(declaration_id, customer={"document_type": "NIT"}))
+        _assert_error(resp, 400, "invalid_fields")
+        assert _linked_order(db_conn, declaration_id) is None
+
+    def test_replace_links_the_replacement(self, admin, db_conn):
+        declaration_id = two_card_declaration(db_conn)
+        old_id = _order(db_conn, "7000", plates=({"plate_number": "ZZZ999"},))
+        body = _created(_post(admin, _declaration_body(declaration_id, replace=True)))
+        assert body["id"] != old_id and _order_ids(db_conn, "7000") == [body["id"]]
+        assert _linked_order(db_conn, declaration_id) == body["id"]
 
     def test_a_pending_declaration_is_refused(self, admin, db_conn):
         inp = _input(cards=[_card(plate_number="ABC123", transit_license="LIC-1")])
         declaration_id = decl.submit_declaration(db_conn, inp, today=TODAY).declaration_id
         error = _assert_error(_post(admin, _declaration_body(declaration_id)), 409, "declaration_unusable")
-        assert "apruébala" in error["message"]
+        assert "apruébala" in error["message"] and error["attended_order"] is None
         assert _count(db_conn) == 0
 
     def test_a_rejected_declaration_is_refused(self, admin, db_conn):
@@ -255,11 +358,11 @@ class TestDeclarations:
         declaration_id = decl.submit_declaration(db_conn, inp, today=TODAY).declaration_id
         decl.reject_declaration(db_conn, declaration_id, _reviewer_id(db_conn), "Datos incompletos")
         error = _assert_error(_post(admin, _declaration_body(declaration_id)), 409, "declaration_unusable")
-        assert "fue rechazada" in error["message"]
+        assert "fue rechazada" in error["message"] and error["attended_order"] is None
         assert _count(db_conn) == 0
 
     def test_a_loss_without_the_notarized_copy_is_refused(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn, notarized=False)
+        declaration_id = two_card_declaration(db_conn, notarized=False)
         error = _assert_error(_post(admin, _declaration_body(declaration_id)), 409, "declaration_unusable")
         assert "marca la autenticación" in error["message"]
         assert _count(db_conn) == 0
@@ -270,14 +373,14 @@ class TestDeclarations:
         assert _count(db_conn) == 0
 
     def test_the_link_is_the_new_order_not_another_with_the_same_number(self, admin, db_conn):
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         other = _order(db_conn, "7000", plates=({"plate_number": "ZZZ999"},))
         body = _created(_post(admin, _declaration_body(declaration_id, confirm_order_duplicate=True)))
         assert body["id"] != other
         assert _linked_order(db_conn, declaration_id) == body["id"]
 
     def test_the_service_links_the_new_order_not_another_with_the_same_number(self, db_conn):
-        declaration_id = _two_card_declaration(db_conn)
+        declaration_id = two_card_declaration(db_conn)
         other = _order(db_conn, "7000", plates=({"plate_number": "ZZZ999"},))
         created = service.create_order(
             db_conn,
@@ -301,6 +404,12 @@ class TestFieldErrors:
         ({"customer": {}}, {
             "customer.document_type": "Elige el tipo de documento del cliente.",
             "customer.document_number": "Escribe el número de documento del cliente.",
+        }),
+        ({"customer": {"document_type": "CÉDULA", "document_number": "  "}}, {
+            "customer.document_number": "Escribe el número de documento del cliente.",
+        }),
+        ({"customer": {"document_type": "PASAPORTE", "document_number": "123"}}, {
+            "customer.document_type": "Elige el tipo de documento del cliente.",
         }),
         ({"requested_by": "PEDRO123"}, {
             "requested_by": "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo.",
@@ -329,8 +438,10 @@ class TestFieldErrors:
         assert list(error["fields"]) == ["lines.1.city"]
         assert error["fields"]["lines.1.city"].startswith("Línea 1: elige la ciudad")
 
-    def test_a_bad_plate_format(self, admin, db_conn):
-        error = _assert_error(_post(admin, _body(lines=[_line(plate_number="123456")])), 400, "invalid_fields")
+    @pytest.mark.parametrize("line_type", ["placa", "placa_anulada"])
+    def test_a_bad_plate_format(self, admin, db_conn, line_type):
+        body = _body(lines=[_line(line_type=line_type, plate_number="123456")])
+        error = _assert_error(_post(admin, body), 400, "invalid_fields")
         assert list(error["fields"]) == ["lines.0.plate_number"]
         assert _count(db_conn) == 0
 
@@ -348,75 +459,6 @@ class TestAccess:
     def test_without_x_requested_with(self, admin, db_conn):
         _assert_error(admin.post(URL, json=_body()), 403, "missing_requested_with")
         assert _count(db_conn) == 0
-
-
-# Columns left out of the parity comparison: generated ids, the order
-# foreign keys and every timestamp.
-_GENERATED = {"id", "order_id", "customer_id", "production_order_id"}
-
-
-def _rows(db_conn) -> dict[str, list[dict]]:
-    snapshot = {}
-    for table in ("production_orders", "plates", "customers", "declarations"):
-        with db_conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(f"SELECT * FROM {table} ORDER BY id")
-            snapshot[table] = [
-                {k: v for k, v in row.items() if k not in _GENERATED and not isinstance(v, datetime)}
-                for row in cur.fetchall()
-            ]
-    return snapshot
-
-
-class TestParity:
-    def test_ingest_and_the_api_save_the_same_rows(self, admin, db_conn, monkeypatch):
-        """The same order through the Jinja form and the API, each from the
-        same starting state (a savepoint rolled back between them)."""
-        monkeypatch.setitem(flask_app.config, "WTF_CSRF_ENABLED", False)
-        declaration_id = _two_card_declaration(db_conn)
-        _order(db_conn, "6000", plates=({"plate_number": "ABC123"},))
-        header = {
-            "order_date": "2026-01-02", "order_number": "7000", "requested_by": "MARIA LOPEZ",
-            "receipt_type": "FACTURA", "receipt_number": "F-1", "payment_method": "EFECTIVO",
-            "tracking_number": "G-1", "client_order_number": "PC-1", "delivery_date": "2026-01-05",
-            "payment_date": "2026-01-03", "dispatched_by": "ANA", "received_by": "LUIS", "notes": "Urgente",
-        }
-        customer = {
-            "type": "CLIENTE", "document_type": "CÉDULA", "document_number": "1000000001",
-            "document_relation": "DUEÑO", "phone": "3001234567", "email": "maria@example.com",
-            "address": "CALLE 1", "neighborhood": "CENTRO", "municipality": "CALI",
-        }
-        lines = [
-            _line(plate_number="ABC123", quantity=2, city="CALI", reason="DETERIORO", vehicle_brand="MAZDA",
-                  unit_price=180000),
-            _line(plate_type="MOTO PARTICULAR", plate_number="KWD91G", city="COLOMBIA", reason="PÉRDIDA",
-                  vehicle_brand="HONDA", unit_price=90000),
-            _line(line_type="muestra", plate_number=None, city="CALI", plate_to="AAA999"),
-        ]
-        form = {
-            **header, **{f"customer_{k}": v for k, v in customer.items()},
-            "declaration_id": str(declaration_id),
-            **{field: ["" if line.get(field) is None else str(line.get(field, "")) for line in lines]
-               for field in ("line_type", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason",
-                             "vehicle_brand", "unit_price")},
-        }
-        form["quantity"] = [str(line.get("quantity", 1)) for line in lines]
-
-        with db_conn.cursor() as cur:
-            cur.execute("SAVEPOINT parity")
-        resp = admin.post("/ingest", data=form)
-        assert resp.status_code == 200
-        assert "Registrado" in resp.get_data(as_text=True)
-        from_ingest = _rows(db_conn)
-        with db_conn.cursor() as cur:
-            cur.execute("ROLLBACK TO SAVEPOINT parity")
-        assert _order_ids(db_conn, "7000") == []
-
-        _created(_post(admin, {**header, "customer": customer, "lines": lines, "declaration_id": declaration_id}))
-        from_api = _rows(db_conn)
-
-        assert len(from_ingest["production_orders"]) == 2
-        assert len(from_ingest["plates"]) == 4
-        assert from_api == from_ingest
 
 
 class TestCustomerFields:

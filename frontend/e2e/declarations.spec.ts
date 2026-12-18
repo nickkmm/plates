@@ -145,20 +145,15 @@ test("R asks the reason, refuses a blank one and rejects", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Declaración #1" })).toBeVisible();
 });
 
-test("Crear pedido opens /ingest with the declaration", async ({ page }) => {
+test("Crear pedido opens the point of sale with the declaration", async ({ page }) => {
   await signIn(page);
   await stubDeclarations(page);
-  let ingest = "";
-  await page.route("**/ingest?**", (route) => {
-    ingest = route.request().url();
-    return route.fulfill({ contentType: "text/html", body: "<title>Ingest</title>" });
-  });
   await page.goto("/declarations?stage=ready&declaration=3");
 
   const create = page.getByRole("link", { name: "Crear pedido" });
-  await expect(create).toHaveAttribute("href", "/ingest?declaration_id=3");
+  await expect(create).toHaveAttribute("href", "/orders/new?declaration_id=3");
   await create.click();
-  await expect.poll(() => ingest).toMatch(/\/ingest\?declaration_id=3$/);
+  await expect(page).toHaveURL(/\/orders\/new/);
 });
 
 test("at 375 px the list and the detail never scroll sideways", async ({ page }) => {

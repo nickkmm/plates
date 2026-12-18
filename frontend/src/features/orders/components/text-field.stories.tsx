@@ -20,6 +20,10 @@ export const WithWarning: Story = {
 };
 
 /** A stored value: it can be read and copied, not changed. */
+export const WithNotice: Story = {
+  args: { required: true, value: "", notice: "No pudimos leer el N.º de pedido. Escríbelo antes de guardar." },
+};
+
 export const Locked: Story = { args: { label: "Teléfono", value: "3001112233", readOnly: true } };
 
 export const Disabled: Story = { args: { label: "Barrio", value: "", disabled: true } };

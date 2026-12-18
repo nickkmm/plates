@@ -97,7 +97,13 @@ describe("app shell", () => {
     expect(screen.getByRole("button", { name: "ana" })).toBeInTheDocument();
   });
 
-  it("opens the palette with Ctrl+K and goes to an entry with a full page load", async () => {
+  it("opens the palette with Ctrl+K and goes to a legacy entry with a full page load", async () => {
+    const unregister = registerCommands({
+      id: "legacy",
+      heading: "Pedidos",
+      permission: "orders.capture",
+      getCommands: () => [{ id: "edit-41", label: "Editar pedido 41", href: "/records/41/edit", legacy: true }],
+    });
     mockApi(["production.view", "orders.capture"]);
     renderShell();
     await screen.findByRole("navigation", { name: "Principal" });
@@ -108,11 +114,12 @@ describe("app shell", () => {
     expect(within(dialog).getByRole("option", { name: "Nuevo pedido" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Cuadre de hoy" })).not.toBeInTheDocument();
 
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "punto de" } });
-    fireEvent.click(within(dialog).getByRole("option", { name: "Punto de venta" }));
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "editar" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: "Editar pedido 41" }));
 
-    expect(assign).toHaveBeenCalledWith("/ingest");
+    expect(assign).toHaveBeenCalledWith("/records/41/edit");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    unregister();
   });
 
   it("goes to a Next entry through the router", async () => {
@@ -260,6 +267,21 @@ describe("registerCommands", () => {
     expect(within(dialog).getByRole("option", { name: "Inventario" })).toBeInTheDocument();
     expect(within(dialog).queryByText("Placas")).not.toBeInTheDocument();
     unregister();
+  });
+});
+
+describe("Punto de venta in the navigation", () => {
+  it.each([
+    ["/orders/new", "Punto de venta"],
+    ["/orders", "Pedidos"],
+  ])("on %s only %s is active", async (pathname, label) => {
+    mockApi(["orders.capture", "records.view"]);
+    route.pathname = pathname;
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+    const active = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(active.map((link) => link.textContent)).toEqual([label]);
+    expect(within(nav).getByRole("link", { name: "Punto de venta" })).toHaveAttribute("href", "/orders/new");
   });
 });
 

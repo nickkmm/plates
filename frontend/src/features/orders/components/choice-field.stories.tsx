@@ -28,4 +28,8 @@ export const WithNone: Story = { args: { label: "Motivo", options: ["DETERIORO",
 
 export const WithError: Story = { args: { required: true, error: "Elige una forma de pago." } };
 
+export const WithNotice: Story = {
+  args: { required: true, label: "Tipo de placa", notice: "El archivo no marca el tipo de placa. Elígelo antes de guardar." },
+};
+
 export const Disabled: Story = { args: { value: "EFECTIVO", disabled: true } };

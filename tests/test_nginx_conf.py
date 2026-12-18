@@ -195,6 +195,17 @@ def test_orders_is_routed_to_next_and_the_old_urls_redirect():
         assert not regex.match(path)
 
 
+def test_point_of_sale_is_routed_to_next_and_the_old_urls_redirect():
+    conf = _without_comments((ROUTES_DIR / "pos.conf").read_text(encoding="utf-8"))
+    locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)
+    assert [(path.split(), body.split()) for path, body in locations] == [
+        (["=", "/orders/new"], ["proxy_pass", "$front;"]),
+        # The old page keeps its query string (?declaration_id=<id>); the upload page has none.
+        (["=", "/ingest"], ["absolute_redirect", "off;", "return", "301", "/orders/new$is_args$args;"]),
+        (["=", "/ingest/pdf"], ["absolute_redirect", "off;", "return", "301", "/orders/new;"]),
+    ]
+
+
 def test_duplicates_is_routed_to_next_and_the_old_url_redirects():
     conf = _without_comments((ROUTES_DIR / "duplicates.conf").read_text(encoding="utf-8"))
     locations = re.findall(r"\blocation\s+([^{]+)\{([^}]*)\}", conf)

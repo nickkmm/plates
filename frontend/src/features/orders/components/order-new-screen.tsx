@@ -3,6 +3,7 @@
 import { OrderForm } from "@/features/orders/components/order-form";
 import { OrderNewNoPermission } from "@/features/orders/components/order-new-no-permission";
 import { OrderDraftProvider } from "@/features/orders/context/order-draft-context";
+import { OrderPrefillProvider } from "@/features/orders/context/order-prefill-context";
 import { OrderSaveProvider } from "@/features/orders/context/order-save-context";
 import { usePermission, useSession } from "@/lib/auth";
 
@@ -17,7 +18,9 @@ export function OrderNewScreen() {
   return (
     <OrderDraftProvider key={user.id} userId={user.id}>
       <OrderSaveProvider>
-        <OrderForm />
+        <OrderPrefillProvider>
+          <OrderForm />
+        </OrderPrefillProvider>
       </OrderSaveProvider>
     </OrderDraftProvider>
   );

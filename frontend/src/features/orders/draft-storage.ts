@@ -3,7 +3,7 @@ import { isBlankDraft, type OrderDraft, orderDraftSchema } from "@/features/orde
 import { ORDER_DRAFT_STORAGE_KEY } from "@/lib/order-draft-storage";
 
 // Raise it when orderDraftSchema changes shape: older drafts are discarded.
-export const DRAFT_VERSION = 1;
+export const DRAFT_VERSION = 2;
 
 const storedDraftSchema = z.object({
   version: z.literal(DRAFT_VERSION),

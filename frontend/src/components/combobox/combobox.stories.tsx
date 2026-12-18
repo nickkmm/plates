@@ -21,6 +21,7 @@ function Example({
   create = false,
   errorText,
   error,
+  notice,
   required,
 }: {
   search?: (query: string) => Promise<Person[]>;
@@ -29,6 +30,7 @@ function Example({
   create?: boolean;
   errorText?: string;
   error?: string;
+  notice?: string;
   required?: boolean;
 }) {
   const [value, setValue] = useState<Person | null>(initial);
@@ -47,6 +49,7 @@ function Example({
         debounceMs={0}
         errorText={errorText}
         error={error}
+        notice={notice}
         required={required}
         {...(create && {
           createLabel: (query: string) => `Crear cliente "${query}"`,
@@ -93,5 +96,9 @@ export const SearchFailed: Story = {
 };
 
 export const WithError: Story = { render: () => <Example required error="Elige un cliente o crea uno nuevo." /> };
+
+export const WithNotice: Story = {
+  render: () => <Example required notice="No pudimos leer el cliente. Elígelo antes de guardar." />,
+};
 
 export const Selected: Story = { render: () => <Example initial={PEOPLE[2]} /> };

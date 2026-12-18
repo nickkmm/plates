@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useReading } from "@/features/orders/context/order-prefill-context";
 import { useSaveActions, useSaving } from "@/features/orders/context/order-save-context";
 import { CUSTOMER_SEARCH_KEY, fieldId } from "@/features/orders/field-id";
 import { useAddLine } from "@/features/orders/hooks/use-add-line";
@@ -22,6 +23,7 @@ function openCustomerSearch() {
 export function useOrderShortcuts() {
   const { save } = useSaveActions();
   const saving = useSaving();
+  const reading = useReading();
   const addLine = useAddLine();
 
   useEffect(() => {
@@ -38,9 +40,9 @@ export function useOrderShortcuts() {
       const action = actionFor(event);
       if (!action || document.querySelector(OPEN_LAYER)) return;
       event.preventDefault();
-      if (!event.repeat && !saving) action();
+      if (!event.repeat && !saving && !(reading && action === save)) action();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [addLine, save, saving]);
+  }, [addLine, reading, save, saving]);
 }

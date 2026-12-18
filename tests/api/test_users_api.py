@@ -221,7 +221,7 @@ class TestUpdate:
         assert _patch(admin, target.id, {"roles": ["production", "point_of_sale"]}).status_code == 200
         user = _signed_in_client(admin, PRODUCCION_USERNAME, PRODUCCION_PASSWORD)
         assert user.get("/records/search-pdf").status_code == 200
-        assert user.get("/ingest").status_code == 200
+        assert user.get("/api/orders/cities").status_code == 200
         assert user.get(LIST_URL).status_code == 403
 
     def test_an_omitted_key_keeps_the_stored_value(self, admin, db_conn):

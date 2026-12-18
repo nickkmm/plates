@@ -1,7 +1,7 @@
 """Cross-cutting role-based access tests -- deliberately NOT bucketed into
 a single blueprint file like the other tests/web/test_*.py files above.
 TestProduccionRole and TestPuntoVentaRole each assert one role's access
-across MULTIPLE blueprints at once (records/ingest/plates/inventory) in
+across MULTIPLE blueprints at once (records/orders/plates/inventory) in
 the same test class, so a single-blueprint destination would be wrong
 for them -- they get their own file instead.
 
@@ -11,11 +11,13 @@ docstring for the full separate-connection-per-checkout caveat."""
 
 from __future__ import annotations
 
+import io
 from datetime import date
 from urllib.parse import urlparse
 
 from app.orders import repository as orders_repository
 from tests.api._helpers import XHR
+from tests.pdf_fixtures import build_pedido_pdf
 from tests.web._helpers import _insert_order, log_in, make_row
 
 
@@ -81,17 +83,12 @@ class TestProduccionRole:
         assert "Agregar" not in html
         assert "<form" not in html.split("</nav>")[1]  # no form anywhere past the nav bar
 
-    def test_ingest_get_is_forbidden(self, produccion_client):
-        resp = produccion_client.get("/ingest")
+    def test_creating_an_order_is_forbidden(self, produccion_client):
+        resp = produccion_client.post("/api/orders", json={"payment_method": "OTROS"}, headers=XHR)
         assert resp.status_code == 403
 
-    def test_ingest_post_is_forbidden(self, produccion_client):
-        resp = produccion_client.post("/ingest", data={
-            "payment_method": "OTROS",})
-        assert resp.status_code == 403
-
-    def test_ingest_pdf_is_forbidden(self, produccion_client):
-        resp = produccion_client.get("/ingest/pdf")
+    def test_drafting_an_order_is_forbidden(self, produccion_client):
+        resp = produccion_client.post("/api/order-drafts", json={"declaration_id": 1}, headers=XHR)
         assert resp.status_code == 403
 
     def test_duplicates_review_is_forbidden(self, produccion_client):
@@ -124,7 +121,7 @@ class TestProduccionRole:
     def test_nav_hides_full_access_only_links(self, produccion_client):
         resp = produccion_client.get("/records/search-pdf")
         html = resp.data.decode()
-        assert 'href="/ingest"' not in html
+        assert 'href="/orders/new"' not in html
         assert 'href="/orders/duplicates"' not in html
         assert 'href="/inventory"' not in html
         assert 'href="/prices"' not in html
@@ -135,7 +132,7 @@ class TestProduccionRole:
     ):
         """The existing admin-role fixture must still get through everywhere
         -- the role gate must not accidentally narrow full access."""
-        assert authenticated_client.get("/ingest").status_code == 200
+        assert authenticated_client.get("/api/orders/cities").status_code == 200
         assert authenticated_client.get("/api/plates?possible_duplicate=true").status_code == 200
         assert authenticated_client.get("/api/inventory").status_code == 200
         assert authenticated_client.get("/records/search-pdf").status_code == 200
@@ -144,42 +141,48 @@ class TestProduccionRole:
 
 class TestPuntoVentaRole:
     """'point_of_sale' (Fase 2's POS_ROLES) is the Fase 3 payoff: narrower than
-    admin, but wide enough to actually run the POS capture flow -- /ingest,
-    /ingest/pdf, and /records/<id>/save now sit behind @pos_allowed instead
-    of admin-only @login_required. Everything admin-only (review, inventario,
+    admin, but wide enough to actually run the POS capture flow:
+    POST /api/orders, POST /api/order-drafts and /records/<id>/save need
+    orders.capture. Everything admin-only (review, inventario,
     records delete) must still 403 it, same as production."""
 
-    def test_lands_on_ingest_not_records(self, client, punto_venta_credentials):
+    def test_lands_on_the_point_of_sale_not_records(self, client, punto_venta_credentials):
         username, password = punto_venta_credentials
         assert log_in(client, username, password).status_code == 200
         resp2 = client.get("/")
-        assert urlparse(resp2.headers["Location"]).path == "/ingest"
+        assert urlparse(resp2.headers["Location"]).path == "/orders/new"
 
     def test_nav_shows_registrar_but_not_admin_only_links(self, punto_venta_client, clean_db):
-        resp = punto_venta_client.get("/ingest")
+        resp = punto_venta_client.get("/records/search-pdf")
         html = resp.data.decode()
-        assert 'href="/ingest"' in html
+        assert '<a href="/orders/new" class="">Registrar</a>' in html
+        assert "/ingest" not in html
         assert 'href="/orders/duplicates"' not in html
         assert 'href="/inventory"' not in html
         assert 'href="/prices"' not in html
         assert 'href="/customers"' not in html
 
-    def test_ingest_get_returns_200(self, punto_venta_client, clean_db):
-        assert punto_venta_client.get("/ingest").status_code == 200
+    def test_flask_no_longer_serves_the_old_point_of_sale(self, punto_venta_client, clean_db):
+        """nginx redirects /ingest and /ingest/pdf to /orders/new (deploy/nginx/routes/pos.conf)."""
+        assert punto_venta_client.get("/ingest").status_code == 404
+        assert punto_venta_client.get("/ingest/pdf").status_code == 404
 
-    def test_ingest_pdf_get_returns_200(self, punto_venta_client, clean_db):
-        assert punto_venta_client.get("/ingest/pdf").status_code == 200
+    def test_can_draft_an_order_from_a_pedido(self, punto_venta_client, clean_db):
+        resp = punto_venta_client.post(
+            "/api/order-drafts", data={"file": (io.BytesIO(build_pedido_pdf()), "pedido.pdf")},
+            content_type="multipart/form-data", headers=XHR,
+        )
+        assert resp.status_code == 200
 
-    def test_can_save_an_order_through_ingest(self, punto_venta_client, clean_db):
-        resp = punto_venta_client.post("/ingest", data={
+    def test_can_save_an_order(self, punto_venta_client, clean_db):
+        resp = punto_venta_client.post("/api/orders", headers=XHR, json={
             "payment_method": "EFECTIVO",
             "order_number": "7000", "order_date": "2026-01-01", "requested_by": "PEDRO",
-            "customer_document_type": "CÉDULA", "customer_document_number": "1000000001",
-            "line_type": ["placa"], "plate_type": ["CARRO PARTICULAR"],
-            "plate_number": ["PTV100"], "plate_to": [""], "quantity": ["1"], "city": ["BOGOTA"],
+            "customer": {"document_type": "CÉDULA", "document_number": "1000000001"},
+            "lines": [{"line_type": "placa", "plate_type": "CARRO PARTICULAR", "plate_number": "PTV100",
+                       "city": "BOGOTA"}],
         })
-        assert resp.status_code == 200
-        assert b"Registrado" in resp.data
+        assert resp.status_code == 201
 
     def test_can_reach_and_save_record_detail(self, punto_venta_client, db_conn):
         order_id = _insert_order(db_conn, order_number="7001", order_date=date(2026, 1, 1),
@@ -243,7 +246,7 @@ class TestDeclarationsNav:
         assert authenticated_client.get("/declaraciones").status_code == 404
 
     def test_nav_link_shown_for_point_of_sale(self, punto_venta_client, clean_db):
-        assert 'href="/declarations"' in punto_venta_client.get("/ingest").data.decode()
+        assert 'href="/declarations"' in punto_venta_client.get("/records/search-pdf").data.decode()
 
     def test_nav_link_shown_for_admin(self, authenticated_client, clean_db):
-        assert 'href="/declarations"' in authenticated_client.get("/ingest").data.decode()
+        assert 'href="/declarations"' in authenticated_client.get("/records/search-pdf").data.decode()

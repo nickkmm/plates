@@ -1,10 +1,5 @@
-"""Small helpers shared by 2+ blueprints -- everything here is used by both
-an /ingest-side route and a /records-side route (or by nearly all of them),
-so it doesn't belong to either blueprint specifically.
-
-Route-local helpers used by only ONE future blueprint (e.g.
-_sticky_lines_from_form, _form_from_draft) stay with their routes instead
-of moving here -- see the Fase 1d plan. The order rules (header, lines,
+"""Small helpers of the Jinja pages: the /records routes' form options and
+padding, and the templates' peso format. The order rules (header, lines,
 customer fields) live in app/orders/service.py, the drafts in
 app/orders/drafts.py.
 """

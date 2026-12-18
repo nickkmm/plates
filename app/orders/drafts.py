@@ -2,13 +2,12 @@
 declaration says, before anything is saved.
 
 draft_from_pedido and draft_from_declaration build the order a person then
-reviews and completes, shared by the Jinja /ingest form and POST
-/api/order-drafts. lookup_plates tells which orders already hold each plate
+reviews and completes, for POST /api/order-drafts. lookup_plates tells which orders already hold each plate
 of a pedido, shared by /records/search-pdf and POST /api/plate-lookups.
 
 Everything here only reads, on the caller's connection. What the source left
 blank or ambiguous stays None and, when the person has to settle it, earns a
-Spanish notice: never a guess, so a wrong value can't ride along unnoticed.
+Spanish notice on its field: never a guess, so a wrong value can't ride along unnoticed.
 """
 
 from __future__ import annotations
@@ -57,16 +56,29 @@ class PrefilledLine:
 
 
 @dataclass
+class DraftNotice:
+    """What the person has to settle (Spanish `message`) and where: `field`
+    is a key of the save's field errors (`payment_method`,
+    `lines.<i>.city`, i the 0-based index), None when it is about no single
+    field."""
+
+    field: str | None
+    message: str
+
+
+@dataclass
 class PrefilledOrder:
     """An order pre-filled from a pedido or a declaration, with the notices
-    for the person who completes it. `existing_orders` already carry its
+    for the person who completes it. `customer_id` is the stored customer it
+    is for, None when there is none yet. `existing_orders` already carry its
     order number; `exempt_plates` are the declaration's plates, which
     create_order doesn't count as duplicates."""
 
     header: OrderHeader
     customer: DraftCustomer
     lines: list[PrefilledLine]
-    notices: list[str]
+    notices: list[DraftNotice]
+    customer_id: int | None = None
     existing_orders: list[orders_repository.OrderSummary] = field(default_factory=list)
     declaration_id: int | None = None
     exempt_plates: list[str] = field(default_factory=list)
@@ -86,6 +98,13 @@ class PlateLookup:
         return list({match["order_id"]: match for match in self.matches}.values())
 
 
+def _customer_named(
+    conn: psycopg.Connection[DictRow], name: str,
+) -> customers_repository.CustomerRecord | None:
+    """The stored customer the save would reuse for this name."""
+    return customers_repository.get_customer_by_name(conn, name) if name else None
+
+
 def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -> PrefilledOrder:
     """The draft of a parsed pedido, with the orders already using its number.
 
@@ -93,17 +112,18 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
     type, relation, email and address) stay None. City is stored per plate,
     so each line just carries its own, exactly as the file has it.
     """
-    notices: list[str] = []
+    notices: list[DraftNotice] = []
     if not pedido.order_number:
-        notices.append("No se pudo leer el N° de orden de producción — complétalo antes de guardar.")
+        notices.append(DraftNotice("order_number", "No pudimos leer el N.º de pedido. Escríbelo antes de guardar."))
     if pedido.order_date is None:
-        notices.append("No se pudo leer la fecha del pedido — complétala antes de guardar.")
+        notices.append(DraftNotice("order_date", "No pudimos leer la fecha del pedido. Elígela antes de guardar."))
     elif pedido.order_date.isoformat() > service.today_iso():
-        notices.append(
-            f"La fecha del archivo ({pedido.order_date.isoformat()}) es futura — corrígela antes de guardar."
-        )
+        notices.append(DraftNotice(
+            "order_date",
+            f"La fecha del archivo ({pedido.order_date:%d/%m/%Y}) es futura. Corrígela antes de guardar.",
+        ))
     if not pedido.requested_by:
-        notices.append("No se pudo leer el cliente — complétalo antes de guardar.")
+        notices.append(DraftNotice("requested_by", "No pudimos leer el cliente. Elígelo antes de guardar."))
 
     # normalize_choice never invents a value: blank OR an unrecognized value
     # both come back None here, and both cases get the same notice -- the
@@ -111,14 +131,16 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
     # a guess.
     payment_method = normalize_choice(pedido.payment_method, PAYMENT_METHODS)
     if not payment_method:
-        notices.append("El archivo no indica la forma de pago — elígela antes de guardar.")
-
-    no_type = [str(i) for i, line in enumerate(pedido.lines, start=1) if not line.plate_type]
-    if no_type:
-        notices.append(
-            f"El archivo no marca el tipo de placa en la(s) línea(s) {', '.join(no_type)} — "
-            "elígelo antes de guardar."
+        notices.append(DraftNotice(
+            "payment_method", "El archivo no indica la forma de pago. Elígela antes de guardar.",
+        ))
+    notices += [
+        DraftNotice(
+            f"lines.{index}.plate_type", "El archivo no marca el tipo de placa. Elígelo antes de guardar.",
         )
+        for index, line in enumerate(pedido.lines) if not line.plate_type
+    ]
+    customer = _customer_named(conn, pedido.requested_by)
 
     return PrefilledOrder(
         header=OrderHeader(
@@ -146,6 +168,7 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
             for line in pedido.lines
         ],
         notices=notices,
+        customer_id=customer.id if customer else None,
         existing_orders=service.orders_with_number(conn, pedido.order_number) if pedido.order_number else [],
     )
 
@@ -176,51 +199,50 @@ def draft_from_declaration(conn: psycopg.Connection[DictRow], declaration_id: in
     """
     declaration, cards = service.usable_declaration(conn, declaration_id)
     prices = pricing_repository.current_prices(conn)
-    notices = ["Completa el N° de orden y elige la forma de pago."]
+    notices = [
+        DraftNotice("order_number", "Escribe el N.º de pedido."),
+        DraftNotice("payment_method", "Elige la forma de pago."),
+    ]
 
-    customer = _declaration_customer(conn, declaration, cards)
+    declarant = declaration.submitted_data.get("declarant") or {}
+    declared_name = normalize_requested_by(str(declarant.get("name") or ""))
+    customer = _declaration_customer(conn, declaration, cards) or _customer_named(conn, declared_name)
     if customer is not None:
         requested_by = customer.name
         draft_customer = DraftCustomer(**{name: getattr(customer, name) or None for name in DRAFT_CUSTOMER_FIELDS})
     else:
-        declarant = declaration.submitted_data.get("declarant") or {}
-        requested_by = normalize_requested_by(str(declarant.get("name") or ""))
+        requested_by = declared_name
         draft_customer = DraftCustomer()
-        notices.append(
-            "No se encontró el cliente de esta declaración entre los clientes guardados: "
-            "revisa el nombre y completa sus datos."
-        )
+        notices.append(DraftNotice(
+            "requested_by",
+            "El cliente de esta declaración no está entre los clientes guardados. "
+            "Revisa el nombre y completa sus datos.",
+        ))
 
     lines: list[PrefilledLine] = []
-    unknown_type: list[str] = []
-    city_specific: list[str] = []
-    for number, card in enumerate(cards, start=1):
+    for index, card in enumerate(cards):
         plate_type = normalize_plate_type(card.vehicle_type)
         city = normalize_city(card.registered_in)
         if plate_type not in PLATE_TYPES:
             plate_type = None
-            unknown_type.append(str(number))
+            notices.append(DraftNotice(
+                f"lines.{index}.plate_type",
+                "La tarjeta de propiedad no tiene un tipo de placa reconocido. Elígelo antes de guardar.",
+            ))
         elif plate_type in _CITY_SPECIFIC_TYPES and not city:
-            city_specific.append(str(number))
+            notices.append(DraftNotice(
+                f"lines.{index}.city", f"Completa la ciudad: las placas de {plate_type} son de una ciudad específica.",
+            ))
         lines.append(PrefilledLine(
             line_type="placa", plate_type=plate_type, plate_number=card.plate_number, plate_to=None,
             quantity=card.plate_quantity, city=city, reason=card.reason,
             vehicle_brand=card.vehicle_brand or None,
             unit_price=prices.get(plate_type) if plate_type else None,
         ))
-    if unknown_type:
-        notices.append(
-            f"La tarjeta de propiedad de la(s) línea(s) {', '.join(unknown_type)} no tiene un tipo "
-            "de placa reconocido — elígelo antes de guardar."
-        )
-    if city_specific:
-        notices.append(
-            f"Completa la ciudad de la(s) línea(s) {', '.join(city_specific)}: las placas de "
-            "CARRO PARTICULAR y CARRO PÚBLICO son específicas de una ciudad."
-        )
     return PrefilledOrder(
         header=OrderHeader(order_date=service.today_iso(), requested_by=requested_by or None),
-        customer=draft_customer, lines=lines, notices=notices, declaration_id=declaration.id,
+        customer=draft_customer, lines=lines, notices=notices,
+        customer_id=customer.id if customer else None, declaration_id=declaration.id,
         exempt_plates=service.declaration_plates(cards),
     )
 

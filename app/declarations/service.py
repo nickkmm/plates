@@ -254,7 +254,7 @@ def _validate_person(person: PersonInput, label: str, prefix: str) -> list[tuple
     for leaf, what in required:
         if _blank(getattr(person, leaf)):
             errors.append((f"{prefix}_{leaf}", f"Falta {what} {label}."))
-    # Same rule as /ingest's "Solicitado por": a name with digits looks like a
+    # Same rule as the point of sale's customer name: a name with digits looks like a
     # plate and staff could not create the order for this customer afterwards.
     if any(ch.isdigit() for ch in person.name):
         errors.append((f"{prefix}_name", f"El nombre {label} no puede contener números."))

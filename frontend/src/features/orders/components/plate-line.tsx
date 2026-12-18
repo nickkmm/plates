@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useOrderLookup } from "@/features/orders/api/use-order-lookup";
 import { ExistingOrdersWarning } from "@/features/orders/components/existing-orders-warning";
 import { type LineField, PlateLineFields } from "@/features/orders/components/plate-line-fields";
-import { useDraftActions, useDraftErrors } from "@/features/orders/context/order-draft-context";
+import { useDraftActions, useDraftErrors, useDraftNotices, useDraftSource } from "@/features/orders/context/order-draft-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
 import type { DraftLine } from "@/features/orders/draft-schema";
 import { fieldId } from "@/features/orders/field-id";
@@ -31,12 +31,17 @@ export const PlateLine = memo(function PlateLine({ line, number, repeated, tarif
   const { id } = line;
   const titleId = useId();
   const errors = useDraftErrors();
+  const notices = useDraftNotices();
+  const source = useDraftSource();
   const { dispatch } = useDraftActions();
   const check = useCheckField();
   const addLine = useAddLine();
   const removeLine = useRemoveLine();
   const saving = useSaving();
-  const orders = useOrderLookup("plate_number", plateToLookUp(line));
+  const plate = plateToLookUp(line);
+  // The declaration's own plates are what this order attends: no duplicates.
+  const exempt = plate !== null && source.kind === "declaration" && source.exempt_plates.includes(plate);
+  const orders = useOrderLookup("plate_number", exempt ? null : plate);
   const canViewOrders = usePermission("records.view");
   const warningId = fieldId(lineKey(id, "warning"));
 
@@ -77,6 +82,7 @@ export const PlateLine = memo(function PlateLine({ line, number, repeated, tarif
           cities={cities}
           idOf={(field) => fieldId(lineKey(id, field))}
           errorOf={(field) => errors[lineKey(id, field)]}
+          noticeOf={(field) => notices[lineKey(id, field)]}
           warning={{
             id: warningId,
             node: <ExistingOrdersWarning id={warningId} orders={orders} linked={canViewOrders} repeated={repeated} />,

@@ -41,7 +41,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: "sales",
     label: "Ventas",
     items: [
-      { id: "ingest", label: "Punto de venta", href: "/ingest", permission: "orders.capture", icon: ShoppingCartIcon, legacy: true },
+      { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon, legacy: false },
       { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon, legacy: false },
       { id: "review", label: "Revisión", href: "/orders/duplicates", permission: "duplicates.review", icon: CopyCheckIcon, legacy: false },
       { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon, legacy: false },
@@ -77,7 +77,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 // order, linked from Inicio when it has no block for them. It mirrors NAV_ITEMS
 // in app/web/navigation.py (landing_url()); keep both equal.
 export const LANDING_ORDER: readonly string[] = [
-  "ingest",
+  "pos",
   "cash-summary",
   "declarations",
   "production",
