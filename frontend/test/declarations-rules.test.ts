@@ -138,17 +138,24 @@ describe("mapServerErrors", () => {
     });
   });
 
+  it("drops the card number under a card's photo, by its index", () => {
+    expect(place("card_2_back", "Tarjeta 2: Falta la foto de la tarjeta de propiedad (atrás).")).toEqual({
+      step: "photos", field: "card_2_back", message: "Falta la foto de la tarjeta de propiedad (atrás).",
+    });
+  });
+
   it.each([
     ["acting_as", "data", "acting_as"],
     ["declarant_phone", "data", "declarant.phone"],
     ["accept_data_policy", "data", "accept_data_policy"],
     ["marketing_consent", "data", "marketing_consent"],
     ["cards", "vehicles", null],
-    ["declarant_id_front", "photos", null],
-    ["card_0_front", "photos", null],
-    ["card_2_used_plates", "photos", null],
-    ["signature", "signature", null],
-    ["accept_terms", "signature", null],
+    ["declarant_id_front", "photos", "declarant_id_front"],
+    ["card_0_front", "photos", "card_0_front"],
+    ["card_2_used_plates", "photos", "card_2_used_plates"],
+    ["card_2_plates_lost", "photos", null],
+    ["signature", "signature", "signature"],
+    ["accept_terms", "signature", "accept_terms"],
   ])("maps %s", (key, step, field) => {
     expect(place(key)).toEqual({ step, field, message: "x" });
   });
@@ -229,6 +236,7 @@ describe("saved draft", () => {
 
 describe("loginRedirectPath", () => {
   it("keeps an anonymous visitor on the public form, and sends the others to the login", () => {
+    expect(loginRedirectPath("/declaracion", "")).toBeNull();
     expect(loginRedirectPath("/declaration", "")).toBeNull();
     expect(loginRedirectPath("/login", "?next=%2F")).toBeNull();
     expect(loginRedirectPath("/declarations", "")).toBe("/login?next=%2Fdeclarations");

@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+// The public form can't be framed by another site, and its URL is not sent to one.
+const PUBLIC_FORM_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "same-origin" },
+];
+
 const nextConfig: NextConfig = {
   // A self-contained server in .next/standalone, for the front-end container.
   output: "standalone",
@@ -12,6 +19,13 @@ const nextConfig: NextConfig = {
     { source: "/customers/:id(\\d+)", destination: "/customers?customer=:id", permanent: true },
     { source: "/records", destination: "/orders", permanent: true },
     { source: "/records/:id(\\d+)", destination: "/orders?order=:id", permanent: true },
+  ],
+  // The public declaration form keeps the Spanish URL its customers have; the
+  // route folder is in English like the others.
+  rewrites: async () => [{ source: "/declaracion", destination: "/declaration" }],
+  headers: async () => [
+    { source: "/declaracion", headers: PUBLIC_FORM_HEADERS },
+    { source: "/declaration", headers: PUBLIC_FORM_HEADERS },
   ],
   partialPrefetching: true,
   turbopack: {

@@ -8,8 +8,8 @@ It serves the login page, `/login` (`src/app/(auth)/login/` and
 `src/features/dashboard/`) inside the app shell (`src/features/shell/`),
 and `/customers`, the first migrated domain screen (`src/app/(app)/customers/`
 and `src/features/customers/`); every other path is still a Flask page.
-`/declaration`, the public declaration form (`src/app/(public)/declaration/` and
-`src/features/declarations/`, no login), exists but is not routed yet.
+`/declaracion`, the public declaration form (rewritten to `src/app/(public)/declaration/`,
+`src/features/declarations/`, no login).
 It ships as the `plates-front` container, built from
 [`frontend.Dockerfile`](../frontend.Dockerfile) and served behind
 `plates-proxy`; see [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#deployment-docker-compose)
@@ -50,7 +50,7 @@ refreshes would revoke the session. A retry that answers `401` again is
 returned as is (no second refresh). A `401` from `/api/auth/refresh`,
 `/api/auth/login` or `/api/auth/logout` never triggers a refresh. When the
 refresh is refused, the browser goes to `/login?next=<current path and query>`
-(once, and never from `/login` or the public `/declaration`); `next` is kept only when it is a
+(once, and never from `/login` or the public `/declaracion`); `next` is kept only when it is a
 same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`,
 the same rule as `is_safe_next` on the Flask side), otherwise it is `/`. A
 refresh that fails at the network level does not log the user out: the request
@@ -183,8 +183,12 @@ permissions, 375px and `axe` in light and dark.
 **Declaration e2e.** `e2e/declaration.spec.ts` runs the same way at 375px, with
 `/api/public/declaration-form` stubbed and the session refused (`401`): no
 redirect to the login, the reload that restores what was typed without the
-consents, errors and focus, *Borrar mis datos*, the form that is off or fails to
-load, and `axe` in light and dark.
+consents, errors and focus, the photos, the signature, the summary, a single
+send, each refusal of the API, Turnstile, *Borrar mis datos*, the form that is
+off or fails to load, and `axe` in light and dark.
+`e2e/declaration-stack.spec.ts` sends a real declaration with two cards and
+finds it in `/declarations`; like the login spec it needs the full stack
+(`E2E_BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`) with `TURNSTILE_BYPASS=1`.
 
 ## Dependency direction (boundaries)
 

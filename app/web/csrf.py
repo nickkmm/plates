@@ -1,5 +1,5 @@
 """The app-wide CSRF protection (Flask-WTF), in its own module so blueprints
-can use `csrf.exempt` / `csrf.protect()` without importing app.web.app.
+can use `csrf.exempt` without importing app.web.app.
 
 app.web.app calls `csrf.init_app(app)`: from then on every POST/PUT/PATCH/
 DELETE needs the session-bound token, sent as the `csrf_token` form field

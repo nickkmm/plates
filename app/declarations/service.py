@@ -124,9 +124,9 @@ MAX_CARDS = 30   # ownership cards per declaration; bounds what the anonymous pu
 BOGOTA_TZ = ZoneInfo("America/Bogota")
 
 # --- Personal-data authorization (Ley 1581 de 2012) -------------------------
-# The ONE copy of the legal text: the public form (declaration.html, through
-# the blueprint) and the PDF (declaration_pdf.py) both read these constants, so
-# they cannot drift. From "proteccion resuminda.docx", except the last sentence
+# The ONE copy of the legal text: the public form (through
+# GET /api/public/declaration-form) and the PDF (pdf.py) both read these
+# constants, so they cannot drift. From "proteccion resuminda.docx", except the last sentence
 # of paragraph 1 ("Los datos no serán compartidos con terceros."), which the
 # owner replaced on purpose. Do not reword.
 DATA_POLICY_EMAIL = "ovelez@ingse.co"
