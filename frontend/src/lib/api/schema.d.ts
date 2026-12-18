@@ -390,7 +390,7 @@ export interface paths {
         };
         /** One order with its customer, plates, total, production status and declarations */
         get: operations["orders_api_get_order__int_order_id__get"];
-        /** Save a whole edited order: its header and every plate (the /records save flow) */
+        /** Save a whole edited order: its header and every plate */
         put: operations["orders_api_update_order__int_order_id__put"];
         post?: never;
         /**

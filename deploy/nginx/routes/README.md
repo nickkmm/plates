@@ -57,10 +57,9 @@ folder is where that switch lives.
   location on digits only).
 - `orders.conf`: it sends exactly `/orders` to Next and answers the old
   list `/records` with a 301 to `/orders` (the query string kept) and
-  `/records/<id>` with a 301 to `/orders?order=<id>` (a regex location on
-  digits only). Everything else under `/records/` (the edit page
-  `/records/<id>/edit`, its save, `/records/delete` and
-  `/records/search-pdf`) stays on Flask.
+  `/records/<id>` and the old edit page `/records/<id>/edit` with a 301 to
+  `/orders?order=<id>` (one regex location on digits only), where the order
+  is edited and deleted now. `/records/search-pdf` stays on Flask.
 - `duplicates.conf`: it sends exactly `/orders/duplicates` (the duplicates
   review) to Next and answers the old `/review` with a 301 to it. The old
   `POST /review/*` URLs get no redirect: they reach Flask and answer 404.

@@ -186,12 +186,13 @@ def test_orders_is_routed_to_next_and_the_old_urls_redirect():
         (["=", "/orders"], ["proxy_pass", "$front;"]),
         # The old list keeps its query string; an old order URL opens its panel.
         (["=", "/records"], ["absolute_redirect", "off;", "return", "301", "/orders$is_args$args;"]),
-        (["~", r"^/records/(\d+)$"], ["absolute_redirect", "off;", "return", "301", "/orders?order=$1;"]),
+        (["~", r"^/records/(\d+)(?:/edit)?$"], ["absolute_redirect", "off;", "return", "301", "/orders?order=$1;"]),
     ]
-    # The Flask bridges under /records/ are left alone.
+    # The old edit page opens the panel too; the search by file is left to Flask.
     regex = re.compile(locations[2][0].split()[1])
-    assert regex.match("/records/42")
-    for path in ("/records/42/edit", "/records/42/save", "/records/delete", "/records/search-pdf"):
+    assert regex.match("/records/42").group(1) == "42"
+    assert regex.match("/records/42/edit").group(1) == "42"
+    for path in ("/records/42/save", "/records/delete", "/records/search-pdf", "/records/x/edit"):
         assert not regex.match(path)
 
 

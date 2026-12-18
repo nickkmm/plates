@@ -8223,7 +8223,7 @@
             "description": "Not Found"
           }
         },
-        "summary": "Save a whole edited order: its header and every plate (the /records save flow)",
+        "summary": "Save a whole edited order: its header and every plate",
         "tags": [
           "orders"
         ]

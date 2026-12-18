@@ -20,19 +20,15 @@ from __future__ import annotations
 import hashlib
 import io
 import re
-from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
-from psycopg.rows import tuple_row
 
-from app.orders import repository as orders_repository
-from app.shared import db
 from app.web.app import app as flask_app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME
 from tests.pdf_fixtures import build_pedido_pdf
-from tests.web._helpers import _insert_order, log_in, make_row
+from tests.web._helpers import log_in
 
 CSRF_MESSAGE = "La sesión expiró, recarga la página e intenta de nuevo."
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "app" / "web" / "templates"
@@ -113,34 +109,6 @@ class TestLogout:
         assert not _logged_in(staff)
 
 
-def _order_numbers() -> list[str]:
-    with db.get_conn() as conn, conn.cursor(row_factory=tuple_row) as cur:
-        cur.execute("SELECT order_number FROM production_orders")
-        return [row[0] for row in cur.fetchall()]
-
-
-class TestRecordSave:
-    _DATA = {
-        "payment_method": "OTROS",
-        "order_number": "3001", "order_date": "2026-01-01",
-        "requested_by": "PEDRO",
-        "plate_id": [""], "plate_type": ["CARRO PARTICULAR"],
-        "plate_number": ["AAA111"], "plate_to": [""], "quantity": ["1"],
-        "city": ["BOGOTA"], "is_plate_annulled": ["off"],
-    }
-
-    def test_save(self, staff, db_conn):
-        order_id = _insert_order(db_conn, order_number="3000", order_date=date(2026, 1, 1), requested_by="PEDRO")
-        db_conn.commit()
-        url = f"/records/{order_id}/save"
-        _assert_csrf_rejected(staff.post(url, data=self._DATA))
-        assert _order_numbers() == ["3000"]
-
-        token = _token(staff, f"/records/{order_id}/edit")
-        assert staff.post(url, data={**self._DATA, "csrf_token": token}).status_code == 302
-        assert _order_numbers() == ["3001"]
-
-
 class TestUpload:
     def _upload(self, client, **kwargs):
         return client.post(
@@ -162,35 +130,6 @@ class TestUpload:
     def test_pdf_with_the_form_field_is_accepted(self, staff):
         token = _token(staff, "/records/search-pdf")
         assert self._upload(staff, data={"csrf_token": token}).status_code == 200
-
-
-class TestRecords:
-    def test_delete(self, staff, db_conn):
-        order_id = _insert_order(db_conn, order_number="2800", order_date=date(2026, 1, 1), requested_by="PEDRO")
-        db_conn.commit()
-
-        _assert_csrf_rejected(staff.post("/records/delete", data={"order_id": str(order_id)}))
-        assert _order_numbers() == ["2800"]
-
-        token = _token(staff, "/records/search-pdf")
-        resp = staff.post("/records/delete", data={"order_id": str(order_id), "csrf_token": token})
-        assert resp.status_code == 302
-        assert _order_numbers() == []
-
-
-class TestRecordSave:
-    def test_save(self, staff, db_conn):
-        order_id = _insert_order(db_conn, order_number="2300", order_date=date(2026, 1, 1), requested_by="PEDRO")
-        db_conn.commit()
-        data = {"order_number": "2301", "order_date": "2026-01-01", "requested_by": "PEDRO"}
-
-        _assert_csrf_rejected(staff.post(f"/records/{order_id}/save", data=data))
-        assert _order_numbers() == ["2300"]
-
-        token = _token(staff, f"/records/{order_id}/edit")
-        resp = staff.post(f"/records/{order_id}/save", data={**data, "csrf_token": token})
-        assert resp.status_code == 302
-        assert _order_numbers() == ["2301"]
 
 
 def test_every_posting_form_carries_the_token():
