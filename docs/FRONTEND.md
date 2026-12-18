@@ -39,6 +39,7 @@ frontend/src/
     (app)/layout.tsx            app shell: sidebar, top bar, command palette
     (app)/orders/new/page.tsx   point of sale
     (app)/orders/page.tsx
+    (app)/orders/duplicates/page.tsx
     (app)/production/page.tsx
     ...
   features/                     one folder per domain
@@ -305,7 +306,9 @@ around every signed-in Next page.
   *Ventas* (Punto de venta, Pedidos, Revisión, Clientes), *Producción*
   (Tablero, Inventario), *Declaraciones*, *Administración* (Precios, Cuadre
   de caja, Usuarios). It shows only what the user's permissions allow and
-  drops a group left empty, marks the active entry (`aria-current="page"`),
+  drops a group left empty, marks the active entry (`aria-current="page"`;
+  when several match, only the one with the longest `href`: *Revisión*, not
+  *Pedidos*, on `/orders/duplicates`, see `activeNavEntry` in `nav.ts`),
   and collapses to an icon rail whose state is kept per browser in
   `localStorage` (`shell.sidebar-collapsed`). Below the `lg` breakpoint
   it is hidden and the top bar's menu button opens it in a drawer.
@@ -632,13 +635,51 @@ the screen says "Sin permiso para esta pantalla".
   invoice), and an *Envíos a Siigo* list (admin) of the transfers that are
   pending or failed, with *Reintentar*.
 
-### Duplicates review
+### Duplicates review (`/orders/duplicates`)
 
-Reference: inbox-style triage (list on the left, item on the right).
+Reference: inbox-style triage (list on the left, item on the right). The
+screen is `src/app/(app)/orders/duplicates/` and `src/features/duplicates/`,
+for `duplicates.review` (a signed-in user without it gets "Sin permiso para
+esta pantalla" and makes no plates request). It reads and writes through
+`/api/plates` (`docs/WEB.md`, "Plates endpoints"). nginx sends
+`/orders/duplicates` to Next and answers the old `/review` with a 301.
 
-- **Duplicates:** the flagged plate and the existing one side by side,
-  differences highlighted; actions *Editar*, *No es duplicado*, *Eliminar*;
-  the next item opens automatically.
+- **Pattern:** Split Pane, laid out like `/declarations`: the list on the left
+  and the open plate on the right; below `lg` one at a time, with *Volver a la
+  lista*.
+- **URL state** (`nuqs`): `plate`, the open plate. Nothing opens by itself on
+  arrival. An id outside the queue says "Esta placa ya no está en la
+  revisión" with *Elegir otra placa*.
+- **List:** the API's order, with the count ("3 placas por revisar"): the
+  plate (or "Sin número"), its order, date and customer, and *Anulada*. It
+  refetches every 30 s and on window focus. An empty queue is "Sin posibles
+  duplicados".
+- **Comparison:** the flagged plate beside one match, one row each for type,
+  quantity, city, order, date and customer; a row that differs says
+  "Diferente" on a tint. With several matches, "Coincidencia 1 de 3" and two
+  buttons reach every one; with none, the plate is shown alone and the three
+  actions still work.
+- **Actions:** *No es duplicado* (`N`) saves at once and its toast offers
+  *Deshacer*, which puts the plate back and opens it. *Editar* (`E`) turns the
+  plate into an inline form (*Tipo*, *Placa*, *Cantidad*, *Anulada*) that sends
+  `is_voided` and only the other fields that changed, so an old type or
+  number never blocks a save; saving always takes the plate out of the queue.
+  *Eliminar* (`Supr`) asks first, naming the plate and its order, and has no
+  *Deshacer*.
+- **Next plate:** after an action the list is refetched and the plate that
+  followed opens, skipping any that left the queue (a delete can clear the
+  flag of the last match), else the first one left (`nextPlateId` in
+  `schemas.ts`). The focus goes to its row, or to the pane below `lg`.
+- **Errors:** a plate that no longer exists (`404`) gets a toast and the
+  review moves on; any other failure shows the API's message and keeps the
+  plate open and the form's values. Field errors go under their field.
+
+**Lessons.**
+
+- A form over a list that refetches keeps the record it started from in state:
+  the row may change or leave the list while someone is typing.
+- A mutation that stays pending until the list is fresh and the next item is
+  chosen needs no extra guard against a double click.
 
 ### Declarations (`/declarations`)
 

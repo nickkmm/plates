@@ -400,11 +400,10 @@ moment. The rule is **not** "no edits": it is "the journal must not change".
   - order update, `service.update_order` (`app/orders/service.py`), which
     both `PUT /api/orders/{id}` and `/records/<id>/save` run;
   - plate update, `service.update_plate` (changes `plate_type`,
-    `plate_number`, `quantity` and `is_voided`), which both
-    `PATCH /api/plates/{id}` (through `service.edit_plate`) and
-    `/review/update` run;
-  - plate delete, `service.delete_plate`, which both
-    `DELETE /api/plates/{id}` and `/review/delete` run.
+    `plate_number`, `quantity` and `is_voided`), which
+    `PATCH /api/plates/{id}` runs (through `service.edit_plate`);
+  - plate delete, `service.delete_plate`, which
+    `DELETE /api/plates/{id}` runs.
 - `order_number` is **read-only for any order with a transfer row** (any
   status: retries reuse `siigo_transfers.number`). With the flag on,
   `service.update_order` also rejects setting a numeric
@@ -586,7 +585,7 @@ point-of-sale roles, `siigo.manage` to admin).
   by name to `TABLES` (`tests/conftest.py:145`).
 - Sending: `201`, `already_exists` (found / not found), other `400`,
   timeout, `401` → token refresh, `429`. The order is saved in every case.
-- Locks: `service.update_order`, `/review/update`, `/review/delete`, `replace_order`,
+- Locks: `service.update_order`, `PATCH` and `DELETE /api/plates/{id}`, `replace_order`,
   delete with `sent` / `error` / `pending` transfers, renumbering into the new
   range, the reposición-batch recovery that must stay allowed.
 - `POST /api/orders` with the flag on: one order per request, ALISTAMIENTO
@@ -638,7 +637,7 @@ turn the flag on again.
 | 2 | Order-number counter + cutover command (`--last-number`, `--advance-to`); `POST /api/orders` + Next point of sale behind `SIIGO_TRANSFERS_ENABLED`: number assigned in the create service, one order per request, ALISTAMIENTO rejected, collision check / Reemplazar / PDF-preview check off, declaration linked by `order_id` (no Siigo calls yet) | none |
 | 3 | `plate_types.siigo_product_code`, payload builder + observations formatter (pure, tested); quantity unit settled first (§5.4) | 1 |
 | 4 | `siigo_transfers` table (incl. `skipped`), send on save (5 s budget), retry button with row lock, transfer state in the order resource and the Next order detail, `already_exists` handling, delete/replace checks in the orders service | 2, 3 |
-| 5 | `assert_transfer_unchanged` on `service.update_order`, `/review/update`, `/review/delete`; `order_number` read-only / no renumbering into the new range; "Traslados pendientes" list; `siigo.manage` permission | 4 |
+| 5 | `assert_transfer_unchanged` on `service.update_order`, `PATCH` and `DELETE /api/plates/{id}`; `order_number` read-only / no renumbering into the new range; "Traslados pendientes" list; `siigo.manage` permission | 4 |
 | 6 | Payment methods (cards), `transfer_account`, `due_date` | none |
 | 7 | Siigo customer lookup/creation + preview fields, `customers.siigo_id` | 1 |
 | 8 | `siigo_documents`, cash receipt RC-2 (preview, confirm, locks), `siigo.bill` permission | 6, 7 |

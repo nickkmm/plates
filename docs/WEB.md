@@ -21,9 +21,9 @@ summary has no Flask route either: it is the Next.js `/cash-summary` screen
 over `/api/cash-summary` (`app/cash_summary/api.py`), and nginx answers the
 old `/cuadre` and `/cuadre/pdf` with a 301
 (`deploy/nginx/routes/cash-summary.conf`). The `/ingest`, `/records/...` (the
-edit and search-by-file bridges of the Next.js `/orders` list) and
-`/review` routes live in the orders domain, `app/orders/routes/`
-(`ingest.py`, `records.py`, `review.py`), which also holds the ingestion
+edit and search-by-file bridges of the Next.js `/orders` list) routes live
+in the orders domain, `app/orders/routes/`
+(`ingest.py` and `records.py`), which also holds the ingestion
 pipeline (`app/orders/service.py`), the pedido parsers and the orders and
 plates SQL (`app/orders/repository/`); their templates stay in
 `app/web/templates/` too. The public form's `/declaracion`
@@ -54,8 +54,7 @@ stay in `app/web/templates/` as well.
 | POST | `/ingest` | `ingest.py` | Reads the form into a `service.OrderDraft` and saves it through `service.create_order`, the same save flow as `POST /api/orders`: order+plates (resolves/creates customer, snapshots prices); handles the duplicate order/plate notices and the opt-in "Reemplazar" ("Replace"). **The customer's document type and number are mandatory**: right after the declaration re-check and before any line validation, duplicate check or write (normal path, "Reemplazar" and declaration-backed orders alike), a type outside `DOCUMENT_TYPES` or a blank number saves nothing and returns the form as typed with the banner "Completa el tipo y el número de documento del cliente antes de guardar." and a field error under each missing control ("Elige el tipo de documento del cliente.", "Escribe el número de documento del cliente."). A number the matched customer already has is locked in the form but still posted, through the hidden mirror `documentNumberLocked`. **The city is mandatory on every line** (except "Orden anulada" ("Voided order")): the browser requires it (`required`) and the server rejects a line without a city with "Línea N: elige la ciudad…" ("Line N: choose the city…") and saves nothing. The save-flow messages use tú ("Elige una forma de pago.", "Agrega al menos una placa.") and validation banners carry no `Error: ` prefix; an unexpected error still shows `Error: <exc>`. Only `CARRO PARTICULAR` / `CARRO PÚBLICO` depend on a city (left blank so it is chosen); for the other types the form suggests `COLOMBIA` (editable). If it carries the hidden field `declaration_id`, the server **re-validates** the declaration (exists, approved, not attended and, if it has a `PÉRDIDA` card, with the notarial authentication received; otherwise it saves nothing and returns the form as is with the error); the plates of its cards are **not blocked** as "already exists" (the case is replacing a lost or deteriorated plate; typing the same plate twice in the submission still blocks) and, in the **same transaction** as the save (normal path and "Reemplazar"), the declaration is marked attended by the id of the order this save inserted (`declarations_repository.set_declaration_production_order`), never looked up again by number. The hidden field travels in all re-renders (duplicate order/plate notices, errors). Without `declaration_id` the behavior does not change | `service.create_order` (`process_rows`, `replace_order`, `find_duplicate_plate_numbers`, `customers_repository.resolve_or_create_customer`, `orders_repository.find_orders_by_number`, `declarations_repository.set_declaration_production_order`) | `ingest.html` | `@permission_required("orders.capture")` |
 | GET | `/ingest/pdf` | `ingest.py` | Order upload form (PDF or Excel `.xlsx`; field `file`) | — | `ingest_pdf.html` | `@permission_required("orders.capture")` |
 | POST | `/ingest/pdf` | `ingest.py` | Parses the order (PDF or `.xlsx`, told apart by **content**, not by extension; also accepts the old field name `pdf`) including footer fields, and re-renders `ingest.html` pre-filled (**saves nothing**). An old `.xls`, a zip that is not Excel or any other file gives a Spanish error (400) | `pedido_upload.read_uploaded_pedido`, `drafts.draft_from_pedido` (shared with `POST /api/order-drafts`) | `ingest.html` | `@permission_required("orders.capture")` |
-| GET | `/review` | `review.py` | Queue of plates with `is_possible_duplicate` | `orders_repository.review_rows` | `review.html` | `@permission_required("duplicates.review")` |
-| POST | `/review/update` \| `/resolve` \| `/delete` | `review.py` | Edits/marks as reviewed/deletes a flagged row | `orders_service.update_plate`, `mark_plate`, `delete_plate`, shared with `/api/plates` (see "Plates endpoints"); an unknown `plate_id` writes nothing | (redirect) | `@permission_required("duplicates.review")` |
+| GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/duplicates.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
 | GET | `/inventory` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/inventory.conf`): the inventory screen (`frontend/src/features/inventory/`, see `docs/FRONTEND.md`, "Inventory (`/inventory`)"), which reads and writes through `/api/inventory` and `/api/blank-preparations`. Flask has no route for it, nor for the old `POST /inventory/alistado` (404 on Flask alone, no redirect) | — | — | the screen asks for `inventory.manage`; the API enforces it |
 | GET | `/prices` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/prices.conf`, which also answers the old Spanish URL with a 301 to `/prices`): the prices screen (`frontend/src/features/pricing/`, see `docs/FRONTEND.md`, "Prices (`/prices`)"), which reads and edits through `/api/plate-type-prices`. Flask has no route for it | — | — | the screen asks for `pricing.manage`; the API enforces it |
 | GET | `/customers`, `/customers/<id>` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/routes/customers.conf`): the customers screen (`frontend/src/features/customers/`, see `docs/FRONTEND.md`, "Customers (`/customers`)"), which reads and edits through `/api/customers`. `/customers/<id>` permanently redirects to `/customers?customer=<id>` (`frontend/next.config.ts`). Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `customers.manage`; the API enforces it |
@@ -76,7 +75,7 @@ in their docstrings. The draft and the lookup they show are built in
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
-every plate that already existed), so it appears in `/review` and in the summary
+every plate that already existed), so it appears in `/orders/duplicates` and in the summary
 ("Posibles duplicados" ("Possible duplicates")) for staff to confirm it.
 
 ## Roles and permissions (`app/shared/auth.py`)
@@ -664,7 +663,7 @@ body over 12 MB answers **413** `payload_too_large`.
 
 **Plates endpoints** (`app/orders/plates_api.py`, models in
 `app/orders/schemas.py`, rules in `app/orders/service.py`): the duplicates
-review as JSON, over the same service functions as `/review`. Every endpoint
+review as JSON, behind the Next.js `/orders/duplicates` screen. Every endpoint
 needs `duplicates.review`, answers **401** `not_authenticated` without a
 valid access token and **403** `forbidden` without the permission, and
 carries `Cache-Control: no-store`; the PATCH and DELETE also need
@@ -909,7 +908,6 @@ document that includes `_nav.html` and duplicates its own `<style>`.
 | `ingest_pdf.html` | PDF upload via XHR with a progress bar; replaces the document with the response (pre-filled `ingest.html`, including the footer fields since Phase 4). |
 | `records_search_pdf.html` | The search by file: upload form (PDF or `.xlsx`, never saves) and its results table, each "ver pedido" linking to `/orders?order=<id>`. |
 | `record_detail.html` | The order's edit page (`/records/<id>/edit`) — editable form with `can('orders.capture')` (Phase 3: includes the same POS fields as `ingest.html`), read-only summary for everyone else. Both branches link "← Volver a Pedidos" to `/orders?order=<id>`; with `can('records.delete')` a separate form posts to `/records/delete` (*Eliminar pedido*, after a confirmation naming the order and its plate count). If the plate is linked to an ownership card (`plates.ownership_card_id`), a read-only note "Tarjeta: <licencia>" ("Card: <license>") is shown under the number. |
-| `review.html` | Queue of flagged plates, each row with Guardar/Revisada/Eliminar (Save/Reviewed/Delete). |
 
 ## Flow 1 — Upload an order (PDF or Excel) and save it as a new order
 
