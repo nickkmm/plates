@@ -175,7 +175,7 @@ def _json(body: ProductionOrderOut | ProductionOrderList) -> Response:
 
 @bp.get(
     "",
-    summary="The production board: orders filtered by status, customer, delivery date or search",
+    summary="The production board: orders filtered by status, customer, customer id, delivery date or search",
     responses={200: ProductionOrderList, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse},
 )
 @permission_required(READ_PERMISSION)
@@ -183,7 +183,8 @@ def list_production_orders(query: ProductionOrderQuery) -> Response:
     try:
         with db.get_conn() as conn:
             rows = service.search_orders(
-                conn, status=query.status, customer=query.customer, delivery_from=query.delivery_from,
+                conn, status=query.status, customer=query.customer, customer_id=query.customer_id,
+                delivery_from=query.delivery_from,
                 delivery_to=query.delivery_to, q=query.q, delivered_since=query.delivered_since,
             )
     except service.InvalidFilterError as exc:

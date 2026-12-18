@@ -156,11 +156,11 @@ def _assert_error(resp, status: int, code: str) -> dict:
 
 def _order(
     db_conn, order_number: str = "8001", *, requested_by: str = "TRANSITOS SAS", order_date: date = date(2026, 9, 3),
-    plates: tuple[dict, ...] = ({"plate_number": "ABC123"},), **order_fields,
+    plates: tuple[dict, ...] = ({"plate_number": "ABC123"},), customer_id: int | None = None, **order_fields,
 ) -> int:
     """An order with one priced plate per entry of `plates` (the API must hide the price)."""
     header = make_row(order_number=order_number, order_date=order_date, requested_by=requested_by, **order_fields)
-    order_id = orders_repository.insert_order(db_conn, row=header, customer_id=None, created_by=None)
+    order_id = orders_repository.insert_order(db_conn, row=header, customer_id=customer_id, created_by=None)
     for plate in plates:
         row = make_row(
             order_number=order_number, order_date=order_date, requested_by=requested_by,
@@ -194,6 +194,12 @@ def _delivered_at(db_conn, order_id: int, moment: datetime) -> None:
             "VALUES (%s, 'ready', 'delivered', %s)",
             (order_id, moment.astimezone(UTC).replace(tzinfo=None)),
         )
+
+
+def _customer(db_conn, name: str) -> int:
+    with db_conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute("INSERT INTO customers (name, type) VALUES (%s, 'CLIENTE') RETURNING id", (name,))
+        return cur.fetchone()[0]
 
 
 def _ids(resp) -> list[int]:
@@ -291,6 +297,31 @@ class TestList:
         transitos = _order(db_conn, "1", requested_by="TRANSITOS SAS")
         _order(db_conn, "2", requested_by="PEDRO PEREZ")
         assert _ids(admin.get(LIST_URL, query_string={"customer": "  transitos "})) == [transitos]
+
+    def test_customer_id_is_exact(self, admin, db_conn):
+        ana, juana = _customer(db_conn, "ANA"), _customer(db_conn, "JUANA")
+        ana_order = _order(db_conn, "1", requested_by="ANA", customer_id=ana)
+        _order(db_conn, "2", requested_by="JUANA", customer_id=juana)
+        _order(db_conn, "3", requested_by="ANA")  # no customer_id: never matched
+        assert _ids(admin.get(LIST_URL, query_string={"customer_id": str(ana)})) == [ana_order]
+        assert _ids(admin.get(LIST_URL, query_string={"customer_id": f" {ana} "})) == [ana_order]
+
+    def test_customer_id_with_status(self, admin, db_conn):
+        ana, other = _customer(db_conn, "ANA"), _customer(db_conn, "PEDRO")
+        ready = _order(db_conn, "1", requested_by="ANA", customer_id=ana)
+        _order(db_conn, "2", requested_by="ANA", customer_id=ana)  # pending
+        _set_status(db_conn, _order(db_conn, "3", requested_by="PEDRO", customer_id=other), "ready")
+        _set_status(db_conn, ready, "ready")
+        query = {"status": "ready", "customer_id": str(ana)}
+        assert _ids(admin.get(LIST_URL, query_string=query)) == [ready]
+
+    @pytest.mark.parametrize("value", ["abc", "1.5", "0", "-3"])
+    def test_invalid_customer_id_is_400(self, admin, db_conn, value):
+        _assert_error(admin.get(LIST_URL, query_string={"customer_id": value}), 400, "invalid_filter")
+
+    def test_blank_customer_id_is_ignored(self, admin, db_conn):
+        first, second = _order(db_conn, "1"), _order(db_conn, "2")
+        assert sorted(_ids(admin.get(LIST_URL, query_string={"customer_id": "  "}))) == [first, second]
 
     def test_delivery_date_range(self, admin, db_conn):
         early = _order(db_conn, "1", delivery_date=date(2026, 9, 1))

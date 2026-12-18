@@ -51,6 +51,7 @@ MSG_STATUS_CHANGED = (
 )
 MSG_INVALID_STATUS_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
 MSG_INVALID_DATE_FILTER = "La fecha del filtro no es válida. Usa el formato AAAA-MM-DD."
+MSG_INVALID_CUSTOMER_FILTER = "El cliente no es válido."
 MSG_DELIVERED_WITH_SIGNATURE = "Este pedido ya se entregó con firma; no se puede eliminar."
 
 MANAGE_PERMISSION = "production.manage"
@@ -287,6 +288,17 @@ def _parse_statuses(value: str | None) -> list[str] | None:
     return statuses
 
 
+def _parse_customer_id(value: str | None) -> int | None:
+    """A customer id filter (None when blank); InvalidFilterError unless it is
+    a whole number of 1 or more."""
+    if value is None or not value.strip():
+        return None
+    text = value.strip()
+    if not (text.isascii() and text.isdigit()) or int(text) < 1:
+        raise InvalidFilterError(MSG_INVALID_CUSTOMER_FILTER)
+    return int(text)
+
+
 def bogota_day_start(day: date) -> datetime:
     """00:00 of `day` in Colombia, as a stored (naive UTC) timestamp."""
     return datetime.combine(day, time.min, tzinfo=BOGOTA_TZ).astimezone(UTC).replace(tzinfo=None)
@@ -320,17 +332,19 @@ def recent_events(conn: psycopg.Connection[DictRow], limit: int) -> list[reposit
 
 
 def search_orders(
-    conn: psycopg.Connection[DictRow], *, status: str | None, customer: str | None,
+    conn: psycopg.Connection[DictRow], *, status: str | None, customer: str | None, customer_id: str | None,
     delivery_from: str | None, delivery_to: str | None, q: str | None, delivered_since: str | None,
 ) -> list[repository.ProductionOrderCard]:
     """The production orders API list, from its raw query parameters (blank =
     absent). `status` is one status or several separated by commas; the
-    dates are YYYY-MM-DD. A delivered order is listed only when it changed
+    dates are YYYY-MM-DD; `customer_id` is an exact customers id. A delivered order is listed only when it changed
     status on or after `delivered_since` (a Colombia day, today by default).
-    Raises InvalidFilterError on an unknown status or a bad date."""
+    Raises InvalidFilterError on an unknown status, a bad date or a bad
+    customer id."""
     statuses = _parse_statuses(status)
     since = _parse_date(delivered_since) or datetime.now(BOGOTA_TZ).date()
     return repository.search_production_orders(
-        conn, statuses=statuses, customer=customer, delivery_from=_parse_date(delivery_from),
+        conn, statuses=statuses, customer=customer, customer_id=_parse_customer_id(customer_id),
+        delivery_from=_parse_date(delivery_from),
         delivery_to=_parse_date(delivery_to), query=q, delivered_since=bogota_day_start(since),
     )

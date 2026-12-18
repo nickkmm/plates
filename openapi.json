@@ -8717,6 +8717,23 @@
           },
           {
             "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Customer Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "delivery_from",
             "required": false,
             "schema": {
@@ -8826,7 +8843,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "The production board: orders filtered by status, customer, delivery date or search",
+        "summary": "The production board: orders filtered by status, customer, customer id, delivery date or search",
         "tags": [
           "production"
         ]
