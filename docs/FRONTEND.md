@@ -486,6 +486,22 @@ longest matching entry, so *Pedidos* stays off).
   and unlinks the declaration ("Si guardas de nuevo, el pedido queda sin
   declaración."). A save that attends one says so in its toast and refreshes
   the declarations queries.
+- **Listos para entregar** (`components/ready-orders-section.tsx`,
+  `ready-order-list.tsx`, `api/use-ready-orders.ts`): in the summary column,
+  between the summary and the save buttons, for `production.view` and
+  `production.deliver` together. Once a stored customer is chosen it lists
+  that customer's `ready` orders, oldest first, through
+  `GET /api/production-orders?status=ready&customer_id=<id>` (the exact
+  customer, never a name match): "Pedido <n.º>", its plates as in the board
+  card and *Entregar* (accessible name "Entregar pedido <n.º>"), which opens
+  the board's `DeliveryPanel`. Hidden entirely without a stored customer (no
+  request), for a new customer and when the list is empty; loading shows the
+  heading and two skeleton lines, and a failed load one line with
+  *Reintentar*. It keeps its own state (the query and the open order), never
+  touches the draft and never saves the order; the delivery's invalidation of
+  `productionKeys.all` removes the row and *Deshacer* brings it back. The page
+  pattern stays the form, page variant: the section is a component of the
+  summary column and the delivery a slide-over.
 
 - **Siigo** (phase 8, last; [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md)):
   the order number becomes read-only ("Se asigna al guardar"); payment method includes
