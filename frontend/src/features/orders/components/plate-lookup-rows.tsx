@@ -7,8 +7,8 @@ import { formatDate } from "@/lib/format";
 
 type PlateLookupRowsProps = { item: PlateLookup; onOpenOrder: (orderId: number) => void };
 
-// One plate of the file: a row per order that holds it, each with its
-// production badge on the same line, or one row saying "Sin pedido". The API
+// One plate of the file: a row per order that holds it (the order, then its
+// date and customer on a line of their own) with its production badge, or one row saying "Sin pedido". The API
 // gives no plate type, so the plate is drawn in the neutral style. A row is
 // at least 44 px tall, the hit area of its order button.
 export function PlateLookupRows({ item, onOpenOrder }: PlateLookupRowsProps) {
@@ -31,19 +31,20 @@ export function PlateLookupRows({ item, onOpenOrder }: PlateLookupRowsProps) {
           <TableRow key={order.id} className="border-0 hover:bg-transparent">
             {index === 0 && plate}
             <TableCell className="py-3 align-top whitespace-normal">
-              <button
-                type="button"
-                onClick={() => onOpenOrder(order.id)}
-                className="relative rounded-sm font-semibold text-info underline-offset-4 outline-none after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                Pedido {order.order_number}
-              </button>
-              <span className="break-words text-muted-foreground">
-                {" "}
-                · {formatDate(order.order_date)} · {order.customer}
-              </span>
+              <div className="flex flex-col items-start gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenOrder(order.id)}
+                  className="relative rounded-sm font-semibold text-info underline-offset-4 outline-none after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  Pedido {order.order_number}
+                </button>
+                <span className="break-words text-muted-foreground">
+                  {formatDate(order.order_date)} · {order.customer}
+                </span>
+              </div>
             </TableCell>
-            <TableCell className="py-3 align-top">
+            <TableCell className="py-3 pr-3 align-top">
               <StatusBadge
                 tone={STATUS_TONES[order.production_status] ?? "neutral"}
                 label={PRODUCTION_STATUS_LABELS[order.production_status] ?? order.production_status}

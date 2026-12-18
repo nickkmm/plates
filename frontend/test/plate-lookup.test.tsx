@@ -31,9 +31,11 @@ describe("PlateLookupResults", () => {
     // The header, two order rows for ABC123 and one row for HMF922.
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent("ABC123");
-    expect(rows[1]).toHaveTextContent("Pedido 4127 · 01/12/2026 · TRANSITOS SAS");
+    expect(within(rows[1]).getByRole("button")).toHaveTextContent("Pedido 4127");
+    expect(rows[1]).toHaveTextContent("01/12/2026 · TRANSITOS SAS");
     expect(rows[1]).toHaveTextContent("Entregada");
-    expect(rows[2]).toHaveTextContent("Pedido 4128 · 01/12/2026 · MARIA LOPEZ");
+    expect(within(rows[2]).getByRole("button")).toHaveTextContent("Pedido 4128");
+    expect(rows[2]).toHaveTextContent("01/12/2026 · MARIA LOPEZ");
     expect(rows[3]).toHaveTextContent("HMF922");
     expect(rows[3]).toHaveTextContent("Sin pedido");
     expect(within(rows[3]).queryByRole("button")).toBeNull();
