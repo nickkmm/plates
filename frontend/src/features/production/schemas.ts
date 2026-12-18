@@ -14,6 +14,8 @@ export type ProductionPlateSummary = components["schemas"]["ProductionPlateSumma
 export type ProductionOrderFilters = {
   status?: string;
   customer?: string;
+  /** The exact customers id (production_orders.customer_id). */
+  customer_id?: number;
   delivery_from?: string;
   delivery_to?: string;
   q?: string;

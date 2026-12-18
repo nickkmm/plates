@@ -18,6 +18,7 @@ export function useProductionOrders(filters: ProductionOrderFilters, { backgroun
       const query = {
         status: filters.status || undefined,
         customer: filters.customer || undefined,
+        customer_id: filters.customer_id ? String(filters.customer_id) : undefined,
         delivery_from: filters.delivery_from || undefined,
         delivery_to: filters.delivery_to || undefined,
         q: filters.q || undefined,

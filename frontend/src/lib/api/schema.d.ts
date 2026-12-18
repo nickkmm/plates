@@ -516,7 +516,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The production board: orders filtered by status, customer, delivery date or search */
+        /** The production board: orders filtered by status, customer, customer id, delivery date or search */
         get: operations["production_api_list_production_orders_get"];
         put?: never;
         post?: never;
@@ -4729,6 +4729,7 @@ export interface operations {
             query?: {
                 status?: string | null;
                 customer?: string | null;
+                customer_id?: string | null;
                 delivery_from?: string | null;
                 delivery_to?: string | null;
                 q?: string | null;
