@@ -442,8 +442,12 @@ the password hash.
 
 **Portal endpoints** (`app/portal/api.py`, rules in `app/portal/service.py`;
 see [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)). Every endpoint is
-`@portal_required`: it acts only on the open pedido of the token's user, for
-the token's customer (`cid`), never on an id from the request. Every answer
+`@portal_required` and acts only for the token's customer (`cid`), never for
+a customer id from the request: the `/pedidos/open` endpoints only on the
+open pedido of the token's user, the others on the customer's sent pedidos
+(sent by any of its users); another customer's pedido, an unknown id and any
+open pedido (the caller's own included) answer the same **404** `not_found`
+there. Every answer
 carries `Cache-Control: no-store`; every endpoint also answers **401**
 `not_authenticated` without a valid access token, **403**
 `password_change_required` while the password must change and **403**
@@ -464,6 +468,29 @@ a save.
 | DELETE | `/api/portal/pedidos/open/lines/{line_id}` | — | **204** (an empty open pedido stays); **404** as in the PATCH |
 | POST | `/api/portal/pedidos/open/import` | multipart `file`: the pedido Excel (.xlsx) | **201** the whole open pedido after appending the Excel's lines (its header is ignored), all or nothing; **400** `invalid_file` (no file; not Excel content: "Sube el Excel (.xlsx) del pedido."; the parser's message, the `.xls` hint included; no lines); **400** `file_too_large` over 5 MB; **400** `invalid_fields` with `lines.<i>.<field>` keys (0-based, the line rules of the POST) and nothing added; **413** `payload_too_large` over 12 MB; **429** `too_many_lines` when the lines would pass the limit |
 | POST | `/api/portal/pedidos/open/submit` | `{"payment_method"}` | **200** `{"id", "number", "status", "payment_method", "submitted_at", "lines": [line]}`: the pedido is sent (`submitted`, its `P-` number, `submitted_at`/`submitted_by`, the canonical `PAYMENT_METHODS` value) and is no longer open, so the next line starts a new one; **400** `invalid_body`; **400** `invalid_fields` `{"payment_method": "Elige una forma de pago de la lista."}`; **409** `empty_pedido` "Agrega al menos una placa antes de enviar el pedido." without an open pedido or lines |
+| GET | `/api/portal/pedidos?status=&plate=` | — | **200** `{"items": [sent pedido]}`: every pedido of the customer except the open ones, sent by any of its users, last sent first (no lines). `status` (blank = all) keeps one `state.code`; `plate` (blank = none, cleaned with `clean_plate`) keeps the pedidos with a line holding it as its `plate_number` or `plate_to` (the first or last plate of a range; not its interior). **400** `invalid_filter` "El estado del filtro no es válido. Elige uno de la lista." |
+| GET | `/api/portal/pedidos/{pedido_id}` | — | **200** the sent pedido plus `"lines": [line]`, in the order added; **404** `not_found` |
+| PATCH | `/api/portal/pedidos/{pedido_id}` | `{"payment_method"}` | **200** the pedido as in the GET, with the canonical `PAYMENT_METHODS` value; only for a returned pedido (any user of the customer). **400** `invalid_body` (not a JSON object, a non-string value, a missing or unknown key); **400** `invalid_fields` `{"payment_method": "Elige una forma de pago de la lista."}`; **404** `not_found`; **409** `pedido_not_editable` "Este pedido ya no se puede cambiar: solo puedes corregir un pedido devuelto." for a submitted or attended pedido |
+| POST | `/api/portal/pedidos/{pedido_id}/lines` | the line, as in `/pedidos/open/lines` | **201** the new line of the returned pedido; **400** as in `/pedidos/open/lines`; **404**; **409** `pedido_not_editable`; **429** `too_many_lines` when it would take the pedido's creator past 300 lines within the hour (nothing added) |
+| PATCH | `/api/portal/pedidos/{pedido_id}/lines/{line_id}` | the whole line | **200** the line with the new values; **400** as in the POST; **404** `not_found` also for a line not on that pedido; **409** `pedido_not_editable` |
+| DELETE | `/api/portal/pedidos/{pedido_id}/lines/{line_id}` | — | **204** (an empty pedido stays); **404** as in the PATCH; **409** `pedido_not_editable` |
+| POST | `/api/portal/pedidos/{pedido_id}/submit` | — | **200** the pedido as in the GET: the returned pedido is sent again with the **same** `number` (`submitted_at`/`submitted_by` updated), `state.code` `pending_review`; **404**; **409** `pedido_not_editable`; **409** `empty_pedido` when it has no lines |
+
+A sent pedido is `{"id", "number", "payment_method", "submitted_at",
+"returned_at", "return_note", "state"}`; `returned_at` and `return_note` are
+set only while it is returned. `state` is what the customer sees:
+`{"code", "label", "order_number", "received_by_name", "delivered_at"}`, the
+code (`CUSTOMER_STATES`) and its label being `pending_review` "Por revisar"
+(sent, no production order, also after the order is deleted), `returned`
+"Devuelto para corregir", then from the linked order's `production_status`:
+`received` "Recibido · pedido <order_number>" (`pending`), `in_production`
+"En producción", `ready` "Listo" and `delivered` "Entregado".
+`order_number` is set whenever an order is linked; `received_by_name` and
+`delivered_at` only for a delivery signed on INGSE's tablet (`null` for a
+legacy one). The receiver's document, the signature and the staff user who
+delivered are never exposed. The returned-pedido writes never touch the
+user's open pedido, and the `/pedidos/open/...` endpoints keep answering 404
+for a returned pedido's lines.
 
 **Cash summary endpoints** (`app/cash_summary/api.py`, rules in
 `app/cash_summary/service.py`, the same ones as the old Jinja `/cuadre`; the

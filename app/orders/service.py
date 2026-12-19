@@ -40,7 +40,8 @@ The orders JSON API's reads live here too (app/orders/api.py): search_orders
 parses its list filters (InvalidFilterError on a bad one), get_order_detail
 gathers one order with its production and declarations data through those
 domains' services, and export_orders builds the list's Excel workbook. Money
-is given as whole pesos (pesos).
+is given as whole pesos (pesos). order_progress is the customer portal's
+read of how far its pedidos' orders are.
 """
 
 from __future__ import annotations

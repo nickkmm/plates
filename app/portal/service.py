@@ -91,7 +91,7 @@ CUSTOMER_STATES = (
     CUSTOMER_PENDING_REVIEW, CUSTOMER_RETURNED, CUSTOMER_RECEIVED, CUSTOMER_IN_PRODUCTION, CUSTOMER_READY,
     CUSTOMER_DELIVERED,
 )
-# production_orders.production_status -> the customer's state.
+# An order's production status -> the customer's state.
 _PRODUCTION_CUSTOMER_STATES = {
     "pending": CUSTOMER_RECEIVED, "in_progress": CUSTOMER_IN_PRODUCTION, "ready": CUSTOMER_READY,
     "delivered": CUSTOMER_DELIVERED,
