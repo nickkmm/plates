@@ -58,6 +58,8 @@ erDiagram
     users ||--o{ production_orders : "created_by (nullable)"
     users ||--o{ user_roles : "user_id (ON DELETE CASCADE)"
     users ||--o{ refresh_tokens : "user_id (ON DELETE CASCADE)"
+    users ||--o{ account_tokens : "user_id (ON DELETE CASCADE); created_by (nullable)"
+    customers ||--o{ users : "customer_id (nullable, portal users)"
     roles ||--o{ user_roles : "role"
     roles ||--o{ role_permissions : "role"
     permissions ||--o{ role_permissions : "permission"
@@ -181,6 +183,8 @@ erDiagram
         text password_hash
         boolean active
         timestamp created_at
+        int customer_id FK "nullable — portal users only"
+        boolean must_change_password
     }
     user_roles {
         int user_id PK,FK
@@ -406,6 +410,8 @@ the live login no longer calls them.
 | `password_hash` | TEXT | NOT NULL | Same werkzeug (pbkdf2) format that `AUTH_USERS` carried — the backfill copied the hash as is, it never reset passwords. |
 | `active` | BOOLEAN | DEFAULT true | Before Phase 1c, this column was called `activo`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
+| `customer_id` | INTEGER | FK → `customers(id)`, nullable | *Migration `0023`.* The customer a portal user belongs to; `NULL` for staff. The access token carries it as the `cid` claim, and every staff endpoint refuses such a token (`403 portal_user`, see [`WEB.md`](WEB.md)). Indexed (`users_customer_id_idx`). |
+| `must_change_password` | BOOLEAN | NOT NULL DEFAULT false | *Migration `0023`.* While true, the access token carries `pwc` and every protected endpoint answers `403 password_change_required` until `PUT /api/auth/me/password` succeeds, which clears it. Nothing sets it yet (the portal user creation will). |
 
 A user's roles no longer live in this table but in `user_roles` (the `role`
 column was dropped in migration `0018`). Before Phase 1c, that column was
@@ -463,6 +469,44 @@ is reuse: every token in that family is revoked, so whoever holds the newest
 one is logged out too. An expired token is simply refused; its family is not
 revoked. Expired and revoked rows are not purged yet.
 
+### `account_tokens`
+
+*Added in migration `0023` (`app/migrations/0023_portal_accounts.sql`).* The
+single-use links of the portal accounts: an invitation (the person sets their
+password) or a password reset. As for `refresh_tokens`, **only the SHA-256
+hash** is stored. No code uses the table yet (the portal user creation will).
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `user_id` | INTEGER | NOT NULL, FK → `users(id)` `ON DELETE CASCADE` | Indexed (`account_tokens_user_id_idx`). |
+| `kind` | TEXT | NOT NULL | `invitation` or `password_reset`. No `CHECK`: validated in Python. |
+| `token_hash` | TEXT | NOT NULL UNIQUE | `sha256(raw).hexdigest()`. |
+| `expires_at` | TIMESTAMP | NOT NULL | Naive UTC. |
+| `used_at` | TIMESTAMP | nullable | Naive UTC; set once the link is used, so it can't be used twice. |
+| `created_by` | INTEGER | FK → `users(id)` `ON DELETE SET NULL`, nullable | The staff user who sent it. |
+| `created_at` | TIMESTAMP | NOT NULL DEFAULT now() | |
+
+### `login_attempts`
+
+*Added in migration `0023`.* One row per `POST /api/auth/login` that got
+past the body check, for the per-username limit of `app/auth/login_limit.py`
+(15 failures in 15 minutes lock the username; a success resets the count).
+Unknown usernames are recorded too, and so are the attempts refused with 429.
+Old rows are not pruned yet.
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `username` | TEXT | NOT NULL | The stripped username as typed (no FK: it may not exist). |
+| `ip` | TEXT | nullable | The client IP (`X-Real-IP`, `app/shared/api.py::client_ip`). Recorded only; the per-IP limit is plates-proxy's. |
+| `succeeded` | BOOLEAN | NOT NULL | |
+| `attempted_at` | TIMESTAMP | NOT NULL DEFAULT now() | Naive UTC. |
+
+Indexes: `login_attempts_username_attempted_at_idx` (`username, attempted_at`),
+the one the limit reads, and `login_attempts_ip_attempted_at_idx` (`ip,
+attempted_at`).
+
 ### `roles`
 
 *Added in migration `0015` (`app/migrations/0015_roles_and_permissions.sql`).*
@@ -475,10 +519,11 @@ user's roles, carried in the access token (computed at login and refresh); this 
 |---|---|---|---|
 | `name` | TEXT | PK | Internal English identifier (`admin`, `point_of_sale`, `production`, ...): it is what `user_roles.role` stores and it is never shown. |
 | `label` | TEXT | NOT NULL UNIQUE | Spanish name that staff will see (`Administrador`, `Punto de venta`, `Producción`). |
-| `is_system` | BOOLEAN | NOT NULL DEFAULT false | `true` for the 3 seeded roles. A future management screen will use it to protect those roles; the data layer does not prevent it. |
+| `is_system` | BOOLEAN | NOT NULL DEFAULT false | `true` for the 4 seeded roles. A future management screen will use it to protect those roles; the data layer does not prevent it. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
 
-Seeded from `init.sql`/migration `0015` with the 3 system roles
+Seeded from `init.sql`/migration `0015` with the 3 staff system roles, plus
+`customer` (`Cliente`, the portal users' role) from migration `0023`
 (`ON CONFLICT DO NOTHING`). **Backfill of unknown roles**: before adding
 `users_role_fkey` (the FK of the old `users.role` column, which migration
 `0018` replaced with `user_roles_role_fkey`), migration `0015` inserts each
@@ -499,10 +544,10 @@ the future role management screen (`db.list_permissions`).
 |---|---|---|---|
 | `code` | TEXT | PK | Internal English identifier (`orders.capture`, `records.view`, ...): it is what `role_permissions.permission` stores. |
 | `label` | TEXT | NOT NULL UNIQUE | Spanish text that staff will see (`Registrar y editar órdenes`, ...). |
-| `sort_order` | INTEGER | NOT NULL | Display order, the same as in the `PERMISSIONS` tuple: 1 to 12, then 13 (`users.manage`) and 15 (`customer_pedidos.review`). 14 is unused; only the order matters. |
+| `sort_order` | INTEGER | NOT NULL | Display order, the same as in the `PERMISSIONS` tuple: 1 to 13 (`users.manage`), 14 (`portal.pedidos`, migration `0023`) and 15 (`customer_pedidos.review`); only the order matters. |
 
-Seeded from `init.sql` and migrations `0017` and `0022`
-(`customer_pedidos.review`) with the 14 codes of `PERMISSIONS`,
+Seeded from `init.sql` and migrations `0017`, `0022`
+(`customer_pedidos.review`) and `0023` (`portal.pedidos`) with the 15 codes of `PERMISSIONS`,
 with the same label and in the same order (`ON CONFLICT DO NOTHING`).
 `sort_order` exists so that the future roles screen shows the permissions in a
 stable order, the same as the tuple, without depending on the alphabetical
@@ -520,12 +565,13 @@ migration **and** an entry in `PERMISSIONS`.
 | `permission` | TEXT | NOT NULL, PK, FK → `permissions(code)` `ON DELETE CASCADE ON UPDATE CASCADE` (`role_permissions_permission_fkey`, migration `0017`) | A code from the catalog `app/auth/permissions.py::PERMISSIONS` (`orders.capture`, `records.view`, ...). It is still validated in Python (`app/auth/repository/roles.py`) before writing, which gives a clear `ValueError`; since migration `0017` the FK additionally makes Postgres reject any unknown code. Before adding the FK, `0017` deletes the rows with codes that are not in the catalog (today they grant nothing: `effective_permissions` discards them, so nobody's access changes). |
 
 The seed reproduces today's access, plus the production codes:
-`admin` has all 14 codes (informational: `effective_permissions` always gives
+`admin` has 14 codes, every one but `portal.pedidos` (informational: `effective_permissions` always gives
 it all of them); `point_of_sale` has `orders.capture`, `cash_summary.view`,
 `declarations.review`, `records.view`, `production.view`,
 `production.deliver` and `customer_pedidos.review` (migration `0022`);
 `production` has `records.view`, `production.view`,
-`production.manage` and `production.deliver`.
+`production.manage` and `production.deliver`; `customer` (migration
+`0023`, the portal users' role) has only `portal.pedidos`.
 
 ### `plate_types`
 

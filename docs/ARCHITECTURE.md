@@ -218,6 +218,10 @@ never by the service names (same gotcha as `db` below). It passes `Host`,
 `X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` through unchanged,
 set once at `server` level (a `location` must never set its own
 `proxy_set_header`), because `antispam.client_ip` trusts `X-Real-IP`.
+It also limits `POST /api/auth/login` per client IP (the `X-Real-IP` the
+informes nginx passes on): 10 requests a minute with a burst of 10, then
+nginx's 429. It is loose on purpose, because a branch's staff share one public
+IP; the app adds its own per-username limit (`app/auth/login_limit.py`).
 `tests/test_nginx_conf.py` checks these rules.
 
 **Real production gotcha** (also documented as a comment in

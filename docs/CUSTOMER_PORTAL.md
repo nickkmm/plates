@@ -3,8 +3,13 @@
 Status: **in progress**, decisions taken with the owner in November 2026 (see
 "Decisions"). The tables (`customer_pedidos`, `customer_pedido_lines`), the
 permission `customer_pedidos.review` and the domain base (`app/portal/`: SQL
-and state rules) exist. The rest (accounts, API, screens, *Crear pedido*) is
-not implemented.
+and state rules) exist, and so does the account base: `users.customer_id`,
+`users.must_change_password`, the `account_tokens` and `login_attempts`
+tables, the `customer` role, the `portal.pedidos` permission, the `cid`
+token claim with `@portal_required`, the forced password change and the login
+limits (migration `0023`, see [`WEB.md`](WEB.md), "Roles and permissions").
+The rest (creating accounts, invitations, API, screens, *Crear pedido*) is not
+implemented.
 
 ## Problem
 
@@ -119,12 +124,14 @@ for the walk-in, one-to-one customer.
 ## Data model
 
 The two pedido tables exist (migration `0022`; every column is in
-[`DATABASE.md`](DATABASE.md)). `users.customer_id` and the `customer` role
-are still to be added.
+[`DATABASE.md`](DATABASE.md)). Migration `0023` added `users.customer_id`,
+`users.must_change_password`, `account_tokens` (invitation and
+password-reset hashes), `login_attempts`, the `customer` role and its
+`portal.pedidos` permission.
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `users` (existing) | Add `customer_id` (nullable FK). Null = staff, set = portal user | |
+| `users` (existing) | `customer_id` (nullable FK). Null = staff, set = portal user | `customer_id`, `must_change_password` |
 | `customer_pedidos` | One batch | `id`, `customer_id`, `created_by` (user), `status` (`open`, `submitted`, `returned`; *attended* = submitted with `production_order_id` set, as for declarations), `number`, `payment_method`, `submitted_at`, `submitted_by`, `returned_at`, `returned_by`, `return_note`, `attended_at`, `attended_by`, `production_order_id`, `created_at`, `updated_at` |
 | `customer_pedido_lines` | Its lines | `id`, `customer_pedido_id`, `line_type` (`placa`/`rango`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`, `added_at` |
 
@@ -135,8 +142,8 @@ point-of-sale prefill reuse the same shape.
 Deleting or replacing the linked production order keeps the pedido: its
 `production_order_id` becomes `NULL`, so it is *submitted* again and can be
 attended by another order or returned, as for declarations. `attended_at` and
-`attended_by` keep the last values. New role `customer` with
-`portal.*` permissions.
+`attended_by` keep the last values. Portal users hold the system role
+`customer` (`Cliente`), granted `portal.pedidos`.
 
 ## API (sketch)
 
@@ -157,9 +164,14 @@ attended by another order or returned, as for declarations. `attended_at` and
 - Every portal query filters by the `customer_id` in the access token,
   never by an id from the request; tests check that customer A gets `404`
   for customer B's pedidos.
-- Portal tokens are rejected by every staff endpoint.
+- Portal tokens (with the `cid` claim) are rejected by every staff endpoint
+  with 403 `portal_user`; portal endpoints use `@portal_required`.
 - No cross-customer information leaks through duplicate checks (see above).
-- Rate limits on login, invitations and line creation; Excel upload size limits.
+- Login limits (implemented): 15 failures in 15 minutes lock a username in
+  the app (`app/auth/login_limit.py`, 429 `too_many_attempts`), and
+  plates-proxy allows 10 login requests a minute per IP (burst 10). Rate
+  limits on invitations and line creation, and Excel upload size limits, are
+  still to come.
 - Audit: who sent, returned and attended each pedido.
 
 ## Dependencies
