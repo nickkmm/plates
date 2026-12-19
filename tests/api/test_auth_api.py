@@ -119,6 +119,7 @@ class TestLogin:
         body = resp.get_json()
         assert body["user"] == {"id": admin.id, "username": TEST_USERNAME, "roles": ["admin"]}
         assert body["permissions"] == sorted(PERMISSION_CODES)
+        assert body["must_change_password"] is False
 
         cookies = _set_cookies(resp)
         assert {"HttpOnly", "SameSite=Lax", "Max-Age=2592000", "Path=/api"} <= _attributes(cookies["access_token"])
@@ -133,6 +134,8 @@ class TestLogin:
         assert me.get_json() == {
             "user": {"id": admin.id, "username": TEST_USERNAME},
             "permissions": sorted(PERMISSION_CODES),
+            "must_change_password": False,
+            "customer": None,
         }
 
     def test_login_sets_the_access_cookie_at_api_and_expires_the_one_at_root(self, client, clean_db):

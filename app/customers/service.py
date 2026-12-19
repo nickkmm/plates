@@ -75,6 +75,12 @@ class CustomerNameExistsError(ValueError):
         return f"Ya existe otro cliente con el nombre '{self.name}'."
 
 
+def get_customer(conn: psycopg.Connection[DictRow], customer_id: int) -> CustomerRecord | None:
+    """One customer by id, or None (the portal account's customer, for
+    GET /api/auth/me)."""
+    return repository.get_customer(conn, customer_id)
+
+
 def search_customers(
     conn: psycopg.Connection[DictRow], q: str | None, type: str | None,
 ) -> list[CustomerRecord]:

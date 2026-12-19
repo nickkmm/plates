@@ -1,4 +1,4 @@
-"""SQL for the auth domain: the users, roles and refresh_tokens tables, one module per table.
+"""SQL for the auth domain: the users, roles, refresh_tokens and login_attempts tables, one module per table.
 
     users.py -- users / user_roles reads/writes (the login flow in
                 app/auth/login.py and the admin screen).
@@ -7,6 +7,8 @@
                 mirrored in the `permissions` table).
     refresh_tokens.py -- refresh_tokens reads/writes (token hashes only; the
                 rules live in app/auth/refresh_tokens.py).
+    login_attempts.py -- login_attempts reads/writes (the limit lives in
+                app/auth/login_limit.py).
 
 See app/shared/db.py for the connection pool and the transaction contract
 every function here follows (it receives an open `conn` and never commits or
@@ -16,6 +18,7 @@ rolls back itself). Every public function is re-exported below, explicitly
 
 from __future__ import annotations
 
+from app.auth.repository.login_attempts import count_recent_login_failures, insert_login_attempt
 from app.auth.repository.refresh_tokens import (
     RefreshTokenRecord,
     get_refresh_token_for_update,
@@ -45,6 +48,7 @@ from app.auth.repository.users import (
     get_user_permissions,
     list_users,
     list_users_with_role,
+    set_must_change_password,
     set_user_password,
     set_user_roles,
     unassign_role,
@@ -58,6 +62,7 @@ __all__ = [
     "UserRecord",
     "assign_role",
     "count_active_users_with_role",
+    "count_recent_login_failures",
     "create_role",
     "create_user",
     "delete_role",
@@ -67,6 +72,7 @@ __all__ = [
     "get_user_by_id",
     "get_user_by_username",
     "get_user_permissions",
+    "insert_login_attempt",
     "insert_refresh_token",
     "list_permissions",
     "list_roles",
@@ -75,6 +81,7 @@ __all__ = [
     "revoke_refresh_token",
     "revoke_refresh_token_family",
     "revoke_user_refresh_tokens",
+    "set_must_change_password",
     "set_user_password",
     "set_user_roles",
     "unassign_role",
