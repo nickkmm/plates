@@ -230,7 +230,7 @@ class TestCreate:
     def test_bad_label(self, admin, db_conn, label):
         resp = _create(admin, {"label": label, "permissions": ["inventory.manage"]})
         _assert_field(resp, "label", "Escribe el nombre del rol.")
-        assert len(repository.list_roles(db_conn)) == 3
+        assert len(repository.list_roles(db_conn)) == 4
 
     def test_no_permission(self, admin):
         resp = _create(admin, {"label": "Bodega", "permissions": []})
@@ -271,7 +271,7 @@ class TestCreate:
     def test_invalid_body(self, admin, db_conn, body):
         error = _assert_error(_create(admin, body), 400, "invalid_body")
         assert error["message"] == "No pudimos leer los datos del rol. Recarga la página e intenta de nuevo."
-        assert len(repository.list_roles(db_conn)) == 3
+        assert len(repository.list_roles(db_conn)) == 4
 
     def test_unique_violation_is_409(self, admin, monkeypatch):
         def _raise(*args, **kwargs):

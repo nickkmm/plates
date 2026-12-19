@@ -25,8 +25,8 @@ class TestListRoles:
         repository.create_role(db_conn, name="zeta", label="Bodega", permissions=[])
         repository.create_role(db_conn, name="alpha", label="Auditoría", permissions=[])
         names = [r.name for r in repository.list_roles(db_conn)]
-        # System roles by label: Administrador, Producción, Punto de venta.
-        assert names == ["admin", "production", "point_of_sale", "alpha", "zeta"]
+        # System roles by label: Administrador, Cliente, Producción, Punto de venta.
+        assert names == ["admin", "customer", "production", "point_of_sale", "alpha", "zeta"]
 
     def test_permissions_sorted_and_user_count_includes_inactive(self, db_conn):
         repository.create_role(db_conn, name="clerk", label="Auxiliar", permissions=["records.view", "orders.capture"])
@@ -41,7 +41,7 @@ class TestListRoles:
 class TestListPermissions:
     def test_returns_the_catalog_in_order(self, db_conn):
         permissions = repository.list_permissions(db_conn)
-        assert len(permissions) == 14
+        assert len(permissions) == 15
         assert all(isinstance(p, repository.PermissionRecord) for p in permissions)
         assert [(p.code, p.label) for p in permissions] == list(PERMISSIONS)
 
