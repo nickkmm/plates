@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the signed-in user's password and end their other sessions */
+        put: operations["auth_api_change_password_me_password_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/refresh": {
         parameters: {
             query?: never;
@@ -1475,6 +1492,8 @@ export interface components {
         };
         /** LoginResponse */
         LoginResponse: {
+            /** Must Change Password */
+            must_change_password: boolean;
             /** Permissions */
             permissions: string[];
             user: components["schemas"]["UserOut"];
@@ -1529,8 +1548,21 @@ export interface components {
             /** Quantity */
             quantity: number;
         };
+        /**
+         * MeCustomer
+         * @description The customer a portal user belongs to.
+         */
+        MeCustomer: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** MeResponse */
         MeResponse: {
+            customer: components["schemas"]["MeCustomer"] | null;
+            /** Must Change Password */
+            must_change_password: boolean;
             /** Permissions */
             permissions: string[];
             user: components["schemas"]["MeUser"];
@@ -2263,6 +2295,13 @@ export interface components {
             plate_number: string;
             /** Transit License */
             transit_license: string;
+        };
+        /** PasswordChange */
+        PasswordChange: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
         };
         /** PasswordSet */
         PasswordSet: {
@@ -3003,6 +3042,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     auth_api_logout_logout_post: {
@@ -3052,6 +3100,57 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    auth_api_change_password_me_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

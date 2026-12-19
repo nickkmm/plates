@@ -81,7 +81,7 @@ plates is the internal plate-production and point-of-sale app for INGSE
 - `app/main.py`: the Flask app object (`app.main:app`), JSON only: it
   registers each domain's `APIBlueprint`, plus `/healthz`; every error
   answers the JSON error of `app/shared/api.py`.
-- `app/auth/`: login (`login.py`, behind `/api/auth`), the users and roles admin, the users JSON API
+- `app/auth/`: login (`login.py`, behind `/api/auth`; its per-username limit in `login_limit.py`), the users and roles admin, the users JSON API
   (`users_api.py`, `/api/users`), the permission catalog and their
   repository (`app/auth/repository/`).
 - `app/production/`: no HTML routes (the order detail is the panel of the

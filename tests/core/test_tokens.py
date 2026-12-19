@@ -63,6 +63,35 @@ class TestRoundTrip:
         assert claims.issued_at == datetime(2026, 11, 27, 10, 30, 0)
 
 
+class TestPortalClaims:
+    def test_cid_and_pwc_round_trip(self):
+        token = issue_access_token(7, "ana", [], _NOW, customer_id=42, must_change_password=True)
+        payload = _payload(token)
+        assert (payload["cid"], payload["pwc"]) == (42, True)
+        claims = decode_access_token(token, _NOW)
+        assert (claims.customer_id, claims.must_change_password) == (42, True)
+
+    def test_absent_for_staff_without_the_flag(self):
+        token = issue_access_token(7, "ana", [], _NOW)
+        payload = _payload(token)
+        assert "cid" not in payload and "pwc" not in payload
+        claims = decode_access_token(token, _NOW)
+        assert (claims.customer_id, claims.must_change_password) == (None, False)
+
+    def test_a_token_from_before_the_claims_still_decodes(self):
+        claims = decode_access_token(_sign(_valid_payload()), _NOW)
+        assert (claims.user_id, claims.customer_id, claims.must_change_password) == (7, None, False)
+
+    @pytest.mark.parametrize(
+        ("claim", "value"),
+        [("cid", "42"), ("cid", True), ("cid", 4.2), ("pwc", 1), ("pwc", "true"), ("pwc", None)],
+    )
+    def test_ill_typed_portal_claim(self, claim, value):
+        payload = {**_valid_payload(), claim: value}
+        with pytest.raises(InvalidTokenError):
+            decode_access_token(_sign(payload), _NOW)
+
+
 class TestExpiry:
     def test_one_second_before_exp_is_valid(self):
         token = issue_access_token(1, "u", [], _NOW)

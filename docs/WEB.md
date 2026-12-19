@@ -76,7 +76,8 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
   permissions are the **union** of the permissions of all their roles; if
   any of them is `admin`, they have all permissions. All of the user's
   roles count in every session.
-- **Seeded roles**: `admin`, `point_of_sale` (PTO.V), `production` —
+- **Seeded roles**: `admin`, `point_of_sale` (PTO.V), `production` and
+  `customer` (portal users, migration `0023`) —
   values in English on purpose: the role name is never shown to the user,
   it is only compared for permissions, so it is not Spanish business data
   (see `CLAUDE.md`). Up to `app/migrations/0004_translate_role_values_to_english.sql`
@@ -93,9 +94,49 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     production codes.
   - `production`: `records.view` (read-only) and the production
     codes.
+  - `customer`: only `portal.pedidos` (*Crear y enviar pedidos desde el
+    portal*), for the customer portal (`docs/CUSTOMER_PORTAL.md`).
+- **Portal users**: a user with `users.customer_id` set belongs to that
+  customer. Their access token carries the `cid` claim (the customer id;
+  staff tokens never have it), set at login and at every refresh.
+  `@permission_required` and `@authenticated` refuse such a token with 403
+  `portal_user` (*Esta cuenta es del portal de clientes y no puede abrir esta
+  sección.*), whatever its permissions: no staff endpoint serves a customer.
+  Portal endpoints use `@portal_required` instead: 401 without a valid
+  token, 403 unless the token has `cid` **and** `portal.pedidos` (a staff
+  admin holds every permission but has no `cid`, so it is refused too), and
+  the view receives the keyword argument `customer_id`, taken from the token
+  only, never from the request. Like `permission_required`, it exposes
+  `required_permissions` (`("portal.pedidos",)`).
+- **Forced password change**: while `users.must_change_password` is true
+  the access token carries `pwc: true`, login and refresh answer
+  `must_change_password: true`, and every protected endpoint (all three
+  decorators) answers 403 `password_change_required` (*Debes cambiar tu
+  contraseña antes de continuar.*), checked before `portal_user` and the
+  permission. Only `GET /api/auth/me`, `POST /api/auth/logout` and
+  `PUT /api/auth/me/password` stay open. `PUT /api/auth/me/password`
+  (`{current_password, new_password}`, open to any valid token) answers 400
+  `invalid_fields` for a wrong current password or a new one shorter than
+  10 characters; on success it stores the new hash, clears the flag, revokes
+  every refresh token of the user and issues a new one in one transaction,
+  and answers 200 with the `LoginResponse` and fresh cookies: this browser
+  stays signed in, every other session must sign in again. Nothing sets the
+  flag yet (the portal user creation will).
+- **Login limits**: `POST /api/auth/login` is limited per username in the
+  app (`app/auth/login_limit.py`): 15 failed attempts within 15 minutes
+  lock the username, and the next attempts answer 429 `too_many_attempts`
+  (*Demasiados intentos. Espera 15 minutos o pídele a un administrador que
+  revise tu cuenta.*) without checking the password; they are recorded as
+  failed too, so the lock lasts until 15 minutes pass without attempts. A
+  successful login resets the count; unknown usernames are counted the same
+  way. Every attempt is a `login_attempts` row with the client IP
+  (`X-Real-IP`). Per IP, plates-proxy allows 10 login POSTs a minute with a
+  burst of 10 (`deploy/nginx/nginx.conf`, nginx's own 429 body); the app
+  keeps no per-IP counter. Refresh, logout and me are not limited.
 - **Check on every request**: `current_user()` decodes the `access_token`
   cookie (the JWT of `app/shared/tokens.py`) once per request, caches its
-  claims (`user_id`, `username`, `perms`) in `flask.g` and returns them, or
+  claims (`user_id`, `username`, `perms`, `customer_id`,
+  `must_change_password`) in `flask.g` and returns them, or
   `None` for a missing, invalid or expired token. The permissions come from
   the token claims, computed at login and at every refresh: **no database
   read**.
@@ -110,6 +151,10 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     refresh").
   - `@authenticated` does the same checks without asking for a permission; only
     `/api/dashboard` uses it.
+  - `GET /api/auth/me` returns the user, the permissions,
+    `must_change_password` and `customer`: `{id, name}` for a portal user
+    (the name read through `app/customers/service.py::get_customer`, the
+    only database read of `me`) and `null` for staff.
   - `has_permission(code)` returns `True` only if the token's permissions
     hold the code; without a valid token it returns `False` (never fails).
   - **Behavior change**: a deactivated user, a role change or a role's new

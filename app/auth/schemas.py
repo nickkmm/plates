@@ -26,6 +26,8 @@ class UserOut(BaseModel):
 class LoginResponse(BaseModel):
     user: UserOut
     permissions: list[str]
+    # true until PUT /api/auth/me/password succeeds
+    must_change_password: bool
 
 
 class MeUser(BaseModel):
@@ -33,9 +35,27 @@ class MeUser(BaseModel):
     username: str
 
 
+class MeCustomer(BaseModel):
+    """The customer a portal user belongs to."""
+
+    id: int
+    name: str
+
+
 class MeResponse(BaseModel):
     user: MeUser
     permissions: list[str]
+    must_change_password: bool
+    # null for staff
+    customer: MeCustomer | None
+
+
+class PasswordChange(BaseModel):
+    # strict: a number is not a password; forbid: a typo is not a no-op
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    current_password: str
+    new_password: str
 
 
 class ManagedUserOut(BaseModel):

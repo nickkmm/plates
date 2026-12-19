@@ -20,6 +20,10 @@ from typing import Any
 
 from itsdangerous import BadData, URLSafeTimedSerializer
 
+# client_ip lives in app/shared/api.py (the login limit records it too);
+# re-exported here for submission.py.
+from app.shared.api import client_ip as client_ip
+
 logger = logging.getLogger(__name__)
 
 FORM_TOKEN_SALT = "declaration-form-token"
@@ -73,22 +77,6 @@ def honeypot_triggered(form: Mapping[str, Any], field_name: str = "website") -> 
     """True if the hidden trap field carries any non-blank value."""
     value = form.get(field_name)
     return value is not None and str(value).strip() != ""
-
-
-def client_ip(request: Any) -> str:
-    """Best-effort client IP.
-
-    Reads `X-Real-IP` first: the shared nginx sets it, and the app is
-    reached through `plates-proxy` (deploy/nginx/nginx.conf), which passes
-    that header through unchanged, while `request.remote_addr` would be the
-    proxy container. The header is trusted ONLY because the app container's
-    port is bound to localhost and is otherwise reachable only through those
-    proxies, so a client cannot reach the app directly and spoof it.
-    """
-    real_ip = (request.headers.get("X-Real-IP") or "").strip()
-    if real_ip:
-        return str(real_ip)
-    return str(request.remote_addr or "unknown")
 
 
 def is_rate_limited(recent_count: int, limit: int) -> bool:

@@ -2050,6 +2050,10 @@
       },
       "LoginResponse": {
         "properties": {
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
           "permissions": {
             "items": {
               "type": "string"
@@ -2063,7 +2067,8 @@
         },
         "required": [
           "user",
-          "permissions"
+          "permissions",
+          "must_change_password"
         ],
         "title": "LoginResponse",
         "type": "object"
@@ -2194,8 +2199,41 @@
         "title": "MatchedPlateOut",
         "type": "object"
       },
+      "MeCustomer": {
+        "description": "The customer a portal user belongs to.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MeCustomer",
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeCustomer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
           "permissions": {
             "items": {
               "type": "string"
@@ -2209,7 +2247,9 @@
         },
         "required": [
           "user",
-          "permissions"
+          "permissions",
+          "must_change_password",
+          "customer"
         ],
         "title": "MeResponse",
         "type": "object"
@@ -4311,6 +4351,25 @@
         "title": "OwnershipCardRefOut",
         "type": "object"
       },
+      "PasswordChange": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange",
+        "type": "object"
+      },
       "PasswordSet": {
         "additionalProperties": false,
         "properties": {
@@ -6120,6 +6179,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           }
         },
         "summary": "Sign in with a username and password",
@@ -6178,6 +6247,67 @@
           }
         },
         "summary": "The signed-in user and their permissions",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/me/password": {
+      "put": {
+        "operationId": "auth_api_change_password_me_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Change the signed-in user's password and end their other sessions",
         "tags": [
           "auth"
         ]

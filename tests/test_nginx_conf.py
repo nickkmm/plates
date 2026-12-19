@@ -116,9 +116,21 @@ def test_pages_go_to_next_and_only_the_api_to_flask():
     locations = _locations()
     assert locations[("/",)] == ["proxy_pass", "$front;"]
     to_flask = [path for path, body in locations.items() if "$web;" in body]
-    assert to_flask == [("/api/",), ("=", "/healthz")]
+    assert to_flask == [("/api/",), ("=", "/healthz"), ("=", "/api/auth/login")]
     for path in to_flask:
-        assert locations[path] == ["proxy_pass", "$web;"]
+        assert locations[path][-2:] == ["proxy_pass", "$web;"]
+    assert locations[("/api/",)] == ["proxy_pass", "$web;"]
+    assert locations[("=", "/healthz")] == ["proxy_pass", "$web;"]
+
+
+def test_login_is_limited_per_client_ip():
+    """POST /api/auth/login: 10 a minute per X-Real-IP, a burst of 10, 429."""
+    assert _locations()[("=", "/api/auth/login")] == [
+        "limit_req", "zone=login", "burst=10", "nodelay;", "limit_req_status", "429;", "proxy_pass", "$web;",
+    ]
+    conf = " ".join(_conf().split())
+    assert "limit_req_zone $login_limit_key zone=login:10m rate=10r/m;" in conf
+    assert 'map $request_method $login_limit_key { POST $http_x_real_ip; default ""; }' in conf
 
 
 def test_routes_include_is_gone():

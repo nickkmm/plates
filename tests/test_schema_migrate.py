@@ -108,7 +108,7 @@ _APP_TABLES = (
     "customers", "users", "plate_type_prices", "schema_migrations", "plate_types",
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
     "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
-    "customer_pedidos", "customer_pedido_lines",
+    "customer_pedidos", "customer_pedido_lines", "account_tokens", "login_attempts",
 )
 
 
@@ -508,6 +508,27 @@ class TestApplySqlMigrations:
                 row = cur.fetchone()
                 assert row is not None
                 return row[0], row[1]
+
+        before = counts()
+        with db_conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute(sql)
+            cur.execute(sql)
+        assert counts() == before
+
+    def test_0023_portal_accounts_sql_is_safe_to_apply_twice_directly(self, db_conn):
+        """Re-applying it on the already-migrated schema raises nothing and
+        changes no roles/permissions/role_permissions row counts."""
+        sql = (_MIGRATIONS_DIR / "0023_portal_accounts.sql").read_text(encoding="utf-8")
+
+        def counts() -> tuple[int, int, int]:
+            with db_conn.cursor(row_factory=tuple_row) as cur:
+                cur.execute(
+                    "SELECT (SELECT count(*) FROM roles), (SELECT count(*) FROM permissions),"
+                    " (SELECT count(*) FROM role_permissions)"
+                )
+                row = cur.fetchone()
+                assert row is not None
+                return row[0], row[1], row[2]
 
         before = counts()
         with db_conn.cursor(row_factory=tuple_row) as cur:
@@ -1235,6 +1256,7 @@ _SEEDED_ROLES = {
     ("admin", "Administrador", True),
     ("point_of_sale", "Punto de venta", True),
     ("production", "Producción", True),
+    ("customer", "Cliente", True),
 }
 
 _SEEDED_ROLE_PERMISSIONS = {
@@ -1249,6 +1271,7 @@ _SEEDED_ROLE_PERMISSIONS = {
         "production.view", "production.deliver", "customer_pedidos.review",
     },
     "production": {"records.view", "production.view", "production.manage", "production.deliver"},
+    "customer": {"portal.pedidos"},
 }
 
 # The users table exactly as it was before 0015 (no FK on role).

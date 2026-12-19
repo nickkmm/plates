@@ -3,7 +3,10 @@
 An access token is a short-lived HS256 JWT signed with the dedicated
 `JWT_SECRET` (never `SECRET_KEY`), with the claims `sub` (the user id as a
 string), `username`, `perms` (sorted permission codes), `iat` and `exp`
-(integer Unix seconds). The refresh tokens that renew it are opaque and live
+(integer Unix seconds), plus two optional claims: `cid`, the customer id of a
+portal user (absent for staff), and `pwc`, true while the user must change
+their password (absent otherwise). Tokens without them (issued before they
+existed) stay valid. The refresh tokens that renew it are opaque and live
 in the database (app/auth/refresh_tokens.py); both lifetimes are defined here
 only.
 
@@ -56,6 +59,8 @@ class AccessClaims:
     perms: tuple[str, ...]
     issued_at: datetime
     expires_at: datetime
+    customer_id: int | None = None
+    must_change_password: bool = False
 
 
 def _secret() -> str:
@@ -76,16 +81,30 @@ def _from_timestamp(value: int) -> datetime:
     return datetime.fromtimestamp(value, UTC).replace(tzinfo=None)
 
 
-def issue_access_token(user_id: int, username: str, perms: Iterable[str], now: datetime) -> str:
-    """A signed access token for that user, valid for ACCESS_TOKEN_LIFETIME from `now`."""
+def issue_access_token(
+    user_id: int,
+    username: str,
+    perms: Iterable[str],
+    now: datetime,
+    *,
+    customer_id: int | None = None,
+    must_change_password: bool = False,
+) -> str:
+    """A signed access token for that user, valid for ACCESS_TOKEN_LIFETIME
+    from `now`. `cid` is written only for a portal user (a customer_id) and
+    `pwc` only when the flag is set."""
     issued_at = _timestamp(now)
-    payload = {
+    payload: dict[str, object] = {
         "sub": str(user_id),
         "username": username,
         "perms": sorted(set(perms)),
         "iat": issued_at,
         "exp": issued_at + int(ACCESS_TOKEN_LIFETIME.total_seconds()),
     }
+    if customer_id is not None:
+        payload["cid"] = customer_id
+    if must_change_password:
+        payload["pwc"] = True
     return jwt.encode(payload, _secret(), algorithm=_ALGORITHM)
 
 
@@ -117,6 +136,12 @@ def decode_access_token(token: str, now: datetime) -> AccessClaims:
     for value in (iat, exp):
         if not isinstance(value, int) or isinstance(value, bool):
             raise InvalidTokenError("iat and exp must be integer Unix seconds")
+    cid = payload.get("cid")
+    pwc = payload.get("pwc", False)
+    if cid is not None and (not isinstance(cid, int) or isinstance(cid, bool)):
+        raise InvalidTokenError("cid must be an integer customer id")
+    if not isinstance(pwc, bool):
+        raise InvalidTokenError("pwc must be a boolean")
 
     if _timestamp(now) >= exp:
         raise ExpiredTokenError("access token expired")
@@ -126,4 +151,6 @@ def decode_access_token(token: str, now: datetime) -> AccessClaims:
         perms=tuple(perms),
         issued_at=_from_timestamp(iat),
         expires_at=_from_timestamp(exp),
+        customer_id=cid,
+        must_change_password=pwc,
     )

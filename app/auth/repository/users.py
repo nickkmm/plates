@@ -29,6 +29,9 @@ class UserRecord:
     roles: list[str]
     active: bool
     created_at: datetime | None = None
+    # the customer of a portal user; None for staff
+    customer_id: int | None = None
+    must_change_password: bool = False
 
 
 _SELECT_COLUMNS = """id, username, password_hash,
@@ -36,7 +39,7 @@ _SELECT_COLUMNS = """id, username, password_hash,
         (SELECT array_agg(ur.role ORDER BY ur.role) FROM user_roles ur WHERE ur.user_id = users.id),
         '{}'
     ) AS roles,
-    active, created_at"""
+    active, created_at, customer_id, must_change_password"""
 
 
 def get_user_by_username(conn: psycopg.Connection[DictRow], username: str) -> UserRecord | None:
@@ -199,6 +202,14 @@ def set_user_password(conn: psycopg.Connection[DictRow], user_id: int, password_
     False when there is no such user."""
     with conn.cursor() as cur:
         cur.execute("UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, user_id))
+        return cur.rowcount > 0
+
+
+def set_must_change_password(conn: psycopg.Connection[DictRow], user_id: int, value: bool) -> bool:
+    """Set or clear the flag that blocks the user's protected endpoints until
+    they change their password. False when there is no such user."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE users SET must_change_password = %s WHERE id = %s", (value, user_id))
         return cur.rowcount > 0
 
 

@@ -2,8 +2,8 @@
 
 This module only creates the `app` object, configures it and registers each
 domain's flask-openapi3 APIBlueprint; the routes live in the domain packages:
-  app/auth/api.py            -- /api/auth (login, refresh, logout, me; the
-                                httpOnly token cookies)
+  app/auth/api.py            -- /api/auth (login, refresh, logout, me, the
+                                password change; the httpOnly token cookies)
   app/auth/users_api.py      -- /api/users
   app/auth/roles_api.py      -- /api/roles and /api/permissions
   app/cash_summary/api.py    -- /api/cash-summary and its PDF
@@ -27,7 +27,10 @@ logged-in user, read from the JWT in the `access_token` cookie with no
 database read; without one they answer the JSON 401. Each one requires one permission
 code of the user's roles -- see app.shared.auth.permission_required and
 app/auth/permissions.py; /api/dashboard only requires a logged-in user
-(app.shared.auth.authenticated).
+(app.shared.auth.authenticated). Both refuse a portal user's token (403
+portal_user) and, while the user must change their password, every token
+(403 password_change_required); /api/auth/me and PUT /api/auth/me/password
+stay open to both.
 
 There is no Flask session and no CSRF token: every POST/PUT/PATCH/DELETE
 under /api/ must send X-Requested-With: XMLHttpRequest, the API's CSRF

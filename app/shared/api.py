@@ -12,6 +12,8 @@ Depends on no domain package.
 
 from __future__ import annotations
 
+from typing import Any
+
 from flask import Flask, Response, jsonify, request
 from pydantic import BaseModel
 from werkzeug.exceptions import HTTPException, InternalServerError, MethodNotAllowed
@@ -54,6 +56,22 @@ class FieldErrorDetail(BaseModel):
 
 class FieldErrorResponse(BaseModel):
     error: FieldErrorDetail
+
+
+def client_ip(request: Any) -> str:
+    """Best-effort client IP.
+
+    Reads `X-Real-IP` first: the shared nginx sets it, and the app is
+    reached through `plates-proxy` (deploy/nginx/nginx.conf), which passes
+    that header through unchanged, while `request.remote_addr` would be the
+    proxy container. The header is trusted ONLY because the app container's
+    port is bound to localhost and is otherwise reachable only through those
+    proxies, so a client cannot reach the app directly and spoof it.
+    """
+    real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if real_ip:
+        return str(real_ip)
+    return str(request.remote_addr or "unknown")
 
 
 def is_api_request() -> bool:

@@ -18,15 +18,16 @@ _ISSUE_ORDER = [
     "pricing.manage",
     "customers.manage",
     "users.manage",
+    "portal.pedidos",
     "customer_pedidos.review",
 ]
 
 
 class TestCatalog:
-    def test_fourteen_unique_codes_in_order(self):
+    def test_fifteen_unique_codes_in_order(self):
         codes = [code for code, _ in PERMISSIONS]
         assert codes == _ISSUE_ORDER
-        assert len(set(codes)) == 14
+        assert len(set(codes)) == 15
 
     def test_permission_codes_matches_the_catalog(self):
         assert frozenset(_ISSUE_ORDER) == PERMISSION_CODES
@@ -40,7 +41,7 @@ class TestCatalog:
 class TestEffectivePermissions:
     def test_admin_with_no_stored_rows_gets_every_code(self):
         assert effective_permissions([ADMIN_ROLE], []) == PERMISSION_CODES
-        assert len(effective_permissions(["admin"], [])) == 14
+        assert len(effective_permissions(["admin"], [])) == 15
 
     def test_admin_with_junk_stored_still_gets_exactly_the_catalog(self):
         assert effective_permissions([ADMIN_ROLE], ["junk", "records.view"]) == PERMISSION_CODES

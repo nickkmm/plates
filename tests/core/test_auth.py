@@ -25,9 +25,11 @@ from werkzeug.security import generate_password_hash
 
 from app.auth import login as auth
 from app.auth import repository
+from app.auth.permissions import PERMISSION_CODES
 from app.shared import auth as shared_auth
 from app.shared import db
 from app.shared.timezones import utc_now
+from app.shared.tokens import issue_access_token
 from tests.api._helpers import set_access_token
 
 # --------------------------------------------------------------------------
@@ -251,6 +253,11 @@ def guarded_app():
     def api_thing():
         return "ok"
 
+    @app.get("/portal")
+    @shared_auth.portal_required
+    def portal(customer_id):
+        return {"customer_id": customer_id}
+
     return app
 
 
@@ -329,9 +336,62 @@ class TestAuthenticated:
         _expired(guarded_client)
         _assert_json_401(guarded_client.get("/any-user"))
 
-    def test_any_token_is_allowed_whatever_its_permissions(self, guarded_client):
+    def test_any_staff_token_is_allowed_whatever_its_permissions(self, guarded_client):
         _token(guarded_client, [])
         assert guarded_client.get("/any-user").status_code == 200
+
+
+def _portal_token(client, perms, *, customer_id=None, must_change_password=False):
+    token = issue_access_token(
+        7, "someone", perms, utc_now(), customer_id=customer_id, must_change_password=must_change_password
+    )
+    client.set_cookie("access_token", token, path="/")
+
+
+def _assert_error(resp, status, code):
+    assert resp.status_code == status
+    assert resp.get_json()["error"]["code"] == code
+
+
+class TestPortalUsers:
+    def test_permission_required_refuses_a_portal_token_holding_the_code(self, guarded_client):
+        _portal_token(guarded_client, ["orders.capture"], customer_id=5)
+        _assert_error(guarded_client.get("/capture-only"), 403, "portal_user")
+
+    def test_authenticated_refuses_a_portal_token(self, guarded_client):
+        _portal_token(guarded_client, ["portal.pedidos"], customer_id=5)
+        _assert_error(guarded_client.get("/any-user"), 403, "portal_user")
+
+    def test_portal_required_passes_the_tokens_customer_id(self, guarded_client):
+        _portal_token(guarded_client, ["portal.pedidos"], customer_id=5)
+        resp = guarded_client.get("/portal")
+        assert resp.status_code == 200
+        assert resp.get_json() == {"customer_id": 5}
+
+    def test_portal_required_refuses_an_admin_token(self, guarded_client):
+        _token(guarded_client, sorted(PERMISSION_CODES))
+        assert guarded_client.get("/portal").status_code == 403
+
+    def test_portal_required_refuses_a_portal_token_without_the_permission(self, guarded_client):
+        _portal_token(guarded_client, ["records.view"], customer_id=5)
+        assert guarded_client.get("/portal").status_code == 403
+
+    def test_portal_required_without_a_token_is_401(self, guarded_client):
+        _assert_json_401(guarded_client.get("/portal"))
+
+    def test_portal_required_exposes_its_permission(self, guarded_app):
+        assert guarded_app.view_functions["portal"].required_permissions == ("portal.pedidos",)
+
+
+class TestPasswordChangeRequired:
+    def test_all_three_decorators_refuse_a_flagged_token(self, guarded_client):
+        _portal_token(guarded_client, ["orders.capture"], must_change_password=True)
+        _assert_error(guarded_client.get("/capture-only"), 403, "password_change_required")
+        _assert_error(guarded_client.get("/any-user"), 403, "password_change_required")
+        _portal_token(guarded_client, ["portal.pedidos"], customer_id=5, must_change_password=True)
+        resp = guarded_client.get("/portal")
+        _assert_error(resp, 403, "password_change_required")
+        assert resp.get_json()["error"]["message"] == "Debes cambiar tu contraseña antes de continuar."
 
 
 class TestCurrentUser:

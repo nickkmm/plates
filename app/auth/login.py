@@ -31,10 +31,10 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from flask import current_app
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.wrappers import Response
 
-from app.auth import permissions, refresh_tokens, repository
+from app.auth import permissions, refresh_tokens, repository, service
 from app.auth.repository import UserRecord
 from app.shared import db
 from app.shared.timezones import utc_now
@@ -189,6 +189,43 @@ def sign_out(raw: str) -> None:
         conn.commit()
 
 
+MSG_WRONG_CURRENT_PASSWORD = "La contraseña actual no es correcta."
+
+
+def change_password(user_id: int, current_password: str, new_password: str) -> SignedIn | dict[str, str] | None:
+    """The signed-in user changes their own password (PUT
+    /api/auth/me/password). None when the user is missing or inactive; a
+    {field: Spanish message} dict when the current password does not match
+    or the new one breaks service.validate_password. Otherwise, in one
+    transaction: store the new hash, clear must_change_password, revoke every
+    refresh token of the user and issue a new one, which is returned with the
+    reloaded user, so only the caller's browser stays signed in."""
+    with db.get_conn() as conn:
+        user = repository.get_user_by_id(conn, user_id)
+        if user is None or not user.active:
+            return None
+        errors: dict[str, str] = {}
+        if not check_password_hash(user.password_hash, current_password):
+            errors["current_password"] = MSG_WRONG_CURRENT_PASSWORD
+        password_error = service.validate_password(new_password, new_password)
+        if password_error:
+            errors["new_password"] = password_error
+        if errors:
+            return errors
+        repository.set_user_password(conn, user.id, generate_password_hash(new_password))
+        repository.set_must_change_password(conn, user.id, False)
+        refresh_tokens.revoke_user(conn, user.id)
+        raw_refresh = refresh_tokens.issue(conn, user.id)
+        user = repository.get_user_by_id(conn, user.id)
+        assert user is not None, "the user was read in this same transaction"
+        perms = sorted(
+            permissions.effective_permissions(user.roles, repository.get_user_permissions(conn, user.id))
+        )
+        conn.commit()
+    current_app.logger.info("password changed: user_id=%s", user.id)
+    return SignedIn(user, perms, raw_refresh)
+
+
 def _set_cookie(response: Response, name: str, value: str, *, path: str) -> None:
     response.set_cookie(
         name, value, max_age=int(REFRESH_TOKEN_LIFETIME.total_seconds()), path=path, httponly=True,
@@ -203,9 +240,14 @@ def _delete_cookie(response: Response, name: str, path: str) -> None:
 
 
 def set_token_cookies(response: R, signed_in: SignedIn) -> R:
-    """Set a fresh access token for the user and the refresh token on `response`."""
+    """Set a fresh access token for the user and the refresh token on
+    `response`. The token carries the user's customer id (portal users only)
+    and the must_change_password flag."""
     user = signed_in.user
-    access = issue_access_token(user.id, user.username, signed_in.permissions, utc_now())
+    access = issue_access_token(
+        user.id, user.username, signed_in.permissions, utc_now(),
+        customer_id=user.customer_id, must_change_password=user.must_change_password,
+    )
     _delete_cookie(response, ACCESS_COOKIE, _LEGACY_ACCESS_PATH)
     _set_cookie(response, ACCESS_COOKIE, access, path=_ACCESS_PATH)
     _set_cookie(response, REFRESH_COOKIE, signed_in.raw_refresh, path=_REFRESH_PATH)

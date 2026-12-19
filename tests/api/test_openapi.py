@@ -12,6 +12,7 @@ EXPECTED_OPERATIONS = {
     "/api/auth/login": {"post"},
     "/api/auth/logout": {"post"},
     "/api/auth/me": {"get"},
+    "/api/auth/me/password": {"put"},
     "/api/auth/refresh": {"post"},
     "/api/cash-summary": {"get"},
     "/api/cash-summary/pdf": {"get"},
@@ -55,6 +56,7 @@ ERROR_REF = "#/components/schemas/ErrorResponse"
 FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 # The 4xx documented with FieldErrorResponse: (path, method, status).
 FIELD_ERROR_RESPONSES = {
+    ("/api/auth/me/password", "put", "400"),
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/declarations/{declaration_id}", "patch", "400"),
     ("/api/public/declarations", "post", "400"),
