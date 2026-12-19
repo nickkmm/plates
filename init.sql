@@ -137,6 +137,7 @@ INSERT INTO permissions (code, label, sort_order) VALUES
     ('pricing.manage', 'Editar precios', 11),
     ('customers.manage', 'Gestionar clientes', 12),
     ('users.manage', 'Gestionar usuarios y roles', 13),
+    ('portal.pedidos', 'Crear y enviar pedidos desde el portal', 14),
     ('customer_pedidos.review', 'Revisar pedidos de clientes', 15)
 ON CONFLICT DO NOTHING;
 
@@ -150,7 +151,8 @@ CREATE TABLE role_permissions (
 INSERT INTO roles (name, label, is_system) VALUES
     ('admin', 'Administrador', true),
     ('point_of_sale', 'Punto de venta', true),
-    ('production', 'Producción', true)
+    ('production', 'Producción', true),
+    ('customer', 'Cliente', true)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO role_permissions (role, permission) VALUES
@@ -178,7 +180,8 @@ INSERT INTO role_permissions (role, permission) VALUES
     ('production', 'records.view'),
     ('production', 'production.view'),
     ('production', 'production.manage'),
-    ('production', 'production.deliver')
+    ('production', 'production.deliver'),
+    ('customer', 'portal.pedidos')
 ON CONFLICT DO NOTHING;
 
 -- Real RBAC, replacing the AUTH_USERS/AUTH_ROLES env vars (see docs/WEB.md).
@@ -186,14 +189,20 @@ ON CONFLICT DO NOTHING;
 -- this as `usuarios`/`rol`/`activo`; Fase 1c renamed it in production (see
 -- app/migrations/0003_rename_to_english.sql). A user's roles live in
 -- user_roles below, not on this table (see
--- app/migrations/0018_user_roles.sql).
+-- app/migrations/0018_user_roles.sql). customer_id links a portal user to
+-- its customer (NULL: staff); must_change_password blocks every protected
+-- endpoint until the user changes the password (see
+-- app/migrations/0023_portal_accounts.sql).
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,   -- same werkzeug format as AUTH_USERS today
     active BOOLEAN DEFAULT true,
-    created_at TIMESTAMP DEFAULT now()
+    created_at TIMESTAMP DEFAULT now(),
+    customer_id INTEGER REFERENCES customers(id),
+    must_change_password BOOLEAN NOT NULL DEFAULT false
 );
+CREATE INDEX users_customer_id_idx ON users (customer_id);
 
 -- A user holds several roles, one row each (see
 -- app/migrations/0018_user_roles.sql and docs/DATABASE.md). Their
@@ -224,6 +233,33 @@ CREATE TABLE refresh_tokens (
 );
 CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
 CREATE INDEX refresh_tokens_family_id_idx ON refresh_tokens (family_id);
+
+-- Invitation and password-reset tokens of the portal accounts, stored only as
+-- their SHA-256 hash; kind (invitation / password_reset) is validated in
+-- Python (see app/migrations/0023_portal_accounts.sql and docs/DATABASE.md).
+CREATE TABLE account_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX account_tokens_user_id_idx ON account_tokens (user_id);
+
+-- Every login attempt, for the per-username limit of
+-- app/auth/login_limit.py (see app/migrations/0023_portal_accounts.sql).
+CREATE TABLE login_attempts (
+    id SERIAL PRIMARY KEY,
+    username TEXT NOT NULL,
+    ip TEXT,
+    succeeded BOOLEAN NOT NULL,
+    attempted_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX login_attempts_username_attempted_at_idx ON login_attempts (username, attempted_at);
+CREATE INDEX login_attempts_ip_attempted_at_idx ON login_attempts (ip, attempted_at);
 
 -- Colombian "tarjeta de propiedad", identified by its "licencia de tránsito"
 -- (see app/migrations/0006_ownership_cards.sql and docs/DATABASE.md). Three
@@ -354,7 +390,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0019_refresh_tokens.sql'),
     ('0020_fill_customer_document_type.sql'),
     ('0021_order_deliveries.sql'),
-    ('0022_customer_pedidos.sql');
+    ('0022_customer_pedidos.sql'),
+    ('0023_portal_accounts.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this

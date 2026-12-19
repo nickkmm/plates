@@ -29,6 +29,7 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("pricing.manage", "Editar precios"),
     ("customers.manage", "Gestionar clientes"),
     ("users.manage", "Gestionar usuarios y roles"),
+    ("portal.pedidos", "Crear y enviar pedidos desde el portal"),
     ("customer_pedidos.review", "Revisar pedidos de clientes"),
 )
 
