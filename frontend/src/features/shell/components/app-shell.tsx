@@ -19,12 +19,14 @@ import { usePaletteShortcut } from "@/features/shell/hooks/use-palette-shortcut"
 import { useShortcutKeys } from "@/features/shell/hooks/use-shortcut-keys";
 import { useSidebarCollapsed } from "@/features/shell/hooks/use-sidebar-collapsed";
 import { visibleNavGroups } from "@/features/shell/nav";
-import { sessionKeys, useSession } from "@/lib/auth";
+import { sessionKeys, useHomeGuard, useSession } from "@/lib/auth";
 
 // The frame of every signed-in Next page: top bar, sidebar (a drawer below
 // lg), the Ctrl+K palette and the main area. The page only renders once the
 // session is known; while it loads, or while the API client sends an
-// unauthenticated user to /login, the shell shows its skeleton.
+// unauthenticated user to /login, the shell shows its skeleton. A user who
+// belongs elsewhere (a pending password change, a portal user) never gets the
+// shell either: the skeleton stays while useHomeGuard replaces the URL.
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
   const pathname = usePathname();
@@ -34,11 +36,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   usePaletteShortcut();
 
-  const authenticated = session.status === "authenticated";
+  const staff = useHomeGuard("/");
+  const authenticated = session.status === "authenticated" && staff;
   const groups = visibleNavGroups(session.permissions);
   // The declarations entry shows how many wait for review (none without
-  // declarations.review: the hook asks nothing then).
-  const counts = { declarations: usePendingDeclarationCount() };
+  // declarations.review, or for a user kept out of the shell: the hook asks
+  // nothing then).
+  const counts = { declarations: usePendingDeclarationCount(staff) };
 
   return (
     <TooltipProvider>
@@ -55,7 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           userMenu={authenticated && <ShellUserMenu username={session.user.username} />}
         />
         <div className="flex flex-1">
-          {session.status === "loading" || session.status === "unauthenticated" ? (
+          {!authenticated && session.status !== "error" ? (
             <ShellSkeleton />
           ) : (
             <>

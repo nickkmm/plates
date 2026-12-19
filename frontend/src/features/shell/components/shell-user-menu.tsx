@@ -1,8 +1,8 @@
 "use client";
 
 import { toastError } from "@/components/toast";
-import { useLogout } from "@/features/shell/api/use-logout";
 import { UserMenu } from "@/features/shell/components/user-menu";
+import { useLogout } from "@/lib/auth";
 import { clearStoredOrderDraft } from "@/lib/order-draft-storage";
 
 const LOGOUT_FAILED = "No pudimos cerrar la sesión. Inténtalo de nuevo.";
