@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-# Run by bash by mistake (`bash factory/bin/<script>`), bash would read the
-# docstring below as shell code and run every backticked command in it. The
-# next line is a no-op string to Python and an exec into Python to bash.
 ''''exec python3 "$0" "$@" #'''
-__doc__ = """Make sure the local database has the factory's test user, and print it.
-
-Usage: test-user
-
-The factory signs in to a job's dev server as `factory-test`, an active
-`admin` user of the local Postgres (127.0.0.1:5433, from
-`docker compose up -d db`), in POSTGRES_DB (default `plates`): the database
-the job dev servers use. Its password is generated once and kept in
-factory/jobs/test-user.json (gitignored). Every run resets the user to that
-password and role, so it survives a refresh of the local database from a
-production copy. It never connects anywhere but the local Postgres.
-
-Prints {"username", "password", "login"} as JSON.
-"""
-
 import json
 import os
 import secrets

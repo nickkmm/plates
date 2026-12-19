@@ -44,8 +44,8 @@ on, ask rather than guess.
 
 # No code comments (non-negotiable)
 
-New or changed code carries no comments: no `#`, `//`, `/* */` or
-`{/* */}`. They go stale, nobody reads them, and they justify a patch
+New or changed code carries no comments: no `#`, `//`, `/* */`,
+`{/* */}`, JSDoc, and no Python docstrings (module, class or function). They go stale, nobody reads them, and they justify a patch
 instead of a fix of the cause. Say it with names, types, small functions and
 tests. Tool directives are not comments (`noqa`, `type: ignore`,
 `eslint-disable`, `@ts-expect-error`). Comments already in the code stay

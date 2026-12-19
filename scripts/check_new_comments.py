@@ -1,17 +1,6 @@
-"""Fail when the branch adds a code comment (CLAUDE.md, "No code comments").
-
-Usage: python scripts/check_new_comments.py [<base>]
-
-Reads the lines the working tree adds on top of the merge base with <base>
-(default origin/main) in .py, .ts, .tsx, .js, .jsx and .mjs files, and lists
-every comment on them. Python comments come from tokenize, the others from the
-TypeScript parser (scripts/list_comments.mjs, which needs frontend/node_modules).
-Tool directives are not comments here: noqa, type: ignore, pragma, shebangs,
-eslint-disable/enable, @ts-expect-error, triple-slash references.
-"""
-
 from __future__ import annotations
 
+import ast
 import io
 import json
 import re
@@ -54,7 +43,22 @@ def added_lines(base: str) -> dict[str, set[int]]:
 def python_comments(path: str) -> list[tuple[int, str]]:
     source = Path(path).read_text(encoding="utf-8")
     tokens = tokenize.generate_tokens(io.StringIO(source).readline)
-    return [(t.start[0], t.string) for t in tokens if t.type == tokenize.COMMENT]
+    found = [(t.start[0], t.string) for t in tokens if t.type == tokenize.COMMENT]
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        first = node.body[0] if node.body else None
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            assert first.end_lineno is not None
+            found += [
+                (line, f'"""{first.value.value.strip()}"""')
+                for line in range(first.lineno, first.end_lineno + 1)
+            ]
+    return found
 
 
 def script_comments(paths: list[str]) -> dict[str, list[tuple[int, str]]]:
@@ -73,11 +77,14 @@ def main() -> None:
     added = added_lines(base)
     found = {p: python_comments(p) for p in added if p.endswith(".py")}
     found |= script_comments([p for p in added if not p.endswith(".py")])
+    first_lines: dict[tuple[str, str], int] = {}
+    for path, comments in sorted(found.items()):
+        for line, text in comments:
+            if line in added[path] and not DIRECTIVE.match(text.strip()):
+                first_lines.setdefault((path, text), line)
     hits = [
-        f"{path}:{line}: {text.splitlines()[0].strip()}"
-        for path, comments in sorted(found.items())
-        for line, text in comments
-        if line in added[path] and not DIRECTIVE.match(text.strip())
+        f"{path}:{line}: {(text.strip().splitlines() or [''])[0].strip()}"
+        for (path, text), line in first_lines.items()
     ]
     if hits:
         print(

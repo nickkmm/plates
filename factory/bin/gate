@@ -122,7 +122,6 @@ def gh(*args):
 
 
 def wait_for_ci(pr, commit):
-    """The PR's checks on `commit` once every one of them has finished."""
     required = set(CONFIG["ci_checks"])
     deadline = time.monotonic() + CONFIG["ci_timeout_minutes"] * 60
     while True:
