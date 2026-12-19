@@ -97,12 +97,12 @@ describe("app shell", () => {
     expect(screen.getByRole("button", { name: "ana" })).toBeInTheDocument();
   });
 
-  it("opens the palette with Ctrl+K and goes to a legacy entry with a full page load", async () => {
+  it("opens the palette with Ctrl+K and goes to a registered command through the router", async () => {
     const unregister = registerCommands({
-      id: "legacy",
+      id: "orders",
       heading: "Pedidos",
       permission: "orders.capture",
-      getCommands: () => [{ id: "edit-41", label: "Editar pedido 41", href: "/records/41/edit", legacy: true }],
+      getCommands: () => [{ id: "edit-41", label: "Editar pedido 41", href: "/orders?order=41" }],
     });
     mockApi(["production.view", "orders.capture"]);
     renderShell();
@@ -117,7 +117,8 @@ describe("app shell", () => {
     fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "editar" } });
     fireEvent.click(await within(dialog).findByRole("option", { name: "Editar pedido 41" }));
 
-    expect(assign).toHaveBeenCalledWith("/records/41/edit");
+    expect(router.push).toHaveBeenCalledWith("/orders?order=41");
+    expect(assign).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     unregister();
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNavEntry, HOME_ITEM, isLegacyHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
+import { activeNavEntry, HOME_ITEM, isFullPageHref, LANDING_ORDER, landingItem, NAV_GROUPS, visibleNavGroups } from "@/features/shell";
 
 const ALL = new Set([
   "orders.capture",
@@ -21,38 +21,38 @@ const PRODUCTION_ROLE = new Set(["records.view", "production.view", "production.
 
 describe("nav config", () => {
   it("has Inicio on / apart from the groups", () => {
-    expect([HOME_ITEM.label, HOME_ITEM.href, HOME_ITEM.legacy]).toEqual(["Inicio", "/", false]);
+    expect([HOME_ITEM.label, HOME_ITEM.href]).toEqual(["Inicio", "/"]);
   });
 
-  it("lists every entry with its URL, permission and legacy flag", () => {
+  it("lists every entry with its URL and permission", () => {
     const entries = NAV_GROUPS.map((group) => [
       group.label,
-      group.items.map((item) => [item.label, item.href, item.permission, item.legacy]),
+      group.items.map((item) => [item.label, item.href, item.permission]),
     ]);
     expect(entries).toEqual([
       [
         "Ventas",
         [
-          ["Punto de venta", "/orders/new", "orders.capture", false],
-          ["Pedidos", "/orders", "records.view", false],
-          ["Revisión", "/orders/duplicates", "duplicates.review", false],
-          ["Clientes", "/customers", "customers.manage", false],
+          ["Punto de venta", "/orders/new", "orders.capture"],
+          ["Pedidos", "/orders", "records.view"],
+          ["Revisión", "/orders/duplicates", "duplicates.review"],
+          ["Clientes", "/customers", "customers.manage"],
         ],
       ],
       [
         "Producción",
         [
-          ["Tablero", "/production", "production.view", false],
-          ["Inventario", "/inventory", "inventory.manage", false],
+          ["Tablero", "/production", "production.view"],
+          ["Inventario", "/inventory", "inventory.manage"],
         ],
       ],
-      ["Declaraciones", [["Declaraciones", "/declarations", "declarations.review", false]]],
+      ["Declaraciones", [["Declaraciones", "/declarations", "declarations.review"]]],
       [
         "Administración",
         [
-          ["Precios", "/prices", "pricing.manage", false],
-          ["Cuadre de caja", "/cash-summary", "cash_summary.view", false],
-          ["Usuarios", "/users", "users.manage", false],
+          ["Precios", "/prices", "pricing.manage"],
+          ["Cuadre de caja", "/cash-summary", "cash_summary.view"],
+          ["Usuarios", "/users", "users.manage"],
         ],
       ],
     ]);
@@ -128,15 +128,15 @@ describe("activeNavEntry", () => {
   });
 });
 
-describe("isLegacyHref", () => {
-  it.each(["/records/42", "/declaraciones/12", "/declaraciones?tab=x", "/desconocida"])(
+describe("isFullPageHref", () => {
+  it.each(["/api/cash-summary/pdf?from=", "/records/42", "/desconocida"])(
     "is a full page load for %s",
-    (href) => expect(isLegacyHref(href)).toBe(true),
+    (href) => expect(isFullPageHref(href)).toBe(true),
   );
 
-  it.each(["/", "/production?overdue=true", "/production?order=4", "/orders?order=4", "/orders/new?declaration_id=3", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
+  it.each(["/", "/orders", "/orders/new?x=1", "/production?overdue=true", "/orders?order=4", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
     "goes through the router for %s",
-    (href) => expect(isLegacyHref(href)).toBe(false),
+    (href) => expect(isFullPageHref(href)).toBe(false),
   );
 });
 

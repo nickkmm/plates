@@ -22,9 +22,9 @@ domain's flask-openapi3 APIBlueprint; the routes live in the domain packages:
 Every screen is the Next.js front end (frontend/), behind the same proxy.
 
 All routes except /healthz, /api/public/declaration-form,
-/api/public/declarations, /api/auth/login|refresh|logout and
-/api/auth/refresh/continue require a logged-in user, read from the JWT in the
-`access_token` cookie with no database read. Each one requires one permission
+/api/public/declarations and /api/auth/login|refresh|logout require a
+logged-in user, read from the JWT in the `access_token` cookie with no
+database read; without one they answer the JSON 401. Each one requires one permission
 code of the user's roles -- see app.shared.auth.permission_required and
 app/auth/permissions.py; /api/dashboard only requires a logged-in user
 (app.shared.auth.authenticated).

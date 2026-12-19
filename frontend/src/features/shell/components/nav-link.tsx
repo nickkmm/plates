@@ -12,10 +12,9 @@ type NavLinkProps = {
   count?: number;
 };
 
-// One sidebar entry. A legacy entry is a plain <a>, so the browser loads the
-// Flask page; the others go through the Next router. In the icon rail the
-// label stays as the accessible name and shows in a tooltip; the count is a
-// small chip on the icon there.
+// One sidebar entry, through the Next router. In the icon rail the label stays
+// as the accessible name and shows in a tooltip; the count is a small chip on
+// the icon there.
 export function NavLink({ item, active, collapsed = false, onNavigate, count }: NavLinkProps) {
   const Icon = item.icon;
   const shownCount = count !== undefined && count > 0 ? count : null;
@@ -50,11 +49,7 @@ export function NavLink({ item, active, collapsed = false, onNavigate, count }: 
       )}
     </>
   );
-  const link = item.legacy ? (
-    <a href={item.href} aria-current={active ? "page" : undefined} className={className} onClick={onNavigate}>
-      {content}
-    </a>
-  ) : (
+  const link = (
     <Link href={item.href} aria-current={active ? "page" : undefined} className={className} onClick={onNavigate}>
       {content}
     </Link>

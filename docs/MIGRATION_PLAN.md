@@ -35,14 +35,14 @@ Status: **proposal**, not started. Nothing in this document is implemented yet.
 | Access token | JWT, **5 minutes**, signed HS256 with a dedicated secret. Claims: `sub` (user id), `username`, `perms` (effective permission codes), `iat`, `exp`. The API checks permissions from the token without touching the database. |
 | Refresh token | Random opaque value, 30 days, **stored hashed** in a new `refresh_tokens` table and **rotated** on every use (reuse of an old token revokes the whole family). |
 | Revocation | Deactivating a user, changing their roles or changing their password deletes their refresh tokens. The change takes effect within 5 minutes at most (the access token's lifetime). Logout deletes the refresh token. |
-| Token storage in the browser | **`httpOnly` + `Secure` cookies**, never `localStorage`. Refresh cookie on path `/api/auth`, not just `/api/auth/refresh`: logout must receive it to revoke it, and one cookie is simpler than two. Access cookie on path `/` during the migration (the Jinja pages will read it too) and narrowed to `/api` in phase 6. |
+| Token storage in the browser | **`httpOnly` + `Secure` cookies**, never `localStorage`. Refresh cookie on path `/api/auth`, not just `/api/auth/refresh`: logout must receive it to revoke it, and one cookie is simpler than two. Access cookie on path `/api` (on `/` during the migration, for the Jinja pages; narrowed in phase 6): every login, refresh and logout also expires the old `/` one. |
 | CSRF | Same-origin deployment + `SameSite=Lax` cookies (changed from `Strict` in #120, so a link opened from outside the app, e.g. WhatsApp, keeps the user signed in; `Lax` still keeps them off cross-site POSTs), and every state-changing API request must send a custom header (`X-Requested-With`), which a cross-site form cannot set. Flask-WTF goes away once no Jinja form is left. |
 | Passwords | Unchanged: werkzeug pbkdf2 hashes in `users.password_hash`. Nobody resets a password. |
 | File storage | Uploaded files (declaration PDFs, signatures, ownership-card photos) move from the server disk (`/srv/uploads`) to an **S3-compatible bucket served by MinIO in its own container on the same VPS** (phase 5). The bucket is private; downloads go through the API's permission check. |
 | Deployment | Same domain behind the existing nginx: `/api/*` → Flask, everything else → Next.js. No CORS. |
 | API contract | OpenAPI generated from the Flask code with `flask-openapi3` (Pydantic request/response models, Swagger UI). The contract file is committed so diffs show API changes. |
 | Front-end client | Types and client generated from the contract: `openapi-typescript` + `openapi-fetch`, with **TanStack Query** for caching, loading/error states and refetching. A middleware handles `401` → `POST /api/auth/refresh` → retry. |
-| Server-rendered Next pages | Forward the user's cookies to the API when a page renders on the Next server. |
+| Server-rendered Next pages | User data is fetched client-side only (the browser client and TanStack Query): the access cookie is on `/api`, so it is never sent with a page URL and the Next server has no user to forward. |
 
 ## Target layout
 
@@ -211,6 +211,8 @@ safety net: it must pass unchanged apart from import paths.
 
 ### Phase 2: JWT authentication
 
+Status: done.
+
 - Migration: `refresh_tokens` (id, user_id, token_hash, family_id,
   expires_at, revoked_at, created_at) + `docs/DATABASE.md` + `init.sql`
   version row.
@@ -227,6 +229,8 @@ safety net: it must pass unchanged apart from import paths.
 
 ### Phase 3: Next.js skeleton and deployment
 
+Status: done.
+
 - `frontend/` project, Dockerfile, `plates-front` container in
   `docker-compose.yml`, nginx routing, CI build + type check.
 - Contract generation: `flask-openapi3` set up, `openapi.json` committed,
@@ -235,17 +239,19 @@ safety net: it must pass unchanged apart from import paths.
 - Login page, layout with the navigation menu (built from
   `/api/auth/me` permissions), refresh middleware. The login page is done:
   `/login` is the Next.js screen (`frontend/src/app/(auth)/login/`), routed
-  by `deploy/nginx/routes/login.conf`, and Flask's `login.html` and
+  by `deploy/nginx/nginx.conf`, and Flask's `login.html` and
   `GET`/`POST /login` are deleted. The layout is done too: the app shell
   (`frontend/src/features/shell/`, see `docs/FRONTEND.md`, "App shell")
-  serves `/`, routed by `deploy/nginx/routes/shell.conf`, the home
+  serves `/`, routed by `deploy/nginx/nginx.conf`, the home
   dashboard (*Inicio*); its entries are plain links to the
   Flask screens until each one migrates.
 - nginx sends a path to Next only once that screen is migrated (or, for `/`,
   once the shell's home replaced Flask's `index`); everything else keeps
-  going to Flask.
+  going to Flask. Since phase 6 every page goes to Next.
 
 ### Phase 4: API + screen, one domain at a time
+
+Status: done: every screen is the Next.js front end.
 
 For each domain: JSON endpoints with Pydantic schemas, API tests, the Next
 screens, nginx switch, then delete the Jinja template and HTML route.
@@ -297,6 +303,8 @@ work is needed.
 
 ### Phase 5: S3-compatible file storage
 
+Status: done.
+
 Today `app/shared/uploads.py` writes every uploaded file to `UPLOADS_DIR` on the
 server's disk. That is the one piece of server-side state left after phase
 2: two API instances (or, later, several Go services) would each see a
@@ -333,12 +341,16 @@ Remove Jinja templates, `navigation.py`, Flask-WTF, the session
 configuration and any HTML-only helper. Narrow the `access_token` cookie's
 path from `/` to `/api`.
 
-The first half is done (#168): the Jinja web package is gone, the Flask app is
-`app/main.py` (JSON only, every error included), and Flask-WTF, the session,
-the Jinja `POST /logout` and `/api/auth/logout/continue` are removed. The
-cookie-path half is the next task: it also removes
-`/api/auth/refresh/continue` and the non-`/api` redirect branch of
-`app/shared/auth.py`.
+Status: done. The first half is done (#168): the Jinja web package is gone,
+the Flask app is `app/main.py` (JSON only, every error included), and
+Flask-WTF, the session, the Jinja `POST /logout` and
+`/api/auth/logout/continue` are removed. The cookie-path half is done (#169):
+the access cookie is on `/api` (each set and clear also expires the old one
+on `/`), the proxy sends every page to Next and answers the old Flask URLs
+with 301s in `deploy/nginx/nginx.conf`, the GET refresh redirect and the
+non-`/api` redirect branch of `app/shared/auth.py` are removed (a request
+without a valid token is always the JSON 401), and so are the shell's
+`legacy` nav flag and the server-side API client.
 
 ### Phase 7: customer portal (new feature)
 

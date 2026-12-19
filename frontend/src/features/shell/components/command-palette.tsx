@@ -17,8 +17,8 @@ import { useSession } from "@/lib/auth";
 
 // The two actions of docs/FRONTEND.md, "App shell", each behind its permission.
 const ACTIONS: readonly (PaletteCommand & { permission: string })[] = [
-  { id: "new-order", label: "Nuevo pedido", href: "/orders/new", legacy: false, icon: PlusIcon, permission: "orders.capture" },
-  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cash-summary", legacy: false, icon: CalculatorIcon, permission: "cash_summary.view" },
+  { id: "new-order", label: "Nuevo pedido", href: "/orders/new", icon: PlusIcon, permission: "orders.capture" },
+  { id: "today-cash-summary", label: "Cuadre de hoy", href: "/cash-summary", icon: CalculatorIcon, permission: "cash_summary.view" },
 ];
 
 // The palette, connected: "Ir a" (Inicio and every entry the user may open), "Acciones"
@@ -68,8 +68,7 @@ export function CommandPalette() {
 
   function handleSelect(command: PaletteCommand) {
     setOpen(false);
-    if (command.legacy) window.location.assign(command.href);
-    else router.push(command.href);
+    router.push(command.href);
   }
 
   return (

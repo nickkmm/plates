@@ -53,8 +53,8 @@ returned as is (no second refresh). A `401` from `/api/auth/refresh`,
 `/api/auth/login` or `/api/auth/logout` never triggers a refresh. When the
 refresh is refused, the browser goes to `/login?next=<current path and query>`
 (once, and never from `/login` or the public `/declaracion`); `next` is kept only when it is a
-same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`,
-the same rule as `is_safe_next` on the Flask side), otherwise it is `/`. A
+same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`),
+otherwise it is `/`. A
 refresh that fails at the network level does not log the user out: the request
 fails with the network error below.
 
@@ -68,14 +68,10 @@ TanStack Query `queryFn`, `return unwrap(await api.GET(...))` returns the data
 or throws the `ApiError`. The client never shows a toast itself: each screen
 decides how to show the error.
 
-**Server client.** Server components and route handlers call
-`await getServerApi()` from `src/lib/api/server.ts` (`import "server-only"`,
-so a client component can't import it). It creates a new client per call that
-sends the incoming request's cookies to `API_INTERNAL_URL`, a server-only
-environment variable with the Flask API's address on the internal network
-(for example `http://web:8000`); it is never sent to the browser and the call
-throws when it is unset. There is no refresh on the server: a `401` maps to an
-`ApiError`.
+**No server client.** User data is fetched in the browser only: the
+`access_token` cookie is on `Path=/api`, so a page request never carries it
+and no server component or route handler calls the API for the user (see
+`docs/FRONTEND.md`, "Rules").
 
 **Session.** `src/lib/auth/` loads `GET /api/auth/me` through TanStack Query in
 `SessionProvider` (mounted in `src/app/providers.tsx`) and exposes

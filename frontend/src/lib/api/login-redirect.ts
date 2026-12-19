@@ -5,8 +5,7 @@ const LOGIN_PATH = "/login";
 // and the route that URL is rewritten to (next.config.ts).
 const NO_REDIRECT_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, "/declaracion", "/declaration"]);
 
-// Same rule as is_safe_next in app/shared/auth.py: only a same-origin relative
-// path ("/records?page=2"), never "//host", "/\\host" or an absolute URL.
+// Only a same-origin relative path ("/records?page=2"), never "//host", "/\\host" or an absolute URL.
 export function safeNextPath(value: string): string {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
   // Browsers drop tabs and newlines from URLs, so "/\t/host" would become
@@ -24,8 +23,8 @@ export function loginRedirectPath(pathname: string, search: string): string | nu
   return `${LOGIN_PATH}?next=${encodeURIComponent(safeNextPath(pathname + search))}`;
 }
 
-// A full navigation, not the Next router: /login is the Next screen, but the
-// page the user comes back to after signing in may still be a Flask page.
+// A full navigation, not the Next router, so no state of the signed-out
+// session is left in memory.
 export function redirectToLogin(target: string): void {
   window.location.assign(target);
 }

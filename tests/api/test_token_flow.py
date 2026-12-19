@@ -1,9 +1,9 @@
 """The JWT cookie login, end to end through app.main.
 
 The contract under test:
-- /api/auth/refresh/continue (kept until the cookie-path task of
-  docs/MIGRATION_PLAN.md) rotates the tokens and comes back on-site, with or
-  without a refresh cookie.
+- An expired access token is the JSON 401, and the old GET redirect that
+  refreshed a page's expired token (`continue` under /api/auth/refresh) is
+  gone (404).
 - Every route behind @permission_required refuses a request without a token
   (401) and one without its code (403).
 - Flask serves no /login (the Next.js screen behind the proxy does).
@@ -15,9 +15,6 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
-from urllib.parse import parse_qs, urlparse
-
-import pytest
 
 from app.auth import repository
 from app.auth.permissions import PERMISSION_CODES
@@ -27,41 +24,12 @@ from app.shared.timezones import utc_now
 from tests.api._helpers import expire_access_token, log_in, set_access_token
 from tests.conftest import TEST_USERNAME
 
-EVIL_NEXTS = ("https://evil.example", "//evil.example", "/\\evil.example", "http:evil.example")
-
 
 def _set_cookies(resp) -> dict[str, str]:
     return {header.split("=", 1)[0]: header for header in resp.headers.getlist("Set-Cookie")}
 
 
-def _cookie_value(header: str) -> str:
-    return header.split(";", 1)[0].split("=", 1)[1]
-
-
-def _assert_local(location: str) -> None:
-    parsed = urlparse(location)
-    assert parsed.netloc in ("", "localhost"), location
-    assert parsed.path.startswith("/") and not parsed.path.startswith("//"), location
-    assert "\\" not in parsed.path, location
-
-
-class TestExpiredTokenRefreshes:
-    def test_refresh_continue_rotates_the_tokens_and_comes_back(self, client, test_credentials):
-        log_in(client, *test_credentials)
-        expire_access_token(client)
-        assert client.get("/api/auth/me").status_code == 401
-
-        resp = client.get("/api/auth/refresh/continue", query_string={"next": "/?x=1"})
-        assert resp.status_code == 302
-        location = urlparse(resp.headers["Location"])
-        assert (location.path, location.query) == ("/", "x=1")
-        cookies = _set_cookies(resp)
-        assert _cookie_value(cookies["access_token"])
-        assert _cookie_value(cookies["refresh_token"])
-
-        # Signed in again.
-        assert client.get("/api/auth/me").status_code == 200
-
+class TestExpiredToken:
     def test_me_with_an_expired_token_is_still_a_json_401(self, client, test_credentials):
         log_in(client, *test_credentials)
         expire_access_token(client)
@@ -70,39 +38,11 @@ class TestExpiredTokenRefreshes:
         assert resp.content_type == "application/json"
         assert resp.get_json()["error"]["code"] == "not_authenticated"
 
-    def test_refresh_continue_is_never_cached(self, client, test_credentials):
-        assert client.get("/api/auth/refresh/continue?next=/records").headers["Cache-Control"] == "no-store"
+    def test_the_old_continue_redirect_is_gone(self, client, test_credentials):
         log_in(client, *test_credentials)
-        assert client.get("/api/auth/refresh/continue?next=/records").headers["Cache-Control"] == "no-store"
-
-
-class TestRefreshContinueStaysOnSite:
-    @pytest.mark.parametrize("next_url", EVIL_NEXTS)
-    def test_with_a_refresh_cookie(self, client, test_credentials, next_url):
-        log_in(client, *test_credentials)
-        resp = client.get("/api/auth/refresh/continue", query_string={"next": next_url})
-        assert resp.status_code == 302
-        _assert_local(resp.headers["Location"])
-        assert urlparse(resp.headers["Location"]).path == "/"
-        assert _cookie_value(_set_cookies(resp)["access_token"])
-
-    @pytest.mark.parametrize("next_url", EVIL_NEXTS)
-    def test_without_a_refresh_cookie(self, client, next_url):
-        resp = client.get("/api/auth/refresh/continue", query_string={"next": next_url})
-        assert resp.status_code == 302
-        location = urlparse(resp.headers["Location"])
-        _assert_local(resp.headers["Location"])
-        assert location.path == "/login"
-        assert "evil" not in location.query
-        cookies = _set_cookies(resp)
-        assert _cookie_value(cookies["access_token"]) == ""
-        assert _cookie_value(cookies["refresh_token"]) == ""
-
-    def test_without_a_refresh_cookie_keeps_a_safe_next(self, client):
-        resp = client.get("/api/auth/refresh/continue", query_string={"next": "/records?x=1"})
-        location = urlparse(resp.headers["Location"])
-        assert location.path == "/login"
-        assert parse_qs(location.query) == {"next": ["/records?x=1"]}
+        resp = client.get("/api/auth/refresh" + "/continue", query_string={"next": "/"})
+        assert resp.status_code == 404
+        assert resp.content_type == "application/json"
 
 
 def _guarded_rules():
@@ -122,7 +62,7 @@ class TestEveryGuardedRoute:
         for url, method, codes in _guarded_rules():
             # An /api write without X-Requested-With is refused before the guard runs.
             headers = {"X-Requested-With": "XMLHttpRequest"}
-            client.delete_cookie("access_token", path="/")
+            client.delete_cookie("access_token", path="/api")
             assert client.open(url, method=method, headers=headers).status_code == 401, (method, url)
 
             set_access_token(client, 1, "someone", PERMISSION_CODES - set(codes))

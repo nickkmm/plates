@@ -115,7 +115,7 @@ jobs:
 
   # The plates-proxy config (deploy/nginx/). Same image tag as the proxy
   # service in docker-compose.yml (tests/test_nginx_conf.py checks it) and
-  # the same mount paths, so a bad routes/*.conf fails here, not on deploy.
+  # the same mount path, so a bad nginx.conf fails here, not on deploy.
   nginx:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -128,5 +128,4 @@ jobs:
         run: >-
           docker run --rm
           -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"
-          -v "$PWD/deploy/nginx/routes:/etc/nginx/routes:ro"
           nginx:1.30.8-alpine nginx -t

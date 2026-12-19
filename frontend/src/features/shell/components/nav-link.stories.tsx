@@ -10,7 +10,6 @@ const DECLARATIONS: NavItem = {
   href: "/declarations",
   permission: "declarations.review",
   icon: FileSignatureIcon,
-  legacy: false,
   countLabel: "por revisar",
 };
 
