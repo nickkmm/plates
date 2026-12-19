@@ -38,6 +38,7 @@ function mockApi(routes: { list?: Handler; detail?: Handler; cards?: Handler; pa
       const path = new URL(request.url).pathname;
       if (path === "/api/auth/me") return json(200, routes.me ?? ME);
       if (path === "/api/customers") return routes.list ? routes.list(request) : json(200, { items: [] });
+      if (/^\/api\/customers\/\d+\/users$/.test(path)) return json(200, { items: [] });
       if (/^\/api\/customers\/\d+\/ownership-cards$/.test(path)) {
         return routes.cards ? routes.cards(request) : json(200, { items: [] });
       }

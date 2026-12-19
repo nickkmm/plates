@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { SidePanel } from "@/components/side-panel";
 import { SkeletonBlock } from "@/components/skeleton-variants";
@@ -9,18 +9,22 @@ import { Button } from "@/components/ui/button";
 import { useCustomer } from "@/features/customers/api/use-customer";
 import { useCustomerOwnershipCards } from "@/features/customers/api/use-customer-ownership-cards";
 import { useUpdateCustomer } from "@/features/customers/api/use-update-customer";
-import { CustomerForm } from "@/features/customers/components/customer-form";
+import { CustomerForm, type CustomerFormHandle } from "@/features/customers/components/customer-form";
 import { CustomerFormFooter } from "@/features/customers/components/customer-form-footer";
 import { OwnershipCards } from "@/features/customers/components/ownership-cards";
+import { PortalAccess } from "@/features/customers/components/portal-access";
 import type { CustomerChanges } from "@/features/customers/schemas";
 import { ApiError } from "@/lib/api/errors";
+import { Can } from "@/lib/auth";
 
 type CustomerPanelProps = { customerId: number; open: boolean; onClose: () => void };
 
-// The side panel of one customer: the edit form and their ownership cards.
-// It stays open after a save; the cards load on their own and never block the form.
+// The side panel of one customer: the edit form, their ownership cards and
+// Acceso al portal. It stays open after a save; the cards and the portal
+// users load on their own and never block the form.
 export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps) {
   const formId = useId();
+  const form = useRef<CustomerFormHandle>(null);
   const customer = useCustomer(customerId);
   const cards = useCustomerOwnershipCards(customerId);
   const update = useUpdateCustomer();
@@ -47,7 +51,14 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
   if (data) {
     body = (
       <div className="flex flex-col gap-8">
-        <CustomerForm customer={data} formId={formId} onSubmit={save} error={update.error} pending={update.isPending} />
+        <CustomerForm
+          ref={form}
+          customer={data}
+          formId={formId}
+          onSubmit={save}
+          error={update.error}
+          pending={update.isPending}
+        />
         {showCards && (
           <OwnershipCards
             cards={cards.data ?? []}
@@ -56,6 +67,9 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
             onRetry={() => void cards.refetch()}
           />
         )}
+        <Can permission="customers.manage">
+          <PortalAccess customer={data} onEditField={(field) => form.current?.focusField(field)} />
+        </Can>
       </div>
     );
   } else if (notFound) {

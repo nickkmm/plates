@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { Providers } from "@/app/providers";
 import { AppShell, registerCommands } from "@/features/shell";
 
-const router = { push: vi.fn() };
+const router = { push: vi.fn(), replace: vi.fn() };
 const route = { pathname: "/no-existe" };
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
@@ -23,14 +23,20 @@ let assign: ReturnType<typeof vi.fn>;
 
 // /api/auth/me answers the user with these permissions; /api/auth/logout
 // answers `logout` (204 by default).
-function mockApi(permissions: string[], logout: Handler = () => new Response(null, { status: 204 })) {
+function mockApi(
+  permissions: string[],
+  logout: Handler = () => new Response(null, { status: 204 }),
+  me: { must_change_password?: boolean; customer?: { id: number; name: string } | null } = {},
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const request = input instanceof Request ? input : new Request(String(input));
       requests.push(request);
       const path = new URL(request.url).pathname;
-      if (path === "/api/auth/me") return json(200, { user: { id: 1, username: "ana" }, permissions });
+      if (path === "/api/auth/me") {
+        return json(200, { user: { id: 1, username: "ana" }, permissions, must_change_password: false, customer: null, ...me });
+      }
       if (path === "/api/auth/logout") return logout(request);
       if (path === "/api/declarations") {
         return json(200, { items: [], counts: { ...COUNTS, to_review: pending, all: pending + 7 } });
@@ -67,6 +73,7 @@ beforeEach(() => {
   pending = 3;
   assign = vi.fn();
   router.push.mockClear();
+  router.replace.mockClear();
   route.pathname = "/no-existe";
   vi.stubGlobal("location", { ...window.location, pathname: "/no-existe", search: "", assign });
   window.localStorage.clear();
@@ -319,5 +326,38 @@ describe("Inicio in the navigation", () => {
 
     expect(await screen.findByText("Contenido")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Inicio" })).not.toBeInTheDocument();
+  });
+});
+
+describe("users who belong outside the shell", () => {
+  const staffRequests = () => requests.filter((request) => new URL(request.url).pathname !== "/api/auth/me");
+
+  it("sends a portal user to /portal without rendering the page or the navigation", async () => {
+    mockApi([], undefined, { customer: { id: 7, name: "TRANSPORTES DEL VALLE" } });
+    renderShell();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/portal"));
+    expect(screen.getByRole("status")).toHaveTextContent("Cargando");
+    expect(screen.queryByText("Contenido")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ana" })).not.toBeInTheDocument();
+  });
+
+  it("sends a pending password change to /account/password and asks for no declarations count", async () => {
+    mockApi(["declarations.review", "production.view"], undefined, { must_change_password: true });
+    renderShell();
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/account/password"));
+    expect(screen.queryByText("Contenido")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(staffRequests()).toEqual([]);
+  });
+
+  it("leaves staff where they are", async () => {
+    mockApi(["production.view"]);
+    renderShell();
+
+    expect(await screen.findByText("Contenido")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

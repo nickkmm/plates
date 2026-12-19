@@ -43,6 +43,10 @@ export function SidePanel({
         closeLabel={closeLabel}
         className="gap-0"
         {...returnFocus}
+        // A click on a toast (its Deshacer) leaves the panel open.
+        onInteractOutside={(event) => {
+          if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
+        }}
         {...(description ? {} : { "aria-describedby": undefined })}
       >
         <SheetHeader className="border-b pr-16">
