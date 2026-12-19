@@ -423,6 +423,23 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null` | **200** the stored customer: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list, a `document_number` with no `document_type` on the merged customer: `document_type` "Elige el tipo de documento para este número."; a type with no number is fine; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
+**Customer portal users endpoints** (`app/customers/portal_users_api.py`,
+a separate blueprint under the same `/api/customers` prefix; the users
+writes go through `app/auth/portal_accounts.py`). Every endpoint needs
+`customers.manage`, answers `Cache-Control: no-store`, **401**
+`not_authenticated` without a valid access token, **403** `forbidden`
+without the permission and **403** `portal_user` with a portal user's
+token. A portal user is `{"id", "username", "active", "created_at",
+"must_change_password", "last_login_at"}` (`last_login_at`: the latest
+successful login from `login_attempts`, ISO 8601 naive UTC, or `null`), never
+the password hash.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/customers/{customer_id}/users` | — | **200** `{"items": [portal user]}`, the customer's portal users ordered by id (never staff users nor another customer's); **404** `not_found` for an unknown customer |
+| POST | `/api/customers/{customer_id}/users` | `{"username": str, "temporary_password": str}` | **201** the created portal user: active, only the `customer` role, `must_change_password: true` (the first login forces a new password); the username is stripped. Checked in this order: **404** `not_found` for an unknown customer; **409** `customer_not_eligible` for a customer that isn't `GESTOR`, `EMPRESA` or `TRÁNSITO` ("Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. Cambia el tipo del cliente si corresponde.") or lacks document type or number ("Este cliente necesita tipo y número de documento antes de tener acceso al portal."); **400** `invalid_fields` with `fields.username` (the users API message) and `fields.temporary_password` "La contraseña debe tener al menos 10 caracteres."; **409** `username_exists` "Ese usuario ya existe." (staff usernames too). **400** `invalid_body` (not a JSON object, a missing key, a non-string value, an unknown key); **403** `missing_requested_with` |
+| PATCH | `/api/customers/{customer_id}/users/{user_id}` | `{"active": bool}` | **200** the stored portal user. Turning an active user off revokes its refresh tokens in the same transaction (its current access token lasts until it expires); turning it on doesn't check eligibility again. **400** `invalid_body` (missing, non-boolean or `null` `active`, an unknown key); **403** `missing_requested_with`; **404** `not_found` for an unknown customer or user, another customer's user or a staff user |
+
 **Cash summary endpoints** (`app/cash_summary/api.py`, rules in
 `app/cash_summary/service.py`, the same ones as the old Jinja `/cuadre`; the
 Next.js `/cash-summary` screen reads them). Both need

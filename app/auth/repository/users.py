@@ -80,9 +80,12 @@ def create_user(
     roles: Iterable[str],
     active: bool = True,
     assigned_by: int | None = None,
+    customer_id: int | None = None,
+    must_change_password: bool = False,
 ) -> int:
     """Insert one users row plus one user_roles row per distinct role, and
-    return the user's id.
+    return the user's id. `customer_id` makes it a portal user of that
+    customer; staff users keep the defaults.
 
     No uniqueness pre-check here -- a duplicate username raises psycopg's
     UniqueViolation from the real UNIQUE constraint on `users.username`,
@@ -94,11 +97,11 @@ def create_user(
     with conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO users (username, password_hash, active)
-            VALUES (%s, %s, %s)
+            INSERT INTO users (username, password_hash, active, customer_id, must_change_password)
+            VALUES (%s, %s, %s, %s, %s)
             RETURNING id
             """,
-            (username, password_hash, active),
+            (username, password_hash, active, customer_id, must_change_password),
         )
         row = cur.fetchone()
         assert row is not None, "INSERT ... RETURNING id always yields a row"
@@ -112,6 +115,13 @@ def list_users(conn: psycopg.Connection[DictRow]) -> list[UserRecord]:
     (not consumed by anything in Fase 2 itself)."""
     with conn.cursor(row_factory=class_row(UserRecord)) as cur:
         cur.execute(f"SELECT {_SELECT_COLUMNS} FROM users ORDER BY id")
+        return cur.fetchall()
+
+
+def list_users_for_customer(conn: psycopg.Connection[DictRow], customer_id: int) -> list[UserRecord]:
+    """The portal users of one customer, active or not, by id."""
+    with conn.cursor(row_factory=class_row(UserRecord)) as cur:
+        cur.execute(f"SELECT {_SELECT_COLUMNS} FROM users WHERE customer_id = %s ORDER BY id", (customer_id,))
         return cur.fetchall()
 
 

@@ -18,7 +18,11 @@ rolls back itself). Every public function is re-exported below, explicitly
 
 from __future__ import annotations
 
-from app.auth.repository.login_attempts import count_recent_login_failures, insert_login_attempt
+from app.auth.repository.login_attempts import (
+    count_recent_login_failures,
+    insert_login_attempt,
+    last_successful_logins,
+)
 from app.auth.repository.refresh_tokens import (
     RefreshTokenRecord,
     get_refresh_token_for_update,
@@ -47,6 +51,7 @@ from app.auth.repository.users import (
     get_user_by_username,
     get_user_permissions,
     list_users,
+    list_users_for_customer,
     list_users_with_role,
     set_must_change_password,
     set_user_password,
@@ -74,9 +79,11 @@ __all__ = [
     "get_user_permissions",
     "insert_login_attempt",
     "insert_refresh_token",
+    "last_successful_logins",
     "list_permissions",
     "list_roles",
     "list_users",
+    "list_users_for_customer",
     "list_users_with_role",
     "revoke_refresh_token",
     "revoke_refresh_token_family",
