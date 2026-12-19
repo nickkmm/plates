@@ -64,6 +64,7 @@ from app.auth.roles_api import permissions_bp as permissions_api_bp
 from app.auth.users_api import bp as users_api_bp
 from app.cash_summary.api import bp as cash_summary_api_bp
 from app.customers.api import bp as customers_api_bp
+from app.customers.portal_users_api import bp as customer_portal_users_api_bp
 from app.dashboard.api import bp as dashboard_api_bp
 from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
@@ -144,6 +145,7 @@ init_api(app)
 app.register_api(auth_api_bp)
 app.register_api(cash_summary_api_bp)
 app.register_api(customers_api_bp)
+app.register_api(customer_portal_users_api_bp)
 app.register_api(dashboard_api_bp)
 app.register_api(declarations_api_bp)
 app.register_api(public_declarations_api_bp)

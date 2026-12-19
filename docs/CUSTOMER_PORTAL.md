@@ -57,6 +57,12 @@ for the walk-in, one-to-one customer.
   getting access, because billing finds the customer in Siigo by document
   number. Invitations and password resets mean the platform must
   **send email**, which it does not do today.
+- Implemented: the direct way, the list of a customer's portal users (with
+  their last login) and turning one on or off
+  (`/api/customers/{id}/users`, `app/customers/portal_users_api.py`, see
+  [`WEB.md`](WEB.md), "Customer portal users endpoints"). Email
+  invitations and password reset by email are still to come (`users` has
+  no email column yet).
 
 ### Open pedido (the batch)
 
@@ -170,7 +176,10 @@ attended by another order or returned, as for declarations. `attended_at` and
   the order is created by `POST /api/orders` with `customer_pedido_id`.
 - Customer, returned pedidos: `PATCH /api/portal/pedidos/{id}` and its lines,
   `POST /api/portal/pedidos/{id}/submit`.
-- Accounts: `POST /api/customers/{id}/users` (direct), `POST /api/customers/{id}/invitations`,
+- Accounts (implemented): `GET /api/customers/{id}/users` (the list),
+  `POST /api/customers/{id}/users` (direct creation) and
+  `PATCH /api/customers/{id}/users/{user_id}` (`{"active": bool}`).
+- Accounts (still to come): `POST /api/customers/{id}/invitations`,
   `POST /api/auth/invitations/{token}`, `POST /api/auth/password-reset`.
 
 ## Security

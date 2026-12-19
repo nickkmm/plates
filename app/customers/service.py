@@ -30,6 +30,11 @@ MSG_INVALID_TYPE = "El tipo de cliente no es válido. Elige uno de la lista."
 MSG_INVALID_DOCUMENT_TYPE = "El tipo de documento no es válido. Elige uno de la lista."
 MSG_INVALID_DOCUMENT_RELATION = "La relación con el documento no es válida. Elige una de la lista."
 MSG_DOCUMENT_TYPE_REQUIRED = "Elige el tipo de documento para este número."
+MSG_PORTAL_TYPE = (
+    "Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. "
+    "Cambia el tipo del cliente si corresponde."
+)
+MSG_PORTAL_DOCUMENT = "Este cliente necesita tipo y número de documento antes de tener acceso al portal."
 
 # The columns an edit may change (every customers column but id).
 EDITABLE_FIELDS = (
@@ -42,6 +47,8 @@ _CHOICE_FIELDS: dict[str, tuple[tuple[str, ...], str]] = {
     "document_type": (DOCUMENT_TYPES, MSG_INVALID_DOCUMENT_TYPE),
     "document_relation": (DOCUMENT_RELATIONS, MSG_INVALID_DOCUMENT_RELATION),
 }
+# Customer types whose staff may get portal users.
+PORTAL_TYPES = ("GESTOR", "EMPRESA", "TRÁNSITO")
 # Customer types that keep address/neighborhood/municipality.
 PERSON_FIELD_TYPES = ("GESTOR", "CLIENTE")
 PERSON_FIELDS = ("address", "neighborhood", "municipality")
@@ -79,6 +86,17 @@ def get_customer(conn: psycopg.Connection[DictRow], customer_id: int) -> Custome
     """One customer by id, or None (the portal account's customer, for
     GET /api/auth/me)."""
     return repository.get_customer(conn, customer_id)
+
+
+def portal_ineligibility(customer: CustomerRecord) -> str | None:
+    """None when the customer may get portal users (a PORTAL_TYPES type and
+    both document type and number), else the Spanish reason, the type
+    first."""
+    if customer.type not in PORTAL_TYPES:
+        return MSG_PORTAL_TYPE
+    if not customer.document_type or not customer.document_number:
+        return MSG_PORTAL_DOCUMENT
+    return None
 
 
 def search_customers(

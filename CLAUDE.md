@@ -103,8 +103,11 @@ plates is the internal plate-production and point-of-sale app for INGSE
   (`api.py`, models in `schemas.py`), its rules (`service.py`) and its SQL
   (`repository.py`; the inventory one also records the point of sale's ALISTAMIENTO lines).
 - `app/customers/`: no HTML routes (the `/customers` screen is the Next.js
-  front end): its JSON API (`api.py`, models in `schemas.py`), the customer
-  rules the API and the order save use (`service.py`) and its SQL (`repository/`).
+  front end): its JSON API (`api.py`, models in `schemas.py`), the portal
+  users API (`portal_users_api.py`, `/api/customers/<id>/users`: list,
+  create directly, turn on or off; the users writes go through
+  `app/auth/portal_accounts.py`), the customer rules the API and the order
+  save use (`service.py`) and its SQL (`repository/`).
 - `app/orders/`: no HTML routes (the point of sale `/orders/new`, the duplicates review
   `/orders/duplicates` and the `/orders` list with its order panel, which
   edits, delivers and deletes, and its *Buscar por archivo* panel

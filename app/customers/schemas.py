@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -75,3 +77,37 @@ class CustomerQuery(BaseModel):
 
 class CustomerPath(BaseModel):
     customer_id: int
+
+
+class PortalUserOut(BaseModel):
+    """A customer's portal user (app/customers/portal_users_api.py); never the
+    password hash. last_login_at is the latest successful login, naive UTC."""
+
+    id: int
+    username: str
+    active: bool
+    created_at: datetime | None
+    must_change_password: bool
+    last_login_at: datetime | None
+
+
+class PortalUserList(BaseModel):
+    items: list[PortalUserOut]
+
+
+class PortalUserCreate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    username: str
+    temporary_password: str
+
+
+class PortalUserUpdate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    active: bool
+
+
+class PortalUserPath(BaseModel):
+    customer_id: int
+    user_id: int

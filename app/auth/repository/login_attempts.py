@@ -24,6 +24,21 @@ def insert_login_attempt(
         )
 
 
+def last_successful_logins(conn: psycopg.Connection[DictRow], usernames: list[str]) -> dict[str, datetime]:
+    """The latest successful attempt (naive UTC) of each username that has
+    one; usernames without a success are left out."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT username, max(attempted_at) AS last_login_at FROM login_attempts
+            WHERE username = ANY(%s) AND succeeded
+            GROUP BY username
+            """,
+            (usernames,),
+        )
+        return {row["username"]: row["last_login_at"] for row in cur.fetchall()}
+
+
 def count_recent_login_failures(conn: psycopg.Connection[DictRow], username: str, since: datetime) -> int:
     """The username's failed attempts after both `since` and its latest
     successful attempt: a success resets the count."""
