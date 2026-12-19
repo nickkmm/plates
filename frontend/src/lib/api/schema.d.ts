@@ -561,6 +561,23 @@ export interface paths {
         patch: operations["plates_api_update_plate__int_plate_id__patch"];
         trace?: never;
     };
+    "/api/portal/pedidos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer's sent pedidos with their state, filtered by state or plate */
+        get: operations["portal_api_list_sent_pedidos_pedidos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/pedidos/open": {
         parameters: {
             query?: never;
@@ -641,6 +658,76 @@ export interface paths {
         put?: never;
         /** Send the user's open pedido to INGSE with its payment method */
         post: operations["portal_api_submit_pedido_pedidos_open_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/pedidos/{pedido_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One sent pedido of the customer with its state and lines */
+        get: operations["portal_api_get_sent_pedido_pedidos__int_pedido_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the payment method of a returned pedido */
+        patch: operations["portal_api_update_returned_pedido_pedidos__int_pedido_id__patch"];
+        trace?: never;
+    };
+    "/api/portal/pedidos/{pedido_id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a line to a returned pedido */
+        post: operations["portal_api_add_returned_line_pedidos__int_pedido_id__lines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/pedidos/{pedido_id}/lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a line of a returned pedido */
+        delete: operations["portal_api_delete_returned_line_pedidos__int_pedido_id__lines__int_line_id__delete"];
+        options?: never;
+        head?: never;
+        /** Replace a line of a returned pedido */
+        patch: operations["portal_api_update_returned_line_pedidos__int_pedido_id__lines__int_line_id__patch"];
+        trace?: never;
+    };
+    "/api/portal/pedidos/{pedido_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a returned pedido to INGSE again, with the same number */
+        post: operations["portal_api_resubmit_returned_pedido_pedidos__int_pedido_id__submit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2506,6 +2593,34 @@ export interface components {
             warnings: string[];
         };
         /**
+         * PedidoPaymentIn
+         * @description The new payment method of a returned pedido. Declared for the contract
+         *     and validated by hand.
+         */
+        PedidoPaymentIn: {
+            /** Payment Method */
+            payment_method: string;
+        };
+        /**
+         * PedidoStateOut
+         * @description What the customer sees of a sent pedido: `code` is pending_review,
+         *     returned, received, in_production, ready or delivered, `label` its
+         *     Spanish text. `order_number` is set once an order is linked;
+         *     `received_by_name` and `delivered_at` only for a signed delivery.
+         */
+        PedidoStateOut: {
+            /** Code */
+            code: string;
+            /** Delivered At */
+            delivered_at: string | null;
+            /** Label */
+            label: string;
+            /** Order Number */
+            order_number: string | null;
+            /** Received By Name */
+            received_by_name: string | null;
+        };
+        /**
          * PedidoSubmit
          * @description Declared for the contract and validated by hand.
          */
@@ -2667,6 +2782,55 @@ export interface components {
             orders: number;
             /** Plates */
             plates: number;
+        };
+        /** PortalPedidoDetailOut */
+        PortalPedidoDetailOut: {
+            /** Id */
+            id: number;
+            /** Lines */
+            lines: components["schemas"]["PedidoLineOut"][];
+            /** Number */
+            number: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Return Note */
+            return_note: string | null;
+            /** Returned At */
+            returned_at: string | null;
+            state: components["schemas"]["PedidoStateOut"];
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** PortalPedidoListOut */
+        PortalPedidoListOut: {
+            /** Items */
+            items: components["schemas"]["PortalPedidoOut"][];
+        };
+        /**
+         * PortalPedidoOut
+         * @description A sent pedido; `returned_at` and `return_note` are set only while
+         *     it is returned.
+         */
+        PortalPedidoOut: {
+            /** Id */
+            id: number;
+            /** Number */
+            number: string;
+            /** Payment Method */
+            payment_method: string;
+            /** Return Note */
+            return_note: string | null;
+            /** Returned At */
+            returned_at: string | null;
+            state: components["schemas"]["PedidoStateOut"];
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
         };
         /** PortalUserCreate */
         PortalUserCreate: {
@@ -5256,6 +5420,56 @@ export interface operations {
             };
         };
     };
+    portal_api_list_sent_pedidos_pedidos_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                plate?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPedidoListOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     portal_api_get_open_pedido_pedidos_open_get: {
         parameters: {
             query?: never;
@@ -5574,6 +5788,393 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_get_sent_pedido_pedidos__int_pedido_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPedidoDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_update_returned_pedido_pedidos__int_pedido_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoPaymentIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPedidoDetailOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_add_returned_line_pedidos__int_pedido_id__lines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoLineIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoLineOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_delete_returned_line_pedidos__int_pedido_id__lines__int_line_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_update_returned_line_pedidos__int_pedido_id__lines__int_line_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoLineIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoLineOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_resubmit_returned_pedido_pedidos__int_pedido_id__submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPedidoDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

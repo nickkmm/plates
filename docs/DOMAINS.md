@@ -432,6 +432,13 @@ and raises `PlateNotFoundError` for an unknown plate:
   `pedidos_<from>_<to>.xlsx`), with the status labels from
   `production_service.PRODUCTION_STATUS_LABELS`.
 - `pesos(value)` rounds money to whole pesos, half up.
+- `order_progress(conn, order_ids)` gives the customer portal
+  (`app/portal/service.py`) an `OrderProgress` per existing order: its
+  `order_number` and `production_status` (`orders_repository.order_statuses`,
+  one query) and, for a delivered order, `received_by_name` and
+  `delivered_at` from `production_service.order_delivery` (`None` for a
+  legacy delivery). The receiver's document, the signature and
+  `delivered_by` are left out.
 
 ## Data layer (each domain's repository)
 
@@ -461,7 +468,7 @@ packages, each re-exported by its `__init__.py`.
 
 | Module | What it contains |
 |---|---|
-| `app/orders/repository/orders.py` | CRUD of `production_orders` + `OrderSummary` (typed dataclass, `class_row`) — the row shape shared by `recent_orders`/`find_orders_by_number`/`search_orders_by_number` — and `OrderListRow`, the orders API's row (`list_orders`, `get_order_list_row`). |
+| `app/orders/repository/orders.py` | CRUD of `production_orders` + `OrderSummary` (typed dataclass, `class_row`) — the row shape shared by `recent_orders`/`find_orders_by_number`/`search_orders_by_number` — and `OrderListRow`, the orders API's row (`list_orders`, `get_order_list_row`), and `order_statuses` for the portal. |
 | `app/orders/repository/plates.py` | CRUD of `plates`, including `distinct_cities` (grouped here for symmetry with `distinct_requested_by` in `orders.py`, although both read `plates`). |
 | `app/customers/repository/customers.py` (Phase 2) | CRUD of `customers` — see details below. |
 | `app/customers/repository/ownership_cards.py` (Phase 2 declarations) | CRUD of `ownership_cards` (ownership card) and `find_card_conflicts` — see details below. |
@@ -544,6 +551,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 | `colliding_plates(conn, plate_numbers)` | The non-voided plates with exactly one of those numbers (`find_orders_for_plate`'s rule), flagged or not, in the same shape, by order date and id. |
 | `list_orders(conn, *, date_from, date_to, customer, payment_method, production_status, query, plate_number, order_number, limit)` | `OrderListRow`s for the orders API, filters combined with AND, newest first like `recent_orders`, `limit=None` for every one. `query` matches like /records (order number, or a plate's `plate_number`/`plate_to`); `plate_number` and `order_number` match exactly, like `find_orders_for_plate` and `find_orders_by_number`. The one home of the API's totals rule: `total` = `SUM(unit_price * quantity)` over plates neither voided nor annulled (a NULL `unit_price` is skipped), `plate_count` the sum of every plate's `quantity`. |
 | `get_order_list_row(conn, order_id)` | The same row for one order, or `None`; the detail's count and total. |
+| `order_statuses(conn, order_ids)` | `OrderStatusRow` (`id`, `order_number`, `production_status`) of each existing order of the ids, in one query; for `order_progress`. |
 | `plates_with_number(conn, order_ids, plate_number)` (`plates.py`) | The non-voided plates of those orders with exactly that number, as `MatchedPlate`s by id: the list's `matched_plates`. |
 
 ### `app/customers/repository/customers.py` (Phase 2)
@@ -679,7 +687,7 @@ sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
 |---|---|
 | `create_open_pedido(conn, *, customer_id, user_id)` | Creates the user's open pedido and returns its `id`. `UniqueViolation` when they already have one. |
 | `get_open_pedido(conn, *, customer_id, user_id)` / `get_pedido(conn, pedido_id, *, customer_id, user_id)` | `CustomerPedidoRecord` or `None`. |
-| `list_sent_pedidos(conn, *, customer_id)` | Every pedido of the customer except the open ones, last sent first. |
+| `list_sent_pedidos(conn, *, customer_id, plate=None)` | Every pedido of the customer except the open ones, last sent first; with `plate` (cleaned), only those with a line holding it as `plate_number` or `plate_to`. |
 | `update_payment_method(...)` | Only while `open` or `returned`. |
 | `delete_open_pedido(...)` | Deletes the user's open pedido and its lines. |
 | `list_lines(...)`, `add_lines(..., lines)`, `update_line(conn, line_id, ..., line)`, `delete_line(conn, line_id, ...)` | The lines, from `ParsedLine` values. The writes work only while `open` or `returned`, and lock the pedido first, so a submit at the same time can't let a late edit through. |
@@ -707,6 +715,18 @@ The open pedido rules of the portal API take a `conn` and the caller's
 carries its duplicate warnings, and `LINE_LIMIT`/`LINE_WINDOW` and
 `MAX_IMPORT_BYTES` are the limits; see [`WEB.md`](WEB.md), "Portal
 endpoints".
+
+The sent pedidos rules take the same arguments: `list_sent_pedidos` (its
+`status` and `plate` filters, `InvalidFilterError` for an unknown status),
+`get_sent_pedido`, and for a returned pedido `update_returned_payment_method`,
+`add_returned_line` (the line limit counts for the pedido's `created_by`),
+`update_returned_line`, `delete_returned_line` and `resubmit_returned_pedido`.
+An unknown, foreign or open pedido raises `PedidoNotFoundError`, a sent one
+not returned `PedidoNotEditableError`. The state the customer sees is the pure
+`customer_state(status, production_order_id, progress)`: one of
+`CUSTOMER_STATES` with its Spanish label (`CUSTOMER_STATE_LABELS`), from
+`pedido_state` and the order's `OrderProgress`, read in one batch through
+`app/orders/service.py::order_progress`.
 
 `app/portal/` imports only `app/orders/` and `app/shared/`, and only
 `app/main.py` imports it, to register its blueprint.

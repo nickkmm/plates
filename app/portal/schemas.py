@@ -69,3 +69,63 @@ class PedidoImport(BaseModel):
 
 class PedidoLinePath(BaseModel):
     line_id: int
+
+
+class PedidoLineOfPedidoPath(BaseModel):
+    pedido_id: int
+    line_id: int
+
+
+class PedidoPath(BaseModel):
+    pedido_id: int
+
+
+class PortalPedidosQuery(BaseModel):
+    """The sent pedidos filters, as plain strings (blank = absent); the
+    service checks them."""
+
+    status: str | None = None  # one PedidoStateOut code
+    plate: str | None = None
+
+
+class PedidoPaymentIn(BaseModel):
+    """The new payment method of a returned pedido. Declared for the contract
+    and validated by hand."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    payment_method: str
+
+
+class PedidoStateOut(BaseModel):
+    """What the customer sees of a sent pedido: `code` is pending_review,
+    returned, received, in_production, ready or delivered, `label` its
+    Spanish text. `order_number` is set once an order is linked;
+    `received_by_name` and `delivered_at` only for a signed delivery."""
+
+    code: str
+    label: str
+    order_number: str | None
+    received_by_name: str | None
+    delivered_at: datetime | None
+
+
+class PortalPedidoOut(BaseModel):
+    """A sent pedido; `returned_at` and `return_note` are set only while
+    it is returned."""
+
+    id: int
+    number: str
+    payment_method: str
+    submitted_at: datetime
+    returned_at: datetime | None
+    return_note: str | None
+    state: PedidoStateOut
+
+
+class PortalPedidoDetailOut(PortalPedidoOut):
+    lines: list[PedidoLineOut]
+
+
+class PortalPedidoListOut(BaseModel):
+    items: list[PortalPedidoOut]

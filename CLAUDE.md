@@ -164,8 +164,11 @@ plates is the internal plate-production and point-of-sale app for INGSE
   Every blueprint now lives in its domain package.
 - `app/portal/`: the customer portal: its JSON API (`api.py`, `/api/portal`:
   the portal user's open pedido, its lines, the Excel import and the submit,
-  every route `@portal_required`; models in `schemas.py`), the open pedido
-  and state rules (`service.py`) and the SQL of `customer_pedidos` and
+  and the customer's sent pedidos with their state, plus the fix and resend
+  of a returned one, every route `@portal_required`; models in
+  `schemas.py`), the open, sent and returned pedido and state rules
+  (`service.py`; the production order data comes through
+  `app/orders/service.py::order_progress`) and the SQL of `customer_pedidos` and
   `customer_pedido_lines` (`repository.py`, every customer-side query
   filtered by `customer_id`). It imports only `app/orders/` and
   `app/shared/`, and only `app/main.py` imports it, to register its

@@ -6,6 +6,7 @@ contract that applies to every function here.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -488,6 +489,28 @@ def list_orders(
         params.append(limit)
     with conn.cursor(row_factory=class_row(OrderListRow)) as cur:
         cur.execute(statement, params)
+        return cur.fetchall()
+
+
+@dataclass
+class OrderStatusRow:
+    """An order's number and production status."""
+
+    id: int
+    order_number: str
+    production_status: str
+
+
+def order_statuses(conn: psycopg.Connection[DictRow], order_ids: Sequence[int]) -> list[OrderStatusRow]:
+    """The number and production status of each existing order of
+    `order_ids`, in one query (an unknown id is left out)."""
+    if not order_ids:
+        return []
+    with conn.cursor(row_factory=class_row(OrderStatusRow)) as cur:
+        cur.execute(
+            "SELECT id, order_number, production_status FROM production_orders WHERE id = ANY(%s) ORDER BY id",
+            (list(order_ids),),
+        )
         return cur.fetchall()
 
 

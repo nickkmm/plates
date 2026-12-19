@@ -40,7 +40,8 @@ The orders JSON API's reads live here too (app/orders/api.py): search_orders
 parses its list filters (InvalidFilterError on a bad one), get_order_detail
 gathers one order with its production and declarations data through those
 domains' services, and export_orders builds the list's Excel workbook. Money
-is given as whole pesos (pesos).
+is given as whole pesos (pesos). order_progress is the customer portal's
+read of how far its pedidos' orders are.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from __future__ import annotations
 import io
 import logging
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -74,7 +76,7 @@ from app.inventory.service import MAX_QUANTITY
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
-from app.production.repository import PRODUCTION_STATUSES
+from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED
 from app.shared.models import ExtractedRow
 from app.shared.normalize import (
     CUSTOMER_TYPES,
@@ -1420,6 +1422,33 @@ def get_order_detail(conn: psycopg.Connection[DictRow], order_id: int) -> OrderD
         delivery=production_service.order_delivery(conn, order_id, summary.production_status),
         declarations=declarations_service.order_declarations(conn, order_id),
     )
+
+
+@dataclass
+class OrderProgress:
+    """How far an order is, for the customer portal (app/portal/service.py).
+    `received_by_name` and `delivered_at` are set only for a delivered
+    order with a signed delivery; the receiver's document, the signature and
+    the staff user who delivered it are never here."""
+
+    order_number: str
+    production_status: str
+    received_by_name: str | None = None
+    delivered_at: datetime | None = None
+
+
+def order_progress(conn: psycopg.Connection[DictRow], order_ids: Sequence[int]) -> dict[int, OrderProgress]:
+    """The OrderProgress of each existing order of `order_ids`, by id, from
+    one query (plus one delivery read per delivered order)."""
+    progress: dict[int, OrderProgress] = {}
+    for row in orders_repository.order_statuses(conn, order_ids):
+        item = OrderProgress(order_number=row.order_number, production_status=row.production_status)
+        if row.production_status == STATUS_DELIVERED:
+            delivery = production_service.order_delivery(conn, row.id, row.production_status)
+            assert delivery is not None
+            item.received_by_name, item.delivered_at = delivery.received_by_name, delivery.delivered_at
+        progress[row.id] = item
+    return progress
 
 
 def _workbook(rows: list[orders_repository.OrderListRow]) -> bytes:
