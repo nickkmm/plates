@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { type Ref, useEffect, useImperativeHandle } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { CustomerFormFields } from "@/features/customers/components/customer-form-fields";
 import {
@@ -20,7 +20,11 @@ import {
 } from "@/features/customers/schemas";
 import type { ApiError } from "@/lib/api/errors";
 
+/** What the panel may ask of the form: focus a field (and so scroll it into view). */
+export type CustomerFormHandle = { focusField: (field: "type" | "document_type") => void };
+
 type CustomerFormProps = {
+  ref?: Ref<CustomerFormHandle>;
   customer: Customer;
   /** The id the footer's submit button points at (form="..."). */
   formId: string;
@@ -37,7 +41,7 @@ function isCustomerField(key: string): key is CustomerField {
 // The edit form of the side panel, prefilled from the stored customer. It
 // sends only the changed fields, and follows the type rules of
 // app/customers/service.py: a type that excludes a field disables and clears it.
-export function CustomerForm({ customer, formId, onSubmit, error = null, pending = false }: CustomerFormProps) {
+export function CustomerForm({ ref, customer, formId, onSubmit, error = null, pending = false }: CustomerFormProps) {
   const {
     register,
     control,
@@ -45,6 +49,7 @@ export function CustomerForm({ customer, formId, onSubmit, error = null, pending
     reset,
     setError,
     setValue,
+    setFocus,
     formState: { errors, dirtyFields },
   } = useForm<CustomerFormInput, unknown, CustomerFormValues>({
     resolver: zodResolver(customerFormSchema),
@@ -53,6 +58,7 @@ export function CustomerForm({ customer, formId, onSubmit, error = null, pending
     defaultValues: toFormValues(customer),
   });
   const type = useWatch({ control, name: "type" });
+  useImperativeHandle(ref, () => ({ focusField: (field) => setFocus(field) }), [setFocus]);
 
   // A saved customer comes back as a new object: the form starts from it.
   useEffect(() => {
