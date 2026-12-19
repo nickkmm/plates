@@ -1,5 +1,6 @@
 """The customers domain: the /api/customers JSON API (api.py, its models in
-schemas.py) behind the Next.js /customers screen, the customer rules
+schemas.py) behind the Next.js /customers screen, a customer's portal users
+API (portal_users_api.py), the customer rules
 (service.py) and the SQL for the customers and ownership_cards tables
 (app/customers/repository/).
 

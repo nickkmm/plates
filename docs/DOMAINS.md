@@ -706,8 +706,9 @@ Real backend of the login — replaces the `AUTH_USERS`/`AUTH_ROLES` env vars.
 |---|---|
 | `get_user_by_username(conn, username)` | Used by `app/auth/login.py::authenticate` on every login. Returns the row even if `active=False` — it is `authenticate` that decides that an inactive user cannot log in, not this lookup. |
 | `get_user_by_id(conn, user_id)` | For a refresh (`app/auth/login.py::refresh`), which reloads the user behind a refresh token, and the users admin screen. |
-| `create_user(conn, *, username, password_hash, roles, active=True, assigned_by=None)` | Inserts the user and one `user_roles` row for each distinct role (repeats are ignored). A nonexistent role is rejected by the `user_roles_role_fkey` FK (`ForeignKeyViolation`). |
+| `create_user(conn, *, username, password_hash, roles, active=True, assigned_by=None, customer_id=None, must_change_password=False)` | Inserts the user and one `user_roles` row for each distinct role (repeats are ignored). A nonexistent role is rejected by the `user_roles_role_fkey` FK (`ForeignKeyViolation`). `customer_id` makes it a portal user (`app/auth/portal_accounts.py`); staff users keep the defaults. |
 | `list_users(conn)` | All users, by `id`. |
+| `list_users_for_customer(conn, customer_id)` | The portal users of one customer (active or not), by `id`. |
 | `list_users_with_role(conn, role)` | The users (active or not) that have that role, by `id`. |
 | `update_user(conn, user_id, *, active)` | Changes only the active state. `False` if the user does not exist. |
 | `set_user_roles(conn, user_id, roles, *, assigned_by=None)` | **Replaces** the set of roles: deletes those not in `roles` and inserts the missing ones with `assigned_by`; those that stay keep their `assigned_at`. `False` without writing anything if the user does not exist. |
@@ -791,6 +792,25 @@ hex is stored (see `refresh_tokens` in [`DATABASE.md`](DATABASE.md)).
 | `rotate(conn, raw)` | `(user_id, new_raw)`: revokes the token and issues its successor in the same family. `None` for an unknown or expired token (an expired one does not revoke its family), and for a revoked one, after revoking every token of its family (reuse detection). The lookup is `SELECT ... FOR UPDATE`, so two concurrent rotations of the same token serialize and the second one takes the reuse path. |
 | `revoke(conn, raw)` | Revokes that one token; unknown or already revoked is a no-op. |
 | `revoke_user(conn, user_id)` | Revokes every token of the user, in every family. Nothing calls it yet. |
+
+### `app/auth/portal_accounts.py` (portal users)
+
+The portal users of a customer, behind `/api/customers/{id}/users`
+(`app/customers/portal_users_api.py`). It writes through
+`app/auth/repository/` and never commits: the caller does. `PortalUser` is
+what staff see of one (`id`, `username`, `active`, `created_at`,
+`must_change_password`, `last_login_at`), never the hash.
+
+| Function | What it does |
+|---|---|
+| `list_portal_users(conn, customer_id)` | The customer's portal users by `id`, each with its latest successful login (`repository.last_successful_logins`, over `login_attempts`; `None` if none). |
+| `create_portal_user(conn, *, customer_id, username, temporary_password, created_by)` | Checks the username (`USERNAME_RE`) and the password length (`PASSWORD_MIN_LENGTH`) with the messages of `app/auth/service.py` (`PortalUserValidationError` with every bad field), then creates an active user with only the `customer` role, `customer_id`, `must_change_password = true` and the werkzeug hash. A taken username raises `PortalUsernameExistsError`. |
+| `set_portal_user_active(conn, *, customer_id, user_id, active)` | `None`, writing nothing, for an unknown user or one that isn't a portal user of this customer (staff included). Sets `active`; turning an active user off revokes its refresh tokens. |
+
+Whether a customer may get portal users is a customers rule,
+`app/customers/service.py::portal_ineligibility`: `None` for a `GESTOR`,
+`EMPRESA` or `TRÁNSITO` customer with document type and number, otherwise
+the Spanish reason (the type is checked first).
 
 ### `app/auth/repository/refresh_tokens.py`
 
