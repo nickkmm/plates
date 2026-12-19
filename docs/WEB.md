@@ -440,6 +440,31 @@ the password hash.
 | POST | `/api/customers/{customer_id}/users` | `{"username": str, "temporary_password": str}` | **201** the created portal user: active, only the `customer` role, `must_change_password: true` (the first login forces a new password); the username is stripped. Checked in this order: **404** `not_found` for an unknown customer; **409** `customer_not_eligible` for a customer that isn't `GESTOR`, `EMPRESA` or `TRÁNSITO` ("Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. Cambia el tipo del cliente si corresponde.") or lacks document type or number ("Este cliente necesita tipo y número de documento antes de tener acceso al portal."); **400** `invalid_fields` with `fields.username` (the users API message) and `fields.temporary_password` "La contraseña debe tener al menos 10 caracteres."; **409** `username_exists` "Ese usuario ya existe." (staff usernames too). **400** `invalid_body` (not a JSON object, a missing key, a non-string value, an unknown key); **403** `missing_requested_with` |
 | PATCH | `/api/customers/{customer_id}/users/{user_id}` | `{"active": bool}` | **200** the stored portal user. Turning an active user off revokes its refresh tokens in the same transaction (its current access token lasts until it expires); turning it on doesn't check eligibility again. **400** `invalid_body` (missing, non-boolean or `null` `active`, an unknown key); **403** `missing_requested_with`; **404** `not_found` for an unknown customer or user, another customer's user or a staff user |
 
+**Portal endpoints** (`app/portal/api.py`, rules in `app/portal/service.py`;
+see [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)). Every endpoint is
+`@portal_required`: it acts only on the open pedido of the token's user, for
+the token's customer (`cid`), never on an id from the request. Every answer
+carries `Cache-Control: no-store`; every endpoint also answers **401**
+`not_authenticated` without a valid access token, **403**
+`password_change_required` while the password must change and **403**
+`forbidden` for a staff token (an admin's included); every write answers
+**403** `missing_requested_with` without the header. A line
+(`PedidoLineOut`) is `{"id", "line_type", "plate_type", "plate_number",
+"plate_to", "quantity", "city", "added_at", "warnings"}`; `warnings` lists
+the line's plates the customer already sent ("La placa <PLATE> ya la
+enviaste en el <P-number>.") or that repeat on another line of the pedido
+("La placa <PLATE> ya está en otra línea de este pedido."), and never blocks
+a save.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/portal/pedidos/open` | — | **200** `{"id", "lines": [line], "updated_at"}`, lines in the order added; `{"id": null, "lines": [], "updated_at": null}` when the user has no open pedido (nothing is created) |
+| POST | `/api/portal/pedidos/open/lines` | `{"line_type", "plate_type", "plate_number", "plate_to", "quantity", "city"}` (every key, strict types) | **201** the new line, appended to the user's open pedido (created when there is none): `line_type` `placa` or `rango`, `plate_type` any spelling of a `PLATE_TYPES` value (stored canonical), `plate_number` (and `plate_to` for a `rango`, `null` stored for a `placa`) through `validate_plate`, `quantity` 1 to 999, `city` required (`normalize_city`); **400** `invalid_body` (not a JSON object, a wrong type, a missing or unknown key); **400** `invalid_fields` with `fields` (every bad field at once; a plate format error is `validate_plate`'s message); **429** `too_many_lines` "Agregaste demasiadas placas en la última hora. Espera un rato e inténtalo de nuevo." past 300 lines added by the user within the hour |
+| PATCH | `/api/portal/pedidos/open/lines/{line_id}` | the whole line, as in the POST | **200** the line with the new values (`added_at` stays); **400** as in the POST; **404** `not_found` unless the line is on the user's open pedido (another user's or customer's line, or one of a sent or returned pedido, answers the same) |
+| DELETE | `/api/portal/pedidos/open/lines/{line_id}` | — | **204** (an empty open pedido stays); **404** as in the PATCH |
+| POST | `/api/portal/pedidos/open/import` | multipart `file`: the pedido Excel (.xlsx) | **201** the whole open pedido after appending the Excel's lines (its header is ignored), all or nothing; **400** `invalid_file` (no file; not Excel content: "Sube el Excel (.xlsx) del pedido."; the parser's message, the `.xls` hint included; no lines); **400** `file_too_large` over 5 MB; **400** `invalid_fields` with `lines.<i>.<field>` keys (0-based, the line rules of the POST) and nothing added; **413** `payload_too_large` over 12 MB; **429** `too_many_lines` when the lines would pass the limit |
+| POST | `/api/portal/pedidos/open/submit` | `{"payment_method"}` | **200** `{"id", "number", "status", "payment_method", "submitted_at", "lines": [line]}`: the pedido is sent (`submitted`, its `P-` number, `submitted_at`/`submitted_by`, the canonical `PAYMENT_METHODS` value) and is no longer open, so the next line starts a new one; **400** `invalid_body`; **400** `invalid_fields` `{"payment_method": "Elige una forma de pago de la lista."}`; **409** `empty_pedido` "Agrega al menos una placa antes de enviar el pedido." without an open pedido or lines |
+
 **Cash summary endpoints** (`app/cash_summary/api.py`, rules in
 `app/cash_summary/service.py`, the same ones as the old Jinja `/cuadre`; the
 Next.js `/cash-summary` screen reads them). Both need

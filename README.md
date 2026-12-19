@@ -104,9 +104,10 @@ plates SQL (`repository/`). `app/declarations/` holds the review's
 JSON API (`api.py`), the public form's JSON API (`public_api.py`, and its
 pipeline, `submission.py` and `antispam.py`),
 the submission and review rules (`service.py`), the PDF (`pdf.py`) and the
-declarations SQL (`repository.py`). `app/portal/` holds the base of the
-customer portal: the customer pedido state rules (`service.py`) and SQL
-(`repository.py`), with no blueprint yet.
+declarations SQL (`repository.py`). `app/portal/` holds the customer
+portal: its JSON API (`api.py`, `/api/portal`: the portal user's open
+pedido, models in `schemas.py`), the open pedido and state rules
+(`service.py`) and its SQL (`repository.py`).
 Business rules live in each domain's `service.py` as pure, strictly typed
 Python with no Flask dependency, and data access in each domain package's
 repository. Code every domain needs (the connection

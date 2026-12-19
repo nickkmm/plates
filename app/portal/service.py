@@ -1,4 +1,5 @@
-"""Customer pedido state rules, pure: no Flask, no database access.
+"""Customer pedido rules: the state rules (pure) and the open pedido of the
+portal API (app/portal/api.py).
 
 A pedido moves open -> submitted -> attended, or submitted -> returned ->
 submitted when INGSE sends it back to fix. "attended" is never stored: it is
@@ -7,11 +8,40 @@ deleting that order makes the pedido submitted again.
 
 app/portal/repository.py enforces the same transitions in SQL, with one
 conditional UPDATE each.
+
+The open pedido functions take the caller's `customer_id` and `user_id`
+(from the access token) and act only on that user's open pedido; nothing here
+commits, the caller does (see app/shared/db.py). Field errors raise
+PedidoValidationError, its `fields` keyed like the request body.
 """
 
 from __future__ import annotations
 
-from app.portal.repository import STATUS_OPEN, STATUS_RETURNED, STATUS_SUBMITTED
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+import psycopg
+from psycopg.rows import DictRow
+
+from app.orders.pdf_extract import ParsedLine, PdfExtractError
+from app.orders.pedido_upload import read_uploaded_pedido
+from app.portal import repository
+from app.portal.repository import (
+    STATUS_OPEN,
+    STATUS_RETURNED,
+    STATUS_SUBMITTED,
+    CustomerPedidoLineRecord,
+    CustomerPedidoRecord,
+    PlateMatchRecord,
+)
+from app.shared.normalize import (
+    PAYMENT_METHODS,
+    PLATE_TYPES,
+    normalize_choice,
+    normalize_city,
+    validate_plate,
+)
 
 # The derived state of a submitted pedido with its production order.
 STATE_ATTENDED = "attended"
@@ -45,3 +75,300 @@ def check_transition(from_state: str, to_state: str) -> None:
     `from_state` to `to_state`."""
     if (from_state, to_state) not in ALLOWED_TRANSITIONS:
         raise InvalidTransitionError(MSG_INVALID_TRANSITION)
+
+
+# --- The open pedido -------------------------------------------------------
+
+LINE_TYPES = ("placa", "rango")
+QUANTITY_MIN, QUANTITY_MAX = 1, 999
+# Lines a user may add per window, counted from the lines still stored.
+LINE_LIMIT = 300
+LINE_WINDOW = timedelta(hours=1)
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+_ZIP_MAGIC = b"PK\x03\x04"           # .xlsx
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0"     # legacy .xls (read_uploaded_pedido gives its hint)
+
+MSG_LINE_TYPE = "Elige si la línea es una placa o un rango."
+MSG_PLATE_TYPE = "Elige un tipo de placa de la lista."
+MSG_PLATE_REQUIRED = "Escribe la placa."
+MSG_RANGE_FROM_REQUIRED = "Escribe la primera placa del rango."
+MSG_RANGE_TO_REQUIRED = "Escribe la última placa del rango."
+MSG_CITY_REQUIRED = "Elige la ciudad (para las placas que no dependen de una ciudad usa COLOMBIA)."
+MSG_QUANTITY = f"La cantidad debe ser un número entre {QUANTITY_MIN} y {QUANTITY_MAX}."
+MSG_PAYMENT_METHOD = "Elige una forma de pago de la lista."
+MSG_EMPTY_PEDIDO = "Agrega al menos una placa antes de enviar el pedido."
+MSG_TOO_MANY_LINES = "Agregaste demasiadas placas en la última hora. Espera un rato e inténtalo de nuevo."
+MSG_FILE_REQUIRED = "Elige el archivo Excel (.xlsx) del pedido para subir."
+MSG_FILE_TOO_LARGE = "El archivo pesa más de 5 MB. Sube solo el Excel del pedido."
+MSG_NOT_EXCEL = "Sube el Excel (.xlsx) del pedido."
+MSG_NO_LINES = "El Excel no tiene placas. Llena la tabla del pedido y vuelve a subirlo."
+
+
+class PedidoValidationError(ValueError):
+    """Bad line or submit fields; `fields` maps each to its Spanish message."""
+
+    def __init__(self, fields: dict[str, str]) -> None:
+        super().__init__(next(iter(fields.values())))
+        self.fields = fields
+
+
+class LineNotFoundError(LookupError):
+    """No line of the user's open pedido has that id."""
+
+
+class TooManyLinesError(Exception):
+    """The lines would take the user past LINE_LIMIT within LINE_WINDOW."""
+
+
+class EmptyPedidoError(Exception):
+    """The user has no open pedido, or it has no lines."""
+
+
+class ImportFileError(ValueError):
+    """The uploaded file can't be imported; `code` is the API error code and
+    the message the Spanish one."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass
+class PedidoLine:
+    """A stored line with the duplicate warnings of its plates."""
+
+    line: CustomerPedidoLineRecord
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class OpenPedido:
+    """The user's open pedido; id and updated_at are None when there is none."""
+
+    id: int | None
+    updated_at: datetime | None
+    lines: list[PedidoLine]
+
+
+@dataclass
+class SentPedido:
+    pedido: CustomerPedidoRecord
+    lines: list[PedidoLine]
+
+
+def clean_line(line: ParsedLine, prefix: str = "") -> ParsedLine:
+    """The line as it is stored: canonical plate type, cleaned plates, no
+    plate_to on a placa, normalized city (required on every line). Raises
+    PedidoValidationError, each field key preceded by `prefix`."""
+    errors: dict[str, str] = {}
+    if line.line_type not in LINE_TYPES:
+        errors["line_type"] = MSG_LINE_TYPE
+    plate_type = normalize_choice(line.plate_type, PLATE_TYPES)
+    if plate_type is None:
+        errors["plate_type"] = MSG_PLATE_TYPE
+    is_range = line.line_type == "rango"
+
+    def plate(key: str, value: str | None, missing: str) -> str | None:
+        if not (value or "").strip():
+            errors[key] = missing
+            return None
+        try:
+            return validate_plate(value or "", plate_type or "")
+        except ValueError as exc:
+            errors[key] = str(exc)
+            return None
+
+    plate_number = plate("plate_number", line.plate_number, MSG_RANGE_FROM_REQUIRED if is_range else MSG_PLATE_REQUIRED)
+    plate_to = plate("plate_to", line.plate_to, MSG_RANGE_TO_REQUIRED) if is_range else None
+    if not QUANTITY_MIN <= line.quantity <= QUANTITY_MAX:
+        errors["quantity"] = MSG_QUANTITY
+    city = normalize_city(line.city)
+    if city is None:
+        errors["city"] = MSG_CITY_REQUIRED
+    if errors:
+        raise PedidoValidationError({f"{prefix}{key}": message for key, message in errors.items()})
+    assert plate_type is not None
+    return ParsedLine(
+        line_type=line.line_type, plate_type=plate_type, plate_number=plate_number, plate_to=plate_to,
+        quantity=line.quantity, city=city,
+    )
+
+
+def _plates(line: CustomerPedidoLineRecord) -> list[str]:
+    """The plates a line holds for the duplicate check: range interiors are
+    not expanded."""
+    plates = [line.plate_number, line.plate_to] if line.line_type == "rango" else [line.plate_number]
+    return list(dict.fromkeys(p for p in plates if p))
+
+
+def _warnings(line: CustomerPedidoLineRecord, matches: list[PlateMatchRecord]) -> list[str]:
+    """The line's warnings: a plate the customer already sent in another
+    pedido (one per pedido number), or one on another line of its own pedido."""
+    warnings: list[str] = []
+    for plate in _plates(line):
+        holding = [m for m in matches if plate in (m.plate_number, m.plate_to)]
+        numbers = dict.fromkeys(
+            m.number for m in holding
+            if m.status != STATUS_OPEN and m.customer_pedido_id != line.customer_pedido_id and m.number
+        )
+        warnings += [f"La placa {plate} ya la enviaste en el {number}." for number in numbers]
+        if any(m.customer_pedido_id == line.customer_pedido_id and m.line_id != line.id for m in holding):
+            warnings.append(f"La placa {plate} ya está en otra línea de este pedido.")
+    return warnings
+
+
+def _with_warnings(
+    conn: psycopg.Connection[DictRow], lines: list[CustomerPedidoLineRecord], *, customer_id: int, user_id: int,
+) -> list[PedidoLine]:
+    plates = list(dict.fromkeys(p for line in lines for p in _plates(line)))
+    matches = repository.find_plate_matches(conn, plates, customer_id=customer_id, user_id=user_id)
+    return [PedidoLine(line=line, warnings=_warnings(line, matches)) for line in lines]
+
+
+def get_open_pedido(conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int) -> OpenPedido:
+    """The user's open pedido with its lines in the order added; creates
+    nothing."""
+    pedido = repository.get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    if pedido is None:
+        return OpenPedido(id=None, updated_at=None, lines=[])
+    lines = repository.list_lines(conn, pedido.id, customer_id=customer_id, user_id=user_id)
+    return OpenPedido(
+        id=pedido.id, updated_at=pedido.updated_at,
+        lines=_with_warnings(conn, lines, customer_id=customer_id, user_id=user_id),
+    )
+
+
+def _check_line_limit(conn: psycopg.Connection[DictRow], adding: int, *, customer_id: int, user_id: int) -> None:
+    added = repository.count_lines_added_since(conn, customer_id=customer_id, user_id=user_id, window=LINE_WINDOW)
+    if added + adding > LINE_LIMIT:
+        raise TooManyLinesError
+
+
+def _open_pedido_id(conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int) -> int:
+    """The id of the user's open pedido, created when there is none. Call it
+    before any write of the transaction: when a concurrent request created it
+    first, the transaction is rolled back to re-read it."""
+    pedido = repository.get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    if pedido is not None:
+        return pedido.id
+    try:
+        return repository.create_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    except psycopg.errors.UniqueViolation:
+        conn.rollback()
+    pedido = repository.get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    assert pedido is not None
+    return pedido.id
+
+
+def _add(conn: psycopg.Connection[DictRow], lines: list[ParsedLine], *, customer_id: int, user_id: int) -> int:
+    """Append the cleaned lines to the user's open pedido, within the line
+    limit; returns the pedido id."""
+    _check_line_limit(conn, len(lines), customer_id=customer_id, user_id=user_id)
+    pedido_id = _open_pedido_id(conn, customer_id=customer_id, user_id=user_id)
+    added = repository.add_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id, lines=lines)
+    assert added
+    return pedido_id
+
+
+def add_line(conn: psycopg.Connection[DictRow], line: ParsedLine, *, customer_id: int, user_id: int) -> PedidoLine:
+    """Add one line to the user's open pedido (created when there is none).
+    Raises PedidoValidationError or TooManyLinesError."""
+    cleaned = clean_line(line)
+    pedido_id = _add(conn, [cleaned], customer_id=customer_id, user_id=user_id)
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    return _with_warnings(conn, [lines[-1]], customer_id=customer_id, user_id=user_id)[0]
+
+
+def _open_line_pedido(conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int) -> int:
+    """The id of the user's open pedido when it holds the line; raises
+    LineNotFoundError otherwise, whoever's line it is."""
+    pedido = repository.get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    if pedido is None:
+        raise LineNotFoundError(line_id)
+    lines = repository.list_lines(conn, pedido.id, customer_id=customer_id, user_id=user_id)
+    if not any(line.id == line_id for line in lines):
+        raise LineNotFoundError(line_id)
+    return pedido.id
+
+
+def update_line(
+    conn: psycopg.Connection[DictRow], line_id: int, line: ParsedLine, *, customer_id: int, user_id: int,
+) -> PedidoLine:
+    """Replace one line of the user's open pedido. Raises LineNotFoundError
+    or PedidoValidationError."""
+    pedido_id = _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
+    cleaned = clean_line(line)
+    updated = repository.update_line(conn, line_id, customer_id=customer_id, user_id=user_id, line=cleaned)
+    assert updated
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    stored = next(stored for stored in lines if stored.id == line_id)
+    return _with_warnings(conn, [stored], customer_id=customer_id, user_id=user_id)[0]
+
+
+def delete_line(conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int) -> None:
+    """Delete one line of the user's open pedido; the pedido stays, even
+    empty. Raises LineNotFoundError."""
+    _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
+    deleted = repository.delete_line(conn, line_id, customer_id=customer_id, user_id=user_id)
+    assert deleted
+
+
+def read_import(data: bytes | None, logger: logging.Logger) -> list[ParsedLine]:
+    """The plate lines of an uploaded pedido Excel, as parsed (not checked
+    yet). Raises ImportFileError."""
+    if data is None:
+        raise ImportFileError("invalid_file", MSG_FILE_REQUIRED)
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ImportFileError("file_too_large", MSG_FILE_TOO_LARGE)
+    if not data.startswith((_ZIP_MAGIC, _OLE_MAGIC)):
+        raise ImportFileError("invalid_file", MSG_NOT_EXCEL)
+    try:
+        pedido = read_uploaded_pedido(data, logger)
+    except PdfExtractError as exc:
+        raise ImportFileError("invalid_file", str(exc)) from None
+    if not pedido.lines:
+        raise ImportFileError("invalid_file", MSG_NO_LINES)
+    return pedido.lines
+
+
+def import_lines(
+    conn: psycopg.Connection[DictRow], lines: list[ParsedLine], *, customer_id: int, user_id: int,
+) -> OpenPedido:
+    """Append the imported lines to the user's open pedido, all or nothing.
+    Raises PedidoValidationError (keys `lines.<i>.<field>`) or
+    TooManyLinesError."""
+    errors: dict[str, str] = {}
+    cleaned: list[ParsedLine] = []
+    for index, line in enumerate(lines):
+        try:
+            cleaned.append(clean_line(line, prefix=f"lines.{index}."))
+        except PedidoValidationError as exc:
+            errors.update(exc.fields)
+    if errors:
+        raise PedidoValidationError(errors)
+    _add(conn, cleaned, customer_id=customer_id, user_id=user_id)
+    return get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+
+
+def submit_open_pedido(
+    conn: psycopg.Connection[DictRow], payment_method: str, *, customer_id: int, user_id: int,
+) -> SentPedido:
+    """Send the user's open pedido to INGSE with the payment method (any
+    spelling of a PAYMENT_METHODS value). Raises PedidoValidationError or
+    EmptyPedidoError."""
+    method = normalize_choice(payment_method, PAYMENT_METHODS)
+    if method is None:
+        raise PedidoValidationError({"payment_method": MSG_PAYMENT_METHOD})
+    pedido = repository.get_open_pedido(conn, customer_id=customer_id, user_id=user_id)
+    if pedido is None or not repository.list_lines(conn, pedido.id, customer_id=customer_id, user_id=user_id):
+        raise EmptyPedidoError
+    updated = repository.update_payment_method(
+        conn, pedido.id, customer_id=customer_id, user_id=user_id, payment_method=method,
+    )
+    submitted = repository.submit_pedido(conn, pedido.id, customer_id=customer_id, user_id=user_id)
+    assert updated and submitted
+    sent = repository.get_pedido(conn, pedido.id, customer_id=customer_id, user_id=user_id)
+    assert sent is not None
+    lines = repository.list_lines(conn, pedido.id, customer_id=customer_id, user_id=user_id)
+    return SentPedido(pedido=sent, lines=_with_warnings(conn, lines, customer_id=customer_id, user_id=user_id))

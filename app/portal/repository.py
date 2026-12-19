@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import psycopg
 from psycopg.rows import DictRow, class_row
@@ -253,6 +253,58 @@ def delete_line(
     with conn.cursor() as cur:
         cur.execute("DELETE FROM customer_pedido_lines WHERE id = %s", (line_id,))
         return cur.rowcount == 1
+
+
+# --- Duplicate warnings and the line limit --------------------------------
+
+
+@dataclass
+class PlateMatchRecord:
+    """A line of a pedido the user may see that holds one of the plates
+    looked for (as its plate_number or its plate_to)."""
+
+    line_id: int
+    customer_pedido_id: int
+    status: str
+    number: str | None
+    plate_number: str | None
+    plate_to: str | None
+
+
+def find_plate_matches(
+    conn: psycopg.Connection[DictRow], plates: Sequence[str], *, customer_id: int, user_id: int,
+) -> list[PlateMatchRecord]:
+    """The lines holding any of `plates` in the customer's pedidos the user
+    may see: the sent ones (any user of the customer) and the user's own open
+    one. Never another customer's or another user's open pedido."""
+    if not plates:
+        return []
+    with conn.cursor(row_factory=class_row(PlateMatchRecord)) as cur:
+        cur.execute(
+            "SELECT l.id AS line_id, l.customer_pedido_id, p.status, p.number, l.plate_number, l.plate_to "
+            "FROM customer_pedido_lines l JOIN customer_pedidos p ON p.id = l.customer_pedido_id "
+            f"WHERE {_VISIBLE} AND (l.plate_number = ANY(%s) OR l.plate_to = ANY(%s)) "
+            "ORDER BY p.number, l.id",
+            (customer_id, user_id, list(plates), list(plates)),
+        )
+        return cur.fetchall()
+
+
+def count_lines_added_since(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int, window: timedelta,
+) -> int:
+    """How many lines still stored were added within `window` to the
+    pedidos the user created."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT count(*) AS n FROM customer_pedido_lines l "
+            "JOIN customer_pedidos p ON p.id = l.customer_pedido_id "
+            "WHERE p.customer_id = %s AND p.created_by = %s AND l.added_at > LOCALTIMESTAMP - %s",
+            (customer_id, user_id, window),
+        )
+        row = cur.fetchone()
+        assert row is not None
+        return int(row["n"])
 
 
 # --- Transitions -----------------------------------------------------------

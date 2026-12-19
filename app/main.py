@@ -17,6 +17,8 @@ domain's flask-openapi3 APIBlueprint; the routes live in the domain packages:
   app/orders/api.py          -- /api/orders
   app/orders/drafts_api.py   -- /api/order-drafts and /api/plate-lookups
   app/orders/plates_api.py   -- /api/plates (the duplicates review)
+  app/portal/api.py          -- /api/portal (the customer portal: the portal
+                                user's open pedido and its submit)
   app/pricing/api.py         -- /api/plate-type-prices
   app/production/api.py      -- /api/production-orders
 Every screen is the Next.js front end (frontend/), behind the same proxy.
@@ -30,7 +32,8 @@ app/auth/permissions.py; /api/dashboard only requires a logged-in user
 (app.shared.auth.authenticated). Both refuse a portal user's token (403
 portal_user) and, while the user must change their password, every token
 (403 password_change_required); /api/auth/me and PUT /api/auth/me/password
-stay open to both.
+stay open to both. /api/portal admits only a portal user's token
+(app.shared.auth.portal_required).
 
 There is no Flask session and no CSRF token: every POST/PUT/PATCH/DELETE
 under /api/ must send X-Requested-With: XMLHttpRequest, the API's CSRF
@@ -69,6 +72,7 @@ from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
 from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.plates_api import bp as plates_api_bp
+from app.portal.api import bp as portal_api_bp
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
 from app.shared.api import init_api
@@ -150,6 +154,7 @@ app.register_api(inventory_api_bp)
 app.register_api(orders_api_bp)
 app.register_api(order_drafts_api_bp)
 app.register_api(plates_api_bp)
+app.register_api(portal_api_bp)
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)
