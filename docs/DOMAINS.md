@@ -44,10 +44,12 @@ and review rules (`app/declarations/service.py`), the printable PDF
 Next.js `/declarations` review) and the public form's API (`public_api.py`,
 `submission.py` and `antispam.py`) are in [`WEB.md`](WEB.md).
 
-It also covers the customer portal domain, `app/portal/`: the state rules of
-the customer pedidos (`app/portal/service.py`) and the
+It also covers the customer portal domain, `app/portal/`: the open pedido and
+state rules of the customer pedidos (`app/portal/service.py`) and the
 `customer_pedidos`/`customer_pedido_lines` SQL
-(`app/portal/repository.py`). It has no routes or API yet (see
+(`app/portal/repository.py`). Its JSON API (`app/portal/api.py`,
+`/api/portal`, models in `app/portal/schemas.py`) is in
+[`WEB.md`](WEB.md), "Portal endpoints" (see also
 [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)).
 
 ## Full ingestion pipeline
@@ -447,7 +449,7 @@ The SQL for `production_orders`, `plates`, `customers`, `ownership_cards`, `plat
 `declarations`, `declaration_cards`, `customer_pedidos` and `customer_pedido_lines` lives in
 the orders, customers, pricing, inventory, production, declarations and portal domains (`app/orders/`,
 `app/customers/`, `app/pricing/`, `app/inventory/`, `app/production/`,
-`app/declarations/`, each with its routes, and `app/portal/`, with none yet). Code outside a domain calls it through the module, as
+`app/declarations/` and `app/portal/`, each with its routes). Code outside a domain calls it through the module, as
 `orders_repository.<function>(conn, ...)`, `customers_repository.<function>(conn, ...)`,
 `pricing_repository.<function>(...)`, `inventory_repository.<function>(...)`,
 `production_repository.<function>(...)` and
@@ -682,12 +684,14 @@ sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
 | `delete_open_pedido(...)` | Deletes the user's open pedido and its lines. |
 | `list_lines(...)`, `add_lines(..., lines)`, `update_line(conn, line_id, ..., line)`, `delete_line(conn, line_id, ...)` | The lines, from `ParsedLine` values. The writes work only while `open` or `returned`, and lock the pedido first, so a submit at the same time can't let a late edit through. |
 | `submit_pedido(conn, pedido_id, *, customer_id, user_id)` | `open`/`returned` → `submitted`. The first submit assigns the number; a resend keeps it. |
+| `find_plate_matches(conn, plates, *, customer_id, user_id)` | The lines holding any of the plates (as `plate_number` or `plate_to`) in the pedidos the user may see: the customer's sent ones and the user's own open one. Feeds the duplicate warnings. |
+| `count_lines_added_since(conn, *, customer_id, user_id, window)` | How many stored lines were added within `window` to the pedidos the user created: the line limit. |
 | `return_pedido(conn, pedido_id, *, returned_by, return_note)` | `submitted` with no order → `returned`. |
 | `attend_pedido(conn, pedido_id, *, production_order_id, attended_by)` | Links a `submitted` pedido with no order to its production order. |
 
-### `app/portal/service.py` (customer pedido state rules)
+### `app/portal/service.py` (customer pedido rules)
 
-Pure rules, no Flask or database. `pedido_state(status, production_order_id)`
+The state rules are pure, no Flask or database. `pedido_state(status, production_order_id)`
 derives the state (`open`, `submitted`, `returned` or `attended`), and
 `check_transition(from_state, to_state)` raises `InvalidTransitionError` (a
 `ValueError` with a Spanish message) for anything but `open` → `submitted`,
@@ -695,8 +699,17 @@ derives the state (`open`, `submitted`, `returned` or `attended`), and
 `attended`. Deleting the linked order makes an attended pedido `submitted`
 again (`ON DELETE SET NULL`).
 
-`app/portal/` imports only `app/orders/` and `app/shared/`, and no other
-package imports it.
+The open pedido rules of the portal API take a `conn` and the caller's
+`customer_id`/`user_id` and never commit: `get_open_pedido`, `add_line`,
+`update_line`, `delete_line`, `read_import` + `import_lines` and
+`submit_open_pedido`. `clean_line` checks and normalizes a line
+(`PedidoValidationError` with the field messages), every returned line
+carries its duplicate warnings, and `LINE_LIMIT`/`LINE_WINDOW` and
+`MAX_IMPORT_BYTES` are the limits; see [`WEB.md`](WEB.md), "Portal
+endpoints".
+
+`app/portal/` imports only `app/orders/` and `app/shared/`, and only
+`app/main.py` imports it, to register its blueprint.
 
 ### `app/auth/repository/users.py` (Phase 2)
 

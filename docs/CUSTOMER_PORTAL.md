@@ -8,8 +8,11 @@ and state rules) exist, and so does the account base: `users.customer_id`,
 tables, the `customer` role, the `portal.pedidos` permission, the `cid`
 token claim with `@portal_required`, the forced password change and the login
 limits (migration `0023`, see [`WEB.md`](WEB.md), "Roles and permissions").
-The rest (creating accounts, invitations, API, screens, *Crear pedido*) is not
-implemented.
+The customer API of the open pedido exists too (`app/portal/api.py`: read
+it, add, edit and delete lines, import an Excel and send it; see
+[`WEB.md`](WEB.md), "Portal endpoints"). The rest (sent pedidos and
+tracking, returned pedidos, the staff side, creating accounts, invitations,
+screens, *Crear pedido*) is not implemented.
 
 ## Problem
 
@@ -62,7 +65,8 @@ for the walk-in, one-to-one customer.
   change; there is no "save" button.
 - A line is what a row of the paper form holds: **plate or range**
   (from-to), **plate type**, **quantity**, **city**. The plate format is
-  validated as the point of sale does.
+  validated as the point of sale does, and the city is required on every
+  line, as in the point of sale.
 - Each line records when it was added.
 - Lines can be edited or removed until the pedido is sent.
 - **Importar Excel**: the customer can still upload the Excel they use
@@ -71,9 +75,17 @@ for the walk-in, one-to-one customer.
 - **Duplicate warnings only within the customer's own data**: "Ya la
   enviaste en el P-0231". The portal never says that a plate exists in
   another customer's orders; that check happens on the staff side.
+  Implemented: each line's plates (`plate_number`, and `plate_to` for a
+  range; range interiors are not expanded) are matched exactly against the
+  customer's sent pedidos (any of its users), "La placa <PLATE> ya la enviaste
+  en el <P-number>.", and against the other lines of the user's own open
+  pedido, "La placa <PLATE> ya está en otra línea de este pedido.". Never
+  against other customers, other users' open pedidos or the staff `plates`
+  table. Warnings never block a save.
 - Of the paper form's header, the customer fills **only the payment
-  method** (the same list as the point of sale: `EFECTIVO`, `TRANSFERENCIA`,
-  `CRÉDITO`, `TARJETA DÉBITO`, `TARJETA CRÉDITO`), asked for when sending. Everything else in the header (order
+  method** (the point of sale's constant `PAYMENT_METHODS` of
+  `app/shared/normalize.py`: `EFECTIVO`, `TRANSFERENCIA`, `CRÉDITO`,
+  `OTROS`), asked for when sending. Everything else in the header (order
   number, delivery, tracking number, who dispatches and receives, payment
   date) is filled by INGSE in the point of sale.
 
@@ -147,10 +159,12 @@ attended by another order or returned, as for declarations. `attended_at` and
 
 ## API (sketch)
 
-- Customer: `GET /api/portal/pedidos/open`, `POST /api/portal/pedidos/open/lines`,
+- Customer, open pedido (implemented, `app/portal/api.py`; see
+  [`WEB.md`](WEB.md), "Portal endpoints"): `GET /api/portal/pedidos/open`,
+  `POST /api/portal/pedidos/open/lines`,
   `PATCH|DELETE /api/portal/pedidos/open/lines/{id}`,
-  `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`,
-  `GET /api/portal/pedidos`, `GET /api/portal/pedidos/{id}`
+  `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`.
+- Customer, sent pedidos: `GET /api/portal/pedidos`, `GET /api/portal/pedidos/{id}`
 - Staff: `GET /api/customer-pedidos?status=`, `GET /api/customer-pedidos/{id}`,
   `PATCH /api/customer-pedidos/{id}` (`{"status": "returned", "return_note": "..."}`);
   the order is created by `POST /api/orders` with `customer_pedido_id`.
@@ -169,9 +183,15 @@ attended by another order or returned, as for declarations. `attended_at` and
 - No cross-customer information leaks through duplicate checks (see above).
 - Login limits (implemented): 15 failures in 15 minutes lock a username in
   the app (`app/auth/login_limit.py`, 429 `too_many_attempts`), and
-  plates-proxy allows 10 login requests a minute per IP (burst 10). Rate
-  limits on invitations and line creation, and Excel upload size limits, are
-  still to come.
+  plates-proxy allows 10 login requests a minute per IP (burst 10).
+- Line limit (implemented): a user may add 300 lines per hour, counted from
+  `customer_pedido_lines.added_at` of the lines still stored in the pedidos
+  they created; a line or an import past it answers 429 `too_many_lines` and
+  adds nothing.
+- Excel import limit (implemented): 5 MB, and only Excel content (400
+  `file_too_large` / `invalid_file`); an import is all or nothing.
+- Duplicate warnings use only the customer's own data (see "Open pedido").
+- A rate limit on invitations is still to come.
 - Audit: who sent, returned and attended each pedido.
 
 ## Dependencies

@@ -95,11 +95,12 @@ screen, beside the file downloads), the printable PDF (`pdf.py`) and the
 `app/shared/`, `app/auth/`, `app/customers/`, `app/orders/` and
 `app/production/`.
 
-The customer portal domain, `app/portal/`, has only its base: the customer
-pedido state rules (`service.py`) and the
-`customer_pedidos`/`customer_pedido_lines` SQL (`repository.py`), with no
-routes or API yet. It imports `app/shared/` and `app/orders/`, and no other
-package imports it. See [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md).
+The customer portal domain, `app/portal/`, holds the JSON API of the portal
+user's open pedido (`api.py`, `/api/portal`, models in `schemas.py`), the
+open pedido and state rules (`service.py`) and the
+`customer_pedidos`/`customer_pedido_lines` SQL (`repository.py`). It
+imports `app/shared/` and `app/orders/`, and only `app/main.py` imports it,
+to register its blueprint. See [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md).
 
 This is what lets the historical Excel migration (`app/migrate.py`) reuse
 exactly the same normalization and duplicate detection that the web form
