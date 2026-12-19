@@ -27,7 +27,7 @@ route (script)   → review lenses from intake's surfaces (config.json review_le
 worktree         → factory/<job-id> from origin/main, dependencies installed in the background
 factory-spec     → spec.md
 factory-build    → commits; the first push opens a draft PR "Closes #<n>"
-gate (script)    → checks.sh; FAIL → next build round with the log, no review
+gate (script)    → waits for CI on the pushed commit + checks.sh repo rules; FAIL → next build round with the log, no review
 factory-review   → one subagent, every lens; any CHANGES → next build round
 factory-approve  → always ESCALATE: PR ready, decision posted, issue labeled factory:needs-human
 ```
@@ -48,7 +48,9 @@ refuses, say why and go on.
 ## Driving a job
 
 `factory/bin/step <id>` does every scripted move between two steps (sync,
-route, advance, setup, gate, archive, local-env) and ends with what's next:
+route, advance, setup, gate, archive, local-env) and ends with what's next.
+The gate waits for CI (up to `ci_timeout_minutes`), so run `step` with a
+timeout of an hour:
 
 - `NEXT: run <skill> :: <args>`: load that skill with the args as printed and
   do the step. Its last instruction brings you back to run `step` again.

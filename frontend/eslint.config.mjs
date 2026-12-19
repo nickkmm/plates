@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import boundaries from "eslint-plugin-boundaries";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { useEffectLegacyFiles } from "./eslint.use-effect-legacy.mjs";
 
 // A target that does not exist yet (an unresolved "@/..." import) has no
 // element, so these import sources stand in for its element type.
@@ -106,10 +107,33 @@ const boundariesConfig = {
   },
 };
 
+const noUseEffectMessage =
+  'useEffect is not allowed in product code: derive the value while rendering, handle it in the event, or use the data-fetching layer (docs/FRONTEND.md, "No useEffect").';
+
+const noUseEffectConfig = {
+  files: ["src/**/*.{ts,tsx}"],
+  ignores: useEffectLegacyFiles,
+  rules: {
+    "no-restricted-syntax": [
+      "error",
+      {
+        selector:
+          "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='useEffect']",
+        message: noUseEffectMessage,
+      },
+    ],
+    "no-restricted-properties": [
+      "error",
+      { object: "React", property: "useEffect", message: noUseEffectMessage },
+    ],
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   boundariesConfig,
+  noUseEffectConfig,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

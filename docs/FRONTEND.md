@@ -144,6 +144,12 @@ everything the user reads on screen is Spanish.
     server component or route handler fetches user data. It goes through the
     browser client (`src/lib/api/client.ts`) and TanStack Query, which
     refresh an expired token on the 401.
+12. **No useEffect.** Derive values while rendering, react to the user in
+    the event handler, and fetch through TanStack Query. ESLint
+    (`frontend/eslint.config.mjs`) refuses `useEffect` and
+    `React.useEffect`; the files that used it before the rule are listed in
+    `frontend/eslint.use-effect-legacy.mjs` until they are rewritten, and the
+    list only shrinks.
 
 ### Shared list components
 

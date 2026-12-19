@@ -30,6 +30,11 @@ if git ls-files | grep -E '(^|/)\.env$|(^|/)\.env\.[^/]*$|\.pem$|(^|/)id_ed25519
   exit 1
 fi
 
+echo "== No new code comments"
+if [ -f scripts/check_new_comments.py ]; then
+  "$PY" scripts/check_new_comments.py "${CHECKS_BASE:-origin/main}"
+fi
+
 echo "== Dev dependencies"
 # Installed by the setup in CLAUDE.md (a .venv in the worktree); never here,
 # so the gate never touches a global Python.
@@ -51,6 +56,11 @@ if [ "${FULL_CHECKS:-0}" != 1 ] && base=$(git merge-base HEAD "${CHECKS_BASE:-or
     PY_CHECKS=0
     echo "== Python checks skipped: only frontend/, docs/, .claude/ or top-level .md files changed"
   fi
+fi
+
+if [ "${SKIP_PY_CHECKS:-0}" = 1 ]; then
+  PY_CHECKS=0
+  echo "== Python checks skipped: SKIP_PY_CHECKS=1 (the factory gate reads them from CI)"
 fi
 
 if [ "$PY_CHECKS" = 1 ]; then

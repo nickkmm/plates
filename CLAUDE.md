@@ -35,14 +35,31 @@ speaking) user stays in Spanish.** This applies to:
   `production`, `point_of_sale`, ...). If a future screen ever displays a
   role by name, translate it at the display layer, not by changing the
   stored value.
-- Code comments explaining a Spanish business rule may quote the Spanish
-  term the rule is about.
 
 **Rule of thumb**: if it's something a developer reads (a table name, a
 column, a variable, a filename), it's English. If it's something a
 Colombian staff member reads or types (a button label, a dropdown value,
 a report), it's Spanish. When genuinely unsure which side something falls
 on, ask rather than guess.
+
+# No code comments (non-negotiable)
+
+New or changed code carries no comments: no `#`, `//`, `/* */` or
+`{/* */}`. They go stale, nobody reads them, and they justify a patch
+instead of a fix of the cause. Say it with names, types, small functions and
+tests. Tool directives are not comments (`noqa`, `type: ignore`,
+`eslint-disable`, `@ts-expect-error`). Comments already in the code stay
+until their code is rewritten. `scripts/check_new_comments.py` checks the
+diff against `origin/main` (`factory/checks.sh` runs it).
+
+# Rules are code, not prose
+
+When an agent or a person gets something wrong, turn the lesson into a lint
+rule, a type, a test or a structural change before adding text to this file
+or a skill: `eslint-plugin-boundaries` and the `useEffect` ban in
+`frontend/eslint.config.mjs`, `scripts/check_new_comments.py`,
+`tests/test_import_boundaries.py` (the `app/` package rules below). Write
+prose only for what can't be checked.
 
 # No AI-attribution links in commits or PRs (non-negotiable)
 
@@ -190,9 +207,9 @@ Postgres from `docker compose up -d db` (host port 5433) and
 `POSTGRES_PASSWORD` set in the environment; without them they skip, and CI
 runs them. In a factory worktree, run them against the job's own database
 so other jobs' migrations don't leak in: `TEST_POSTGRES_DB=plates_test_<n>`
-(`<n>` is the job number, `004` → `plates_test_4`), the same one the gate
-uses. The gate takes the credentials from the main checkout's `.env` and
-stops if Postgres isn't up. The suite can run in parallel with
+(`<n>` is the job number, `004` → `plates_test_4`), the same one
+`factory/bin/gate --quick` uses. It takes the credentials from the main
+checkout's `.env` and stops if Postgres isn't up. The suite can run in parallel with
 `pytest -n auto`; each worker then uses its own `<TEST_POSTGRES_DB>_gwN`
 database. `factory/bin/job` drops a job's `plates_test_<n>` and `_gwN`
 databases when it reaches `merged` or `rejected`, and
@@ -206,7 +223,7 @@ and `chore/...` for the rest, always in English. PRs target `main`.
 
 # Software factory
 
-`/factory run` builds every open GitHub issue labeled `factory` **and assigned to you** through intake → spec → build → gate → review → approve, one PR per issue. A person always reviews and merges the PR: the factory never merges (`auto_merge` is `false` in `factory/config.json`, and the approver always escalates). Never turn it on: merging to `main` deploys to production. State is in `factory/jobs/` (gitignored, local to your machine); `factory/bin/job` is its only writer, and `factory/bin/step <id>` runs every scripted move between two steps. Checks: `factory/checks.sh`; the build step tests what it touches with `factory/bin/gate <id> --quick`, and the gate runs the whole suite.
+`/factory run` builds every open GitHub issue labeled `factory` **and assigned to you** through intake → spec → build → gate → review → approve, one PR per issue. A person always reviews and merges the PR: the factory never merges (`auto_merge` is `false` in `factory/config.json`, and the approver always escalates). Never turn it on: merging to `main` deploys to production. State is in `factory/jobs/` (gitignored, local to your machine); `factory/bin/job` is its only writer, and `factory/bin/step <id>` runs every scripted move between two steps. Checks: `factory/checks.sh`; the build step tests only what it touches with `factory/bin/gate <id> --quick <tests>`. The whole suite runs once per round, in CI: the gate waits for the PR's checks on the pushed commit and runs only the repo rules of `checks.sh` locally.
 
 | Command | What it does |
 |---|---|

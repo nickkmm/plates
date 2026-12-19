@@ -37,13 +37,13 @@ give the round, the port, and why this round runs.
 - A migration is a new file plus its `init.sql` row and `docs/DATABASE.md`
   (CLAUDE.md). If a permission check denies a write to `app/migrations/`,
   write BLOCKED naming the migration; never get it written another way.
-- Test what you touch, not the whole suite:
-  `factory/bin/gate <job-id> --quick <test files or -k>` (ruff, mypy, then
-  pytest on the job's own test database). Name the tests of the code you
-  changed and of its callers. Front end: the `npm run` scripts in `frontend/`
-  that cover the change (`lint`, `typecheck`, `test -- --run`,
-  `gen:api:check`; `build` only for routing or config).
-- Don't run `factory/checks.sh`: after you write READY, `step` runs the gate.
+- Test only what you touch: `factory/bin/gate <job-id> --quick <test files
+  or -k>` (ruff, mypy, then pytest on those tests, against the job's own
+  test database), naming the tests of the code you changed and of its
+  callers. Front end: only the `npm run` scripts that cover the change
+  (`lint`, `typecheck`, `test -- --run <files>`, `gen:api:check`).
+- Never run the whole suite, `checks.sh` or `npm run build`: the full suite
+  runs once per round, in CI on your push, and the gate reads its result.
 - Verify every acceptance criterion and record the evidence.
 
 **UI work** (`docs/FRONTEND.md`, "Design workflow", which wins over any skill):

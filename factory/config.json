@@ -22,6 +22,12 @@
       "security"
     ]
   },
+  "ci_checks": [
+    "test",
+    "frontend",
+    "nginx"
+  ],
+  "ci_timeout_minutes": 45,
   "protected_paths": [
     "factory/checks.sh",
     "factory/config.json"
