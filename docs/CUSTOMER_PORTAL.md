@@ -10,9 +10,13 @@ token claim with `@portal_required`, the forced password change and the login
 limits (migration `0023`, see [`WEB.md`](WEB.md), "Roles and permissions").
 The customer API of the open pedido exists too (`app/portal/api.py`: read
 it, add, edit and delete lines, import an Excel and send it; see
-[`WEB.md`](WEB.md), "Portal endpoints"). The rest (sent pedidos and
-tracking, returned pedidos, the staff side, creating accounts, invitations,
-screens, *Crear pedido*) is not implemented.
+[`WEB.md`](WEB.md), "Portal endpoints"). Staff create portal users
+directly and turn them on or off in the customer panel (*Acceso al portal*),
+a user with a pending change is kept on the forced `/account/password`
+page, and a portal user lands on a placeholder `/portal` (see
+[`FRONTEND.md`](FRONTEND.md)). The rest (the portal's pedido screens, sent
+pedidos and tracking, returned pedidos, the staff review, invitations and
+password reset by email, *Crear pedido*) is not implemented.
 
 ## Problem
 
@@ -60,9 +64,14 @@ for the walk-in, one-to-one customer.
 - Implemented: the direct way, the list of a customer's portal users (with
   their last login) and turning one on or off
   (`/api/customers/{id}/users`, `app/customers/portal_users_api.py`, see
-  [`WEB.md`](WEB.md), "Customer portal users endpoints"). Email
-  invitations and password reset by email are still to come (`users` has
-  no email column yet).
+  [`WEB.md`](WEB.md), "Customer portal users endpoints"), with its staff
+  screen: the *Acceso al portal* section of the customer panel in
+  `/customers`, which shows the temporary password once after *Crear
+  usuario*. On first login the user lands on `/account/password` and can
+  open nothing else until the password is changed; then on `/portal`, a
+  placeholder with the customer's name (see [`FRONTEND.md`](FRONTEND.md),
+  "Password change" and "Portal"). Email invitations and password reset by
+  email are still to come (`users` has no email column yet).
 
 ### Open pedido (the batch)
 
