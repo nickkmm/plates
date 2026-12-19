@@ -440,10 +440,21 @@ def drop_with_psycopg(numbers):
         # A DROP must never hang the factory: without FORCE, Postgres waits about 5 s per
         # database for other sessions (a pytest worker or a dev server a builder left
         # running) and then fails, so 12 xdist databases took the whole 60 s budget.
-        # FORCE ends those sessions; the timeouts cap anything else that blocks.
+        # FORCE ends those sessions; lock_timeout caps anything else that blocks.
         conn.execute("SET lock_timeout = '5s'")
-        conn.execute("SET statement_timeout = '20s'")
         existing = [row[0] for row in conn.execute("SELECT datname FROM pg_database")]
+        if any(job_db_names(n, existing) for n in numbers):
+            # Every DROP DATABASE first runs an immediate checkpoint and waits for it. After
+            # a full suite (13 databases per job) the local Postgres on Docker Desktop has
+            # 100k+ dirty files to flush, and that first checkpoint took 9 to 17 minutes:
+            # each DROP hit its statement_timeout and nothing was ever dropped. One
+            # unbounded CHECKPOINT up front pays that once; the DROPs after it take seconds.
+            conn.execute("SET statement_timeout = 0")
+            try:
+                conn.execute("CHECKPOINT")
+            except psycopg.Error:
+                pass  # not allowed for this role: each DROP then checkpoints itself
+        conn.execute("SET statement_timeout = '120s'")
         for n in numbers:
             dropped, failed = [], []
             for name in job_db_names(n, existing):
@@ -456,11 +467,27 @@ def drop_with_psycopg(numbers):
     return results
 
 
+def psycopg_python():
+    """A Python that can import psycopg: this one, or the main checkout's .venv."""
+    try:
+        import psycopg  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        return sys.executable
+    venv = REPO / ".venv"
+    python = next((p for p in (venv / "Scripts" / "python.exe", venv / "bin" / "python") if p.exists()), None)
+    if python is None:
+        raise CleanupFailed("psycopg isn't installed in this Python and the main checkout has no .venv")
+    return str(python)
+
+
 def drop_test_dbs(numbers):
     """Drop the test databases of these job numbers; returns what drop_with_psycopg does.
 
     The Python running job may lack psycopg (the system Python does); then the
-    main checkout's .venv drops them through `job drop-dbs`.
+    main checkout's .venv drops them through `job drop-dbs`. No time limit: the
+    first checkpoint can take minutes (see drop_with_psycopg).
     """
     try:
         import psycopg  # noqa: F401
@@ -471,15 +498,9 @@ def drop_test_dbs(numbers):
     db_credentials()  # fail fast, without starting another Python, when Postgres is down
     if not numbers:
         return {}
-    venv = REPO / ".venv"
-    python = next((p for p in (venv / "Scripts" / "python.exe", venv / "bin" / "python") if p.exists()), None)
-    if python is None:
-        raise CleanupFailed("psycopg isn't installed in this Python and the main checkout has no .venv")
-    try:
-        res = subprocess.run([str(python), "-X", "utf8", str(BIN / "job"), "drop-dbs", *map(str, numbers)],
-                             capture_output=True, text=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        raise CleanupFailed("`job drop-dbs` timed out after 60 s")
+    python = psycopg_python()
+    res = subprocess.run([python, "-X", "utf8", str(BIN / "job"), "drop-dbs", *map(str, numbers)],
+                         capture_output=True, text=True)
     if res.returncode != 0:
         lines = res.stderr.strip().splitlines() or [f"`job drop-dbs` exited {res.returncode}"]
         raise CleanupFailed(lines[-1].removeprefix("job: "))
@@ -487,19 +508,25 @@ def drop_test_dbs(numbers):
 
 
 def cleanup_test_dbs(job_id):
-    """Best effort: drop a finished job's test databases. Notes go to stderr only,
-    so `job queue` output stays parseable."""
+    """Best effort: drop a finished job's test databases in the background, so a
+    slow checkpoint never holds up `job queue` or a transition. Notes go to stderr
+    only, so `job queue` output stays parseable; the drop's own result goes to
+    drop-dbs.log in the job folder, and `job cleanup-dbs` retries what it missed."""
     n = job_number(job_id)
     try:
-        result = drop_test_dbs([n])[n]
+        db_credentials()  # fail fast, with a note, when Postgres is down
+        python = psycopg_python()
+        log_path = JOBS / job_id / "drop-dbs.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        detach = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS}
+                  if sys.platform == "win32" else {"start_new_session": True})
+        with open(log_path, "ab") as log:
+            subprocess.Popen([python, "-X", "utf8", str(BIN / "job"), "drop-dbs", str(n)],
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True, **detach)
     except Exception as e:
         print(f"job: the test databases of job {n} weren't cleaned up: {oneline(e)}", file=sys.stderr)
         return
-    if result["dropped"]:
-        print(f"job: dropped the test databases of job {n}: {', '.join(result['dropped'])}", file=sys.stderr)
-    if result["failed"]:
-        why = "; ".join(f"{name}: {err}" for name, err in result["failed"])
-        print(f"job: the test databases of job {n} weren't cleaned up: {why}", file=sys.stderr)
+    print(f"job: dropping the test databases of job {n} in the background ({log_path})", file=sys.stderr)
 
 
 # ---- Transitions -----------------------------------------------------------
