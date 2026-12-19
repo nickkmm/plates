@@ -3,24 +3,20 @@
 # docstring below as shell code and run every backticked command in it. The
 # next line is a no-op string to Python and an exec into Python to bash.
 ''''exec python3 "$0" "$@" #'''
-__doc__ = """Take a job as far as the scripts can, then say which agent runs next.
+__doc__ = """Take a job as far as the scripts can, then say which step runs next.
 
 Usage: step <job>
 
-The orchestrator runs this once each time an agent of the job returns. It
+The factory skill runs this after each step of the job. It
 reads the job's stage and files and does every scripted move that follows
 (route, advance, setup, gate, sync, archive, merge, local-env), through the
 same scripts the orchestrator would run by hand, so their checks still apply.
 Each thing it did prints as a `step:` line. The last lines say what's next:
 
-  NEXT: spawn <agent> [model=<m>] [name=<name>] :: <prompt>
-        spawn that agent in the background with exactly that prompt
-        (several lines: spawn them all in one message)
-  NEXT: resume <name> :: <prompt>
-        SendMessage to that builder, or spawn a new builder with that name
-        when this session didn't spawn it
-  NEXT: wait <what>
-        agents of this job are still running; run step again when they return
+  NEXT: run <skill> :: <args>
+        load that step skill with those args and do the step
+  NEXT: review :: <args>
+        start the one review subagent (factory-review) with those args
   NEXT: done <stage>
         the job is finished for this run (needs-human, needs-info, merged, rejected)
   NEXT: stop <why>
@@ -97,14 +93,12 @@ def port(job, offset):
     return CONFIG["ports"]["base"] + CONFIG["ports"]["step"] * n + offset
 
 
-def spawn(agent, prompt, model=None, name=None):
-    extra = (f" model={model}" if model else "") + (f" name={name}" if name else "")
-    print(f"NEXT: spawn {agent}{extra} :: {prompt}")
+def run(skill, args):
+    print(f"NEXT: run {skill} :: {args}")
 
 
-def resume_builder(job, text):
-    print(f"NEXT: resume builder-{job['id']} :: {header(job)} Build round {job['round']}. "
-          f"Port: {port(job, 0)}. {text}")
+def build(job, text):
+    run("factory-build", f"{header(job)} Build round {job['round']}. Port: {port(job, 0)}. {text}")
 
 
 def to_needs_human(job_id):
@@ -120,10 +114,9 @@ def local_env(target):
     script("local-env", target, ok=(0, 1))
 
 
-def spawn_reviewers(job):
-    for r, model in job["agents"]["reviewers"].items():
-        p = {"ux": f" Port: {port(job, 1)}.", "ui": f" Port: {port(job, 2)}."}.get(r, "")
-        spawn(f"reviewer-{r}", f"{header(job)} Review round {job['round']}.{p}", model=model)
+def review(job, lenses):
+    print(f"NEXT: review :: {header(job)} Review round {job['round']}. "
+          f"Lenses: {', '.join(lenses)}. Port: {port(job, 1)}.")
 
 
 def after_gate(job_id):
@@ -133,14 +126,13 @@ def after_gate(job_id):
     job = load(job_id)
     if code == 0:
         script("job", "advance", job_id, "review")
-        spawn_reviewers(load(job_id))
+        review(load(job_id), list(load(job_id)["agents"]["reviewers"]))
     elif job["round"] >= job["round_limit"]:
         to_needs_human(job_id)
     else:
         script("job", "advance", job_id, "build")
         job = load(job_id)
-        resume_builder(job, f"The gate failed: read round-{job['round'] - 1}/checks.md and checks.log, "
-                            "fix it, push, and update build.md.")
+        build(job, f"The gate failed: read round-{job['round'] - 1}/checks.md and checks.log.")
 
 
 def step(job_id):
@@ -152,12 +144,12 @@ def step(job_id):
     if stage == "intake":
         decision = (first_line(d / "intake.md") or "").removeprefix("DECISION:").strip()
         if not decision:
-            spawn("intake", header(job))
+            run("factory-intake", header(job))
         elif decision == "ACCEPT":
             script("route", job_id)
             script("job", "advance", job_id, "spec")
             script("setup", job_id, "--detach")
-            spawn("spec-writer", header(load(job_id)))
+            run("factory-spec", header(load(job_id)))
         else:
             target = {"NEEDS-INFO": "needs-info", "REJECT": "rejected"}.get(decision)
             if not target:
@@ -167,12 +159,11 @@ def step(job_id):
 
     elif stage == "spec":
         if not (d / "spec.md").exists():
-            spawn("spec-writer", header(job))
+            run("factory-spec", header(job))
         else:
             script("job", "advance", job_id, "build")
             job = load(job_id)
-            spawn("builder", f"{header(job)} Build round {job['round']}. Port: {port(job, 0)}. "
-                             "This round implements spec.md.", name=f"builder-{job_id}")
+            build(job, "This round implements spec.md.")
 
     elif stage == "build":
         status = first_line(d / "build.md")
@@ -181,13 +172,14 @@ def step(job_id):
         elif status == "STATUS: READY":
             code, out = script("job", "advance", job_id, "gate", ok=(0, 1))
             if code != 0:
-                resume_builder(job, f"factory/bin/job refused to send this build to the gate: "
-                                    f"{out.splitlines()[-1] if out else ''} Fix that, push, and update build.md.")
+                build(job, f"factory/bin/job refused to send this build to the gate: "
+                           f"{out.splitlines()[-1] if out else ''} Fix that.")
             else:
                 after_gate(job_id)
+        elif (d / "build.md").exists():
+            build(job, "You are resuming this round: build.md and git log show how far it got.")
         else:
-            spawn("builder", f"{header(job)} Build round {job['round']}. Port: {port(job, 0)}. "
-                             "This round implements spec.md.", name=f"builder-{job_id}")
+            build(job, "This round implements spec.md.")
 
     elif stage == "gate":
         after_gate(job_id)
@@ -195,26 +187,25 @@ def step(job_id):
     elif stage == "review":
         pending = [r for r, v in job["reviews"].items() if v == "pending"]
         if pending:
-            print(f"NEXT: wait reviews pending: {', '.join(pending)}")
+            review(job, pending)
             return
         changes = [r for r, v in job["reviews"].items() if v == "CHANGES"]
         if not changes:
             script("job", "advance", job_id, "approve")
             job = load(job_id)
-            spawn("approver", f"{header(job)} PR: #{job['pr']}. Final round: {job['round']}.")
+            run("factory-approve", f"{header(load(job_id))} PR: #{job['pr']}. Final round: {job['round']}.")
         elif job["round"] >= job["round_limit"]:
             to_needs_human(job_id)
         else:
             script("job", "advance", job_id, "build")
             job = load(job_id)
             n = job["round"] - 1
-            resume_builder(job, f"Round {n} reviews are in round-{n}/. Address every VERDICT: CHANGES, "
-                                f"push, and update build.md for round {job['round']}.")
+            build(job, f"Round {n} reviews are in round-{n}/.")
 
     elif stage == "approve":
         decision = first_line(d / "decision.md")
         if decision not in ("APPROVE", "ESCALATE"):
-            spawn("approver", f"{header(job)} PR: #{job['pr']}. Final round: {job['round']}.")
+            run("factory-approve", f"{header(job)} PR: #{job['pr']}. Final round: {job['round']}.")
             return
         script("archive", job_id)
         if decision == "APPROVE":

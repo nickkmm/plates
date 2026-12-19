@@ -3,13 +3,13 @@
 # docstring below as shell code and run every backticked command in it. The
 # next line is a no-op string to Python and an exec into Python to bash.
 ''''exec python3 "$0" "$@" #'''
-__doc__ = """Map intake's risk and surfaces to the job's agent set.
+__doc__ = """Map intake's surfaces to the job's review lenses.
 
 Usage: route <job-id>
 
-Reads `risk` and `surfaces` from intake.md (through job.json), looks them up in
-config.json's `routing` and `surface_reviewers` tables, and records the result
-in job.json with `job agents`. Prints the agent set.
+Reads `surfaces` from intake.md (through job.json), looks them up in
+config.json's `review_lenses` (`always`, plus one list per surface), and
+records the lenses in job.json with `job agents`. Prints them.
 """
 
 import json
@@ -44,19 +44,18 @@ def main(argv):
         die(res.stderr.strip())
     job = json.loads((FACTORY / "jobs" / job_id / "job.json").read_text())
     intake = job["intake"] or die(f"{job_id} has no intake.md")
-    risk = CONFIG["routing"].get(intake["risk"]) or die(
-        f"risk {intake['risk']!r} isn't in config.json routing ({', '.join(CONFIG['routing'])})")
-    reviewers = dict(risk)
+    table = CONFIG["review_lenses"]
+    lenses = list(table["always"])
     for surface in intake["surfaces"]:
-        extra = CONFIG["surface_reviewers"].get(surface)
-        if extra is None:
-            die(f"surface {surface!r} isn't in config.json surface_reviewers ({', '.join(CONFIG['surface_reviewers'])})")
-        reviewers.update(extra)
-    agents = {"reviewers": reviewers}
+        extra = table.get(surface)
+        if extra is None or surface == "always":
+            die(f"surface {surface!r} isn't in config.json review_lenses ({', '.join(table)})")
+        lenses += [lens for lens in extra if lens not in lenses]
+    agents = {"reviewers": lenses}
     res = subprocess.run([sys.executable, job_bin, "agents", job_id, json.dumps(agents)], capture_output=True, text=True)
     if res.returncode != 0:
         die(res.stderr.strip())
-    print(f"{job_id}: reviewers " + ", ".join(f"{k} {v}" for k, v in reviewers.items()))
+    print(f"{job_id}: review lenses " + ", ".join(lenses))
 
 
 if __name__ == "__main__":

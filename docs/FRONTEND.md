@@ -1572,14 +1572,15 @@ asks for, then this document, then `.ux-profile.md`, then the skills.
    1280 px, light and dark. Applicable hard-rule fails are fixed before the
    work is called done.
 
-Who does what in the factory: `spec-writer` finds the references and names
-the page pattern; `builder` writes the design plan, applies the rules and
-runs the audit; `reviewer-ui` re-runs the visual audit and compares with
-the references; `reviewer-ux` checks the interaction and voice rules.
+Who does what in the factory: `factory-spec` finds the references and names
+the page pattern; `factory-build` writes the design plan, applies the rules
+and runs the audit; the `ui` lens of `factory-review` re-runs the visual
+audit and compares with the references; its `ux` lens checks the interaction
+and voice rules.
 
 - **Inspiration, not source.** Take layout, hierarchy, spacing and
   interaction ideas from 21st. Don't install its packages or paste its code
-  (agents get only `mcp__21st__find`, and call it with a text query, never
+  (the factory uses only `mcp__21st__find`, and call it with a text query, never
   with an `id`, which fetches a component's code): build with this
   project's tokens and shared components.
 - **INGSE identity wins.** Ink panels, `brand-yellow`, the yellow diagonal
