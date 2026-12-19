@@ -1,13 +1,16 @@
 """/api/portal -- the customer portal JSON API: the portal user's open
 pedido (read, add/edit/delete lines, import an Excel) and its submit to
-INGSE.
+INGSE, and the customer's sent pedidos (list, detail with their state) with
+the fix and resend of a returned one.
 
 Routes stay thin: read the input, call app/portal/service.py, return a
 schema from app/portal/schemas.py. Every route is @portal_required: the
 customer id comes from the access token (the decorator's `customer_id`) and
 the user id from its claims, never from the request. The open pedido is the
 user's own: a line of another user or customer, or of a pedido already sent,
-answers the same 404 as one that doesn't exist. Every response is
+answers the same 404 as one that doesn't exist. Every user of the customer
+sees its sent pedidos and may fix a returned one; another customer's pedido,
+or an open one, answers that 404 too. Every response is
 `Cache-Control: no-store`; every write must send
 `X-Requested-With: XMLHttpRequest` (app/shared/api.py). See
 docs/CUSTOMER_PORTAL.md and docs/WEB.md, "Portal endpoints".
@@ -25,9 +28,17 @@ from app.portal.schemas import (
     OpenPedidoOut,
     PedidoImport,
     PedidoLineIn,
+    PedidoLineOfPedidoPath,
     PedidoLineOut,
     PedidoLinePath,
+    PedidoPath,
+    PedidoPaymentIn,
+    PedidoStateOut,
     PedidoSubmit,
+    PortalPedidoDetailOut,
+    PortalPedidoListOut,
+    PortalPedidoOut,
+    PortalPedidosQuery,
     SentPedidoOut,
 )
 from app.shared import db
@@ -45,7 +56,7 @@ bp = APIBlueprint("portal_api", __name__, url_prefix="/api/portal", abp_tags=[Ta
 # The request bodies are declared for the contract only: the views read them
 # by hand, so every bad one answers invalid_body or invalid_file
 # (flask-openapi3's own validation would answer its 422 body).
-for _model in (PedidoLineIn, PedidoSubmit, PedidoImport):
+for _model in (PedidoLineIn, PedidoSubmit, PedidoImport, PedidoPaymentIn):
     bp.components_schemas[_model.__name__] = Schema(**_model.model_json_schema())
 
 
@@ -55,6 +66,7 @@ def _body(model: type[BaseModel], content_type: str = "application/json") -> dic
 
 MSG_INVALID_LINE = "No pudimos leer la línea del pedido. Recarga la página e intenta de nuevo."
 MSG_INVALID_SUBMIT = "No pudimos leer el pedido. Recarga la página e intenta de nuevo."
+MSG_INVALID_PAYMENT = "No pudimos leer la forma de pago. Recarga la página e intenta de nuevo."
 
 
 @bp.after_request
@@ -99,6 +111,29 @@ def _line_in() -> ParsedLine | None:
 
 def _too_many_lines() -> Response:
     return error_response(429, "too_many_lines", service.MSG_TOO_MANY_LINES)
+
+
+def _not_editable() -> Response:
+    return error_response(409, "pedido_not_editable", service.MSG_PEDIDO_NOT_EDITABLE)
+
+
+def _portal_pedido_out(item: service.PortalPedido) -> PortalPedidoOut:
+    pedido, state = item.pedido, item.state
+    assert pedido.number is not None and pedido.payment_method is not None and pedido.submitted_at is not None
+    # The note of an earlier return is stale once the pedido is sent again.
+    returned = state.code == service.CUSTOMER_RETURNED
+    return PortalPedidoOut(
+        id=pedido.id, number=pedido.number, payment_method=pedido.payment_method, submitted_at=pedido.submitted_at,
+        returned_at=pedido.returned_at if returned else None, return_note=pedido.return_note if returned else None,
+        state=PedidoStateOut(
+            code=state.code, label=state.label, order_number=state.order_number,
+            received_by_name=state.received_by_name, delivered_at=state.delivered_at,
+        ),
+    )
+
+
+def _detail_out(detail: service.PortalPedidoDetail) -> PortalPedidoDetailOut:
+    return PortalPedidoDetailOut(**dict(_portal_pedido_out(detail)), lines=[_line_out(line) for line in detail.lines])
 
 
 @bp.get(
@@ -235,3 +270,162 @@ def submit_pedido(customer_id: int) -> Response:
         id=pedido.id, number=pedido.number, status=pedido.status, payment_method=pedido.payment_method,
         submitted_at=pedido.submitted_at, lines=[_line_out(line) for line in sent.lines],
     ))
+
+
+@bp.get(
+    "/pedidos",
+    summary="The customer's sent pedidos with their state, filtered by state or plate",
+    responses={200: PortalPedidoListOut, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse},
+)
+@portal_required
+def list_sent_pedidos(query: PortalPedidosQuery, customer_id: int) -> Response:
+    try:
+        with db.get_conn() as conn:
+            items = service.list_sent_pedidos(conn, customer_id=customer_id, status=query.status, plate=query.plate)
+    except service.InvalidFilterError as exc:
+        return error_response(400, "invalid_filter", str(exc))
+    return _json(PortalPedidoListOut(items=[_portal_pedido_out(item) for item in items]))
+
+
+@bp.get(
+    "/pedidos/<int:pedido_id>",
+    summary="One sent pedido of the customer with its state and lines",
+    responses={200: PortalPedidoDetailOut, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+)
+@portal_required
+def get_sent_pedido(path: PedidoPath, customer_id: int) -> Response:
+    try:
+        with db.get_conn() as conn:
+            detail = service.get_sent_pedido(conn, path.pedido_id, customer_id=customer_id, user_id=_user_id())
+    except service.PedidoNotFoundError:
+        return http_error_response(404)
+    return _json(_detail_out(detail))
+
+
+@bp.patch(
+    "/pedidos/<int:pedido_id>",
+    summary="Change the payment method of a returned pedido",
+    responses={
+        200: PortalPedidoDetailOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse,
+        404: ErrorResponse, 409: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _body(PedidoPaymentIn)},
+)
+@portal_required
+def update_returned_pedido(path: PedidoPath, customer_id: int) -> Response:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response(400, "invalid_body", MSG_INVALID_PAYMENT)
+    try:
+        body = PedidoPaymentIn.model_validate(data)
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_INVALID_PAYMENT)
+    try:
+        with db.get_conn() as conn:
+            detail = service.update_returned_payment_method(
+                conn, path.pedido_id, body.payment_method, customer_id=customer_id, user_id=_user_id(),
+            )
+            conn.commit()
+    except service.PedidoNotFoundError:
+        return http_error_response(404)
+    except service.PedidoNotEditableError:
+        return _not_editable()
+    except service.PedidoValidationError as exc:
+        return field_error_response(exc.fields)
+    return _json(_detail_out(detail))
+
+
+@bp.post(
+    "/pedidos/<int:pedido_id>/lines",
+    summary="Add a line to a returned pedido",
+    responses={
+        201: PedidoLineOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
+        409: ErrorResponse, 429: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _body(PedidoLineIn)},
+)
+@portal_required
+def add_returned_line(path: PedidoPath, customer_id: int) -> Response:
+    line = _line_in()
+    if line is None:
+        return error_response(400, "invalid_body", MSG_INVALID_LINE)
+    try:
+        with db.get_conn() as conn:
+            added = service.add_returned_line(conn, path.pedido_id, line, customer_id=customer_id, user_id=_user_id())
+            conn.commit()
+    except service.PedidoNotFoundError:
+        return http_error_response(404)
+    except service.PedidoNotEditableError:
+        return _not_editable()
+    except service.PedidoValidationError as exc:
+        return field_error_response(exc.fields)
+    except service.TooManyLinesError:
+        return _too_many_lines()
+    return _json(_line_out(added), 201)
+
+
+@bp.patch(
+    "/pedidos/<int:pedido_id>/lines/<int:line_id>",
+    summary="Replace a line of a returned pedido",
+    responses={
+        200: PedidoLineOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
+        409: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _body(PedidoLineIn)},
+)
+@portal_required
+def update_returned_line(path: PedidoLineOfPedidoPath, customer_id: int) -> Response:
+    line = _line_in()
+    if line is None:
+        return error_response(400, "invalid_body", MSG_INVALID_LINE)
+    try:
+        with db.get_conn() as conn:
+            updated = service.update_returned_line(
+                conn, path.pedido_id, path.line_id, line, customer_id=customer_id, user_id=_user_id(),
+            )
+            conn.commit()
+    except (service.PedidoNotFoundError, service.LineNotFoundError):
+        return http_error_response(404)
+    except service.PedidoNotEditableError:
+        return _not_editable()
+    except service.PedidoValidationError as exc:
+        return field_error_response(exc.fields)
+    return _json(_line_out(updated))
+
+
+@bp.delete(
+    "/pedidos/<int:pedido_id>/lines/<int:line_id>",
+    summary="Delete a line of a returned pedido",
+    responses={204: None, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse},
+)
+@portal_required
+def delete_returned_line(path: PedidoLineOfPedidoPath, customer_id: int) -> Response:
+    try:
+        with db.get_conn() as conn:
+            service.delete_returned_line(conn, path.pedido_id, path.line_id, customer_id=customer_id, user_id=_user_id())
+            conn.commit()
+    except (service.PedidoNotFoundError, service.LineNotFoundError):
+        return http_error_response(404)
+    except service.PedidoNotEditableError:
+        return _not_editable()
+    return Response(status=204)
+
+
+@bp.post(
+    "/pedidos/<int:pedido_id>/submit",
+    summary="Send a returned pedido to INGSE again, with the same number",
+    responses={200: PortalPedidoDetailOut, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse},
+)
+@portal_required
+def resubmit_returned_pedido(path: PedidoPath, customer_id: int) -> Response:
+    try:
+        with db.get_conn() as conn:
+            detail = service.resubmit_returned_pedido(conn, path.pedido_id, customer_id=customer_id, user_id=_user_id())
+            conn.commit()
+    except service.PedidoNotFoundError:
+        return http_error_response(404)
+    except service.PedidoNotEditableError:
+        return _not_editable()
+    except service.EmptyPedidoError:
+        return error_response(409, "empty_pedido", service.MSG_EMPTY_PEDIDO)
+    return _json(_detail_out(detail))

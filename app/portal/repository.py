@@ -125,14 +125,25 @@ def get_pedido(
         return cur.fetchone()
 
 
-def list_sent_pedidos(conn: psycopg.Connection[DictRow], *, customer_id: int) -> list[CustomerPedidoRecord]:
+def list_sent_pedidos(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, plate: str | None = None,
+) -> list[CustomerPedidoRecord]:
     """Every pedido the customer's users have sent (all but the open ones),
-    the last sent first."""
+    the last sent first. With `plate` (cleaned by the caller), only those
+    with a line holding it as its plate_number or plate_to (a range's
+    interior is not matched)."""
+    plate_filter, params = "", [customer_id, STATUS_OPEN]
+    if plate is not None:
+        plate_filter = (
+            " AND EXISTS (SELECT 1 FROM customer_pedido_lines l WHERE l.customer_pedido_id = p.id"
+            " AND (l.plate_number = %s OR l.plate_to = %s))"
+        )
+        params += [plate, plate]
     with conn.cursor(row_factory=class_row(CustomerPedidoRecord)) as cur:
         cur.execute(
             f"SELECT {_PEDIDO_COLUMNS} FROM customer_pedidos p "
-            "WHERE p.customer_id = %s AND p.status <> %s ORDER BY p.submitted_at DESC, p.id DESC",
-            (customer_id, STATUS_OPEN),
+            f"WHERE p.customer_id = %s AND p.status <> %s{plate_filter} ORDER BY p.submitted_at DESC, p.id DESC",
+            params,
         )
         return cur.fetchall()
 

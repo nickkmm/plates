@@ -44,6 +44,11 @@ EXPECTED_OPERATIONS = {
     "/api/portal/pedidos/open/lines/{line_id}": {"patch", "delete"},
     "/api/portal/pedidos/open/import": {"post"},
     "/api/portal/pedidos/open/submit": {"post"},
+    "/api/portal/pedidos": {"get"},
+    "/api/portal/pedidos/{pedido_id}": {"get", "patch"},
+    "/api/portal/pedidos/{pedido_id}/lines": {"post"},
+    "/api/portal/pedidos/{pedido_id}/lines/{line_id}": {"patch", "delete"},
+    "/api/portal/pedidos/{pedido_id}/submit": {"post"},
     "/api/blank-preparations": {"post"},
     "/api/production-orders": {"get"},
     "/api/production-orders/{order_id}": {"get"},
@@ -83,6 +88,9 @@ FIELD_ERROR_RESPONSES = {
     ("/api/portal/pedidos/open/lines/{line_id}", "patch", "400"),
     ("/api/portal/pedidos/open/import", "post", "400"),
     ("/api/portal/pedidos/open/submit", "post", "400"),
+    ("/api/portal/pedidos/{pedido_id}", "patch", "400"),
+    ("/api/portal/pedidos/{pedido_id}/lines", "post", "400"),
+    ("/api/portal/pedidos/{pedido_id}/lines/{line_id}", "patch", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).

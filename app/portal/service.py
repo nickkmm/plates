@@ -1,5 +1,5 @@
-"""Customer pedido rules: the state rules (pure) and the open pedido of the
-portal API (app/portal/api.py).
+"""Customer pedido rules: the state rules (pure), the open pedido and the
+sent and returned pedidos of the portal API (app/portal/api.py).
 
 A pedido moves open -> submitted -> attended, or submitted -> returned ->
 submitted when INGSE sends it back to fix. "attended" is never stored: it is
@@ -26,6 +26,7 @@ from psycopg.rows import DictRow
 
 from app.orders.pdf_extract import ParsedLine, PdfExtractError
 from app.orders.pedido_upload import read_uploaded_pedido
+from app.orders.service import OrderProgress, order_progress
 from app.portal import repository
 from app.portal.repository import (
     STATUS_OPEN,
@@ -38,6 +39,7 @@ from app.portal.repository import (
 from app.shared.normalize import (
     PAYMENT_METHODS,
     PLATE_TYPES,
+    clean_plate,
     normalize_choice,
     normalize_city,
     validate_plate,
@@ -77,6 +79,62 @@ def check_transition(from_state: str, to_state: str) -> None:
         raise InvalidTransitionError(MSG_INVALID_TRANSITION)
 
 
+# The state the customer sees of a sent pedido: its stored state plus, once
+# attended, the production status of its order (read through app/orders).
+CUSTOMER_PENDING_REVIEW = "pending_review"
+CUSTOMER_RETURNED = "returned"
+CUSTOMER_RECEIVED = "received"
+CUSTOMER_IN_PRODUCTION = "in_production"
+CUSTOMER_READY = "ready"
+CUSTOMER_DELIVERED = "delivered"
+CUSTOMER_STATES = (
+    CUSTOMER_PENDING_REVIEW, CUSTOMER_RETURNED, CUSTOMER_RECEIVED, CUSTOMER_IN_PRODUCTION, CUSTOMER_READY,
+    CUSTOMER_DELIVERED,
+)
+# production_orders.production_status -> the customer's state.
+_PRODUCTION_CUSTOMER_STATES = {
+    "pending": CUSTOMER_RECEIVED, "in_progress": CUSTOMER_IN_PRODUCTION, "ready": CUSTOMER_READY,
+    "delivered": CUSTOMER_DELIVERED,
+}
+CUSTOMER_STATE_LABELS = {
+    CUSTOMER_PENDING_REVIEW: "Por revisar",
+    CUSTOMER_RETURNED: "Devuelto para corregir",
+    CUSTOMER_RECEIVED: "Recibido · pedido {order_number}",
+    CUSTOMER_IN_PRODUCTION: "En producción",
+    CUSTOMER_READY: "Listo",
+    CUSTOMER_DELIVERED: "Entregado",
+}
+
+
+@dataclass
+class CustomerState:
+    """The state a customer sees. `order_number` is set once an order is
+    linked; `received_by_name` and `delivered_at` only when it was delivered
+    with a signed delivery."""
+
+    code: str
+    label: str
+    order_number: str | None = None
+    received_by_name: str | None = None
+    delivered_at: datetime | None = None
+
+
+def customer_state(status: str, production_order_id: int | None, progress: OrderProgress | None) -> CustomerState:
+    """The customer's state of a sent pedido from its stored columns and the
+    OrderProgress of its order (None when it has none)."""
+    state = pedido_state(status, production_order_id)
+    if state == STATUS_RETURNED:
+        return CustomerState(code=CUSTOMER_RETURNED, label=CUSTOMER_STATE_LABELS[CUSTOMER_RETURNED])
+    if state != STATE_ATTENDED or progress is None:
+        return CustomerState(code=CUSTOMER_PENDING_REVIEW, label=CUSTOMER_STATE_LABELS[CUSTOMER_PENDING_REVIEW])
+    code = _PRODUCTION_CUSTOMER_STATES[progress.production_status]
+    return CustomerState(
+        code=code, label=CUSTOMER_STATE_LABELS[code].format(order_number=progress.order_number),
+        order_number=progress.order_number, received_by_name=progress.received_by_name,
+        delivered_at=progress.delivered_at,
+    )
+
+
 # --- The open pedido -------------------------------------------------------
 
 LINE_TYPES = ("placa", "rango")
@@ -102,6 +160,8 @@ MSG_FILE_REQUIRED = "Elige el archivo Excel (.xlsx) del pedido para subir."
 MSG_FILE_TOO_LARGE = "El archivo pesa más de 5 MB. Sube solo el Excel del pedido."
 MSG_NOT_EXCEL = "Sube el Excel (.xlsx) del pedido."
 MSG_NO_LINES = "El Excel no tiene placas. Llena la tabla del pedido y vuelve a subirlo."
+MSG_INVALID_STATE_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
+MSG_PEDIDO_NOT_EDITABLE = "Este pedido ya no se puede cambiar: solo puedes corregir un pedido devuelto."
 
 
 class PedidoValidationError(ValueError):
@@ -122,6 +182,19 @@ class TooManyLinesError(Exception):
 
 class EmptyPedidoError(Exception):
     """The user has no open pedido, or it has no lines."""
+
+
+class InvalidFilterError(ValueError):
+    """A filter of the sent pedidos list is not valid; the message is the
+    Spanish one for the user."""
+
+
+class PedidoNotFoundError(LookupError):
+    """No sent pedido of the customer has that id (an open pedido included)."""
+
+
+class PedidoNotEditableError(Exception):
+    """The pedido is sent but not returned, so the customer can't change it."""
 
 
 class ImportFileError(ValueError):
@@ -372,3 +445,165 @@ def submit_open_pedido(
     assert sent is not None
     lines = repository.list_lines(conn, pedido.id, customer_id=customer_id, user_id=user_id)
     return SentPedido(pedido=sent, lines=_with_warnings(conn, lines, customer_id=customer_id, user_id=user_id))
+
+
+# --- Sent and returned pedidos ----------------------------------------------
+#
+# Any user of the customer sees every pedido its users sent, and may fix and
+# resend a returned one; an open pedido is never reached from here, the
+# caller's own included (it answers like an unknown id).
+
+
+@dataclass
+class PortalPedido:
+    """A sent pedido with the state its customer sees."""
+
+    pedido: CustomerPedidoRecord
+    state: CustomerState
+
+
+@dataclass
+class PortalPedidoDetail(PortalPedido):
+    lines: list[PedidoLine]
+
+
+def _with_states(conn: psycopg.Connection[DictRow], pedidos: list[CustomerPedidoRecord]) -> list[PortalPedido]:
+    progress = order_progress(conn, [p.production_order_id for p in pedidos if p.production_order_id is not None])
+    return [
+        PortalPedido(pedido=p, state=customer_state(
+            p.status, p.production_order_id,
+            progress.get(p.production_order_id) if p.production_order_id is not None else None,
+        ))
+        for p in pedidos
+    ]
+
+
+def list_sent_pedidos(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, status: str | None, plate: str | None,
+) -> list[PortalPedido]:
+    """The customer's sent pedidos, the last sent first. `status` (blank =
+    every one) keeps one CUSTOMER_STATES code, `plate` (blank = none) the
+    pedidos with a line holding it as its plate_number or plate_to. Raises
+    InvalidFilterError."""
+    code = (status or "").strip() or None
+    if code is not None and code not in CUSTOMER_STATES:
+        raise InvalidFilterError(MSG_INVALID_STATE_FILTER)
+    plate_number = clean_plate(plate or "") or None
+    pedidos = _with_states(conn, repository.list_sent_pedidos(conn, customer_id=customer_id, plate=plate_number))
+    return [item for item in pedidos if code is None or item.state.code == code]
+
+
+def _sent_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> CustomerPedidoRecord:
+    """The customer's sent pedido; raises PedidoNotFoundError for an unknown
+    id, another customer's pedido or an open one."""
+    pedido = repository.get_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    if pedido is None or pedido.status == STATUS_OPEN:
+        raise PedidoNotFoundError(pedido_id)
+    return pedido
+
+
+def _returned_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> CustomerPedidoRecord:
+    """The customer's returned pedido; raises PedidoNotFoundError as
+    _sent_pedido does, or PedidoNotEditableError when it is not returned."""
+    pedido = _sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    if pedido.status != STATUS_RETURNED:
+        raise PedidoNotEditableError(pedido_id)
+    return pedido
+
+
+def get_sent_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> PortalPedidoDetail:
+    """One sent pedido with its state and its lines in the order added.
+    Raises PedidoNotFoundError."""
+    pedido = _sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    return PortalPedidoDetail(
+        pedido=pedido, state=_with_states(conn, [pedido])[0].state,
+        lines=_with_warnings(conn, lines, customer_id=customer_id, user_id=user_id),
+    )
+
+
+def update_returned_payment_method(
+    conn: psycopg.Connection[DictRow], pedido_id: int, payment_method: str, *, customer_id: int, user_id: int,
+) -> PortalPedidoDetail:
+    """Change the payment method of a returned pedido (any spelling of a
+    PAYMENT_METHODS value). Raises PedidoNotFoundError,
+    PedidoNotEditableError or PedidoValidationError."""
+    _returned_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    method = normalize_choice(payment_method, PAYMENT_METHODS)
+    if method is None:
+        raise PedidoValidationError({"payment_method": MSG_PAYMENT_METHOD})
+    if not repository.update_payment_method(
+        conn, pedido_id, customer_id=customer_id, user_id=user_id, payment_method=method,
+    ):
+        raise PedidoNotEditableError(pedido_id)
+    return get_sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+
+
+def add_returned_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line: ParsedLine, *, customer_id: int, user_id: int,
+) -> PedidoLine:
+    """Add one line to a returned pedido, within the line limit of the user
+    who created it. Raises PedidoNotFoundError, PedidoNotEditableError,
+    PedidoValidationError or TooManyLinesError."""
+    pedido = _returned_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    cleaned = clean_line(line)
+    _check_line_limit(conn, 1, customer_id=customer_id, user_id=pedido.created_by)
+    if not repository.add_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id, lines=[cleaned]):
+        raise PedidoNotEditableError(pedido_id)
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    return _with_warnings(conn, [lines[-1]], customer_id=customer_id, user_id=user_id)[0]
+
+
+def _check_returned_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, *, customer_id: int, user_id: int,
+) -> None:
+    """Raise as _returned_pedido does, or LineNotFoundError unless the line
+    is on that pedido."""
+    _returned_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    if not any(stored.id == line_id for stored in lines):
+        raise LineNotFoundError(line_id)
+
+
+def update_returned_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, line: ParsedLine, *, customer_id: int,
+    user_id: int,
+) -> PedidoLine:
+    """Replace one line of a returned pedido. Raises PedidoNotFoundError,
+    PedidoNotEditableError, LineNotFoundError or PedidoValidationError."""
+    _check_returned_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    cleaned = clean_line(line)
+    if not repository.update_line(conn, line_id, customer_id=customer_id, user_id=user_id, line=cleaned):
+        raise PedidoNotEditableError(pedido_id)
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    stored = next(stored for stored in lines if stored.id == line_id)
+    return _with_warnings(conn, [stored], customer_id=customer_id, user_id=user_id)[0]
+
+
+def delete_returned_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, *, customer_id: int, user_id: int,
+) -> None:
+    """Delete one line of a returned pedido; the pedido stays, even empty.
+    Raises PedidoNotFoundError, PedidoNotEditableError or LineNotFoundError."""
+    _check_returned_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    if not repository.delete_line(conn, line_id, customer_id=customer_id, user_id=user_id):
+        raise PedidoNotEditableError(pedido_id)
+
+
+def resubmit_returned_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, customer_id: int, user_id: int,
+) -> PortalPedidoDetail:
+    """Send a returned pedido to INGSE again, with the same number. Raises
+    PedidoNotFoundError, PedidoNotEditableError or EmptyPedidoError."""
+    _returned_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    if not repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id):
+        raise EmptyPedidoError
+    if not repository.submit_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id):
+        raise PedidoNotEditableError(pedido_id)
+    return get_sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
