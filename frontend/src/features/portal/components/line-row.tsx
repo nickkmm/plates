@@ -1,0 +1,71 @@
+"use client";
+
+import { PencilIcon, Trash2Icon } from "lucide-react";
+import { formatPlate } from "@/lib/format";
+import { toastError, toastSuccess } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { useAddLine, useDeleteLine } from "@/features/portal/api/use-line-mutations";
+import { EditLineForm } from "@/features/portal/components/edit-line-form";
+import { LineSummary } from "@/features/portal/components/line-summary";
+import { usePortalPedidoDispatch, usePortalPedidoState } from "@/features/portal/context/portal-pedido-context";
+import { bodyOf, draftOf, type PedidoLine } from "@/features/portal/schemas";
+
+export function LineRow({ line, onFailure }: { line: PedidoLine; onFailure: (message: string | null) => void }) {
+  const { editing } = usePortalPedidoState();
+  const dispatch = usePortalPedidoDispatch();
+  const remove = useDeleteLine();
+  const restore = useAddLine();
+  const plate = formatPlate(line.plate_number ?? "");
+
+  if (editing?.lineId === line.id) {
+    return (
+      <li className="border-b border-border px-4 py-4 last:border-b-0">
+        <EditLineForm line={line} editing={editing} onFailure={onFailure} />
+      </li>
+    );
+  }
+
+  function handleDelete() {
+    remove.mutate(line.id, {
+      onSuccess: () =>
+        toastSuccess(`Eliminamos la placa ${plate}`, {
+          undo: {
+            onUndo: () =>
+              restore.mutate(bodyOf(draftOf(line)), {
+                onError: (error) => toastError(error.message),
+              }),
+          },
+        }),
+      onError: (error) => toastError(error.message),
+    });
+  }
+
+  return (
+    <li className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0">
+      <LineSummary line={line} />
+      <div className="flex shrink-0 gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Editar la placa ${plate}`}
+          title="Editar"
+          onClick={() => dispatch({ type: "edit/start", lineId: line.id, draft: draftOf(line) })}
+        >
+          <PencilIcon aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Eliminar la placa ${plate}`}
+          title="Eliminar"
+          loading={remove.isPending}
+          onClick={handleDelete}
+        >
+          {!remove.isPending && <Trash2Icon aria-hidden="true" />}
+        </Button>
+      </div>
+    </li>
+  );
+}

@@ -3,7 +3,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { UserMenu } from "./user-menu";
 
 const meta = {
-  title: "Features/Shell/UserMenu",
+  title: "Components/UserMenu",
   component: UserMenu,
   decorators: [
     (Story) => (

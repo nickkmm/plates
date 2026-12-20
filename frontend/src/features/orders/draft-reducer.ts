@@ -11,7 +11,7 @@ import {
   type OrderDraft,
 } from "@/features/orders/draft-schema";
 import { suggestCity, withLineType, withPlateType } from "@/features/orders/line-rules";
-import type { PlateType } from "@/features/orders/schemas";
+import type { PlateType } from "@/lib/plate-values";
 import { type DraftErrors, lineKey } from "@/features/orders/validate-draft";
 
 export type PlainLineField = "plate_number" | "plate_to" | "quantity" | "reason" | "vehicle_brand";

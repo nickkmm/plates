@@ -7,7 +7,8 @@ import { PlateField } from "@/features/orders/components/plate-field";
 import { TextField } from "@/features/orders/components/text-field";
 import { type DraftLine, LINE_TYPES, type LineType } from "@/features/orders/draft-schema";
 import { LINE_TYPE_LABELS, requiresCity, takesPlate, takesRangeEnd } from "@/features/orders/line-rules";
-import { PLATE_TYPES, type PlateType, REASONS } from "@/features/orders/schemas";
+import { REASONS } from "@/features/orders/schemas";
+import { PLATE_TYPES, type PlateType } from "@/lib/plate-values";
 import { cn } from "@/lib/utils";
 
 export type LineField =

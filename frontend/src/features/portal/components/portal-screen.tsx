@@ -1,21 +1,24 @@
 "use client";
 
-import { AccountFrame } from "@/features/auth";
-import { PortalHome } from "@/features/portal/components/portal-home";
+import { PedidoEditor } from "@/features/portal/components/pedido-editor";
+import { ReturnedBanners } from "@/features/portal/components/returned-banners";
+import { PortalPedidoProvider } from "@/features/portal/context/portal-pedido-context";
 import { useSession } from "@/lib/auth";
 
-// /portal: the portal user's home, outside the staff shell. It asks nothing
-// but /me (and the logout); staff go to / and a pending change goes first.
 export function PortalScreen() {
-  return (
-    <AccountFrame home="/portal">
-      <PortalCustomer />
-    </AccountFrame>
-  );
-}
-
-function PortalCustomer() {
   const session = useSession();
-  if (session.status !== "authenticated" || !session.customer) return null;
-  return <PortalHome customerName={session.customer.name} />;
+  const customerName = session.status === "authenticated" ? session.customer?.name : undefined;
+
+  return (
+    <PortalPedidoProvider>
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6">
+        <header className="flex flex-col gap-1">
+          <h1 className="text-2xl leading-tight font-semibold">Mi pedido</h1>
+          {customerName && <p className="text-sm text-muted-foreground">{customerName}</p>}
+        </header>
+        <ReturnedBanners />
+        <PedidoEditor />
+      </div>
+    </PortalPedidoProvider>
+  );
 }

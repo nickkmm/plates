@@ -8,7 +8,8 @@ import {
   type OrderDraft,
 } from "@/features/orders/draft-schema";
 import { checksPlateFormat, requiresCity, suggestCity } from "@/features/orders/line-rules";
-import { type ApiOrderDraft, PAYMENT_METHODS, PLATE_TYPES, REASONS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { type ApiOrderDraft, REASONS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { PAYMENT_METHODS, PLATE_TYPES } from "@/lib/plate-values";
 import { lineKey } from "@/features/orders/validate-draft";
 import { normalizePlate } from "@/lib/format";
 

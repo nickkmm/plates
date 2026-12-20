@@ -13,10 +13,11 @@ it, add, edit and delete lines, import an Excel and send it; see
 [`WEB.md`](WEB.md), "Portal endpoints"). Staff create portal users
 directly and turn them on or off in the customer panel (*Acceso al portal*),
 a user with a pending change is kept on the forced `/account/password`
-page, and a portal user lands on a placeholder `/portal` (see
-[`FRONTEND.md`](FRONTEND.md)). The rest (the portal's pedido screens, sent
-pedidos and tracking, returned pedidos, the staff review, invitations and
-password reset by email, *Crear pedido*) is not implemented.
+page, and a portal user lands on `/portal`, where they build their open
+pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). The rest
+(the sent pedidos screens and tracking, fixing returned pedidos, the staff
+review screens, invitations and password reset by email, *Crear pedido*) is
+not implemented.
 
 ## Problem
 
@@ -68,8 +69,8 @@ for the walk-in, one-to-one customer.
   screen: the *Acceso al portal* section of the customer panel in
   `/customers`, which shows the temporary password once after *Crear
   usuario*. On first login the user lands on `/account/password` and can
-  open nothing else until the password is changed; then on `/portal`, a
-  placeholder with the customer's name (see [`FRONTEND.md`](FRONTEND.md),
+  open nothing else until the password is changed; then on `/portal`, the
+  open pedido screen (see [`FRONTEND.md`](FRONTEND.md),
   "Password change" and "Portal"). Email invitations and password reset by
   email are still to come (`users` has no email column yet).
 

@@ -4,8 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { NAV_GROUPS } from "@/features/shell/nav";
 import { MobileNav } from "./mobile-nav";
 import { SearchButton } from "./search-button";
-import { TopBar } from "./top-bar";
-import { UserMenu } from "./user-menu";
+import { TopBar } from "@/components/top-bar";
+import { UserMenu } from "@/components/user-menu";
 
 // The theme toggle needs next-themes, as in its own story.
 const meta = {

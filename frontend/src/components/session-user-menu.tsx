@@ -1,7 +1,7 @@
 "use client";
 
 import { toastError } from "@/components/toast";
-import { UserMenu } from "@/features/shell/components/user-menu";
+import { UserMenu } from "@/components/user-menu";
 import { useLogout } from "@/lib/auth";
 import { clearStoredOrderDraft } from "@/lib/order-draft-storage";
 
@@ -10,7 +10,7 @@ const LOGOUT_FAILED = "No pudimos cerrar la sesión. Inténtalo de nuevo.";
 // "Cerrar sesión": a full navigation to /login once the API has cleared the
 // cookies, without the point of sale's draft, which holds personal data. On a
 // failure the user stays on the page, still signed in, and keeps the draft.
-export function ShellUserMenu({ username }: { username: string }) {
+export function SessionUserMenu({ username }: { username: string }) {
   const logout = useLogout();
 
   function handleLogout() {

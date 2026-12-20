@@ -1,6 +1,5 @@
 export const useEffectLegacyFiles = [
   "src/app/(account)/account/password/error.tsx",
-  "src/app/(account)/portal/error.tsx",
   "src/app/(app)/cash-summary/error.tsx",
   "src/app/(app)/customers/error.tsx",
   "src/app/(app)/declarations/error.tsx",

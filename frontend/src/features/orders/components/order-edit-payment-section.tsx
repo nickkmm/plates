@@ -1,7 +1,8 @@
 import { EditChoiceField } from "@/features/orders/components/edit-choice-field";
 import { EditTextField } from "@/features/orders/components/edit-text-field";
 import { PanelSection } from "@/features/orders/components/panel-section";
-import { PAYMENT_METHODS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { RECEIPT_TYPES } from "@/features/orders/schemas";
+import { PAYMENT_METHODS } from "@/lib/plate-values";
 
 // The receipt and the payment of the order in the edit form.
 export function OrderEditPaymentSection() {

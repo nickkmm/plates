@@ -8,8 +8,6 @@ export { OrdersScreen } from "@/features/orders/components/orders-screen";
 export {
   DECLARATION_STATUS_LABELS,
   ORDER_LIST_LIMIT,
-  PAYMENT_METHODS,
-  PLATE_TYPES,
   REASONS,
   RECEIPT_TYPES,
   customerDocumentText,
@@ -29,6 +27,4 @@ export type {
   OrderFilters,
   OrderPlate,
   OrderSummary,
-  PaymentMethod,
-  PlateType,
 } from "@/features/orders/schemas";

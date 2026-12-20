@@ -4,7 +4,7 @@ import { PlateInput } from "@/components/plate-input";
 import { useOrderEdit } from "@/features/orders/context/order-edit-context";
 import { plateExample, validatePlate } from "@/features/orders/line-rules";
 import type { OrderEditValues } from "@/features/orders/order-edit-schema";
-import { PLATE_TYPES, type PlateType } from "@/features/orders/schemas";
+import { PLATE_TYPES, type PlateType } from "@/lib/plate-values";
 
 type EditPlateFieldProps = {
   name: `lines.${number}.plate_number` | `lines.${number}.plate_to`;

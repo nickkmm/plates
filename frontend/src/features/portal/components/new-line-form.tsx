@@ -1,0 +1,60 @@
+"use client";
+
+import type { FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { useAddLine } from "@/features/portal/api/use-line-mutations";
+import { LineFields } from "@/features/portal/components/line-fields";
+import {
+  shownErrors,
+  usePortalPedidoDispatch,
+  usePortalPedidoState,
+} from "@/features/portal/context/portal-pedido-context";
+import { bodyOf, clientErrors, lineFieldErrors } from "@/features/portal/schemas";
+
+export const NEW_LINE_ID = "new-line";
+
+export function NewLineForm({ onFailure }: { onFailure: (message: string | null) => void }) {
+  const { newLine } = usePortalPedidoState();
+  const dispatch = usePortalPedidoDispatch();
+  const add = useAddLine();
+  const errors = shownErrors(newLine, clientErrors(newLine.draft));
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    dispatch({ type: "new/submit" });
+    if (Object.keys(clientErrors(newLine.draft)).length > 0) return;
+    dispatch({ type: "save/status", status: "saving" });
+    onFailure(null);
+    add.mutate(bodyOf(newLine.draft), {
+      onSuccess: () => {
+        dispatch({ type: "new/added" });
+        dispatch({ type: "save/status", status: "saved" });
+        document.getElementById(`${NEW_LINE_ID}-plate_number`)?.focus();
+      },
+      onError: (error) => {
+        dispatch({ type: "save/status", status: "idle" });
+        const fields = lineFieldErrors(error.fields);
+        if (Object.keys(fields).length > 0) dispatch({ type: "new/serverErrors", errors: fields });
+        else onFailure(error.message);
+      },
+    });
+  }
+
+  return (
+    <form noValidate onSubmit={handleSubmit} aria-labelledby="new-line-title" className="flex flex-col gap-4">
+      <h2 id="new-line-title" className="text-base font-semibold">
+        Agregar placa
+      </h2>
+      <LineFields
+        idPrefix={NEW_LINE_ID}
+        draft={newLine.draft}
+        errors={errors}
+        onChange={(field, value) => dispatch({ type: "new/change", field, value })}
+        onBlur={(field) => dispatch({ type: "new/blur", field })}
+      />
+      <Button type="submit" loading={add.isPending} className="self-start">
+        Agregar placa
+      </Button>
+    </form>
+  );
+}

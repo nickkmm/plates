@@ -37,7 +37,8 @@ frontend/src/
   app/                          routes only: thin pages that compose features
     (auth)/login/page.tsx
     (account)/account/password/page.tsx   forced password change, no shell
-    (account)/portal/page.tsx   portal user's home, no shell
+    (portal)/layout.tsx         portal shell: top bar, Mi pedido, no sidebar
+    (portal)/portal/page.tsx    portal user's home: the open pedido
     (app)/layout.tsx            app shell: sidebar, top bar, command palette
     (app)/orders/new/page.tsx   point of sale
     (app)/orders/page.tsx
@@ -354,8 +355,9 @@ around every signed-in Next page.
   holds `LANDING_ORDER`, the one source of the landing order: the first
   screen after *Inicio* (`landingItem`), linked from it when it has no block
   for the user.
-- **Top bar** (`ink-800` with light text in both themes, the
-  `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
+- **Top bar** (`components/top-bar.tsx`, shared with the portal shell;
+  `ink-800` with light text in both themes, the
+  `top-bar-*` tokens): the logo (its `homeHref`, `/` here), "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
   calls `POST /api/auth/logout` (`useLogout`, `lib/auth`), removes the
   point-of-sale draft and then loads `/login`.
@@ -375,8 +377,9 @@ around every signed-in Next page.
   dialog live in the shell, so `/login` has none.
 - **Routes:** `/` and any unknown URL
   that reaches Next (`(app)/[...slug]`) render inside the shell, the latter
-  as "Página no encontrada". `/account/password` and `/portal` are the
-  `(account)` group, outside the shell (below). The not-found, no-permission, error and loading
+  as "Página no encontrada". `/account/password` is the `(account)`
+  group and `/portal` the `(portal)` group, both outside the staff shell
+  (below). The not-found, no-permission, error and loading
   states are full-content states of the shell's main area: a heading, one
   line and at most one action.
 
@@ -1038,16 +1041,60 @@ pattern: form (auth variant).
 
 ### Portal (`/portal`)
 
-The portal user's home, `src/app/(account)/portal/` and
-`src/features/portal/`, a placeholder until the pedido screens exist. Page
-pattern: dashboard (placeholder).
+The portal user's home, where they build their open pedido and send it to
+INGSE: `src/app/(portal)/` and `src/features/portal/`. Page pattern: form,
+a centered column of about 640 px (full width on phones), phone first.
 
-- `AccountFrame` with the customer's name (`session.customer.name`) as the
-  heading and one line, "Pronto podrás armar y enviar tus pedidos desde
-  aquí.", plus *Cerrar sesión*. No staff navigation, and no request but `/me`
-  and the logout.
-- Staff are sent to `/`, and a user with a pending change to
-  `/account/password`.
+- **Shell:** `PortalShell` (`(portal)/layout.tsx`): the INGSE `TopBar`
+  (`components/top-bar.tsx`, its logo linking to `/portal`), the theme
+  toggle, the user menu (`components/session-user-menu.tsx`) with the
+  customer's name and *Cerrar sesión*, and a nav row with *Mi pedido*
+  (`aria-current`). No staff sidebar, palette or search. It calls
+  `useHomeGuard("/portal")` and shows a skeleton until the user belongs
+  here: staff are sent to `/`, a user with a pending change to
+  `/account/password`. A session error shows "No pudimos cargar tu sesión."
+  with *Reintentar*. The route keeps `loading.tsx` (the editor skeleton)
+  and `error.tsx`.
+- **Screen:** `PortalScreen`: the heading *Mi pedido* with the customer's
+  name under it, one banner per returned pedido ("El pedido P-0231 fue
+  devuelto para corregir.", `GET /api/portal/pedidos?status=returned`, no
+  link until the sent pedidos screen exists) and `PedidoEditor`.
+- **Lines:** each stored line shows its `<Plate>` (both ends of a range),
+  type, quantity and city, its `warnings` under it ("Ya la enviaste en el
+  P-0231", never blocking), and icon buttons *Editar* and *Eliminar*.
+  *Eliminar* deletes at once and the toast's *Deshacer* adds the line
+  again. *Editar* turns the row into the line's fields, saved with
+  `PATCH` on blur or Enter, with no save button; Escape or *Cerrar
+  edición* closes it. An empty pedido shows "Aún no tienes placas en tu
+  pedido." with *Agregar placa*, which focuses the new-line form.
+- **New line:** *Placa* or *Rango* (radio), *Tipo de placa* (select of
+  `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
+  (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad* (free text,
+  help "Para las placas que no dependen de una ciudad usa COLOMBIA.").
+  *Agregar placa* posts every key of the line and clears the form, keeping
+  the type and the city. Required fields are checked on blur and on submit;
+  an `invalid_fields` puts each message under its field; any other error
+  (`too_many_lines`, network) is one banner above the lines. A quiet
+  status (`aria-live="polite"`) says "Guardando…" during a write and
+  "Guardado" after it.
+- **Importar Excel:** a `FileDropzone` (`.xlsx`, 5 MB) posting multipart
+  `file` to `/open/import`; on success the lines refresh and the toast says
+  "Agregamos N placas". `invalid_file`, `file_too_large`, `too_many_lines`
+  and the first rows of an `invalid_fields` ("Fila 3: ...") show in the
+  zone.
+- **Enviar a INGSE:** a bar under the editor with the plate count (the sum
+  of quantities, "1 placa", "11 placas"), sticky at the bottom on phones,
+  and the primary button, off while the pedido is empty. Its dialog asks
+  *Forma de pago* (radio of `PAYMENT_METHODS`, as stored), then confirms
+  "Vas a enviar 11 placas. Después de enviarlo ya no puedes cambiarlo.";
+  *Enviar pedido* posts the submit, closes the dialog and toasts "Enviamos
+  tu pedido P-0001". An error (`409 empty_pedido`, network) stays in the
+  dialog as a banner.
+- **State:** server data lives in TanStack Query (`features/portal/api/`,
+  `portalKeys`); `PortalPedidoProvider` holds only the line being typed or
+  edited and the save status.
+- **Tests:** `test/portal-pedido.test.tsx` and `e2e/portal-pedido.spec.ts`
+  (API stubbed in memory, axe at 375 px in light and dark).
 
 ### Users, roles, prices, inventory, customers
 

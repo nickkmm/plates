@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PortalScreen } from "@/features/portal";
 
 export const metadata: Metadata = {
-  title: "Portal",
+  title: "Mi pedido",
 };
 
 export default function PortalPage() {

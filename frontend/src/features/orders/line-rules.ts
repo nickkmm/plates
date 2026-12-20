@@ -1,5 +1,5 @@
 import { type DraftLine, IMPLICIT_CITY, type LineType } from "@/features/orders/draft-schema";
-import type { PlateType } from "@/features/orders/schemas";
+import type { PlateType } from "@/lib/plate-values";
 import { normalizePlate } from "@/lib/format";
 
 // The plate line rules of app/orders/service.py (_build_rows) and
