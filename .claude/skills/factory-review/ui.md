@@ -4,7 +4,8 @@ Visual consistency, judged from the code until the factory has a browser (say
 so in Notes).
 
 - Run `ux-audit` on the visual skills: `anti-slop`, `colour-palette`,
-  `typography`, `spacing`, `viewports`. A hard-rule fail is a finding.
+  `typography`, `spacing`, `viewports`, `icon-buttons`. A hard-rule fail is
+  a finding.
 - Check against the `frontend-design` "generic tells", `.ux-profile.md` and
   `docs/FRONTEND.md`, which wins over the skills.
 - Compare with the 21st.dev references in spec.md and build.md

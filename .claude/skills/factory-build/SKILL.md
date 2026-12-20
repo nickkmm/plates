@@ -49,9 +49,12 @@ give the round, the port, and why this round runs.
 **UI work** (`docs/FRONTEND.md`, "Design workflow", which wins over any skill):
 start from the spec's 21st.dev references (`mcp__21st__find`, text queries
 only); load `frontend-design` and write its short design plan in build.md
-before coding; load the VectorLab skills the change touches (`forms`,
-`labels`, `errors`, `verbs`, `keyboard`, `viewports`, `loaders`,
-`empty-states`, `surfaces`, `motion`); before finishing run `ux-audit`,
+before coding; load every VectorLab skill whose area the change touches:
+visual (`anti-slop`, `colour-palette`, `typography`, `spacing`,
+`viewports`), structure (`surfaces`, `icon-buttons`), input (`forms`,
+`labels`, `defaults`, `keyboard`), voice (`verbs`, `errors`), states
+(`loaders`, `empty-states`), motion (`motion`, `transitions`,
+`reduced-motion`); before finishing run `ux-audit`, which checks all of them,
 fix every applicable hard-rule fail and paste its report in build.md. Its
 screenshot checks wait until the factory has a browser: say which ones you
 skipped.
