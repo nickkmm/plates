@@ -34,6 +34,8 @@ give the round, the port, and why this round runs.
   configures. Never reformat a whole file or run `--fix` across the repo.
 - Never modify or delete a file in `protected_paths` (`factory/config.json`).
   If the spec can't be met without it, write BLOCKED and name the file.
+- Update the existing docs your change makes wrong, in the same branch. Never
+  add a `.md` file the spec doesn't name: the gate fails it.
 - A migration is a new file plus its `init.sql` row and `docs/DATABASE.md`
   (CLAUDE.md). If a permission check denies a write to `app/migrations/`,
   write BLOCKED naming the migration; never get it written another way.

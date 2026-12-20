@@ -29,6 +29,11 @@ front end in `docs/FRONTEND.md`, local setup in `docs/LOCAL_DEVELOPMENT.md`.
 - **`nickkmm` owns everything.** Every issue, PR and factory task is
   `nickkmm`'s. `Meyi96` is a GitHub collaborator who does nothing here: never
   assign, wait on or list them.
+- **Docs follow the code, and no new Markdown unless asked.** Every change
+  updates, in the same PR, the existing docs it makes wrong (`docs/*.md`,
+  `README.md`, `frontend/README.md`, this file). Never create a new `.md`
+  file unless the person asked for that file; in the factory, the spec must
+  name it, or the gate fails the branch.
 - **Rules are code, not prose.** When an agent or a person gets something
   wrong, make it a lint rule, a type, a test or a structural change before
   adding text here or to a skill. Write prose only for what can't be checked.

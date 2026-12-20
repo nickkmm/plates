@@ -21,6 +21,8 @@ and change nothing else. Read code in the worktree.
 - Require the doc and contract updates the change needs, as CLAUDE.md lists
   them: `docs/DATABASE.md` and `init.sql` with a migration, `openapi.json`
   and `npm run gen:api` with an `/api` change, CLAUDE.md for a new module.
+- A new Markdown file only when the issue asks for one: name its path in
+  Requirements, since the gate fails any new `.md` the spec doesn't name.
 - Never require a change to a file in `protected_paths` (`factory/config.json`):
   the gate fails the branch.
 - Don't make "the checks pass" a criterion: the gate runs `factory/checks.sh`
