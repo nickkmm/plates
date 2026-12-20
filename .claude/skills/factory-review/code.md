@@ -6,10 +6,8 @@ Findings:
 - Speculative options, fallbacks, hidden defaults or swallowed errors the spec
   didn't ask for.
 - Duplicating a helper, component or query that already exists.
-- A convention CLAUDE.md states, broken: English code and schema names with
-  Spanish UI copy, domain boundaries, the migration rules, `openapi.json` and
-  `schema.d.ts` regenerated with an `/api` change, the docs CLAUDE.md says to
-  update.
+- A rule of CLAUDE.md broken, above all the ones no tool checks yet
+  ("Not checked yet"), and docs the change should have updated.
 - New behaviour without tests; an existing test weakened, skipped or
   special-cased to pass.
 - Stray files committed (`docs/factory-history/` is the factory's record, not

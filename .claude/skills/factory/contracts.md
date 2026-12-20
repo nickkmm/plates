@@ -39,8 +39,16 @@ one: strip it. A plain `Co-Authored-By:` trailer without a URL is fine.
 
 ## Looking at the running app
 
-Run the app from the worktree as CLAUDE.md, "Checking a page", says, on the
-port the step was given, against the local Postgres only. Sign in as the
+Never use the `plates-web` container or port 8000: they are shared. Run the app
+from the worktree on the port the step was given, against the local Postgres
+only (values from the main checkout's `.env`):
+
+```sh
+DB_HOST=127.0.0.1 DB_PORT=5433 POSTGRES_DB=plates POSTGRES_USER=... POSTGRES_PASSWORD=... \
+SECRET_KEY=dev TURNSTILE_BYPASS=1 UPLOADS_DIR="$TMP/plates-uploads-<job-id>" \
+.venv/Scripts/python -m flask --app app.main:app run --port <port>
+```
+ Sign in as the
 factory's test user: `factory/bin/test-user` (from the main checkout) makes
 sure it exists in the local database and prints its username and password.
 Never sign in as a real user. No browser is set up for the factory yet:
@@ -49,6 +57,13 @@ cookies, send `X-Requested-With: XMLHttpRequest` on every state-changing
 call) and judge the screens from the code. When you finish, stop the server
 you started by the PID on your port (`netstat -ano | grep :<port>`), never by
 process name.
+
+## Tests
+
+A job tests against its own database, `plates_test_<n>` (`004` → `plates_test_4`,
+and `_gwN` per pytest worker), so other jobs' migrations never leak in.
+`factory/bin/gate <id> --quick <tests>` sets it up; `factory/bin/job` drops it
+when the job ends.
 
 ## When the step is done
 
