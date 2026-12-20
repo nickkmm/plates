@@ -129,7 +129,7 @@ class TestTransitionToFinalStage:
             "worktree": str(tmp_path / "missing-worktree"),
             "stage": "intake", "round": 0, "round_limit": 3,
             "intake": None, "agents": None, "gate": None, "reviews": {},
-            "cost_usd": 0.0, "started": "2026-01-01T00:00:00Z", "ended": None,
+            "started": "2026-01-01T00:00:00Z", "ended": None,
         }
         result = job.advance(j, "rejected")
         assert result["stage"] == "rejected"
