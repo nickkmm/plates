@@ -10,9 +10,13 @@ token claim with `@portal_required`, the forced password change and the login
 limits (migration `0023`, see [`WEB.md`](WEB.md), "Roles and permissions").
 The customer API of the open pedido exists too (`app/portal/api.py`: read
 it, add, edit and delete lines, import an Excel and send it; see
-[`WEB.md`](WEB.md), "Portal endpoints"). The rest (sent pedidos and
-tracking, returned pedidos, the staff side, creating accounts, invitations,
-screens, *Crear pedido*) is not implemented.
+[`WEB.md`](WEB.md), "Portal endpoints"). Staff create portal users
+directly and turn them on or off in the customer panel (*Acceso al portal*),
+a user with a pending change is kept on the forced `/account/password`
+page, and a portal user lands on a placeholder `/portal` (see
+[`FRONTEND.md`](FRONTEND.md)). The rest (the portal's pedido screens, sent
+pedidos and tracking, returned pedidos, the staff review, invitations and
+password reset by email, *Crear pedido*) is not implemented.
 
 ## Problem
 
@@ -60,9 +64,14 @@ for the walk-in, one-to-one customer.
 - Implemented: the direct way, the list of a customer's portal users (with
   their last login) and turning one on or off
   (`/api/customers/{id}/users`, `app/customers/portal_users_api.py`, see
-  [`WEB.md`](WEB.md), "Customer portal users endpoints"). Email
-  invitations and password reset by email are still to come (`users` has
-  no email column yet).
+  [`WEB.md`](WEB.md), "Customer portal users endpoints"), with its staff
+  screen: the *Acceso al portal* section of the customer panel in
+  `/customers`, which shows the temporary password once after *Crear
+  usuario*. On first login the user lands on `/account/password` and can
+  open nothing else until the password is changed; then on `/portal`, a
+  placeholder with the customer's name (see [`FRONTEND.md`](FRONTEND.md),
+  "Password change" and "Portal"). Email invitations and password reset by
+  email are still to come (`users` has no email column yet).
 
 ### Open pedido (the batch)
 
@@ -117,6 +126,13 @@ for the walk-in, one-to-one customer.
   (`production_orders` and `production_order_events`), so the customer sees
   exactly what the production board shows.
 - Search by plate across the customer's own pedidos.
+- Implemented in the API (`GET /api/portal/pedidos`, see [`WEB.md`](WEB.md),
+  "Portal endpoints"): each sent pedido carries a `state` with a stable code
+  and its label: `pending_review` *Por revisar*, `returned` *Devuelto para
+  corregir*, `received` *Recibido · pedido <n.º>*, `in_production` *En
+  producción*, `ready` *Listo* and `delivered` *Entregado*. The production
+  data is read through `app/orders/service.py::order_progress`; of a
+  delivery only `received_by_name` and `delivered_at` reach the customer.
 
 ## INGSE side
 
@@ -170,12 +186,16 @@ attended by another order or returned, as for declarations. `attended_at` and
   `POST /api/portal/pedidos/open/lines`,
   `PATCH|DELETE /api/portal/pedidos/open/lines/{id}`,
   `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`.
-- Customer, sent pedidos: `GET /api/portal/pedidos`, `GET /api/portal/pedidos/{id}`
+- Customer, sent pedidos (implemented): `GET /api/portal/pedidos` (`?status=`,
+  `?plate=`), `GET /api/portal/pedidos/{id}`.
 - Staff: `GET /api/customer-pedidos?status=`, `GET /api/customer-pedidos/{id}`,
   `PATCH /api/customer-pedidos/{id}` (`{"status": "returned", "return_note": "..."}`);
   the order is created by `POST /api/orders` with `customer_pedido_id`.
-- Customer, returned pedidos: `PATCH /api/portal/pedidos/{id}` and its lines,
-  `POST /api/portal/pedidos/{id}/submit`.
+- Customer, returned pedidos (implemented): `PATCH /api/portal/pedidos/{id}`
+  (payment method), `POST /api/portal/pedidos/{id}/lines`,
+  `PATCH|DELETE /api/portal/pedidos/{id}/lines/{line_id}` and
+  `POST /api/portal/pedidos/{id}/submit` (same number); 409
+  `pedido_not_editable` unless the pedido is returned.
 - Accounts (implemented): `GET /api/customers/{id}/users` (the list),
   `POST /api/customers/{id}/users` (direct creation) and
   `PATCH /api/customers/{id}/users/{user_id}` (`{"active": bool}`).
@@ -190,6 +210,10 @@ attended by another order or returned, as for declarations. `attended_at` and
 - Portal tokens (with the `cid` claim) are rejected by every staff endpoint
   with 403 `portal_user`; portal endpoints use `@portal_required`.
 - No cross-customer information leaks through duplicate checks (see above).
+- The sent pedidos endpoints answer the same 404 for another customer's
+  pedido, an unknown id and any open pedido. A delivered pedido shows only
+  who received the plates and when: never the receiver's document, the
+  signature or the staff user who delivered.
 - Login limits (implemented): 15 failures in 15 minutes lock a username in
   the app (`app/auth/login_limit.py`, 429 `too_many_attempts`), and
   plates-proxy allows 10 login requests a minute per IP (burst 10).

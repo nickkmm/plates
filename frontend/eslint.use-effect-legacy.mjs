@@ -1,4 +1,6 @@
 export const useEffectLegacyFiles = [
+  "src/app/(account)/account/password/error.tsx",
+  "src/app/(account)/portal/error.tsx",
   "src/app/(app)/cash-summary/error.tsx",
   "src/app/(app)/customers/error.tsx",
   "src/app/(app)/declarations/error.tsx",
@@ -16,9 +18,12 @@ export const useEffectLegacyFiles = [
   "src/components/combobox/use-debounced-search.ts",
   "src/components/signature-pad.tsx",
   "src/components/ui/calendar.tsx",
+  "src/features/account/components/password-change-form.tsx",
   "src/features/auth/components/login-form.tsx",
   "src/features/auth/components/login-screen.tsx",
   "src/features/customers/components/customer-form.tsx",
+  "src/features/customers/components/portal-credentials.tsx",
+  "src/features/customers/components/portal-user-form.tsx",
   "src/features/customers/hooks/use-debounced-search.ts",
   "src/features/dashboard/hooks/use-now.ts",
   "src/features/declarations/api/use-set-notarized.ts",
@@ -62,4 +67,5 @@ export const useEffectLegacyFiles = [
   "src/features/users/components/user-edit-form.tsx",
   "src/features/users/components/user-password-form.tsx",
   "src/features/users/hooks/use-debounced-search.ts",
+  "src/lib/auth/use-home-guard.ts",
 ];

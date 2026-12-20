@@ -47,7 +47,7 @@ async function stubCustomers(page: Page) {
   await page.route("**/api/customers**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const [, id, sub] = url.pathname.match(/^\/api\/customers(?:\/(\d+))?(\/ownership-cards)?$/) ?? [];
+    const [, id, sub] = url.pathname.match(/^\/api\/customers(?:\/(\d+))?(\/ownership-cards|\/users)?$/) ?? [];
     if (!id) {
       const q = (url.searchParams.get("q") ?? "").toUpperCase();
       const type = url.searchParams.get("type");

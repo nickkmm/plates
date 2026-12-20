@@ -36,6 +36,8 @@ Organized by domain, mirroring the back end:
 frontend/src/
   app/                          routes only: thin pages that compose features
     (auth)/login/page.tsx
+    (account)/account/password/page.tsx   forced password change, no shell
+    (account)/portal/page.tsx   portal user's home, no shell
     (app)/layout.tsx            app shell: sidebar, top bar, command palette
     (app)/orders/new/page.tsx   point of sale
     (app)/orders/page.tsx
@@ -69,7 +71,8 @@ frontend/src/
       errors.ts                 ApiError and unwrap
       login-redirect.ts         redirect to /login with a safe next
     auth/                       session from /api/auth/me: SessionProvider,
-                                useSession, usePermission, <Can>
+                                useSession, usePermission, <Can>, homePath,
+                                useHomeGuard, useLogout
     format.ts                   COP currency, money fields, dates (dd/mm/yyyy,
                                 America/Bogota), plate numbers
     dates.ts                    today in Bogota and the date range presets
@@ -336,6 +339,16 @@ around every signed-in Next page.
   (`@/features/shell`): the Next router for an href under a nav entry, and
   a plain `<a>` (a full page load) for one under none, such as an `/api`
   download (`isFullPageHref`).
+- **Who gets the shell:** `homePath(session)` (`lib/auth/home-path.ts`)
+  is where a signed-in user belongs: `/account/password` while
+  `must_change_password` is set, else `/portal` for a portal user (`/me`
+  has a `customer`), else `/` for staff. `useHomeGuard(home)` sends anyone
+  else to their own home with `router.replace`, so the page they were kept
+  out of stays out of history. The shell calls `useHomeGuard("/")`: a portal
+  user or a user with a pending change sees only its skeleton (no sidebar,
+  palette, user menu or page, and no staff API request, the declarations
+  count included) while the URL is replaced, whatever staff URL they opened
+  (`/orders`, an unknown one, or the `next` of the login).
 - **Landing:** every sign-in without `next` lands on `/`, which is *Inicio*
   (below), or "Sin permisos" for a user who can open no screen. The file also
   holds `LANDING_ORDER`, the one source of the landing order: the first
@@ -344,8 +357,8 @@ around every signed-in Next page.
 - **Top bar** (`ink-800` with light text in both themes, the
   `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
-  calls `POST /api/auth/logout`, removes the point-of-sale draft and then
-  loads `/login`.
+  calls `POST /api/auth/logout` (`useLogout`, `lib/auth`), removes the
+  point-of-sale draft and then loads `/login`.
 - **Command palette (`Ctrl+K` / `Cmd+K`):** "Ir a" lists *Inicio* and every entry the
   user may open and "Acciones" holds "Nuevo pedido" and "Cuadre de hoy", each
   behind its permission. Searching a plate, order number or customer comes
@@ -362,7 +375,8 @@ around every signed-in Next page.
   dialog live in the shell, so `/login` has none.
 - **Routes:** `/` and any unknown URL
   that reaches Next (`(app)/[...slug]`) render inside the shell, the latter
-  as "Página no encontrada". The not-found, no-permission, error and loading
+  as "Página no encontrada". `/account/password` and `/portal` are the
+  `(account)` group, outside the shell (below). The not-found, no-permission, error and loading
   states are full-content states of the shell's main area: a heading, one
   line and at most one action.
 
@@ -993,6 +1007,48 @@ outside the app shell, with no login, and `next.config.ts` sends
   *Borrar mis datos*, which also removes the photos and the signature, and
   says they are not saved on the device. It has no expiry.
 
+### Password change (`/account/password`)
+
+The forced change of a user whose `must_change_password` is set (a portal
+user created by staff, or anyone whose password an admin reset),
+`src/app/(account)/account/password/` and `src/features/account/`. Page
+pattern: form (auth variant).
+
+- **Frame:** `AccountFrame` (`features/auth`): the login's brand frame
+  (`BrandFrame`: brand panel, yellow divider, content) with *Cerrar sesión*
+  at the top right of the content side. While the session loads, or while
+  `useHomeGuard` sends someone else away, it shows a skeleton; an anonymous
+  visitor goes to `/login?next=...` through the API client's refresh. A
+  user with no pending change is sent to their home.
+- **Card:** "Cambia tu contraseña", one muted line ("Necesitas una
+  contraseña nueva antes de continuar."), *Contraseña actual*, *Nueva
+  contraseña* (hint "Al menos 10 caracteres.") and *Repite la nueva
+  contraseña*, each with the login's show/hide toggle, and one primary
+  button "Cambiar contraseña". No other link.
+- **Validation:** React Hook Form + Zod, `mode: "onTouched"`: every field
+  filled, the new password at least 10 characters and the confirmation
+  equal ("Las contraseñas no coinciden."), on the client only (the API
+  checks no confirmation). The body is `{current_password, new_password}`.
+- **Errors:** a `400 invalid_fields` puts each message under its field,
+  clears *Contraseña actual* and focuses the first bad field; anything else
+  is one banner, and the typed values stay. The button is busy while the
+  request runs and a second submit sends nothing.
+- **Success:** the toast "Contraseña cambiada", `/me` is refetched and a
+  full navigation goes to the new home (`/portal` or `/`).
+
+### Portal (`/portal`)
+
+The portal user's home, `src/app/(account)/portal/` and
+`src/features/portal/`, a placeholder until the pedido screens exist. Page
+pattern: dashboard (placeholder).
+
+- `AccountFrame` with the customer's name (`session.customer.name`) as the
+  heading and one line, "Pronto podrás armar y enviar tus pedidos desde
+  aquí.", plus *Cerrar sesión*. No staff navigation, and no request but `/me`
+  and the logout.
+- Staff are sent to `/`, and a user with a pending change to
+  `/account/password`.
+
 ### Users, roles, prices, inventory, customers
 
 Same data-table + side-panel pattern; edits inline where the field is
@@ -1038,6 +1094,36 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   under its field (`ApiError.fields`, `lib/api/errors.ts`), a
   `409 customer_name_exists` goes under Nombre, anything else is one banner
   at the top of the panel, and the typed values are kept.
+- **Acceso al portal:** under the form and the ownership cards, inside
+  `<Can permission="customers.manage">`, a section that loads on its own
+  (`PortalAccess`, `/api/customers/{id}/users`) and never blocks the form.
+  Its header counts the users ("1 usuario", "3 usuarios"). Each row has the
+  username (wrapped, never overflowing at 375 px), *Activo*/*Inactivo*,
+  "Último ingreso dd/mm/yyyy HH:mm" or "Sin ingresos todavía", "Debe
+  cambiar la contraseña" while it is pending, and *Desactivar* or *Activar*
+  (a PATCH, a toast, and *Deshacer* after *Desactivar*). The list has a
+  skeleton, an error line with *Reintentar* and an empty state ("Este
+  cliente aún no tiene usuarios del portal." with *Crear el primer
+  usuario*, which focuses *Usuario*).
+  - *Crear usuario*: *Usuario* and *Contraseña temporal*, validated on blur
+    with the users screen's rules; `fields.*` and `409 username_exists` go
+    under their field, anything else (`409 customer_not_eligible`
+    included) in one banner. After a create, a box "Copia la contraseña
+    ahora" shows the username and the temporary password, each with
+    *Copiar*, until *Listo*. The password lives only in that component's
+    state (never in the query cache, the URL, storage or a log; the create
+    mutation is dropped from the mutation cache with `gcTime: 0`), so it is
+    gone after *Listo*, when the panel closes or when another customer opens.
+  - Eligibility mirrors `portal_ineligibility` of
+    `app/customers/service.py` (`PORTAL_TYPES` and its two messages, in
+    `features/customers/schemas.ts`), computed from the saved customer. An
+    ineligible customer shows the reason in place of the form, with "Editar
+    tipo" or "Completar documento", which focus *Tipo de cliente* or *Tipo
+    de documento* in the panel's form; the list stays, so staff can still
+    turn users off. A save that makes the customer eligible shows the form.
+  - A toast's action (*Deshacer*) works over the open panel: the toaster
+    takes pointer events and `SidePanel` ignores an outside click on a
+    toast.
 
 **Pilot lessons for the next domains.**
 

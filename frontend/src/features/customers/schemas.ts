@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { BAD_USERNAME_MESSAGE, PASSWORD_MIN_LENGTH, SHORT_PASSWORD_MESSAGE, USERNAME_PATTERN } from "@/features/users";
+import type { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 export type Customer = components["schemas"]["CustomerOut"];
@@ -7,6 +9,8 @@ export type CustomerUpdate = components["schemas"]["CustomerUpdate"];
 /** A PATCH body: the generated type lists every key, but an omitted key keeps its value. */
 export type CustomerChanges = Partial<CustomerUpdate>;
 export type OwnershipCard = components["schemas"]["OwnershipCardOut"];
+export type PortalUser = components["schemas"]["PortalUserOut"];
+export type PortalUserCreate = components["schemas"]["PortalUserCreate"];
 
 // The closed vocabularies, equal to app/shared/normalize.py. They are stored
 // and shown in capitals, as staff write them.
@@ -85,3 +89,66 @@ export function lacksData(customer: CustomerSummary): boolean {
 }
 
 export type CustomerFilters = { q: string; type: string };
+
+// PORTAL_TYPES, MSG_PORTAL_TYPE, MSG_PORTAL_DOCUMENT and portal_ineligibility
+// of app/customers/service.py: who may get portal users. The API checks it
+// again on create (409 customer_not_eligible).
+export const PORTAL_TYPES = ["GESTOR", "EMPRESA", "TRÁNSITO"] as const;
+export const PORTAL_TYPE_MESSAGE =
+  "Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. Cambia el tipo del cliente si corresponde.";
+export const PORTAL_DOCUMENT_MESSAGE =
+  "Este cliente necesita tipo y número de documento antes de tener acceso al portal.";
+
+/** Why a customer can't get portal users, and the form field that fixes it. */
+export type PortalIneligibility = { field: "type" | "document_type"; message: string };
+
+/** Null when the stored customer may get portal users, else the reason, the type first. */
+export function portalIneligibility(
+  customer: Pick<Customer, "type" | "document_type" | "document_number">,
+): PortalIneligibility | null {
+  if (!(PORTAL_TYPES as readonly (string | null)[]).includes(customer.type)) {
+    return { field: "type", message: PORTAL_TYPE_MESSAGE };
+  }
+  if (!customer.document_type || !customer.document_number) {
+    return { field: "document_type", message: PORTAL_DOCUMENT_MESSAGE };
+  }
+  return null;
+}
+
+// The users screen's rules (app/auth/service.py): the same username pattern
+// and password length.
+export const portalUserSchema = z.object({
+  username: z.string().trim().regex(USERNAME_PATTERN, BAD_USERNAME_MESSAGE),
+  temporary_password: z.string().min(PASSWORD_MIN_LENGTH, SHORT_PASSWORD_MESSAGE),
+});
+
+export type PortalUserFormValues = z.output<typeof portalUserSchema>;
+export type PortalUserField = keyof PortalUserFormValues;
+
+export const EMPTY_PORTAL_USER: PortalUserFormValues = { username: "", temporary_password: "" };
+
+const PORTAL_USER_FIELDS: readonly string[] = ["username", "temporary_password"];
+
+/**
+ * Where an error of POST /api/customers/{id}/users shows: each 400
+ * invalid_fields message under its field, 409 username_exists under Usuario,
+ * anything else (409 customer_not_eligible included) as one banner.
+ */
+export function placePortalUserError(error: ApiError): {
+  fields: Partial<Record<PortalUserField, string>>;
+  banner: string | null;
+} {
+  if (error.code === "invalid_fields" && error.fields) {
+    const entries = Object.entries(error.fields);
+    if (entries.length > 0 && entries.every(([field]) => PORTAL_USER_FIELDS.includes(field))) {
+      return { fields: Object.fromEntries(entries), banner: null };
+    }
+  }
+  if (error.status === 409 && error.code === "username_exists") return { fields: { username: error.message }, banner: null };
+  return { fields: {}, banner: error.message };
+}
+
+/** "1 usuario", "3 usuarios". */
+export function portalUserCount(count: number): string {
+  return `${count} ${count === 1 ? "usuario" : "usuarios"}`;
+}
