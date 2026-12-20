@@ -26,8 +26,10 @@ from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import BaseModel, ValidationError
 
 from app.orders import service
+from app.orders.customer_pedidos import CustomerPedidoNotFoundError, CustomerPedidoUnusableError
 from app.orders.schemas import (
     CityList,
+    CustomerPedidoUnusableResponse,
     DeclarationUnusableResponse,
     DuplicatePlateOut,
     DuplicatePlatesDetail,
@@ -47,6 +49,7 @@ from app.orders.schemas import (
     OrderQuery,
     OrderSummaryOut,
     OrderUpdate,
+    customer_pedido_unusable,
     declaration_unusable,
 )
 from app.production.schemas import ProductionDeliveryOut, ProductionEventOut
@@ -68,6 +71,7 @@ bp = APIBlueprint("orders_api", __name__, url_prefix="/api/orders", abp_tags=[Ta
 # models are registered beside them.
 for _model in (
     OrderCreate, OrderUpdate, OrderNumberExistsResponse, DuplicatePlatesResponse, DeclarationUnusableResponse,
+    CustomerPedidoUnusableResponse,
 ):
     _schema = _model.model_json_schema(ref_template="#/components/schemas/{model}")
     for _name, _definition in _schema.pop("$defs", {}).items():
@@ -80,11 +84,14 @@ def _body(name: str) -> dict:
 
 
 _CREATE_CONFLICT = {
-    "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered",
+    "description": (
+        "order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered"
+    ),
     "content": {"application/json": {"schema": {"oneOf": [
         {"$ref": f"#/components/schemas/{name}"}
         for name in (
-            "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse", "ErrorResponse",
+            "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse",
+            "CustomerPedidoUnusableResponse", "ErrorResponse",
         )
     ]}}},
 }
@@ -279,7 +286,7 @@ def create_order() -> Response:
             created = service.create_order(
                 conn, _draft(body), created_by=user.user_id, declaration_id=body.declaration_id,
                 confirm_order_duplicate=body.confirm_order_duplicate, confirm_duplicate=body.confirm_duplicate,
-                replace=body.replace,
+                replace=body.replace, customer_pedido_id=body.customer_pedido_id,
             )
             detail = service.get_order_detail(conn, created.order_id)
             conn.commit()
@@ -287,6 +294,10 @@ def create_order() -> Response:
         return field_error_response({"declaration_id": exc.message})
     except service.DeclarationUnusableError as exc:
         return _json(declaration_unusable(exc.message, exc.attended_order), 409)
+    except CustomerPedidoNotFoundError as exc:
+        return field_error_response({"customer_pedido_id": exc.message})
+    except CustomerPedidoUnusableError as exc:
+        return _json(customer_pedido_unusable(exc.message, exc.attended_order), 409)
     except service.OrderValidationError as exc:
         return field_error_response(exc.fields)
     except service.OrderNumberExistsError as exc:

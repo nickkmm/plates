@@ -359,7 +359,7 @@ def return_pedido(
 
 
 def attend_pedido(
-    conn: psycopg.Connection[DictRow], pedido_id: int, *, production_order_id: int, attended_by: int,
+    conn: psycopg.Connection[DictRow], pedido_id: int, *, production_order_id: int, attended_by: int | None,
 ) -> bool:
     """Link a submitted pedido to the production order made from it; its
     status stays submitted. False when nothing changed (it already has an
@@ -373,3 +373,85 @@ def attend_pedido(
             (production_order_id, attended_by, pedido_id, STATUS_SUBMITTED),
         )
         return cur.rowcount == 1
+
+
+TAB_TO_ATTEND = "to_attend"
+TAB_RETURNED = "returned"
+TAB_ATTENDED = "attended"
+STAFF_TABS = (TAB_TO_ATTEND, TAB_RETURNED, TAB_ATTENDED)
+
+_TAB_CONDITIONS = {
+    TAB_TO_ATTEND: "p.status = 'submitted' AND p.production_order_id IS NULL",
+    TAB_RETURNED: "p.status = 'returned'",
+    TAB_ATTENDED: "p.status = 'submitted' AND p.production_order_id IS NOT NULL",
+}
+_TAB_ORDER = {
+    TAB_TO_ATTEND: "p.submitted_at, p.id",
+    TAB_RETURNED: "p.returned_at DESC, p.id DESC",
+    TAB_ATTENDED: "p.attended_at DESC, p.id DESC",
+}
+
+
+@dataclass
+class StaffPedidoRecord(CustomerPedidoRecord):
+    submitted_by_username: str | None
+    returned_by_username: str | None
+    attended_by_username: str | None
+    line_count: int
+
+
+_STAFF_COLUMNS = f"""{_PEDIDO_COLUMNS},
+    su.username AS submitted_by_username, ru.username AS returned_by_username,
+    au.username AS attended_by_username,
+    (SELECT count(*) FROM customer_pedido_lines l WHERE l.customer_pedido_id = p.id)::int AS line_count"""
+
+_STAFF_FROM = """customer_pedidos p
+    LEFT JOIN users su ON su.id = p.submitted_by
+    LEFT JOIN users ru ON ru.id = p.returned_by
+    LEFT JOIN users au ON au.id = p.attended_by"""
+
+
+def list_staff_pedidos(conn: psycopg.Connection[DictRow], tab: str) -> list[StaffPedidoRecord]:
+    with conn.cursor(row_factory=class_row(StaffPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_STAFF_COLUMNS} FROM {_STAFF_FROM} WHERE {_TAB_CONDITIONS[tab]} ORDER BY {_TAB_ORDER[tab]}",
+        )
+        return cur.fetchall()
+
+
+def count_staff_pedidos(conn: psycopg.Connection[DictRow]) -> dict[str, int]:
+    counts = ", ".join(f"count(*) FILTER (WHERE {_TAB_CONDITIONS[tab]})::int AS {tab}" for tab in STAFF_TABS)
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {counts} FROM customer_pedidos p")
+        row = cur.fetchone()
+        assert row is not None
+        return {tab: int(row[tab]) for tab in STAFF_TABS}
+
+
+def get_staff_pedido(conn: psycopg.Connection[DictRow], pedido_id: int) -> StaffPedidoRecord | None:
+    with conn.cursor(row_factory=class_row(StaffPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_STAFF_COLUMNS} FROM {_STAFF_FROM} WHERE p.id = %s AND p.status <> 'open'",
+            (pedido_id,),
+        )
+        return cur.fetchone()
+
+
+def lock_sent_pedido(conn: psycopg.Connection[DictRow], pedido_id: int) -> CustomerPedidoRecord | None:
+    with conn.cursor(row_factory=class_row(CustomerPedidoRecord)) as cur:
+        cur.execute(
+            f"SELECT {_PEDIDO_COLUMNS} FROM customer_pedidos p WHERE p.id = %s AND p.status <> 'open' FOR UPDATE",
+            (pedido_id,),
+        )
+        return cur.fetchone()
+
+
+def list_staff_lines(conn: psycopg.Connection[DictRow], pedido_id: int) -> list[CustomerPedidoLineRecord]:
+    with conn.cursor(row_factory=class_row(CustomerPedidoLineRecord)) as cur:
+        cur.execute(
+            f"SELECT {_LINE_COLUMNS} FROM customer_pedido_lines l "
+            "JOIN customer_pedidos p ON p.id = l.customer_pedido_id "
+            "WHERE p.id = %s AND p.status <> 'open' ORDER BY l.id",
+            (pedido_id,),
+        )
+        return cur.fetchall()

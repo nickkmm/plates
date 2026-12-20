@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -129,3 +129,91 @@ class PortalPedidoDetailOut(PortalPedidoOut):
 
 class PortalPedidoListOut(BaseModel):
     items: list[PortalPedidoOut]
+
+
+class StaffPedidosQuery(BaseModel):
+    status: str | None = None
+
+
+class StaffPedidoCustomerOut(BaseModel):
+    id: int
+    name: str
+    document_type: str | None
+    document_number: str | None
+
+
+class StaffPedidoOrderOut(BaseModel):
+    id: int
+    order_number: str | None
+
+
+class StaffAuditEventOut(BaseModel):
+    at: datetime
+    by: str | None
+
+
+class StaffPedidoItemOut(BaseModel):
+    id: int
+    number: str
+    state: str
+    customer: StaffPedidoCustomerOut | None
+    payment_method: str | None
+    line_count: int
+    submitted_at: datetime
+    returned_at: datetime | None
+    return_note: str | None
+    attended_at: datetime | None
+    order: StaffPedidoOrderOut | None
+
+
+class StaffPedidoCountsOut(BaseModel):
+    to_attend: int
+    returned: int
+    attended: int
+
+
+class StaffPedidoListOut(BaseModel):
+    items: list[StaffPedidoItemOut]
+    counts: StaffPedidoCountsOut
+
+
+class StaffPlateOrderOut(BaseModel):
+    id: int
+    order_number: str
+    order_date: date
+    customer: str
+    production_status: str
+
+
+class StaffPedidoLineOut(BaseModel):
+    id: int
+    line_type: str
+    plate_type: str
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    unit_price: int | None
+    estimated_value: int | None
+    other_orders: list[StaffPlateOrderOut]
+    format_warnings: list[str]
+
+
+class StaffPedidoAuditOut(BaseModel):
+    submitted: StaffAuditEventOut
+    returned: StaffAuditEventOut | None
+    attended: StaffAuditEventOut | None
+
+
+class StaffPedidoDetailOut(StaffPedidoItemOut):
+    lines: list[StaffPedidoLineOut]
+    estimated_total: int
+    missing_tariff: bool
+    audit: StaffPedidoAuditOut
+
+
+class StaffPedidoUpdateIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    status: str
+    return_note: str

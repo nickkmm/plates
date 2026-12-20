@@ -29,7 +29,12 @@ JSON APIs are in [`WEB.md`](WEB.md).
 It also covers the orders domain, `app/orders/`: the ingestion pipeline
 (`app/orders/service.py`), the pedido parsers (`app/orders/pdf_extract.py`,
 `app/orders/xlsx_extract.py`, `app/orders/pedido_upload.py`), the order
-drafts and plate lookups (`app/orders/drafts.py`) and the
+drafts and plate lookups (`app/orders/drafts.py`), what it offers the customer
+portal and needs from it (`app/orders/customer_pedidos.py`: the
+`CustomerPedidoGateway` interface, which `app/main.py` wires to
+`app/portal/staff_service.py::PortalCustomerPedidoGateway` so `orders` never
+imports `portal`, the customer and tariff reads, and the checks that let a
+draft or a save use a customer pedido) and the
 `production_orders`/`plates` SQL (`app/orders/repository/`, a package with
 `orders.py` and `plates.py`). It has no HTML routes; its JSON APIs (`app/orders/api.py`,
 `/api/orders`, and `app/orders/drafts_api.py`, `/api/order-drafts` and
@@ -47,9 +52,11 @@ Next.js `/declarations` review) and the public form's API (`public_api.py`,
 It also covers the customer portal domain, `app/portal/`: the open pedido and
 state rules of the customer pedidos (`app/portal/service.py`) and the
 `customer_pedidos`/`customer_pedido_lines` SQL
-(`app/portal/repository.py`). Its JSON API (`app/portal/api.py`,
-`/api/portal`, models in `app/portal/schemas.py`) is in
-[`WEB.md`](WEB.md), "Portal endpoints" (see also
+(`app/portal/repository.py`), plus INGSE's review of them
+(`app/portal/staff_service.py`). Its JSON APIs (`app/portal/api.py`,
+`/api/portal`, and `app/portal/staff_api.py`, `/api/customer-pedidos`,
+models in `app/portal/schemas.py`) are in [`WEB.md`](WEB.md), "Portal
+endpoints" and "Customer pedido staff endpoints" (see also
 [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)).
 
 ## Full ingestion pipeline
@@ -679,8 +686,8 @@ Data layer only. Every customer-side function takes the caller's
 `customer_id` (and `user_id`, except `list_sent_pedidos`) and applies them in the SQL: an `open`
 pedido exists only for the user who created it, the rest for every user of
 the customer, and a pedido the caller may not see behaves like one that
-doesn't exist. Only `return_pedido` and `attend_pedido`, the staff actions,
-take no `customer_id`. Every write returns whether it changed something and
+doesn't exist. Only `return_pedido`, `attend_pedido` and the staff reads
+below take no `customer_id`. Every write returns whether it changed something and
 sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
 
 | Function | What it does |
@@ -696,6 +703,8 @@ sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
 | `count_lines_added_since(conn, *, customer_id, user_id, window)` | How many stored lines were added within `window` to the pedidos the user created: the line limit. |
 | `return_pedido(conn, pedido_id, *, returned_by, return_note)` | `submitted` with no order → `returned`. |
 | `attend_pedido(conn, pedido_id, *, production_order_id, attended_by)` | Links a `submitted` pedido with no order to its production order. |
+| `list_staff_pedidos(conn, tab)` / `count_staff_pedidos(conn)` | The pedidos of one staff tab (`STAFF_TABS`: `to_attend`, `returned`, `attended`) as `StaffPedidoRecord` (with the usernames of who sent, returned and attended, read from `users`, and the line count), and the count of every tab. Never an open pedido. |
+| `get_staff_pedido(conn, pedido_id)` / `lock_sent_pedido(conn, pedido_id)` / `list_staff_lines(conn, pedido_id)` | One sent pedido (`lock_sent_pedido` takes it `FOR UPDATE`, for a return or an order save) and its lines; `None` / `[]` for an open or unknown one. |
 
 ### `app/portal/service.py` (customer pedido rules)
 
@@ -727,6 +736,18 @@ not returned `PedidoNotEditableError`. The state the customer sees is the pure
 `CUSTOMER_STATES` with its Spanish label (`CUSTOMER_STATE_LABELS`), from
 `pedido_state` and the order's `OrderProgress`, read in one batch through
 `app/orders/service.py::order_progress`.
+
+### `app/portal/staff_service.py` (INGSE's review)
+
+`list_pedidos(conn, tab)` (`InvalidFilterError` for an unknown tab),
+`get_pedido(conn, pedido_id)` (each line with its tariff, estimated value,
+the other live orders holding its plates and its format warnings) and
+`return_pedido(conn, pedido_id, *, status, note, user_id)`
+(`PedidoValidationError`, `PedidoNotFoundError`, `InvalidTransitionError`)
+serve `/api/customer-pedidos`. `PortalCustomerPedidoGateway` implements
+`app/orders/customer_pedidos.py::CustomerPedidoGateway`: it reads a sent
+pedido for `POST /api/order-drafts` and `POST /api/orders` and attends it
+with the new order.
 
 `app/portal/` imports only `app/orders/` and `app/shared/`, and only
 `app/main.py` imports it, to register its blueprint.

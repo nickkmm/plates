@@ -24,6 +24,7 @@ from app.declarations.repository import DeclarationCardRecord, DeclarationRecord
 from app.declarations.service import ACTING_AS_GESTOR
 from app.orders import repository as orders_repository
 from app.orders import service
+from app.orders.customer_pedidos import current_tariffs, usable_customer_pedido
 from app.orders.pdf_extract import ParsedPedido
 from app.orders.service import DRAFT_CUSTOMER_FIELDS, DraftCustomer, OrderHeader
 from app.pricing import repository as pricing_repository
@@ -83,6 +84,7 @@ class PrefilledOrder:
     existing_orders: list[orders_repository.OrderSummary] = field(default_factory=list)
     declaration_id: int | None = None
     exempt_plates: list[str] = field(default_factory=list)
+    customer_pedido_id: int | None = None
 
 
 @dataclass
@@ -245,6 +247,49 @@ def draft_from_declaration(conn: psycopg.Connection[DictRow], declaration_id: in
         customer=draft_customer, lines=lines, notices=notices,
         customer_id=customer.id if customer else None, declaration_id=declaration.id,
         exempt_plates=service.declaration_plates(cards),
+    )
+
+
+def _customer_pedido_line_notices(index: int, plate_type: str | None, city: str | None) -> list[DraftNotice]:
+    if plate_type is None:
+        return [DraftNotice(f"lines.{index}.plate_type", "El cliente no marcó el tipo de placa. Elígelo antes de guardar.")]
+    if plate_type in _CITY_SPECIFIC_TYPES and not city:
+        return [DraftNotice(
+            f"lines.{index}.city", f"Completa la ciudad: las placas de {plate_type} son de una ciudad específica.",
+        )]
+    return []
+
+
+def draft_from_customer_pedido(conn: psycopg.Connection[DictRow], customer_pedido_id: int) -> PrefilledOrder:
+    pedido = usable_customer_pedido(conn, customer_pedido_id)
+    prices = current_tariffs(conn)
+    notices = [DraftNotice("order_number", "Escribe el N.º de pedido.")]
+    payment_method = normalize_choice(pedido.payment_method, PAYMENT_METHODS)
+    if not payment_method:
+        notices.append(DraftNotice("payment_method", "Elige la forma de pago."))
+
+    customer = customers_repository.get_customer(conn, pedido.customer_id)
+    draft_customer = (
+        DraftCustomer(**{name: getattr(customer, name) or None for name in DRAFT_CUSTOMER_FIELDS})
+        if customer is not None else DraftCustomer()
+    )
+
+    lines: list[PrefilledLine] = []
+    for index, line in enumerate(pedido.lines):
+        plate_type = line.plate_type if line.plate_type in PLATE_TYPES else None
+        notices += _customer_pedido_line_notices(index, plate_type, line.city)
+        lines.append(PrefilledLine(
+            line_type=line.line_type, plate_type=plate_type, plate_number=line.plate_number or None,
+            plate_to=line.plate_to or None, quantity=line.quantity, city=line.city or None,
+            unit_price=prices.get(plate_type) if plate_type else None,
+        ))
+    return PrefilledOrder(
+        header=OrderHeader(
+            order_date=service.today_iso(), requested_by=customer.name if customer else None,
+            payment_method=payment_method, client_order_number=pedido.number,
+        ),
+        customer=draft_customer, lines=lines, notices=notices,
+        customer_id=customer.id if customer else None, customer_pedido_id=pedido.id,
     )
 
 

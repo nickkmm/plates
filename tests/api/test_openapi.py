@@ -36,6 +36,8 @@ EXPECTED_OPERATIONS = {
     "/api/orders/cities": {"get"},
     "/api/orders/export.xlsx": {"get"},
     "/api/order-drafts": {"post"},
+    "/api/customer-pedidos": {"get"},
+    "/api/customer-pedidos/{pedido_id}": {"get", "patch"},
     "/api/plate-lookups": {"post"},
     "/api/plates": {"get"},
     "/api/plates/{plate_id}": {"patch", "delete"},
@@ -91,6 +93,7 @@ FIELD_ERROR_RESPONSES = {
     ("/api/portal/pedidos/{pedido_id}", "patch", "400"),
     ("/api/portal/pedidos/{pedido_id}/lines", "post", "400"),
     ("/api/portal/pedidos/{pedido_id}/lines/{line_id}", "patch", "400"),
+    ("/api/customer-pedidos/{pedido_id}", "patch", "400"),
 }
 STATUS_CONFLICT_REF = "#/components/schemas/StatusConflictResponse"
 # The 4xx documented with StatusConflictResponse: (path, method, status).
@@ -101,7 +104,14 @@ STATUS_CONFLICT_RESPONSES = {
 # POST /api/orders documents its 409 as one of its conflict bodies.
 CREATE_ORDER_CONFLICT = {"oneOf": [
     {"$ref": f"#/components/schemas/{name}"}
-    for name in ("OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse", "ErrorResponse")
+    for name in (
+        "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse",
+        "CustomerPedidoUnusableResponse", "ErrorResponse",
+    )
+]}
+DRAFT_CONFLICT = {"oneOf": [
+    {"$ref": f"#/components/schemas/{name}"}
+    for name in ("DeclarationUnusableResponse", "CustomerPedidoUnusableResponse")
 ]}
 
 
@@ -145,8 +155,9 @@ def test_contract_error_responses_use_error_response():
                         assert response["content"]["application/json"]["schema"] == CREATE_ORDER_CONFLICT
                         continue
                     if key == ("/api/order-drafts", "post", "409"):
-                        expected = "#/components/schemas/DeclarationUnusableResponse"
-                    elif key in FIELD_ERROR_RESPONSES:
+                        assert response["content"]["application/json"]["schema"] == DRAFT_CONFLICT
+                        continue
+                    if key in FIELD_ERROR_RESPONSES:
                         expected = FIELD_ERROR_REF
                     elif key in STATUS_CONFLICT_RESPONSES:
                         expected = STATUS_CONFLICT_REF
