@@ -10,6 +10,7 @@ import tokenize
 from pathlib import Path
 
 CODE = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs")
+GENERATED = frozenset({"frontend/src/lib/api/schema.d.ts"})
 DIRECTIVE = re.compile(
     r"^(#!|#\s*(noqa|type:\s*ignore|pragma|-\*-)|//\s*(eslint-|@ts-expect-error)|/\*\s*eslint-|///\s*<reference)"
 )
@@ -37,7 +38,7 @@ def added_lines(base: str) -> dict[str, set[int]]:
         "ls-files", "--others", "--exclude-standard", "--", *(f"*{e}" for e in CODE)
     ).splitlines():
         lines[path] = set(range(1, len(Path(path).read_text(encoding="utf-8").splitlines()) + 1))
-    return {p: n for p, n in lines.items() if n and Path(p).exists()}
+    return {p: n for p, n in lines.items() if n and Path(p).exists() and p not in GENERATED}
 
 
 def python_comments(path: str) -> list[tuple[int, str]]:

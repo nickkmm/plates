@@ -730,6 +730,47 @@
         "title": "CustomerOut",
         "type": "object"
       },
+      "CustomerPedidoUnusableDetail": {
+        "properties": {
+          "attended_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftAttendedOrderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "attended_order"
+        ],
+        "title": "CustomerPedidoUnusableDetail",
+        "type": "object"
+      },
+      "CustomerPedidoUnusableResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/CustomerPedidoUnusableDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "CustomerPedidoUnusableResponse",
+        "type": "object"
+      },
       "CustomerRefOut": {
         "properties": {
           "id": {
@@ -2426,6 +2467,18 @@
           "customer": {
             "$ref": "#/components/schemas/OrderCustomerIn"
           },
+          "customer_pedido_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Pedido Id"
+          },
           "declaration_id": {
             "anyOf": [
               {
@@ -3289,6 +3342,17 @@
             ],
             "title": "Customer Id"
           },
+          "customer_pedido_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Pedido Id"
+          },
           "declaration_id": {
             "anyOf": [
               {
@@ -3340,22 +3404,39 @@
           "notices",
           "existing_orders",
           "declaration_id",
-          "exempt_plates"
+          "exempt_plates",
+          "customer_pedido_id"
         ],
         "title": "OrderDraftOut",
         "type": "object"
       },
       "OrderDraftRequest": {
-        "description": "The approved declaration to draft an order from. Declared for the\ncontract only: the view checks it by hand.",
         "properties": {
+          "customer_pedido_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Pedido Id"
+          },
           "declaration_id": {
-            "title": "Declaration Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Declaration Id"
           }
         },
-        "required": [
-          "declaration_id"
-        ],
         "title": "OrderDraftRequest",
         "type": "object"
       },
@@ -6511,6 +6592,567 @@
         "title": "SentPedidoOut",
         "type": "object"
       },
+      "StaffAuditEventOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          }
+        },
+        "required": [
+          "at",
+          "by"
+        ],
+        "title": "StaffAuditEventOut",
+        "type": "object"
+      },
+      "StaffPedidoAuditOut": {
+        "properties": {
+          "attended": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffAuditEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffAuditEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submitted": {
+            "$ref": "#/components/schemas/StaffAuditEventOut"
+          }
+        },
+        "required": [
+          "submitted",
+          "returned",
+          "attended"
+        ],
+        "title": "StaffPedidoAuditOut",
+        "type": "object"
+      },
+      "StaffPedidoCountsOut": {
+        "properties": {
+          "attended": {
+            "title": "Attended",
+            "type": "integer"
+          },
+          "returned": {
+            "title": "Returned",
+            "type": "integer"
+          },
+          "to_attend": {
+            "title": "To Attend",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to_attend",
+          "returned",
+          "attended"
+        ],
+        "title": "StaffPedidoCountsOut",
+        "type": "object"
+      },
+      "StaffPedidoCustomerOut": {
+        "properties": {
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "document_type",
+          "document_number"
+        ],
+        "title": "StaffPedidoCustomerOut",
+        "type": "object"
+      },
+      "StaffPedidoDetailOut": {
+        "properties": {
+          "attended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attended At"
+          },
+          "audit": {
+            "$ref": "#/components/schemas/StaffPedidoAuditOut"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffPedidoCustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated_total": {
+            "title": "Estimated Total",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StaffPedidoLineOut"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "missing_tariff": {
+            "title": "Missing Tariff",
+            "type": "boolean"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffPedidoOrderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "return_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Note"
+          },
+          "returned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "state",
+          "customer",
+          "payment_method",
+          "line_count",
+          "submitted_at",
+          "returned_at",
+          "return_note",
+          "attended_at",
+          "order",
+          "lines",
+          "estimated_total",
+          "missing_tariff",
+          "audit"
+        ],
+        "title": "StaffPedidoDetailOut",
+        "type": "object"
+      },
+      "StaffPedidoItemOut": {
+        "properties": {
+          "attended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attended At"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffPedidoCustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffPedidoOrderOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "return_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Note"
+          },
+          "returned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "state",
+          "customer",
+          "payment_method",
+          "line_count",
+          "submitted_at",
+          "returned_at",
+          "return_note",
+          "attended_at",
+          "order"
+        ],
+        "title": "StaffPedidoItemOut",
+        "type": "object"
+      },
+      "StaffPedidoLineOut": {
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "estimated_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Value"
+          },
+          "format_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Format Warnings",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "line_type": {
+            "title": "Line Type",
+            "type": "string"
+          },
+          "other_orders": {
+            "items": {
+              "$ref": "#/components/schemas/StaffPlateOrderOut"
+            },
+            "title": "Other Orders",
+            "type": "array"
+          },
+          "plate_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate Number"
+          },
+          "plate_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plate To"
+          },
+          "plate_type": {
+            "title": "Plate Type",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "id",
+          "line_type",
+          "plate_type",
+          "plate_number",
+          "plate_to",
+          "quantity",
+          "city",
+          "unit_price",
+          "estimated_value",
+          "other_orders",
+          "format_warnings"
+        ],
+        "title": "StaffPedidoLineOut",
+        "type": "object"
+      },
+      "StaffPedidoListOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/StaffPedidoCountsOut"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffPedidoItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts"
+        ],
+        "title": "StaffPedidoListOut",
+        "type": "object"
+      },
+      "StaffPedidoOrderOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Number"
+          }
+        },
+        "required": [
+          "id",
+          "order_number"
+        ],
+        "title": "StaffPedidoOrderOut",
+        "type": "object"
+      },
+      "StaffPedidoUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "return_note": {
+            "title": "Return Note",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "return_note"
+        ],
+        "title": "StaffPedidoUpdateIn",
+        "type": "object"
+      },
+      "StaffPlateOrderOut": {
+        "properties": {
+          "customer": {
+            "title": "Customer",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_date": {
+            "format": "date",
+            "title": "Order Date",
+            "type": "string"
+          },
+          "order_number": {
+            "title": "Order Number",
+            "type": "string"
+          },
+          "production_status": {
+            "title": "Production Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_number",
+          "order_date",
+          "customer",
+          "production_status"
+        ],
+        "title": "StaffPlateOrderOut",
+        "type": "object"
+      },
       "StageCountsOut": {
         "description": "Declarations per stage, whatever the reason filter or search.",
         "properties": {
@@ -7149,6 +7791,228 @@
         "summary": "The cash summary of a date range as a PDF, the same file as /cuadre/pdf",
         "tags": [
           "cash_summary"
+        ]
+      }
+    },
+    "/api/customer-pedidos": {
+      "get": {
+        "operationId": "customer_pedidos_api_list_customer_pedidos_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPedidoListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The customer pedidos of one tab, with the count of every tab",
+        "tags": [
+          "customer pedidos"
+        ]
+      }
+    },
+    "/api/customer-pedidos/{pedido_id}": {
+      "get": {
+        "operationId": "customer_pedidos_api_get_customer_pedido__int_pedido_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pedido_id",
+            "required": true,
+            "schema": {
+              "title": "Pedido Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPedidoDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "summary": "One customer pedido with its lines, the staff checks, the estimated value and the audit",
+        "tags": [
+          "customer pedidos"
+        ]
+      },
+      "patch": {
+        "operationId": "customer_pedidos_api_update_customer_pedido__int_pedido_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pedido_id",
+            "required": true,
+            "schema": {
+              "title": "Pedido Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPedidoUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPedidoDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "summary": "Return a customer pedido to the customer with what to fix",
+        "tags": [
+          "customer pedidos"
         ]
       }
     },
@@ -8416,11 +9280,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeclarationUnusableResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DeclarationUnusableResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CustomerPedidoUnusableResponse"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict"
+            "description": "declaration_unusable or customer_pedido_unusable"
           },
           "413": {
             "content": {
@@ -8433,7 +9304,7 @@
             "description": "Request Entity Too Large"
           }
         },
-        "summary": "Draft an order from an uploaded pedido or an approved declaration, saving nothing",
+        "summary": "Draft an order from an uploaded pedido, an approved declaration or a customer pedido, saving nothing",
         "tags": [
           "orders"
         ]
@@ -8712,13 +9583,16 @@
                       "$ref": "#/components/schemas/DeclarationUnusableResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/CustomerPedidoUnusableResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorResponse"
                     }
                   ]
                 }
               }
             },
-            "description": "order_number_exists, duplicate_plates, declaration_unusable or order_delivered"
+            "description": "order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered"
           }
         },
         "summary": "Create an order from the point of sale with its plates and customer",
@@ -11893,6 +12767,9 @@
     },
     {
       "name": "portal"
+    },
+    {
+      "name": "customer pedidos"
     },
     {
       "name": "production"

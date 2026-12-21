@@ -29,7 +29,7 @@ const LINE = {
 function apiDraft(changes: Partial<ApiOrderDraft> = {}): ApiOrderDraft {
   return {
     header: NO_HEADER, customer_id: null, customer: NO_CUSTOMER, lines: [LINE], notices: [],
-    existing_orders: [], declaration_id: null, exempt_plates: [], ...changes,
+    existing_orders: [], declaration_id: null, exempt_plates: [], customer_pedido_id: null, ...changes,
   };
 }
 
@@ -157,7 +157,7 @@ describe("the point of sale with ?declaration_id=", () => {
     expect(await screen.findByText(/Datos cargados de la declaración/)).toHaveTextContent(
       "Datos cargados de la declaración #3. Revísalos antes de guardar.",
     );
-    expect(drafts).toEqual([{ declaration_id: 3 }]);
+    expect(drafts).toEqual([{ declaration_id: 3, customer_pedido_id: null }]);
     await waitFor(() => expect(urls.at(-1)).toBe(""));
   });
 

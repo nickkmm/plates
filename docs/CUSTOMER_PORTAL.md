@@ -188,9 +188,13 @@ attended by another order or returned, as for declarations. `attended_at` and
   `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`.
 - Customer, sent pedidos (implemented): `GET /api/portal/pedidos` (`?status=`,
   `?plate=`), `GET /api/portal/pedidos/{id}`.
-- Staff: `GET /api/customer-pedidos?status=`, `GET /api/customer-pedidos/{id}`,
-  `PATCH /api/customer-pedidos/{id}` (`{"status": "returned", "return_note": "..."}`);
-  the order is created by `POST /api/orders` with `customer_pedido_id`.
+- Staff (implemented, `app/portal/staff_api.py`; see [`WEB.md`](WEB.md),
+  "Customer pedido staff endpoints"): `GET /api/customer-pedidos?status=`,
+  `GET /api/customer-pedidos/{id}`, `PATCH /api/customer-pedidos/{id}`
+  (`{"status": "returned", "return_note": "..."}`); `POST /api/order-drafts`
+  with `customer_pedido_id` prefills the point of sale, and `POST /api/orders`
+  with `customer_pedido_id` creates the order and attends the pedido in one
+  transaction.
 - Customer, returned pedidos (implemented): `PATCH /api/portal/pedidos/{id}`
   (payment method), `POST /api/portal/pedidos/{id}/lines`,
   `PATCH|DELETE /api/portal/pedidos/{id}/lines/{line_id}` and
