@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { initialPortalPedidoState } from "@/features/portal/context/portal-pedido-context";
-import { emptyDraft } from "@/features/portal/schemas";
+import { draftOf, emptyDraft } from "@/features/portal/schemas";
 import { STORY_LINES, StoryProviders, storyLine } from "@/features/portal/story-providers";
 import { PedidoEditor } from "./pedido-editor";
 
@@ -77,7 +77,7 @@ export const Editing: Story = {
         lines={STORY_LINES}
         state={{
           ...initialPortalPedidoState,
-          editing: { lineId: 1, draft: { ...emptyDraft(), plate_type: "CARRO PARTICULAR", plate_number: "ABC123", city: "CALI" }, touched: {}, serverErrors: {}, submitted: false },
+          editing: { lineId: 1, stored: draftOf(storyLine()), draft: draftOf(storyLine()), touched: {}, serverErrors: {}, submitted: false },
         }}
       >
         <Story />

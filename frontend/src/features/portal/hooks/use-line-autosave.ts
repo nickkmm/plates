@@ -17,6 +17,8 @@ import { formatPlate } from "@/lib/format";
 
 export type SaveOutcome = { saved: true } | { saved: false; errors: FieldErrors };
 
+type Refusal = { error: ApiError; draft: LineDraft };
+
 type LineAutosaveOptions = {
   line: PedidoLine;
   isOpen: () => boolean;
@@ -29,40 +31,53 @@ export function useLineAutosave({ line, isOpen, onFailure }: LineAutosaveOptions
   const stored = useRef(draftOf(line));
   const waiting = useRef<LineDraft | null>(null);
   const running = useRef<Promise<SaveOutcome> | null>(null);
+  const bannerShown = useRef(false);
 
-  function showFailure(error: ApiError, fields: FieldErrors) {
+  function showFailure({ error, draft }: Refusal, fields: FieldErrors) {
     const [fieldMessage] = Object.values(fields);
     if (!isOpen()) {
       toastError(`No guardamos el cambio de la placa ${formatPlate(line.plate_number ?? "")}. ${fieldMessage ?? error.message}`);
     } else if (fieldMessage) {
-      dispatch({ type: "edit/serverErrors", lineId: line.id, errors: fields });
+      dispatch({ type: "edit/refused", lineId: line.id, draft, errors: fields });
     } else {
+      bannerShown.current = true;
       onFailure(error.message);
     }
+  }
+
+  function clearBanner() {
+    if (!bannerShown.current) return;
+    bannerShown.current = false;
+    onFailure(null);
+  }
+
+  async function send(draft: LineDraft): Promise<Refusal | null> {
+    if (sameDraft(draft, stored.current)) return null;
+    try {
+      await update.mutateAsync({ lineId: line.id, body: bodyOf(draft) });
+    } catch (error) {
+      return { error: error as ApiError, draft };
+    }
+    stored.current = draft;
+    dispatch({ type: "edit/saved", lineId: line.id, draft });
+    return null;
   }
 
   async function sendWaiting(): Promise<SaveOutcome> {
     dispatch({ type: "save/status", status: "saving" });
     onFailure(null);
-    try {
-      while (waiting.current) {
-        const draft = waiting.current;
-        waiting.current = null;
-        if (sameDraft(draft, stored.current)) continue;
-        await update.mutateAsync({ lineId: line.id, body: bodyOf(draft) });
-        stored.current = draft;
-      }
-      dispatch({ type: "save/status", status: "saved" });
-      return { saved: true };
-    } catch (error) {
+    let refusal: Refusal | null = null;
+    while (waiting.current) {
+      const draft = waiting.current;
       waiting.current = null;
-      dispatch({ type: "save/status", status: "idle" });
-      const errors = lineFieldErrors((error as ApiError).fields);
-      showFailure(error as ApiError, errors);
-      return { saved: false, errors };
-    } finally {
-      running.current = null;
+      refusal = await send(draft);
     }
+    running.current = null;
+    dispatch({ type: "save/status", status: refusal ? "idle" : "saved" });
+    if (!refusal) return { saved: true };
+    const errors = lineFieldErrors(refusal.error.fields);
+    showFailure(refusal, errors);
+    return { saved: false, errors };
   }
 
   function pending(): Promise<SaveOutcome> {
@@ -72,7 +87,10 @@ export function useLineAutosave({ line, isOpen, onFailure }: LineAutosaveOptions
   function save(draft: LineDraft): Promise<SaveOutcome> {
     const errors = clientErrors(draft);
     if (Object.keys(errors).length > 0) return Promise.resolve({ saved: false, errors });
-    if (!running.current && sameDraft(draft, stored.current)) return pending();
+    if (!running.current && sameDraft(draft, stored.current)) {
+      clearBanner();
+      return pending();
+    }
     waiting.current = draft;
     running.current ??= sendWaiting();
     return running.current;

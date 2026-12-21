@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { portalKeys } from "@/features/portal/api/portal-keys";
 import {
   initialPortalPedidoState,
@@ -61,7 +62,9 @@ export function StoryProviders({ lines = [], returned = [], state = initialPorta
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>
-        <PortalPedidoProvider initialState={state}>{children}</PortalPedidoProvider>
+        <TooltipProvider>
+          <PortalPedidoProvider initialState={state}>{children}</PortalPedidoProvider>
+        </TooltipProvider>
       </SessionProvider>
     </QueryClientProvider>
   );

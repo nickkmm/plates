@@ -9,7 +9,7 @@ import {
   usePortalPedidoDispatch,
   usePortalPedidoState,
 } from "@/features/portal/context/portal-pedido-context";
-import { bodyOf, clientErrors, focusFirstInvalid, lineFieldErrors } from "@/features/portal/schemas";
+import { bodyOf, clientErrors, focusFirstInvalid, lineFieldErrors, type LineField } from "@/features/portal/schemas";
 
 export const NEW_LINE_ID = "new-line";
 
@@ -18,6 +18,11 @@ export function NewLineForm({ onFailure }: { onFailure: (message: string | null)
   const dispatch = usePortalPedidoDispatch();
   const add = useAddLine();
   const errors = shownErrors(newLine, clientErrors(newLine.draft));
+
+  function handleBlur(field: LineField) {
+    const leftPlateEmpty = field === "plate_number" && !newLine.draft.plate_number;
+    if (!leftPlateEmpty) dispatch({ type: "new/blur", field });
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -52,7 +57,7 @@ export function NewLineForm({ onFailure }: { onFailure: (message: string | null)
         draft={newLine.draft}
         errors={errors}
         onChange={(field, value) => dispatch({ type: "new/change", field, value })}
-        onBlur={(field) => dispatch({ type: "new/blur", field })}
+        onBlur={handleBlur}
       />
       <Button type="submit" loading={add.isPending} className="self-start">
         Agregar placa

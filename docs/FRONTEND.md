@@ -1061,13 +1061,18 @@ a centered column of about 640 px (full width on phones), phone first.
   link until the sent pedidos screen exists) and `PedidoEditor`.
 - **Lines:** each stored line shows its `<Plate>` (both ends of a range),
   type, quantity and city, its `warnings` under it ("Ya la enviaste en el
-  P-0231", never blocking), and icon buttons *Editar* and *Eliminar*.
+  P-0231", never blocking), and icon buttons *Editar* and *Eliminar*, each with a
+  Tooltip.
   *Eliminar* deletes at once and the toast's *Deshacer* adds the line
   again. *Editar* turns the row into the line's fields, saved with
   `PATCH` on blur or Enter, with no save button (`useLineAutosave`: one
-  save at a time, the last change wins). *Cerrar edición* saves first and
+  save at a time, the last change wins and only its result shows). A server
+  error goes away when the line is saved or its values are the stored ones
+  again. Enter with a bad value shows the error and focuses the first bad
+  field. *Cerrar edición* saves first and
   stays open with the message when the save is refused; Escape
-  drops what was typed after the last save. Opening another line leaves at
+  drops what was typed after the last save, or only closes the *Tipo de
+  placa* list when it is open. Opening another line leaves at
   once, and a refusal that arrives later is a toast. *Enviar a INGSE* saves
   the open line first, and goes to its bad field instead when it can't. An empty pedido shows "Aún no tienes placas en tu
   pedido." with *Agregar placa*, which focuses the new-line form.
@@ -1080,7 +1085,9 @@ a centered column of about 640 px (full width on phones), phone first.
   car type also asks *Placas por carro* (1 or 2, default 2), which multiplies
   it; a range that can't be counted or passes 999 says why under *Hasta*.
   *Agregar placa* posts every key of the line and clears the form, keeping
-  the type and the city. Required fields are checked on blur and on submit;
+  the type and the city. Required fields are checked on blur and on submit
+  (an empty *Placa* only on submit, so its message never moves *Enviar a
+  INGSE* under the click that leaves the field);
   an `invalid_fields` puts each message under its field; any other error
   (`too_many_lines`, network) is one banner above the lines. A quiet
   status (`aria-live="polite"`) says "Guardando…" during a write and
@@ -1094,7 +1101,8 @@ a centered column of about 640 px (full width on phones), phone first.
   of quantities, "1 placa", "11 placas"), sticky at the bottom on phones,
   and the primary button. With an empty pedido it says "Agrega al menos una
   placa para enviar tu pedido." and focuses the plate field. Its dialog asks
-  *Forma de pago* (radio of `PAYMENT_METHODS`, as stored), then confirms
+  *Forma de pago* (radio of `PAYMENT_METHODS`, as stored; *Continuar* without one focuses the
+  first option and announces "Elige la forma de pago."), then confirms
   "Vas a enviar 11 placas. Después de enviarlo ya no puedes cambiarlo.";
   *Enviar pedido*, which ignores the second click of a double click on
   *Continuar*, posts the submit, closes the dialog and toasts "Enviamos

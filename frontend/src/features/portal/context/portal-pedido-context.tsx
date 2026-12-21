@@ -1,7 +1,15 @@
 "use client";
 
 import { createContext, type Dispatch, type ReactNode, useContext, useReducer } from "react";
-import { changeField, emptyDraft, type FieldErrors, type LineDraft, type LineField } from "@/features/portal/schemas";
+import {
+  changeField,
+  emptyDraft,
+  type FieldErrors,
+  LINE_FIELDS,
+  type LineDraft,
+  type LineField,
+  sameDraft,
+} from "@/features/portal/schemas";
 
 export type SaveStatus = "idle" | "saving" | "saved";
 
@@ -12,7 +20,7 @@ export type LineFormState = {
   submitted: boolean;
 };
 
-export type EditingState = LineFormState & { lineId: number };
+export type EditingState = LineFormState & { lineId: number; stored: LineDraft };
 
 export type PortalPedidoState = {
   newLine: LineFormState;
@@ -29,7 +37,8 @@ export type PortalPedidoAction =
   | { type: "edit/start"; lineId: number; draft: LineDraft }
   | { type: "edit/change"; field: LineField; value: string }
   | { type: "edit/blur"; field: LineField }
-  | { type: "edit/serverErrors"; lineId: number; errors: FieldErrors }
+  | { type: "edit/saved"; lineId: number; draft: LineDraft }
+  | { type: "edit/refused"; lineId: number; draft: LineDraft; errors: FieldErrors }
   | { type: "edit/stop"; lineId: number }
   | { type: "save/status"; status: SaveStatus };
 
@@ -45,6 +54,20 @@ function changed<T extends LineFormState>(form: T, field: LineField, value: stri
 
 function blurred<T extends LineFormState>(form: T, field: LineField): T {
   return { ...form, touched: { ...form.touched, [field]: true } };
+}
+
+function edited(editing: EditingState, field: LineField, value: string): EditingState {
+  const next = changed(editing, field, value);
+  return sameDraft(next.draft, next.stored) ? { ...next, serverErrors: {} } : next;
+}
+
+function refused(editing: EditingState, sent: LineDraft, errors: FieldErrors): EditingState {
+  if (sameDraft(editing.draft, editing.stored)) return { ...editing, serverErrors: {} };
+  const serverErrors: FieldErrors = {};
+  for (const field of LINE_FIELDS) {
+    if (errors[field] && editing.draft[field] === sent[field]) serverErrors[field] = errors[field];
+  }
+  return { ...editing, serverErrors };
 }
 
 export const initialPortalPedidoState: PortalPedidoState = {
@@ -66,19 +89,25 @@ export function portalPedidoReducer(state: PortalPedidoState, action: PortalPedi
     case "new/added":
       return { ...state, newLine: freshForm(emptyDraft(state.newLine.draft)) };
     case "edit/start":
-      return { ...state, editing: { ...freshForm(action.draft), lineId: action.lineId } };
+      return { ...state, editing: { ...freshForm(action.draft), lineId: action.lineId, stored: action.draft } };
     case "edit/change":
       return state.editing
         ? {
             ...state,
-            editing: changed(state.editing, action.field, action.value),
+            editing: edited(state.editing, action.field, action.value),
             save: state.save === "saved" ? "idle" : state.save,
           }
         : state;
     case "edit/blur":
       return state.editing ? { ...state, editing: blurred(state.editing, action.field) } : state;
-    case "edit/serverErrors":
-      return state.editing?.lineId === action.lineId ? { ...state, editing: { ...state.editing, serverErrors: action.errors } } : state;
+    case "edit/saved":
+      return state.editing?.lineId === action.lineId
+        ? { ...state, editing: { ...state.editing, stored: action.draft, serverErrors: {} } }
+        : state;
+    case "edit/refused":
+      return state.editing?.lineId === action.lineId
+        ? { ...state, editing: refused(state.editing, action.draft, action.errors) }
+        : state;
     case "edit/stop":
       return state.editing?.lineId === action.lineId ? { ...state, editing: null } : state;
     case "save/status":

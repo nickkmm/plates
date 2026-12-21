@@ -27,6 +27,10 @@ type SubmitDialogProps = {
 const DOUBLE_CLICK_MS = 400;
 const MSG_CHOOSE_METHOD = "Elige la forma de pago.";
 
+function optionId(method: PaymentMethod): string {
+  return `payment-${method}`;
+}
+
 export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
   const submit = useSubmitPedido();
   const [method, setMethod] = useState<PaymentMethod | "">("");
@@ -46,7 +50,11 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
   }
 
   function handleContinue(event: MouseEvent) {
-    if (!method) return setMissingMethod(true);
+    if (!method) {
+      setMissingMethod(true);
+      document.getElementById(optionId(PAYMENT_METHODS[0]))?.focus();
+      return;
+    }
     confirmingSince.current = event.timeStamp;
     setConfirming(true);
   }
@@ -88,13 +96,13 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
             >
               {PAYMENT_METHODS.map((value) => (
                 <div key={value} className="flex min-h-11 items-center gap-3">
-                  <RadioGroupItem id={`payment-${value}`} value={value} />
-                  <Label htmlFor={`payment-${value}`}>{value}</Label>
+                  <RadioGroupItem id={optionId(value)} value={value} />
+                  <Label htmlFor={optionId(value)}>{value}</Label>
                 </div>
               ))}
             </RadioGroup>
             {missingMethod && (
-              <p id="payment-method-error" className="text-sm text-danger">
+              <p id="payment-method-error" role="alert" className="text-sm text-danger">
                 {MSG_CHOOSE_METHOD}
               </p>
             )}

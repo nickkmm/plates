@@ -56,6 +56,11 @@ async function stubApi(page: Page, { returned = false } = {}) {
       lines = [...lines, line];
       return route.fulfill({ status: 201, json: line });
     }
+    const lineId = Number(/^\/api\/portal\/pedidos\/open\/lines\/(\d+)$/.exec(path)?.[1]);
+    if (lineId && request.method() === "PATCH") {
+      lines = lines.map((line) => (line.id === lineId ? { ...line, ...request.postDataJSON() } : line));
+      return route.fulfill({ json: lines.find((line) => line.id === lineId) });
+    }
     if (path === "/api/portal/pedidos/open/submit") {
       submitted.push(request.postDataJSON());
       if (lines.length === 0) return error(route, 409, "empty_pedido", "Tu pedido no tiene placas.");
@@ -125,6 +130,50 @@ test("a car range fills its quantity and an empty pedido says what is missing", 
   await form.getByRole("textbox", { name: /^Ciudad/ }).fill("CALI");
   await form.getByRole("button", { name: "Agregar placa" }).click();
   await expect(page.getByText("20 placas en tu pedido")).toBeVisible();
+});
+
+test("editing by keyboard: tooltips, Escape in the open list and Enter with a bad value", async ({ page }) => {
+  await stubApi(page);
+  await page.goto("/portal");
+  await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible({ timeout: 20_000 });
+  await addLine(page, "ABC123");
+
+  const list = page.getByRole("list", { name: "Placas de tu pedido" });
+  await list.getByRole("button", { name: "Editar la placa ABC123" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("tooltip", { name: "Eliminar" })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("tooltip", { name: "Editar" })).toBeVisible();
+  await page.keyboard.press("Enter");
+
+  const quantity = list.getByRole("textbox", { name: /^Cantidad/ });
+  await quantity.fill("1000");
+  await list.getByRole("combobox", { name: /Tipo de placa/ }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(quantity).toHaveValue("1000");
+
+  await quantity.fill("2000");
+  await quantity.press("Enter");
+  await expect(list.getByText("La cantidad debe ser un número entre 1 y 999.")).toBeVisible();
+  await expect(quantity).toBeFocused();
+  await quantity.fill("5");
+  await quantity.press("Enter");
+  await expect(page.getByText("5 placas en tu pedido")).toBeVisible();
+});
+
+test("Continuar without a payment method focuses the first option and announces why", async ({ page }) => {
+  await stubApi(page);
+  await page.goto("/portal");
+  await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible({ timeout: 20_000 });
+  await addLine(page, "ABC123");
+  await page.getByRole("button", { name: "Enviar a INGSE" }).click();
+  const dialog = page.getByRole("dialog", { name: "Enviar a INGSE" });
+  await dialog.getByRole("button", { name: "Continuar" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Elige la forma de pago.");
+  await expect(dialog.getByRole("radio").first()).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 test("a returned pedido shows its banner", async ({ page }) => {

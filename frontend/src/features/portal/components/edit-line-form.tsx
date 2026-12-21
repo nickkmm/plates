@@ -10,7 +10,14 @@ import {
   usePortalPedidoDispatch,
 } from "@/features/portal/context/portal-pedido-context";
 import { useLineAutosave } from "@/features/portal/hooks/use-line-autosave";
-import { clientErrors, focusFirstInvalid, isComplete, type LineField, type PedidoLine } from "@/features/portal/schemas";
+import {
+  clientErrors,
+  type FieldErrors,
+  focusFirstInvalid,
+  isComplete,
+  type LineField,
+  type PedidoLine,
+} from "@/features/portal/schemas";
 
 export type EditLineHandle = { finish: () => Promise<boolean> };
 
@@ -34,14 +41,18 @@ export function EditLineForm({ ref, line, editing, onFailure }: EditLineFormProp
     dispatch({ type: "edit/stop", lineId: line.id });
   }
 
+  function showInvalid(invalid: FieldErrors) {
+    for (const field of Object.keys(invalid) as LineField[]) dispatch({ type: "edit/blur", field });
+    focusFirstInvalid(idPrefix, invalid);
+  }
+
   async function finish(): Promise<boolean> {
     const outcome = await save(editing.draft);
     if (outcome.saved) {
       stop();
       return true;
     }
-    for (const field of Object.keys(outcome.errors) as LineField[]) dispatch({ type: "edit/blur", field });
-    focusFirstInvalid(idPrefix, outcome.errors);
+    showInvalid(outcome.errors);
     return false;
   }
 
@@ -59,11 +70,18 @@ export function EditLineForm({ ref, line, editing, onFailure }: EditLineFormProp
     await finish();
   }
 
+  function handleEnter() {
+    if (isComplete(editing.draft)) void save(editing.draft);
+    else showInvalid(clientErrors(editing.draft));
+  }
+
   function handleKeyDown(event: KeyboardEvent) {
+    const cameFromOpenList = !event.currentTarget.contains(event.target as Node);
+    if (cameFromOpenList) return;
     if (event.key === "Escape") void handleEscape();
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
       event.preventDefault();
-      void save(editing.draft);
+      handleEnter();
     }
   }
 

@@ -3,6 +3,7 @@ import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { PortalShell } from "@/features/portal";
 import { PedidoEditor } from "@/features/portal/components/pedido-editor";
 import { PedidoImport } from "@/features/portal/components/pedido-import";
@@ -24,6 +25,7 @@ import {
   emptyDraft,
   importedMessage,
   importErrorLines,
+  MESSAGES,
   type PedidoLine,
   plateCount,
   sendConfirmation,
@@ -57,7 +59,7 @@ function line(changes: Partial<PedidoLine> = {}): PedidoLine {
 }
 
 type Recorded = { method: string; path: string; body: unknown; contentType: string | null };
-type Handler = (request: Request, body: unknown) => Response | Promise<Response> | undefined;
+type Handler = (request: Request, body: unknown) => Response | undefined | Promise<Response | undefined>;
 
 let lines: PedidoLine[];
 let requests: Recorded[];
@@ -121,7 +123,9 @@ function Wrapper({ children, state }: { children: ReactNode; state?: PortalPedid
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>
-        <PortalPedidoProvider initialState={state}>{children}</PortalPedidoProvider>
+        <TooltipProvider>
+          <PortalPedidoProvider initialState={state}>{children}</PortalPedidoProvider>
+        </TooltipProvider>
         <Toaster />
       </SessionProvider>
     </QueryClientProvider>
@@ -133,6 +137,7 @@ function withNewLine(changes: Partial<ReturnType<typeof emptyDraft>>): PortalPed
 }
 
 beforeAll(() => {
+  Element.prototype.scrollIntoView ??= () => {};
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -321,6 +326,8 @@ function refuse(method: string, status: number, error: object): Handler {
   return (request) => (request.method === method ? json(status, { error }) : undefined);
 }
 
+const MOTO_FORMAT = "La placa no tiene el formato de MOTO PARTICULAR.";
+
 function editField(field: string, value: string) {
   const input = document.getElementById(`line-1-${field}`) as HTMLInputElement;
   fireEvent.change(input, { target: { value } });
@@ -408,6 +415,126 @@ describe("editing a stored line", () => {
     expect(screen.getByText("5 placas en tu pedido")).toBeInTheDocument();
   });
 
+  function refuseMotoFormat(): Handler {
+    return (request, body) =>
+      request.method === "PATCH" && (body as { plate_type: string }).plate_type === "MOTO PARTICULAR"
+        ? json(400, { error: { code: "invalid_fields", message: "Revisa", fields: { plate_number: MOTO_FORMAT } } })
+        : undefined;
+  }
+
+  async function chooseType(name: string) {
+    const trigger = document.getElementById("line-1-plate_type") as HTMLElement;
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    fireEvent.blur(trigger);
+  }
+
+  it("clears a server error once the line is saved through another field", async () => {
+    override = refuseMotoFormat();
+    await openLine();
+    await chooseType("MOTO PARTICULAR");
+    expect(await screen.findByText(MOTO_FORMAT)).toBeInTheDocument();
+    await chooseType("CARRO PÚBLICO");
+    expect(await screen.findByText("Guardado")).toBeInTheDocument();
+    expect(screen.queryByText(MOTO_FORMAT)).not.toBeInTheDocument();
+  });
+
+  it("clears a server error once the values are the stored ones again", async () => {
+    override = refuseMotoFormat();
+    await openLine();
+    await chooseType("MOTO PARTICULAR");
+    expect(await screen.findByText(MOTO_FORMAT)).toBeInTheDocument();
+    await chooseType("CARRO PARTICULAR");
+    expect(screen.queryByText(MOTO_FORMAT)).not.toBeInTheDocument();
+    expect(requests.filter((request) => request.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("clears the failure banner once the values are the stored ones again", async () => {
+    override = refuse("PATCH", 500, { code: "server_error", message: "Algo falló." });
+    await openLine();
+    editField("city", "BOGOTA");
+    expect(await screen.findByText("Algo falló.")).toBeInTheDocument();
+    editField("city", "CALI");
+    await waitFor(() => expect(screen.queryByText("Algo falló.")).not.toBeInTheDocument());
+  });
+
+  function holdFirstPatch(first: Response, later: () => Response | undefined = () => undefined) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let patches = 0;
+    override = async (request) => {
+      if (request.method !== "PATCH") return undefined;
+      patches += 1;
+      if (patches > 1) return later();
+      await held;
+      return first;
+    };
+    return () => release();
+  }
+
+  function refusedPlate(message: string): Response {
+    return json(400, { error: { code: "invalid_fields", message: "Revisa", fields: { plate_number: message } } });
+  }
+
+  it("sends a correction typed while the previous value is being refused", async () => {
+    const release = holdFirstPatch(refusedPlate("ABC12 no es una placa."));
+    await openLine();
+    editField("plate_number", "ABC12");
+    editField("plate_number", "DEF456");
+    release();
+    expect(await screen.findByText("Guardado")).toBeInTheDocument();
+    const patches = requests.filter((request) => request.method === "PATCH");
+    expect(patches.map((request) => (request.body as { plate_number: string }).plate_number)).toEqual(["ABC12", "DEF456"]);
+    expect(screen.queryByText("ABC12 no es una placa.")).not.toBeInTheDocument();
+    expect(lines[0].plate_number).toBe("DEF456");
+  });
+
+  it("shows only the last refusal when the correction is refused too", async () => {
+    const release = holdFirstPatch(refusedPlate("ABC12 no es una placa."), () => refusedPlate("DEF45 no es una placa."));
+    await openLine();
+    editField("plate_number", "ABC12");
+    editField("plate_number", "DEF45");
+    release();
+    expect(await screen.findByText("DEF45 no es una placa.")).toBeInTheDocument();
+    expect(screen.queryByText("ABC12 no es una placa.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
+  });
+
+  it("closes only the open Tipo de placa list on Escape", async () => {
+    await openLine();
+    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "1000" } });
+    fireEvent.keyDown(document.getElementById("line-1-plate_type") as HTMLElement, { key: "ArrowDown" });
+    fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    expect(document.getElementById("line-1-quantity")).toHaveValue("1000");
+    fireEvent.keyDown(document.getElementById("line-1-quantity") as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
+  });
+
+  it("shows why at once when Enter cannot save, and focuses the first bad field", async () => {
+    await openLine();
+    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "1000" } });
+    const city = document.getElementById("line-1-city") as HTMLInputElement;
+    city.focus();
+    fireEvent.keyDown(city, { key: "Enter" });
+    expect(screen.getByText(MESSAGES.quantity)).toBeInTheDocument();
+    expect(document.getElementById("line-1-quantity")).toHaveFocus();
+    expect(requests.some((request) => request.method === "PATCH")).toBe(false);
+  });
+
+  it("names Editar and Eliminar in a tooltip on keyboard focus", async () => {
+    lines = [line()];
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    for (const action of ["Editar", "Eliminar"]) {
+      const button = await screen.findByRole("button", { name: `${action} la placa ABC123` });
+      expect(button).not.toHaveAttribute("title");
+      fireEvent.focus(button);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(action);
+      fireEvent.blur(button);
+    }
+  });
+
   it("deletes a line, and Deshacer adds it again or says why it could not", async () => {
     lines = [line()];
     render(<PedidoEditor />, { wrapper: Wrapper });
@@ -420,6 +547,13 @@ describe("editing a stored line", () => {
 });
 
 describe("NewLineForm", () => {
+  it("does not ask for a plate when the empty field is left, so the layout holds still under a click", async () => {
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    await screen.findByRole("form", { name: "Agregar placa" });
+    fireEvent.blur(document.getElementById("new-line-plate_number") as HTMLElement);
+    expect(screen.queryByText(MESSAGES.plate)).not.toBeInTheDocument();
+  });
+
   it("focuses the first field with an error", async () => {
     render(
       <Wrapper state={withNewLine({ plate_type: "CARRO PARTICULAR" })}>
@@ -433,6 +567,19 @@ describe("NewLineForm", () => {
 });
 
 describe("SubmitDialog", () => {
+  it("announces a missing payment method and focuses the first option", () => {
+    render(
+      <Wrapper>
+        <SubmitDialog open onOpenChange={() => {}} count={3} />
+      </Wrapper>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Elige la forma de pago.");
+    expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+    expect(screen.getAllByRole("radio")[0]).not.toBeChecked();
+    expect(screen.getByRole("radiogroup", { name: "Forma de pago" })).toHaveAccessibleDescription("Elige la forma de pago.");
+  });
+
   it("asks the payment method, confirms the count and keeps the dialog open on an error", async () => {
     override = (request) =>
       new URL(request.url).pathname.endsWith("/submit")

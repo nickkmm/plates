@@ -6,6 +6,7 @@ import type { ApiError } from "@/lib/api/errors";
 import { formatPlate } from "@/lib/format";
 import { toastError, toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAddLine, useDeleteLine } from "@/features/portal/api/use-line-mutations";
 import { EditLineForm, type EditLineHandle } from "@/features/portal/components/edit-line-form";
 import { LineSummary } from "@/features/portal/components/line-summary";
@@ -54,27 +55,35 @@ export function LineRow({ line, editingRef, onFailure }: LineRowProps) {
     <li className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0">
       <LineSummary line={line} />
       <div className="flex shrink-0 gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`Editar la placa ${plate}`}
-          title="Editar"
-          onClick={() => dispatch({ type: "edit/start", lineId: line.id, draft: draftOf(line) })}
-        >
-          <PencilIcon aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`Eliminar la placa ${plate}`}
-          title="Eliminar"
-          loading={remove.isPending}
-          onClick={handleDelete}
-        >
-          {!remove.isPending && <Trash2Icon aria-hidden="true" />}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Editar la placa ${plate}`}
+              onClick={() => dispatch({ type: "edit/start", lineId: line.id, draft: draftOf(line) })}
+            >
+              <PencilIcon aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Editar</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Eliminar la placa ${plate}`}
+              loading={remove.isPending}
+              onClick={handleDelete}
+            >
+              {!remove.isPending && <Trash2Icon aria-hidden="true" />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Eliminar</TooltipContent>
+        </Tooltip>
       </div>
     </li>
   );
