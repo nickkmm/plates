@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import { FormBanner } from "@/components/form-banner";
 import { toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ type SubmitDialogProps = {
   count: number;
 };
 
+const DOUBLE_CLICK_MS = 400;
 const MSG_CHOOSE_METHOD = "Elige la forma de pago.";
 
 export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
@@ -31,6 +32,7 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
   const [method, setMethod] = useState<PaymentMethod | "">("");
   const [confirming, setConfirming] = useState(false);
   const [missingMethod, setMissingMethod] = useState(false);
+  const confirmingSince = useRef(0);
 
   function close(next: boolean) {
     if (!next) {
@@ -41,13 +43,14 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
     onOpenChange(next);
   }
 
-  function handleContinue() {
+  function handleContinue(event: MouseEvent) {
     if (!method) return setMissingMethod(true);
+    confirmingSince.current = event.timeStamp;
     setConfirming(true);
   }
 
-  function handleSend() {
-    if (!method) return;
+  function handleSend(event: MouseEvent) {
+    if (!method || event.timeStamp - confirmingSince.current < DOUBLE_CLICK_MS) return;
     submit.mutate(method, {
       onSuccess: (sent) => {
         toastSuccess(`Enviamos tu pedido ${sent.number}`);
@@ -98,19 +101,19 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
         <DialogFooter>
           {confirming ? (
             <>
-              <Button type="button" variant="ghost" onClick={() => setConfirming(false)} disabled={submit.isPending}>
+              <Button key="back" type="button" variant="ghost" autoFocus onClick={() => setConfirming(false)} disabled={submit.isPending}>
                 Volver
               </Button>
-              <Button type="button" variant="primary" loading={submit.isPending} onClick={handleSend}>
+              <Button key="send" type="button" variant="primary" loading={submit.isPending} onClick={handleSend}>
                 Enviar pedido
               </Button>
             </>
           ) : (
             <>
-              <Button type="button" variant="ghost" onClick={() => close(false)}>
+              <Button key="cancel" type="button" variant="ghost" onClick={() => close(false)}>
                 Cancelar
               </Button>
-              <Button type="button" variant="primary" onClick={handleContinue}>
+              <Button key="continue" type="button" variant="primary" onClick={handleContinue}>
                 Continuar
               </Button>
             </>

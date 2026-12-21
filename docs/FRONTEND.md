@@ -1064,8 +1064,10 @@ a centered column of about 640 px (full width on phones), phone first.
   P-0231", never blocking), and icon buttons *Editar* and *Eliminar*.
   *Eliminar* deletes at once and the toast's *Deshacer* adds the line
   again. *Editar* turns the row into the line's fields, saved with
-  `PATCH` on blur or Enter, with no save button; Escape or *Cerrar
-  edición* closes it. An empty pedido shows "Aún no tienes placas en tu
+  `PATCH` on blur or Enter, with no save button (`useLineAutosave`: one
+  save at a time, the last change wins). *Cerrar edición* saves first and
+  stays open with the message when the save is refused; Escape closes at
+  once, and a refusal that arrives later is a toast. An empty pedido shows "Aún no tienes placas en tu
   pedido." with *Agregar placa*, which focuses the new-line form.
 - **New line:** *Placa* or *Rango* (radio), *Tipo de placa* (select of
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
@@ -1092,7 +1094,8 @@ a centered column of about 640 px (full width on phones), phone first.
   placa para enviar tu pedido." and focuses the plate field. Its dialog asks
   *Forma de pago* (radio of `PAYMENT_METHODS`, as stored), then confirms
   "Vas a enviar 11 placas. Después de enviarlo ya no puedes cambiarlo.";
-  *Enviar pedido* posts the submit, closes the dialog and toasts "Enviamos
+  *Enviar pedido*, which ignores the second click of a double click on
+  *Continuar*, posts the submit, closes the dialog and toasts "Enviamos
   tu pedido P-0001". An error (`409 empty_pedido`, network) stays in the
   dialog as a banner.
 - **State:** server data lives in TanStack Query (`features/portal/api/`,

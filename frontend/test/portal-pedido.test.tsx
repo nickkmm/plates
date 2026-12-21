@@ -238,7 +238,7 @@ describe("PortalPedidoProvider", () => {
     expect(state.newLine.draft).toMatchObject({ plate_type: "MOTO PARTICULAR", city: "CALI", plate_number: "" });
     state = portalPedidoReducer(state, { type: "edit/start", lineId: 4, draft: emptyDraft() });
     expect(state.editing?.lineId).toBe(4);
-    expect(portalPedidoReducer(state, { type: "edit/stop" }).editing).toBeNull();
+    expect(portalPedidoReducer(state, { type: "edit/stop", lineId: 4 }).editing).toBeNull();
   });
 });
 
@@ -317,6 +317,82 @@ describe("PedidoEditor", () => {
   });
 });
 
+function refuse(method: string, status: number, error: object): Handler {
+  return (request) => (request.method === method ? json(status, { error }) : undefined);
+}
+
+function editField(field: string, value: string) {
+  const input = document.getElementById(`line-1-${field}`) as HTMLInputElement;
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+}
+
+describe("editing a stored line", () => {
+  async function openLine() {
+    lines = [line()];
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Editar la placa ABC123" }));
+  }
+
+  it("sends a change made while the previous save is running", async () => {
+    await openLine();
+    editField("city", "BOGOTA");
+    editField("quantity", "5");
+    await screen.findByText("Guardado");
+    const patches = requests.filter((request) => request.method === "PATCH");
+    expect(patches.at(-1)?.body).toMatchObject({ city: "BOGOTA", quantity: 5 });
+  });
+
+  it("closes once the change is saved and says so", async () => {
+    await openLine();
+    editField("city", "BOGOTA");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar edición" }));
+    expect(await screen.findByText("Guardado")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
+  });
+
+  it("stays open with the message when the change is refused", async () => {
+    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
+    await openLine();
+    editField("city", "XX");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar edición" }));
+    expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar edición" })).toBeInTheDocument();
+    expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
+  });
+
+  it("toasts a refusal that arrives after Escape closed the line", async () => {
+    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
+    await openLine();
+    editField("city", "XX");
+    fireEvent.keyDown(document.getElementById("line-1-city") as HTMLElement, { key: "Escape" });
+    expect(await screen.findByText(/No guardamos el cambio de la placa .*Ciudad desconocida\./)).toBeInTheDocument();
+  });
+
+  it("deletes a line, and Deshacer adds it again or says why it could not", async () => {
+    lines = [line()];
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Eliminar la placa ABC123" }));
+    const undo = await screen.findByRole("button", { name: "Deshacer" });
+    override = refuse("POST", 429, { code: "too_many_lines", message: "Espera un rato." });
+    fireEvent.click(undo);
+    expect(await screen.findByText(/No pudimos recuperar la placa .*Espera un rato\./)).toBeInTheDocument();
+  });
+});
+
+describe("NewLineForm", () => {
+  it("focuses the first field with an error", async () => {
+    render(
+      <Wrapper state={withNewLine({ plate_type: "CARRO PARTICULAR" })}>
+        <PedidoEditor />
+      </Wrapper>,
+    );
+    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
+    expect(document.getElementById("new-line-plate_number")).toHaveFocus();
+  });
+});
+
 describe("SubmitDialog", () => {
   it("asks the payment method, confirms the count and keeps the dialog open on an error", async () => {
     override = (request) =>
@@ -333,6 +409,9 @@ describe("SubmitDialog", () => {
     fireEvent.click(screen.getByRole("radio", { name: "TRANSFERENCIA" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByText("Vas a enviar 3 placas. Después de enviarlo ya no puedes cambiarlo.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
+    expect(requests.some((request) => request.path.endsWith("/submit"))).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 450));
     fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Tu pedido no tiene placas.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();

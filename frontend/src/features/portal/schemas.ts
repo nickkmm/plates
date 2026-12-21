@@ -133,9 +133,13 @@ export function bodyOf(draft: LineDraft): PedidoLineBody {
   };
 }
 
-export function sameLine(draft: LineDraft, line: PedidoLine): boolean {
-  const stored = draftOf(line);
-  return LINE_FIELDS.every((field) => draft[field].trim() === stored[field].trim());
+export function sameDraft(draft: LineDraft, other: LineDraft): boolean {
+  return LINE_FIELDS.every((field) => draft[field].trim() === other[field].trim());
+}
+
+export function focusFirstInvalid(idPrefix: string, errors: FieldErrors): void {
+  const field = LINE_FIELDS.find((name) => errors[name]);
+  if (field) document.getElementById(`${idPrefix}-${field}`)?.focus();
 }
 
 export function plateCount(lines: readonly Pick<PedidoLine, "quantity">[]): number {

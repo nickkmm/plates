@@ -29,8 +29,8 @@ export type PortalPedidoAction =
   | { type: "edit/start"; lineId: number; draft: LineDraft }
   | { type: "edit/change"; field: LineField; value: string }
   | { type: "edit/blur"; field: LineField }
-  | { type: "edit/serverErrors"; errors: FieldErrors }
-  | { type: "edit/stop" }
+  | { type: "edit/serverErrors"; lineId: number; errors: FieldErrors }
+  | { type: "edit/stop"; lineId: number }
   | { type: "save/status"; status: SaveStatus };
 
 function freshForm(draft: LineDraft): LineFormState {
@@ -68,13 +68,19 @@ export function portalPedidoReducer(state: PortalPedidoState, action: PortalPedi
     case "edit/start":
       return { ...state, editing: { ...freshForm(action.draft), lineId: action.lineId } };
     case "edit/change":
-      return state.editing ? { ...state, editing: changed(state.editing, action.field, action.value) } : state;
+      return state.editing
+        ? {
+            ...state,
+            editing: changed(state.editing, action.field, action.value),
+            save: state.save === "saved" ? "idle" : state.save,
+          }
+        : state;
     case "edit/blur":
       return state.editing ? { ...state, editing: blurred(state.editing, action.field) } : state;
     case "edit/serverErrors":
-      return state.editing ? { ...state, editing: { ...state.editing, serverErrors: action.errors } } : state;
+      return state.editing?.lineId === action.lineId ? { ...state, editing: { ...state.editing, serverErrors: action.errors } } : state;
     case "edit/stop":
-      return { ...state, editing: null };
+      return state.editing?.lineId === action.lineId ? { ...state, editing: null } : state;
     case "save/status":
       return { ...state, save: action.status };
   }

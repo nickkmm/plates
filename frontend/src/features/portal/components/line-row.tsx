@@ -1,6 +1,7 @@
 "use client";
 
 import { PencilIcon, Trash2Icon } from "lucide-react";
+import type { ApiError } from "@/lib/api/errors";
 import { formatPlate } from "@/lib/format";
 import { toastError, toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -25,19 +26,21 @@ export function LineRow({ line, onFailure }: { line: PedidoLine; onFailure: (mes
     );
   }
 
-  function handleDelete() {
-    remove.mutate(line.id, {
-      onSuccess: () =>
-        toastSuccess(`Eliminamos la placa ${plate}`, {
-          undo: {
-            onUndo: () =>
-              restore.mutate(bodyOf(draftOf(line)), {
-                onError: (error) => toastError(error.message),
-              }),
-          },
-        }),
-      onError: (error) => toastError(error.message),
-    });
+  async function handleUndo() {
+    try {
+      await restore.mutateAsync(bodyOf(draftOf(line)));
+    } catch (error) {
+      toastError(`No pudimos recuperar la placa ${plate}. ${(error as ApiError).message}`);
+    }
+  }
+
+  async function handleDelete() {
+    try {
+      await remove.mutateAsync(line.id);
+      toastSuccess(`Eliminamos la placa ${plate}`, { undo: { onUndo: handleUndo } });
+    } catch (error) {
+      toastError((error as ApiError).message);
+    }
   }
 
   return (

@@ -100,6 +100,7 @@ test("three lines survive a reload and are sent with TRANSFERENCIA", async ({ pa
   await dialog.getByRole("radio", { name: "TRANSFERENCIA" }).click();
   await dialog.getByRole("button", { name: "Continuar" }).click();
   await expect(dialog).toContainText("Vas a enviar 3 placas. Después de enviarlo ya no puedes cambiarlo.");
+  await page.waitForTimeout(450);
   await dialog.getByRole("button", { name: "Enviar pedido" }).click();
 
   await expect(page.getByText("Enviamos tu pedido P-0001")).toBeVisible();

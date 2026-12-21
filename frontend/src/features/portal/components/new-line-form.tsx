@@ -9,7 +9,7 @@ import {
   usePortalPedidoDispatch,
   usePortalPedidoState,
 } from "@/features/portal/context/portal-pedido-context";
-import { bodyOf, clientErrors, lineFieldErrors } from "@/features/portal/schemas";
+import { bodyOf, clientErrors, focusFirstInvalid, lineFieldErrors } from "@/features/portal/schemas";
 
 export const NEW_LINE_ID = "new-line";
 
@@ -22,7 +22,8 @@ export function NewLineForm({ onFailure }: { onFailure: (message: string | null)
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     dispatch({ type: "new/submit" });
-    if (Object.keys(clientErrors(newLine.draft)).length > 0) return;
+    const invalid = clientErrors(newLine.draft);
+    if (Object.keys(invalid).length > 0) return focusFirstInvalid(NEW_LINE_ID, invalid);
     dispatch({ type: "save/status", status: "saving" });
     onFailure(null);
     add.mutate(bodyOf(newLine.draft), {
@@ -34,8 +35,9 @@ export function NewLineForm({ onFailure }: { onFailure: (message: string | null)
       onError: (error) => {
         dispatch({ type: "save/status", status: "idle" });
         const fields = lineFieldErrors(error.fields);
-        if (Object.keys(fields).length > 0) dispatch({ type: "new/serverErrors", errors: fields });
-        else onFailure(error.message);
+        if (Object.keys(fields).length === 0) return onFailure(error.message);
+        dispatch({ type: "new/serverErrors", errors: fields });
+        focusFirstInvalid(NEW_LINE_ID, fields);
       },
     });
   }

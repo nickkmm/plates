@@ -39,6 +39,11 @@ export function PedidoEditor() {
   const lines = pedido.data.lines;
   const count = plateCount(lines);
 
+  function handleNewLineFailure(message: string | null) {
+    setTriedEmpty(false);
+    setFailure(message);
+  }
+
   function focusNewLine() {
     document.getElementById(`${NEW_LINE_ID}-plate_number`)?.focus();
   }
@@ -79,7 +84,7 @@ export function PedidoEditor() {
         </div>
       </section>
       <div className="rounded-lg border border-border bg-card p-4">
-        <NewLineForm onFailure={setFailure} />
+        <NewLineForm onFailure={handleNewLineFailure} />
       </div>
       <PedidoImport lineCount={lines.length} />
       <SubmitBar count={count} missing={triedEmpty && count === 0} onSend={handleSend} />
