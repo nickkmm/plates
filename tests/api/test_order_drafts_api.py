@@ -68,6 +68,7 @@ def _draft(resp) -> dict:
     body = resp.get_json()
     assert set(body) == {
         "header", "customer_id", "customer", "lines", "notices", "existing_orders", "declaration_id", "exempt_plates",
+        "customer_pedido_id",
     }
     for notice in body["notices"]:
         assert set(notice) == {"field", "message"}

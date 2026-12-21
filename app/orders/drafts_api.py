@@ -17,10 +17,18 @@ from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import BaseModel
 
 from app.orders import service
-from app.orders.drafts import PrefilledOrder, draft_from_declaration, draft_from_pedido, lookup_plates
+from app.orders.customer_pedidos import CustomerPedidoNotFoundError, CustomerPedidoUnusableError
+from app.orders.drafts import (
+    PrefilledOrder,
+    draft_from_customer_pedido,
+    draft_from_declaration,
+    draft_from_pedido,
+    lookup_plates,
+)
 from app.orders.pdf_extract import ParsedPedido, PdfExtractError
 from app.orders.pedido_upload import read_uploaded_pedido
 from app.orders.schemas import (
+    CustomerPedidoUnusableResponse,
     DeclarationUnusableResponse,
     ExistingOrderOut,
     OrderDraftCustomerOut,
@@ -33,6 +41,7 @@ from app.orders.schemas import (
     PlateLookupList,
     PlateLookupOut,
     PlateOrderOut,
+    customer_pedido_unusable,
     declaration_unusable,
 )
 from app.shared import db
@@ -55,6 +64,18 @@ _DRAFT_BODY = {
     },
 }
 _LOOKUP_BODY = {"required": True, "content": _PEDIDO_CONTENT}
+for _conflict in (DeclarationUnusableResponse, CustomerPedidoUnusableResponse):
+    _schema = _conflict.model_json_schema(ref_template="#/components/schemas/{model}")
+    for _name, _definition in _schema.pop("$defs", {}).items():
+        bp.components_schemas[_name] = Schema(**_definition)
+    bp.components_schemas[_conflict.__name__] = Schema(**_schema)
+_DRAFT_CONFLICT = {
+    "description": "declaration_unusable or customer_pedido_unusable",
+    "content": {"application/json": {"schema": {"oneOf": [
+        {"$ref": f"#/components/schemas/{name}"}
+        for name in ("DeclarationUnusableResponse", "CustomerPedidoUnusableResponse")
+    ]}}},
+}
 
 DRAFT_PERMISSION = "orders.capture"
 LOOKUP_PERMISSION = "records.view"
@@ -101,15 +122,40 @@ def _draft_out(draft: PrefilledOrder) -> OrderDraftOut:
         ],
         declaration_id=draft.declaration_id,
         exempt_plates=draft.exempt_plates,
+        customer_pedido_id=draft.customer_pedido_id,
     )
+
+
+def _is_id(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _draft_source_ids(data: object) -> tuple[int | None, int | None] | None:
+    if not isinstance(data, dict):
+        return None
+    declaration_id, customer_pedido_id = data.get("declaration_id"), data.get("customer_pedido_id")
+    given = [value for value in (declaration_id, customer_pedido_id) if value is not None]
+    if len(given) != 1 or not _is_id(given[0]):
+        return None
+    return declaration_id, customer_pedido_id
+
+
+def _customer_pedido_draft(customer_pedido_id: int) -> Response:
+    try:
+        with db.get_conn() as conn:
+            return _json(_draft_out(draft_from_customer_pedido(conn, customer_pedido_id)))
+    except CustomerPedidoNotFoundError as exc:
+        return error_response(404, "not_found", exc.message)
+    except CustomerPedidoUnusableError as exc:
+        return _json(customer_pedido_unusable(exc.message, exc.attended_order), 409)
 
 
 @bp.post(
     "/order-drafts",
-    summary="Draft an order from an uploaded pedido or an approved declaration, saving nothing",
+    summary="Draft an order from an uploaded pedido, an approved declaration or a customer pedido, saving nothing",
     responses={
         200: OrderDraftOut, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
-        409: DeclarationUnusableResponse, 413: ErrorResponse,
+        409: _DRAFT_CONFLICT, 413: ErrorResponse,
     },
     openapi_extensions={"requestBody": _DRAFT_BODY},
 )
@@ -124,10 +170,13 @@ def create_order_draft() -> Response:
             return _json(_draft_out(draft_from_pedido(conn, pedido)))
 
     data = request.get_json(silent=True)
-    declaration_id = data.get("declaration_id") if isinstance(data, dict) else None
-    # A bool is not an id, though Python counts it as an int.
-    if not isinstance(declaration_id, int) or isinstance(declaration_id, bool):
+    source_ids = _draft_source_ids(data)
+    if source_ids is None:
         return error_response(400, "invalid_body", MSG_INVALID_BODY)
+    declaration_id, customer_pedido_id = source_ids
+    if customer_pedido_id is not None:
+        return _customer_pedido_draft(customer_pedido_id)
+    assert declaration_id is not None
     try:
         with db.get_conn() as conn:
             return _json(_draft_out(draft_from_declaration(conn, declaration_id)))

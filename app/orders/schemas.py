@@ -206,6 +206,7 @@ class OrderCreate(BaseModel):
     customer: OrderCustomerIn
     lines: list[OrderLineIn]
     declaration_id: int | None = None
+    customer_pedido_id: int | None = None
     confirm_order_duplicate: bool = False
     confirm_duplicate: bool = False
     replace: bool = False
@@ -303,10 +304,8 @@ class PedidoUpload(BaseModel):
 
 
 class OrderDraftRequest(BaseModel):
-    """The approved declaration to draft an order from. Declared for the
-    contract only: the view checks it by hand."""
-
-    declaration_id: int
+    declaration_id: int | None = None
+    customer_pedido_id: int | None = None
 
 
 class OrderDraftHeaderOut(BaseModel):
@@ -382,6 +381,7 @@ class OrderDraftOut(BaseModel):
     existing_orders: list[ExistingOrderOut]
     declaration_id: int | None
     exempt_plates: list[str]
+    customer_pedido_id: int | None
 
 
 class DraftAttendedOrderOut(BaseModel):
@@ -497,3 +497,20 @@ class PlateReviewMark(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     is_possible_duplicate: bool
+
+
+class CustomerPedidoUnusableDetail(BaseModel):
+    code: str
+    message: str
+    attended_order: DraftAttendedOrderOut | None
+
+
+class CustomerPedidoUnusableResponse(BaseModel):
+    error: CustomerPedidoUnusableDetail
+
+
+def customer_pedido_unusable(message: str, attended_order: dict[str, Any] | None) -> CustomerPedidoUnusableResponse:
+    return CustomerPedidoUnusableResponse(error=CustomerPedidoUnusableDetail(
+        code="customer_pedido_unusable", message=message,
+        attended_order=DraftAttendedOrderOut(**attended_order) if attended_order else None,
+    ))

@@ -74,6 +74,11 @@ from app.declarations.repository import (
 from app.inventory import repository as inventory_repository
 from app.inventory.service import MAX_QUANTITY
 from app.orders import repository as orders_repository
+from app.orders.customer_pedidos import (
+    MSG_CUSTOMER_PEDIDO_WITH_OTHER_SOURCE,
+    attend_customer_pedido,
+    usable_customer_pedido,
+)
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
 from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED
@@ -866,10 +871,20 @@ def _link_declaration(conn: psycopg.Connection[DictRow], declaration_id: int, or
     declarations_repository.set_declaration_production_order(conn, declaration_id, order_id)
 
 
+def _check_customer_pedido(
+    conn: psycopg.Connection[DictRow], customer_pedido_id: int, *, declaration_id: int | None, replace: bool,
+) -> None:
+    if declaration_id is not None or replace:
+        raise OrderValidationError(
+            MSG_CUSTOMER_PEDIDO_WITH_OTHER_SOURCE, {"customer_pedido_id": MSG_CUSTOMER_PEDIDO_WITH_OTHER_SOURCE},
+        )
+    usable_customer_pedido(conn, customer_pedido_id, lock=True)
+
+
 def create_order(
     conn: psycopg.Connection[DictRow], draft: OrderDraft, *, created_by: int | None,
     declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
-    replace: bool = False,
+    replace: bool = False, customer_pedido_id: int | None = None,
 ) -> CreatedOrder:
     """Save one point-of-sale order, the flow POST /api/orders runs. The checks
     run in this order and the first failure raises with nothing written:
@@ -891,6 +906,8 @@ def create_order(
 
     Runs entirely on `conn` and never commits: the caller does.
     """
+    if customer_pedido_id is not None:
+        _check_customer_pedido(conn, customer_pedido_id, declaration_id=declaration_id, replace=replace)
     exempt_plates: frozenset[str] = frozenset()
     if declaration_id is not None:
         _declaration, cards = usable_declaration(conn, declaration_id)
@@ -931,6 +948,8 @@ def create_order(
     order_id = summary.order_ids[-1]
     if declaration_id is not None:
         _link_declaration(conn, declaration_id, order_id)
+    if customer_pedido_id is not None:
+        attend_customer_pedido(conn, customer_pedido_id, order_id=order_id, user_id=created_by)
     return CreatedOrder(
         order_id=order_id, order_number=head.order_number, summary=summary, replaced=replace,
         line_count=len(rows),
