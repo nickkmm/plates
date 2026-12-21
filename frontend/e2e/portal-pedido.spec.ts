@@ -107,6 +107,25 @@ test("three lines survive a reload and are sent with TRANSFERENCIA", async ({ pa
   expect(submitted).toEqual([{ payment_method: "TRANSFERENCIA" }]);
 });
 
+test("a car range fills its quantity and an empty pedido says what is missing", async ({ page }) => {
+  await stubApi(page);
+  await page.goto("/portal");
+  await page.getByRole("button", { name: "Enviar a INGSE" }).click({ timeout: 20_000 });
+  await expect(page.getByText("Agrega al menos una placa para enviar tu pedido.")).toBeVisible();
+
+  const form = page.getByRole("form", { name: "Agregar placa" });
+  await form.getByRole("radio", { name: "Rango" }).click();
+  await form.getByRole("combobox", { name: /Tipo de placa/ }).click();
+  await page.getByRole("option", { name: "CARRO PARTICULAR", exact: true }).click();
+  await form.getByRole("textbox", { name: /^Desde/ }).fill("LZP111");
+  await form.getByRole("textbox", { name: /^Hasta/ }).fill("LZP120");
+  await expect(form.getByRole("textbox", { name: /^Cantidad/ })).toHaveValue("20");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await form.getByRole("textbox", { name: /^Ciudad/ }).fill("CALI");
+  await form.getByRole("button", { name: "Agregar placa" }).click();
+  await expect(page.getByText("20 placas en tu pedido")).toBeVisible();
+});
+
 test("a returned pedido shows its banner", async ({ page }) => {
   await stubApi(page, { returned: true });
   await page.goto("/portal");

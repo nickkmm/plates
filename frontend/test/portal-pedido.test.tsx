@@ -18,7 +18,9 @@ import {
 } from "@/features/portal/context/portal-pedido-context";
 import {
   bodyOf,
+  changeField,
   clientErrors,
+  draftOf,
   emptyDraft,
   importedMessage,
   importErrorLines,
@@ -26,6 +28,7 @@ import {
   plateCount,
   sendConfirmation,
 } from "@/features/portal/schemas";
+import { countRange } from "@/features/portal/plate-range";
 import { SessionProvider } from "@/lib/auth";
 
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -163,7 +166,46 @@ describe("portal pedido rules", () => {
     expect(Object.keys(clientErrors(emptyDraft())).sort()).toEqual(["city", "plate_number", "plate_type"]);
     const range = { ...emptyDraft(), line_type: "rango" as const, plate_type: "REMOLQUE", plate_number: "R1", city: "CALI" };
     expect(Object.keys(clientErrors(range))).toEqual(["plate_to"]);
-    expect(clientErrors({ ...range, plate_to: "R9", quantity: "0" }).quantity).toBeDefined();
+    expect(clientErrors({ ...range, plate_to: "R9" })).toEqual({});
+    expect(clientErrors({ ...range, line_type: "placa", quantity: "0" }).quantity).toBeDefined();
+  });
+
+  it.each([
+    ["CARRO PARTICULAR", "AAA000", "AAA099", 100],
+    ["CARRO PÚBLICO", "AAA990", "AAB009", 20],
+    ["MOTO CARRO PARTICULAR", "109AIA", "156AIA", 48],
+    ["MOTO PARTICULAR", "OVP01I", "OVY99I", 990],
+    ["MOTO PARTICULAR", "TKU01I", "TLB99I", 792],
+    ["REMOLQUE", "R12345", "R12353", 9],
+  ])("counts a %s range from %s to %s as %i", (type, first, last, count) => {
+    expect(countRange(type, first, last)).toEqual({ count });
+  });
+
+  it("fills a range's quantity from its ends and the plates per car", () => {
+    let draft = changeField({ ...emptyDraft(), plate_type: "CARRO PARTICULAR", quantity: "7" }, "line_type", "rango");
+    expect(draft.quantity).toBe("");
+    draft = changeField(draft, "plate_number", "LZP111");
+    draft = changeField(draft, "plate_to", "LZP120");
+    expect(draft.quantity).toBe("20");
+    draft = changeField(draft, "plates_per_number", "1");
+    expect(draft.quantity).toBe("10");
+    expect(changeField(draft, "plate_to", "LZP130").quantity).toBe("20");
+    expect(changeField({ ...draft, plates_per_number: "2" }, "plate_type", "ORNAMENTAL").quantity).toBe("10");
+    expect(changeField(draft, "line_type", "placa").quantity).toBe("1");
+  });
+
+  it("explains a range it cannot count under Hasta", () => {
+    const range = { ...emptyDraft(), line_type: "rango" as const, plate_type: "CARRO PARTICULAR", city: "CALI" };
+    expect(clientErrors({ ...range, plate_number: "AAA099", plate_to: "AAA000" }).plate_to).toMatch(/después de la primera/);
+    expect(clientErrors({ ...range, plate_number: "AAA000", plate_to: "AAA999" }).plate_to).toMatch(/máximo por línea es 999/);
+    const moto = { ...range, plate_type: "MOTO PARTICULAR", plate_number: "AAA01A", plate_to: "AAA99B" };
+    expect(clientErrors(moto).plate_to).toMatch(/mismas letras/);
+  });
+
+  it("reads the plates per car of a stored range from its quantity", () => {
+    const stored = { line_type: "rango", plate_number: "LZP111", plate_to: "LZP120" };
+    expect(draftOf(line({ ...stored, quantity: 10 })).plates_per_number).toBe("1");
+    expect(draftOf(line({ ...stored, quantity: 20 })).plates_per_number).toBe("2");
   });
 
   it("sends every key of a line, with no plate_to for a single plate", () => {
@@ -204,7 +246,31 @@ describe("PedidoEditor", () => {
   it("shows the empty state inside the frame", async () => {
     render(<PedidoEditor />, { wrapper: Wrapper });
     expect(await screen.findByText("Aún no tienes placas en tu pedido.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enviar a INGSE" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Agrega al menos una placa para enviar tu pedido.");
+    expect(document.getElementById("new-line-plate_number")).toHaveFocus();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("calculates a car range's quantity in a read-only field and posts it", async () => {
+    render(
+      <Wrapper state={withNewLine({ line_type: "rango", plate_type: "CARRO PARTICULAR", city: "CALI", quantity: "" })}>
+        <PedidoEditor />
+      </Wrapper>,
+    );
+    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    fireEvent.change(within(form).getByRole("textbox", { name: /^Desde/ }), { target: { value: "lzp111" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: /^Hasta/ }), { target: { value: "lzp120" } });
+    const quantity = within(form).getByRole("textbox", { name: /^Cantidad/ });
+    expect(quantity).toHaveValue("20");
+    expect(quantity).toHaveAttribute("readonly");
+    fireEvent.click(within(form).getByRole("radio", { name: "1" }));
+    expect(quantity).toHaveValue("10");
+    fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
+    await screen.findByText("Guardado");
+    const post = requests.find((request) => request.method === "POST" && request.path.endsWith("/open/lines"));
+    expect(post?.body).toMatchObject({ plate_number: "LZP111", plate_to: "LZP120", quantity: 10 });
+    expect(post?.body).not.toHaveProperty("plates_per_number");
   });
 
   it("adds a line with every key and says it saved", async () => {

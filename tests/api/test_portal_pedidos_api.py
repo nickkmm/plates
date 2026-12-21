@@ -191,6 +191,8 @@ class TestAddLine:
         ({"plate_number": ""}, "plate_number"),
         ({"line_type": "rango", "plate_number": "ABC100", "plate_to": None}, "plate_to"),
         ({"line_type": "rango", "plate_number": "ABC100", "plate_to": "12"}, "plate_to"),
+        ({"line_type": "rango", "plate_number": "ABC109", "plate_to": "ABC100", "quantity": 10}, "plate_to"),
+        ({"line_type": "rango", "plate_number": "ABC100", "plate_to": "ABC109", "quantity": 7}, "quantity"),
         ({"quantity": 0}, "quantity"),
         ({"quantity": 1000}, "quantity"),
         ({"city": None}, "city"),
@@ -307,7 +309,7 @@ class TestWarnings:
         _login(client, "ana")
         line = _added(client)
         assert line["warnings"] == [f"La placa ABC123 ya la enviaste en el {number}."]
-        repeated = _added(client, line_type="rango", plate_number="ZZZ100", plate_to="abc123", quantity=2)
+        repeated = _added(client, line_type="rango", plate_number="ABC114", plate_to="abc123", quantity=10)
         assert repeated["warnings"] == [
             f"La placa ABC123 ya la enviaste en el {number}.",
             "La placa ABC123 ya está en otra línea de este pedido.",

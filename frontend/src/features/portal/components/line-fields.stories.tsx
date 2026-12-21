@@ -16,7 +16,15 @@ type Story = StoryObj<typeof meta>;
 export const Plate: Story = {};
 
 export const Range: Story = {
-  args: { draft: { ...emptyDraft(), line_type: "rango", plate_type: "REMOLQUE", plate_number: "R12345", quantity: "9" } },
+  args: { draft: { ...emptyDraft(), line_type: "rango", plate_type: "REMOLQUE", plate_number: "R12345", plate_to: "R12353", quantity: "9" } },
+};
+
+export const CarRange: Story = {
+  args: {
+    draft: {
+      ...emptyDraft(), line_type: "rango", plate_type: "CARRO PARTICULAR", plate_number: "LZP111", plate_to: "LZP120", quantity: "20",
+    },
+  },
 };
 
 export const Errors: Story = {

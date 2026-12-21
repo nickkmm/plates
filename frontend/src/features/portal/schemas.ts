@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countRange, takesTwoPlates } from "@/features/portal/plate-range";
 import type { components } from "@/lib/api/schema";
 import { PLATE_TYPES } from "@/lib/plate-values";
 
@@ -10,10 +11,11 @@ export type PortalPedido = components["schemas"]["PortalPedidoOut"];
 
 export const LINE_TYPES = ["placa", "rango"] as const;
 export type LineType = (typeof LINE_TYPES)[number];
-export const LINE_FIELDS = ["line_type", "plate_type", "plate_number", "plate_to", "quantity", "city"] as const;
+export const LINE_FIELDS = ["line_type", "plate_type", "plate_number", "plate_to", "plates_per_number", "quantity", "city"] as const;
 export type LineField = (typeof LINE_FIELDS)[number];
 export type FieldErrors = Partial<Record<LineField, string>>;
 
+export const PLATES_PER_NUMBER = ["1", "2"] as const;
 export const QUANTITY_MIN = 1;
 export const QUANTITY_MAX = 999;
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -23,6 +25,8 @@ export const MESSAGES = {
   plate: "Escribe la placa.",
   rangeFrom: "Escribe la primera placa del rango.",
   rangeTo: "Escribe la última placa del rango.",
+  rangeReversed: "La última placa del rango debe ir después de la primera.",
+  rangeSeries: "Las dos placas del rango deben terminar en las mismas letras. Divide el rango en varias líneas.",
   city: "Elige la ciudad (para las placas que no dependen de una ciudad usa COLOMBIA).",
   quantity: `La cantidad debe ser un número entre ${QUANTITY_MIN} y ${QUANTITY_MAX}.`,
 } as const;
@@ -32,6 +36,7 @@ export const lineDraftSchema = z.object({
   plate_type: z.string(),
   plate_number: z.string(),
   plate_to: z.string(),
+  plates_per_number: z.enum(PLATES_PER_NUMBER),
   quantity: z.string(),
   city: z.string(),
 });
@@ -43,9 +48,43 @@ export function emptyDraft(previous?: LineDraft): LineDraft {
     plate_type: previous?.plate_type ?? "",
     plate_number: "",
     plate_to: "",
-    quantity: "1",
+    plates_per_number: previous?.plates_per_number ?? "2",
+    quantity: previous?.line_type === "rango" ? "" : "1",
     city: previous?.city ?? "",
   };
+}
+
+function platesPerNumber(draft: Pick<LineDraft, "plate_type" | "plates_per_number">): number {
+  return takesTwoPlates(draft.plate_type) ? Number(draft.plates_per_number) : 1;
+}
+
+function rangeQuantity(draft: LineDraft): string {
+  const range = countRange(draft.plate_type, draft.plate_number, draft.plate_to);
+  return "count" in range ? String(range.count * platesPerNumber(draft)) : "";
+}
+
+export function changeField(draft: LineDraft, field: LineField, value: string): LineDraft {
+  const next = { ...draft, [field]: value };
+  if (next.line_type === "rango") return { ...next, quantity: rangeQuantity(next) };
+  return field === "line_type" ? { ...next, quantity: String(QUANTITY_MIN) } : next;
+}
+
+function storedPlatesPerNumber(line: PedidoLine): LineDraft["plates_per_number"] {
+  const range = countRange(line.plate_type, line.plate_number ?? "", line.plate_to ?? "");
+  return "count" in range && range.count === line.quantity ? "1" : "2";
+}
+
+function rangeError(draft: LineDraft): string | undefined {
+  if (!draft.plate_to.trim()) return MESSAGES.rangeTo;
+  const range = countRange(draft.plate_type, draft.plate_number, draft.plate_to);
+  if ("problem" in range) {
+    if (range.problem === "reversed") return MESSAGES.rangeReversed;
+    return range.problem === "series" ? MESSAGES.rangeSeries : undefined;
+  }
+  const quantity = range.count * platesPerNumber(draft);
+  return quantity > QUANTITY_MAX
+    ? `El rango tiene ${quantity} placas y el máximo por línea es ${QUANTITY_MAX}. Divide el rango en varias líneas.`
+    : undefined;
 }
 
 export function draftOf(line: PedidoLine): LineDraft {
@@ -54,6 +93,7 @@ export function draftOf(line: PedidoLine): LineDraft {
     plate_type: line.plate_type,
     plate_number: line.plate_number ?? "",
     plate_to: line.plate_to ?? "",
+    plates_per_number: storedPlatesPerNumber(line),
     quantity: String(line.quantity),
     city: line.city ?? "",
   };
@@ -70,8 +110,9 @@ export function clientErrors(draft: LineDraft): FieldErrors {
   const range = draft.line_type === "rango";
   if (!(PLATE_TYPES as readonly string[]).includes(draft.plate_type)) errors.plate_type = MESSAGES.plateType;
   if (!draft.plate_number.trim()) errors.plate_number = range ? MESSAGES.rangeFrom : MESSAGES.plate;
-  if (range && !draft.plate_to.trim()) errors.plate_to = MESSAGES.rangeTo;
-  if (parseQuantity(draft.quantity) === null) errors.quantity = MESSAGES.quantity;
+  const endError = range ? rangeError(draft) : undefined;
+  if (endError) errors.plate_to = endError;
+  if (!range && parseQuantity(draft.quantity) === null) errors.quantity = MESSAGES.quantity;
   if (!draft.city.trim()) errors.city = MESSAGES.city;
   return errors;
 }

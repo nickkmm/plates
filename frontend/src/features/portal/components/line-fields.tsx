@@ -6,8 +6,12 @@ import { PlateInput } from "@/components/plate-input";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import { PlatesPerNumberField } from "@/features/portal/components/plates-per-number-field";
 import { PlateTypeField } from "@/features/portal/components/plate-type-field";
+import { takesTwoPlates } from "@/features/portal/plate-range";
 import type { FieldErrors, LineDraft, LineField } from "@/features/portal/schemas";
+
+const RANGE_QUANTITY_HINT = "Se calcula con el rango.";
 
 type LineFieldsProps = {
   idPrefix: string;
@@ -29,6 +33,7 @@ export function LineFields({ idPrefix, draft, errors, onChange, onBlur, onKeyDow
         <RadioGroup
           value={draft.line_type}
           onValueChange={(value) => onChange("line_type", value)}
+          onBlur={() => onBlur("line_type")}
           className="flex gap-6"
           aria-label="Tipo de línea"
         >
@@ -75,17 +80,32 @@ export function LineFields({ idPrefix, draft, errors, onChange, onBlur, onKeyDow
           />
         </FormField>
       )}
-      <FormField id={id("quantity")} label="Cantidad" error={errors.quantity} required>
+      {range && takesTwoPlates(draft.plate_type) && (
+        <PlatesPerNumberField
+          id={id("plates_per_number")}
+          value={draft.plates_per_number}
+          onChange={(value) => onChange("plates_per_number", value)}
+          onBlur={() => onBlur("plates_per_number")}
+        />
+      )}
+      <FormField
+        id={id("quantity")}
+        label="Cantidad"
+        error={errors.quantity}
+        hint={range ? RANGE_QUANTITY_HINT : undefined}
+        required={!range}
+      >
         <Input
           id={id("quantity")}
           inputMode="numeric"
           value={draft.quantity}
+          readOnly={range}
           onChange={(event) => onChange("quantity", event.target.value)}
           onBlur={() => onBlur("quantity")}
-          className="h-11 max-w-28"
-          aria-required
+          className="h-11 max-w-28 read-only:bg-muted"
+          aria-required={!range}
           aria-invalid={errors.quantity ? true : undefined}
-          aria-describedby={describedByOf(id("quantity"), errors.quantity)}
+          aria-describedby={describedByOf(id("quantity"), errors.quantity, range ? RANGE_QUANTITY_HINT : undefined)}
         />
       </FormField>
       <div className="sm:col-span-2">

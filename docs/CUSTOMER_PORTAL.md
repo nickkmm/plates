@@ -83,6 +83,12 @@ for the walk-in, one-to-one customer.
   (from-to), **plate type**, **quantity**, **city**. The plate format is
   validated as the point of sale does, and the city is required on every
   line, as in the point of sale.
+- **The quantity of a range is never typed**: it is how many numbers the
+  range holds, times 1 or 2 plates per car (the customer chooses) and 1 for
+  every other type. Within the same ending letters a range may cross series:
+  a moto series counts 99 numbers (`01` to `99`), the others every number
+  from `000`. The API refuses any other quantity, in an Excel import too
+  (`app/portal/plate_ranges.py`).
 - Each line records when it was added.
 - Lines can be edited or removed until the pedido is sent.
 - **Importar Excel**: the customer can still upload the Excel they use

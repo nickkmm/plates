@@ -17,3 +17,5 @@ export const Ready: Story = {};
 export const OnePlate: Story = { args: { count: 1 } };
 
 export const Empty: Story = { args: { count: 0 } };
+
+export const MissingPlates: Story = { args: { count: 0, missing: true } };

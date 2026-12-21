@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, type Dispatch, type ReactNode, useContext, useReducer } from "react";
-import { emptyDraft, type FieldErrors, type LineDraft, type LineField } from "@/features/portal/schemas";
+import { changeField, emptyDraft, type FieldErrors, type LineDraft, type LineField } from "@/features/portal/schemas";
 
 export type SaveStatus = "idle" | "saving" | "saved";
 
@@ -40,7 +40,7 @@ function freshForm(draft: LineDraft): LineFormState {
 function changed<T extends LineFormState>(form: T, field: LineField, value: string): T {
   const serverErrors = { ...form.serverErrors };
   delete serverErrors[field];
-  return { ...form, draft: { ...form.draft, [field]: value }, serverErrors };
+  return { ...form, draft: changeField(form.draft, field, value), serverErrors };
 }
 
 function blurred<T extends LineFormState>(form: T, field: LineField): T {

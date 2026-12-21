@@ -1071,6 +1071,10 @@ a centered column of about 640 px (full width on phones), phone first.
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
   (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad* (free text,
   help "Para las placas que no dependen de una ciudad usa COLOMBIA.").
+  In a range *Cantidad* is read-only and calculated from both ends
+  (`plate-range.ts`, the same count as `app/portal/plate_ranges.py`), and a
+  car type also asks *Placas por carro* (1 or 2, default 2), which multiplies
+  it; a range that can't be counted or passes 999 says why under *Hasta*.
   *Agregar placa* posts every key of the line and clears the form, keeping
   the type and the city. Required fields are checked on blur and on submit;
   an `invalid_fields` puts each message under its field; any other error
@@ -1084,7 +1088,8 @@ a centered column of about 640 px (full width on phones), phone first.
   zone.
 - **Enviar a INGSE:** a bar under the editor with the plate count (the sum
   of quantities, "1 placa", "11 placas"), sticky at the bottom on phones,
-  and the primary button, off while the pedido is empty. Its dialog asks
+  and the primary button. With an empty pedido it says "Agrega al menos una
+  placa para enviar tu pedido." and focuses the plate field. Its dialog asks
   *Forma de pago* (radio of `PAYMENT_METHODS`, as stored), then confirms
   "Vas a enviar 11 placas. Después de enviarlo ya no puedes cambiarlo.";
   *Enviar pedido* posts the submit, closes the dialog and toasts "Enviamos

@@ -50,7 +50,8 @@ Next.js `/declarations` review) and the public form's API (`public_api.py`,
 `submission.py` and `antispam.py`) are in [`WEB.md`](WEB.md).
 
 It also covers the customer portal domain, `app/portal/`: the open pedido and
-state rules of the customer pedidos (`app/portal/service.py`) and the
+state rules of the customer pedidos (`app/portal/service.py`), the count of
+a plate range (`app/portal/plate_ranges.py`) and the
 `customer_pedidos`/`customer_pedido_lines` SQL
 (`app/portal/repository.py`), plus INGSE's review of them
 (`app/portal/staff_service.py`). Its JSON APIs (`app/portal/api.py`,

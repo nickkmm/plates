@@ -22,6 +22,7 @@ export function PedidoEditor() {
   const { save } = usePortalPedidoState();
   const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [triedEmpty, setTriedEmpty] = useState(false);
 
   if (pedido.isPending) return <EditorSkeleton />;
   if (pedido.isError) {
@@ -37,6 +38,16 @@ export function PedidoEditor() {
 
   const lines = pedido.data.lines;
   const count = plateCount(lines);
+
+  function focusNewLine() {
+    document.getElementById(`${NEW_LINE_ID}-plate_number`)?.focus();
+  }
+
+  function handleSend() {
+    setTriedEmpty(count === 0);
+    if (count === 0) return focusNewLine();
+    setSending(true);
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -56,7 +67,7 @@ export function PedidoEditor() {
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => document.getElementById(`${NEW_LINE_ID}-plate_number`)?.focus()}
+                  onClick={focusNewLine}
                 >
                   Agregar placa
                 </Button>
@@ -71,7 +82,7 @@ export function PedidoEditor() {
         <NewLineForm onFailure={setFailure} />
       </div>
       <PedidoImport lineCount={lines.length} />
-      <SubmitBar count={count} onSend={() => setSending(true)} />
+      <SubmitBar count={count} missing={triedEmpty && count === 0} onSend={handleSend} />
       <SubmitDialog open={sending} onOpenChange={setSending} count={count} />
     </div>
   );
