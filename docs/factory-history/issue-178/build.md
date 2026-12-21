@@ -88,11 +88,11 @@ typography | pass | 3 sizes, 2 weights
 spacing | pass | 4/8 rhythm (gap-2/4/6)
 viewports | pass | 375 no overflow, sticky submit bar on phones
 surfaces | pass | inline edit, dialog only for send
-icon-buttons | pass | Editar/Eliminar icon buttons with aria-label and title
-forms | pass | blur-first, errors under fields
+icon-buttons | pass | Editar/Eliminar icon buttons with aria-label and the project Tooltip (round 4)
+forms | pass | blur-first, errors under fields; Enter and Continuar show the error and focus the bad field (round 4)
 labels | pass | visible labels on every field
 defaults | pass | type and city kept for the next line, quantity 1
-keyboard | pass | Enter saves, Escape closes edit, Radix dialog traps/returns focus
+keyboard | pass | Enter saves or says why, Escape closes the open list first, then the edit; Radix dialog traps/returns focus
 verbs | pass | see gate 5
 errors | pass | recovery in banner/dialog
 loaders | pass | skeleton for the editor, button spinners for writes
@@ -146,3 +146,23 @@ Fixed every finding of round 2's code and ux reviews, each with a vitest:
 - Notes also fixed: a failed background refetch no longer hides the loaded pedido; Escape waits for the running save, so reopening the line shows the saved values; the API message never offers a quantity over 999.
 - Left as notes: the fixed import progress, focus after opening or closing an edit, a typed but not added plate when sending.
 - Validation: vitest portal-pedido (38 passed), test_portal_plate_ranges (23 passed), lint and typecheck clean, Playwright portal-pedido passed.
+
+### Round 4
+
+The user's feedback (feedback-1.md): fix round 3's six findings. Merged origin/main first (#290: Next.js, Radix, jsdom) and ran `npm ci`. Each new test was run before the fix and failed.
+
+1. Stale server error: the edit state keeps the `stored` values; `edit/saved` clears the line's server errors, and so does any change that brings the values back to the stored ones. The failure banner of a refused save clears the same way. Tests: "clears a server error once the line is saved through another field", "... once the values are the stored ones again", "clears the failure banner ...".
+2. Dropped correction: `use-line-autosave.ts` keeps sending while a newer draft waits and reports only the last outcome; a refusal is shown only under fields that still hold the refused value. Tests: "sends a correction typed while the previous value is being refused", "shows only the last refusal ...".
+3. Escape in the open *Tipo de placa* list: `edit-line-form.tsx` ignores keys that come from outside its own DOM (the list's portal). Test: "closes only the open Tipo de placa list on Escape", plus the e2e in Chromium.
+4. Enter with a bad value marks the bad fields and focuses the first. Test: "shows why at once when Enter cannot save ...", plus the e2e.
+5. *Continuar* without a payment method focuses the first option and its message is `role="alert"`. Test: "announces a missing payment method ...", plus an e2e with axe.
+6. *Editar* and *Eliminar* use the project's `Tooltip`; `title` is gone. Test: "names Editar and Eliminar in a tooltip on keyboard focus", plus the e2e.
+
+One bug not in the feedback, found by the new e2e: after *Agregar placa* the focus goes to the empty *Placa*, so pressing *Enviar a INGSE* blurred it, its "Escribe la placa." pushed the button down 29 px and the click was lost (measured at 1280 px: no dialog before, dialog after). An empty *Placa* in the new-line form is now asked for only on submit. Test: "does not ask for a plate when the empty field is left ...".
+
+Approved behaviour is unchanged: range count, 1 or 2 plates per car, 99 per moto series, the API's quantity check. No file in `app/` changed.
+
+Docs: FRONTEND.md "Portal (`/portal`)".
+
+Validation: vitest portal-pedido (48 passed), lint and typecheck clean, `check_new_comments.py` clean, Playwright portal-pedido and portal-access on port 5950 (13 passed, axe light and dark at 375 px included).
+UX audit: re-checked by hand only for the skills this round touches (forms, keyboard, icon-buttons, errors); no new screenshots were taken.
