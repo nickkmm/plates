@@ -2,9 +2,20 @@ import { useRef } from "react";
 import { toastError } from "@/components/toast";
 import { useUpdateLine } from "@/features/portal/api/use-line-mutations";
 import { usePortalPedidoDispatch } from "@/features/portal/context/portal-pedido-context";
-import { bodyOf, draftOf, isComplete, type LineDraft, lineFieldErrors, type PedidoLine, sameDraft } from "@/features/portal/schemas";
+import {
+  bodyOf,
+  clientErrors,
+  draftOf,
+  type FieldErrors,
+  type LineDraft,
+  lineFieldErrors,
+  type PedidoLine,
+  sameDraft,
+} from "@/features/portal/schemas";
 import type { ApiError } from "@/lib/api/errors";
 import { formatPlate } from "@/lib/format";
+
+export type SaveOutcome = { saved: true } | { saved: false; errors: FieldErrors };
 
 type LineAutosaveOptions = {
   line: PedidoLine;
@@ -17,10 +28,9 @@ export function useLineAutosave({ line, isOpen, onFailure }: LineAutosaveOptions
   const update = useUpdateLine();
   const stored = useRef(draftOf(line));
   const waiting = useRef<LineDraft | null>(null);
-  const running = useRef<Promise<boolean> | null>(null);
+  const running = useRef<Promise<SaveOutcome> | null>(null);
 
-  function showFailure(error: ApiError) {
-    const fields = lineFieldErrors(error.fields);
+  function showFailure(error: ApiError, fields: FieldErrors) {
     const [fieldMessage] = Object.values(fields);
     if (!isOpen()) {
       toastError(`No guardamos el cambio de la placa ${formatPlate(line.plate_number ?? "")}. ${fieldMessage ?? error.message}`);
@@ -31,7 +41,7 @@ export function useLineAutosave({ line, isOpen, onFailure }: LineAutosaveOptions
     }
   }
 
-  async function sendWaiting(): Promise<boolean> {
+  async function sendWaiting(): Promise<SaveOutcome> {
     dispatch({ type: "save/status", status: "saving" });
     onFailure(null);
     try {
@@ -43,22 +53,30 @@ export function useLineAutosave({ line, isOpen, onFailure }: LineAutosaveOptions
         stored.current = draft;
       }
       dispatch({ type: "save/status", status: "saved" });
-      return true;
+      return { saved: true };
     } catch (error) {
       waiting.current = null;
       dispatch({ type: "save/status", status: "idle" });
-      showFailure(error as ApiError);
-      return false;
+      const errors = lineFieldErrors((error as ApiError).fields);
+      showFailure(error as ApiError, errors);
+      return { saved: false, errors };
     } finally {
       running.current = null;
     }
   }
 
-  return function save(draft: LineDraft): Promise<boolean> {
-    if (!isComplete(draft)) return Promise.resolve(false);
-    if (!running.current && sameDraft(draft, stored.current)) return Promise.resolve(true);
+  function pending(): Promise<SaveOutcome> {
+    return running.current ?? Promise.resolve({ saved: true });
+  }
+
+  function save(draft: LineDraft): Promise<SaveOutcome> {
+    const errors = clientErrors(draft);
+    if (Object.keys(errors).length > 0) return Promise.resolve({ saved: false, errors });
+    if (!running.current && sameDraft(draft, stored.current)) return pending();
     waiting.current = draft;
     running.current ??= sendWaiting();
     return running.current;
-  };
+  }
+
+  return { save, pending };
 }

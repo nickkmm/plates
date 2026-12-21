@@ -57,7 +57,7 @@ function line(changes: Partial<PedidoLine> = {}): PedidoLine {
 }
 
 type Recorded = { method: string; path: string; body: unknown; contentType: string | null };
-type Handler = (request: Request, body: unknown) => Response | undefined;
+type Handler = (request: Request, body: unknown) => Response | Promise<Response> | undefined;
 
 let lines: PedidoLine[];
 let requests: Recorded[];
@@ -76,7 +76,7 @@ function mockApi() {
           ? null
           : await request.clone().json();
       requests.push({ method: request.method, path, body, contentType });
-      const answer = override?.(request, body);
+      const answer = await override?.(request, body);
       if (answer) return answer;
       if (path === "/api/auth/me") {
         return json(200, { user: { id: 7, username: "ana.portal" }, permissions: [], must_change_password: false, customer });
@@ -361,12 +361,51 @@ describe("editing a stored line", () => {
     expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
   });
 
-  it("toasts a refusal that arrives after Escape closed the line", async () => {
+  it("stays open after Escape when the running save is refused", async () => {
     override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
     await openLine();
     editField("city", "XX");
     fireEvent.keyDown(document.getElementById("line-1-city") as HTMLElement, { key: "Escape" });
+    expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
+    fireEvent.keyDown(document.getElementById("line-1-city") as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
+  });
+
+  it("toasts a refusal that arrives after another line was opened", async () => {
+    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
+    lines = [line(), line({ id: 2, plate_number: "DEF456" })];
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Editar la placa ABC123" }));
+    editField("city", "XX");
+    fireEvent.click(screen.getByRole("button", { name: "Editar la placa DEF456" }));
     expect(await screen.findByText(/No guardamos el cambio de la placa .*Ciudad desconocida\./)).toBeInTheDocument();
+  });
+
+  it("does not offer to send while the open line has a change it cannot save", async () => {
+    await openLine();
+    editField("quantity", "1000");
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
+    await waitFor(() => expect(document.getElementById("line-1-quantity")).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(requests.some((request) => request.method === "PATCH")).toBe(false);
+  });
+
+  it("does not offer to send when the open line's save is refused", async () => {
+    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
+    await openLine();
+    editField("city", "XX");
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
+    await waitFor(() => expect(document.getElementById("line-1-city")).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("saves the open line before offering to send", async () => {
+    await openLine();
+    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(requests.find((request) => request.method === "PATCH")?.body).toMatchObject({ quantity: 5 });
+    expect(screen.getByText("5 placas en tu pedido")).toBeInTheDocument();
   });
 
   it("deletes a line, and Deshacer adds it again or says why it could not", async () => {
@@ -419,6 +458,34 @@ describe("SubmitDialog", () => {
   });
 });
 
+describe("closing the send dialog while it sends", () => {
+  it.each([
+    [201, { id: 3, lines: [], number: "P-0009", payment_method: "EFECTIVO", status: "sent", submitted_at: "x" }, "Enviamos tu pedido P-0009"],
+    [500, { error: { code: "server_error", message: "Algo falló. Intenta de nuevo." } }, "Algo falló. Intenta de nuevo."],
+  ])("waits for the answer (%i) and shows it", async (status, body, message) => {
+    let answer: (response: Response) => void = () => {};
+    const held = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    lines = [line()];
+    override = (request) => (request.url.endsWith("/submit") ? held : undefined);
+    render(<PedidoEditor />, { wrapper: Wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Enviar a INGSE" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "EFECTIVO" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Enviar pedido" }));
+    await waitFor(() => expect(requests.some((request) => request.path.endsWith("/submit"))).toBe(true));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    answer(json(status, body));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+});
+
 describe("ReturnedBanners", () => {
   it("shows one line per returned pedido", async () => {
     render(<ReturnedBanners />, { wrapper: Wrapper });
@@ -434,12 +501,12 @@ describe("PedidoImport", () => {
     fireEvent.change(input as HTMLInputElement, { target: { files: [file] } });
   }
 
-  it("posts the file as multipart and toasts the lines added", async () => {
+  it("posts the file as multipart and toasts the plates added", async () => {
     override = (request) =>
-      new URL(request.url).pathname.endsWith("/import") ? json(200, { id: 3, lines: [line(), line({ id: 2 })], updated_at: null }) : undefined;
-    render(<PedidoImport lineCount={0} />, { wrapper: Wrapper });
+      new URL(request.url).pathname.endsWith("/import") ? json(200, { id: 3, lines: [line(), line({ id: 2, line_type: "rango", quantity: 20 })], updated_at: null }) : undefined;
+    render(<PedidoImport storedPlates={0} />, { wrapper: Wrapper });
     upload();
-    expect(await screen.findByText("Agregamos 2 placas")).toBeInTheDocument();
+    expect(await screen.findByText("Agregamos 21 placas")).toBeInTheDocument();
     expect(requests.find((request) => request.path.endsWith("/import"))?.contentType).toContain("multipart/form-data");
   });
 
@@ -448,7 +515,7 @@ describe("PedidoImport", () => {
       new URL(request.url).pathname.endsWith("/import")
         ? json(400, { error: { code: "invalid_file", message: "No pudimos leer el archivo." } })
         : undefined;
-    render(<PedidoImport lineCount={0} />, { wrapper: Wrapper });
+    render(<PedidoImport storedPlates={0} />, { wrapper: Wrapper });
     upload();
     expect(await screen.findByText(/No pudimos leer el archivo\./)).toBeInTheDocument();
   });

@@ -3,11 +3,11 @@
 import { FileDropzone } from "@/components/file-dropzone";
 import { toastSuccess } from "@/components/toast";
 import { useImportPedido } from "@/features/portal/api/use-line-mutations";
-import { importedMessage, importErrorLines, MAX_IMPORT_BYTES } from "@/features/portal/schemas";
+import { importedMessage, importErrorLines, MAX_IMPORT_BYTES, plateCount } from "@/features/portal/schemas";
 
 const XLSX = ".xlsx";
 
-export function PedidoImport({ lineCount }: { lineCount: number }) {
+export function PedidoImport({ storedPlates }: { storedPlates: number }) {
   const upload = useImportPedido();
   const error = upload.error;
   const rows = error?.code === "invalid_fields" ? importErrorLines(error.fields) : [];
@@ -28,7 +28,7 @@ export function PedidoImport({ lineCount }: { lineCount: number }) {
         error={message}
         onFile={(file) =>
           upload.mutate(file, {
-            onSuccess: (pedido) => toastSuccess(importedMessage(Math.max(pedido.lines.length - lineCount, 0))),
+            onSuccess: (pedido) => toastSuccess(importedMessage(Math.max(plateCount(pedido.lines) - storedPlates, 0))),
           })
         }
       />

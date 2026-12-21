@@ -34,13 +34,15 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
   const [missingMethod, setMissingMethod] = useState(false);
   const confirmingSince = useRef(0);
 
-  function close(next: boolean) {
-    if (!next) {
-      setConfirming(false);
-      setMissingMethod(false);
-      submit.reset();
-    }
-    onOpenChange(next);
+  function close() {
+    setConfirming(false);
+    setMissingMethod(false);
+    submit.reset();
+    onOpenChange(false);
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (!next && !submit.isPending) close();
   }
 
   function handleContinue(event: MouseEvent) {
@@ -55,14 +57,14 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
       onSuccess: (sent) => {
         toastSuccess(`Enviamos tu pedido ${sent.number}`);
         setMethod("");
-        close(false);
+        close();
       },
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent closeLabel="Cerrar">
         <DialogHeader>
           <DialogTitle>Enviar a INGSE</DialogTitle>
           <DialogDescription>{confirming ? sendConfirmation(count) : "Elige cómo vas a pagar este pedido."}</DialogDescription>
@@ -110,7 +112,7 @@ export function SubmitDialog({ open, onOpenChange, count }: SubmitDialogProps) {
             </>
           ) : (
             <>
-              <Button key="cancel" type="button" variant="ghost" onClick={() => close(false)}>
+              <Button key="cancel" type="button" variant="ghost" onClick={close}>
                 Cancelar
               </Button>
               <Button key="continue" type="button" variant="primary" onClick={handleContinue}>

@@ -59,6 +59,10 @@ def test_clean_line_accepts_one_or_two_plates_per_car_and_one_per_other_vehicle(
         _range("MOTO PARTICULAR", "ABC01D", "ABC10D", 20),
         {"quantity": "La cantidad del rango ABC01D a ABC10D debe ser 10."},
     ),
+    (
+        _range("CARRO PARTICULAR", "AAA000", "AAA599", 1),
+        {"quantity": "La cantidad del rango AAA000 a AAA599 debe ser 600."},
+    ),
     (_range("CARRO PARTICULAR", "LZP120", "LZP111", 10), {"plate_to": MSG_RANGE_REVERSED}),
     (
         _range("CARRO PARTICULAR", "AAA000", "AAA999", 999),

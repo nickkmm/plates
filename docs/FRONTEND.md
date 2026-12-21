@@ -1066,8 +1066,10 @@ a centered column of about 640 px (full width on phones), phone first.
   again. *Editar* turns the row into the line's fields, saved with
   `PATCH` on blur or Enter, with no save button (`useLineAutosave`: one
   save at a time, the last change wins). *Cerrar edición* saves first and
-  stays open with the message when the save is refused; Escape closes at
-  once, and a refusal that arrives later is a toast. An empty pedido shows "Aún no tienes placas en tu
+  stays open with the message when the save is refused; Escape
+  drops what was typed after the last save. Opening another line leaves at
+  once, and a refusal that arrives later is a toast. *Enviar a INGSE* saves
+  the open line first, and goes to its bad field instead when it can't. An empty pedido shows "Aún no tienes placas en tu
   pedido." with *Agregar placa*, which focuses the new-line form.
 - **New line:** *Placa* or *Rango* (radio), *Tipo de placa* (select of
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*

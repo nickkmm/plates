@@ -1,17 +1,24 @@
 "use client";
 
 import { PencilIcon, Trash2Icon } from "lucide-react";
+import type { Ref } from "react";
 import type { ApiError } from "@/lib/api/errors";
 import { formatPlate } from "@/lib/format";
 import { toastError, toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useAddLine, useDeleteLine } from "@/features/portal/api/use-line-mutations";
-import { EditLineForm } from "@/features/portal/components/edit-line-form";
+import { EditLineForm, type EditLineHandle } from "@/features/portal/components/edit-line-form";
 import { LineSummary } from "@/features/portal/components/line-summary";
 import { usePortalPedidoDispatch, usePortalPedidoState } from "@/features/portal/context/portal-pedido-context";
 import { bodyOf, draftOf, type PedidoLine } from "@/features/portal/schemas";
 
-export function LineRow({ line, onFailure }: { line: PedidoLine; onFailure: (message: string | null) => void }) {
+type LineRowProps = {
+  line: PedidoLine;
+  editingRef?: Ref<EditLineHandle>;
+  onFailure: (message: string | null) => void;
+};
+
+export function LineRow({ line, editingRef, onFailure }: LineRowProps) {
   const { editing } = usePortalPedidoState();
   const dispatch = usePortalPedidoDispatch();
   const remove = useDeleteLine();
@@ -21,7 +28,7 @@ export function LineRow({ line, onFailure }: { line: PedidoLine; onFailure: (mes
   if (editing?.lineId === line.id) {
     return (
       <li className="border-b border-border px-4 py-4 last:border-b-0">
-        <EditLineForm line={line} editing={editing} onFailure={onFailure} />
+        <EditLineForm ref={editingRef} line={line} editing={editing} onFailure={onFailure} />
       </li>
     );
   }

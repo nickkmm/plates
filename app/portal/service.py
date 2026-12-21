@@ -243,7 +243,8 @@ def _range_errors(plate_type: str, first: str, last: str, quantity: int) -> dict
         return {"plate_to": str(exc)}
     if count > QUANTITY_MAX:
         return {"plate_to": MSG_RANGE_TOO_LONG.format(count=count, maximum=QUANTITY_MAX)}
-    allowed = [count * plates for plates in range(1, max_plates_per_card(plate_type) + 1)]
+    totals = [count * plates for plates in range(1, max_plates_per_card(plate_type) + 1)]
+    allowed = [total for total in totals if total <= QUANTITY_MAX]
     if quantity in allowed:
         return {}
     expected = " o ".join(str(value) for value in allowed)
