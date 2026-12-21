@@ -70,9 +70,12 @@ from app.declarations.api import bp as declarations_api_bp
 from app.declarations.public_api import bp as public_declarations_api_bp
 from app.inventory.api import bp as inventory_api_bp
 from app.orders.api import bp as orders_api_bp
+from app.orders.customer_pedidos import register_gateway
 from app.orders.drafts_api import bp as order_drafts_api_bp
 from app.orders.plates_api import bp as plates_api_bp
 from app.portal.api import bp as portal_api_bp
+from app.portal.staff_api import bp as customer_pedidos_api_bp
+from app.portal.staff_service import PortalCustomerPedidoGateway
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
 from app.shared.api import init_api
@@ -155,6 +158,8 @@ app.register_api(orders_api_bp)
 app.register_api(order_drafts_api_bp)
 app.register_api(plates_api_bp)
 app.register_api(portal_api_bp)
+app.register_api(customer_pedidos_api_bp)
+register_gateway(PortalCustomerPedidoGateway())
 app.register_api(production_api_bp)
 app.register_api(users_api_bp)
 app.register_api(roles_api_bp)

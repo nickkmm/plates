@@ -140,6 +140,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customer-pedidos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer pedidos of one tab, with the count of every tab */
+        get: operations["customer_pedidos_api_list_customer_pedidos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customer-pedidos/{pedido_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One customer pedido with its lines, the staff checks, the estimated value and the audit */
+        get: operations["customer_pedidos_api_get_customer_pedido__int_pedido_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Return a customer pedido to the customer with what to fix */
+        patch: operations["customer_pedidos_api_update_customer_pedido__int_pedido_id__patch"];
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -373,7 +408,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Draft an order from an uploaded pedido or an approved declaration, saving nothing */
+        /** Draft an order from an uploaded pedido, an approved declaration or a customer pedido, saving nothing */
         post: operations["order_drafts_api_create_order_draft_order_drafts_post"];
         delete?: never;
         options?: never;
@@ -1213,6 +1248,18 @@ export interface components {
             /** Type */
             type: string | null;
         };
+        /** CustomerPedidoUnusableDetail */
+        CustomerPedidoUnusableDetail: {
+            attended_order: components["schemas"]["DraftAttendedOrderOut"] | null;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** CustomerPedidoUnusableResponse */
+        CustomerPedidoUnusableResponse: {
+            error: components["schemas"]["CustomerPedidoUnusableDetail"];
+        };
         /** CustomerRefOut */
         CustomerRefOut: {
             /** Id */
@@ -1850,6 +1897,11 @@ export interface components {
             confirm_order_duplicate: boolean;
             customer: components["schemas"]["OrderCustomerIn"];
             /**
+             * Customer Pedido Id
+             * @default null
+             */
+            customer_pedido_id: number | null;
+            /**
              * Declaration Id
              * @default null
              */
@@ -2111,6 +2163,8 @@ export interface components {
             customer: components["schemas"]["OrderDraftCustomerOut"];
             /** Customer Id */
             customer_id: number | null;
+            /** Customer Pedido Id */
+            customer_pedido_id: number | null;
             /** Declaration Id */
             declaration_id: number | null;
             /** Exempt Plates */
@@ -2123,14 +2177,18 @@ export interface components {
             /** Notices */
             notices: components["schemas"]["OrderDraftNoticeOut"][];
         };
-        /**
-         * OrderDraftRequest
-         * @description The approved declaration to draft an order from. Declared for the
-         *     contract only: the view checks it by hand.
-         */
+        /** OrderDraftRequest */
         OrderDraftRequest: {
-            /** Declaration Id */
-            declaration_id: number;
+            /**
+             * Customer Pedido Id
+             * @default null
+             */
+            customer_pedido_id: number | null;
+            /**
+             * Declaration Id
+             * @default null
+             */
+            declaration_id: number | null;
         };
         /**
          * OrderLineIn
@@ -3326,6 +3384,162 @@ export interface components {
              */
             submitted_at: string;
         };
+        /** StaffAuditEventOut */
+        StaffAuditEventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By */
+            by: string | null;
+        };
+        /** StaffPedidoAuditOut */
+        StaffPedidoAuditOut: {
+            attended: components["schemas"]["StaffAuditEventOut"] | null;
+            returned: components["schemas"]["StaffAuditEventOut"] | null;
+            submitted: components["schemas"]["StaffAuditEventOut"];
+        };
+        /** StaffPedidoCountsOut */
+        StaffPedidoCountsOut: {
+            /** Attended */
+            attended: number;
+            /** Returned */
+            returned: number;
+            /** To Attend */
+            to_attend: number;
+        };
+        /** StaffPedidoCustomerOut */
+        StaffPedidoCustomerOut: {
+            /** Document Number */
+            document_number: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** StaffPedidoDetailOut */
+        StaffPedidoDetailOut: {
+            /** Attended At */
+            attended_at: string | null;
+            audit: components["schemas"]["StaffPedidoAuditOut"];
+            customer: components["schemas"]["StaffPedidoCustomerOut"] | null;
+            /** Estimated Total */
+            estimated_total: number;
+            /** Id */
+            id: number;
+            /** Line Count */
+            line_count: number;
+            /** Lines */
+            lines: components["schemas"]["StaffPedidoLineOut"][];
+            /** Missing Tariff */
+            missing_tariff: boolean;
+            /** Number */
+            number: string;
+            order: components["schemas"]["StaffPedidoOrderOut"] | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Return Note */
+            return_note: string | null;
+            /** Returned At */
+            returned_at: string | null;
+            /** State */
+            state: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** StaffPedidoItemOut */
+        StaffPedidoItemOut: {
+            /** Attended At */
+            attended_at: string | null;
+            customer: components["schemas"]["StaffPedidoCustomerOut"] | null;
+            /** Id */
+            id: number;
+            /** Line Count */
+            line_count: number;
+            /** Number */
+            number: string;
+            order: components["schemas"]["StaffPedidoOrderOut"] | null;
+            /** Payment Method */
+            payment_method: string | null;
+            /** Return Note */
+            return_note: string | null;
+            /** Returned At */
+            returned_at: string | null;
+            /** State */
+            state: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /** StaffPedidoLineOut */
+        StaffPedidoLineOut: {
+            /** City */
+            city: string | null;
+            /** Estimated Value */
+            estimated_value: number | null;
+            /** Format Warnings */
+            format_warnings: string[];
+            /** Id */
+            id: number;
+            /** Line Type */
+            line_type: string;
+            /** Other Orders */
+            other_orders: components["schemas"]["StaffPlateOrderOut"][];
+            /** Plate Number */
+            plate_number: string | null;
+            /** Plate To */
+            plate_to: string | null;
+            /** Plate Type */
+            plate_type: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number | null;
+        };
+        /** StaffPedidoListOut */
+        StaffPedidoListOut: {
+            counts: components["schemas"]["StaffPedidoCountsOut"];
+            /** Items */
+            items: components["schemas"]["StaffPedidoItemOut"][];
+        };
+        /** StaffPedidoOrderOut */
+        StaffPedidoOrderOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string | null;
+        };
+        /** StaffPedidoUpdateIn */
+        StaffPedidoUpdateIn: {
+            /** Return Note */
+            return_note: string;
+            /** Status */
+            status: string;
+        };
+        /** StaffPlateOrderOut */
+        StaffPlateOrderOut: {
+            /** Customer */
+            customer: string;
+            /** Id */
+            id: number;
+            /**
+             * Order Date
+             * Format: date
+             */
+            order_date: string;
+            /** Order Number */
+            order_number: string;
+            /** Production Status */
+            production_status: string;
+        };
         /**
          * StageCountsOut
          * @description Declarations per stage, whatever the reason filter or search.
@@ -3754,6 +3968,175 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customer_pedidos_api_list_customer_pedidos_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPedidoListOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customer_pedidos_api_get_customer_pedido__int_pedido_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPedidoDetailOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customer_pedidos_api_update_customer_pedido__int_pedido_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPedidoUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPedidoDetailOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4666,13 +5049,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Conflict */
+            /** @description declaration_unusable or customer_pedido_unusable */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeclarationUnusableResponse"];
+                    "application/json": components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"];
                 };
             };
             /** @description Request Entity Too Large */
@@ -4792,13 +5175,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description order_number_exists, duplicate_plates, declaration_unusable or order_delivered */
+            /** @description order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

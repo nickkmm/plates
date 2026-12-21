@@ -26,6 +26,6 @@ export function useDraftFromFile() {
 export function useDraftFromDeclaration() {
   return useMutation<ApiOrderDraft, Error, number>({
     mutationFn: async (declarationId) =>
-      unwrap(await api.POST("/api/order-drafts", { body: { declaration_id: declarationId } })),
+      unwrap(await api.POST("/api/order-drafts", { body: { declaration_id: declarationId, customer_pedido_id: null } })),
   });
 }
