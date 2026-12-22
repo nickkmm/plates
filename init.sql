@@ -392,7 +392,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0021_order_deliveries.sql'),
     ('0022_customer_pedidos.sql'),
     ('0023_portal_accounts.sql'),
-    ('0024_data_normalization_changes.sql');
+    ('0024_data_normalization_changes.sql'),
+    ('0025_single_order_number.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this

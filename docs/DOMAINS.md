@@ -89,8 +89,8 @@ transactions that were not atomic with respect to each other); see the
 Pydantic schema for one ledger/order line, shared as-is by every ingestion
 entry point so that `app/orders/service.py` only has to handle one data shape.
 
-- **`ExtractedRow`** — `order_number` (str, not int: a sale can
-  cover two numbers, `"4235-4236"`), `order_date`, `requested_by`, `plate_type`, `city`,
+- **`ExtractedRow`** — `order_number` (str, digits only
+  once normalized), `order_date`, `requested_by`, `plate_type`, `city`,
   `plate_number` (raw RANGO cell), `plate_to`, `quantity` (default 1),
   `material`, `prepared_by`, and three flags that default to `False` and
   are normally inferred later in `normalize_row`. **POS fields (Phase

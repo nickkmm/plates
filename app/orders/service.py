@@ -1436,7 +1436,7 @@ def _parse_filters(
         "date_from": start, "date_to": end, "customer": None if _blank(customer) else customer,
         "payment_method": method, "production_status": status, "query": None if _blank(q) else q,
         "plate_number": None if plate_number is None or _blank(plate_number) else clean_plate(plate_number),
-        "order_number": None if order_number is None or _blank(order_number) else order_number.strip().replace("/", "-"),
+        "order_number": None if order_number is None or _blank(order_number) else order_number.strip(),
     }
 
 

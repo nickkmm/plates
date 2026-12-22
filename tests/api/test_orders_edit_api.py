@@ -104,13 +104,13 @@ class TestHeader:
         order_id = _order(db_conn)
         db_conn.commit()
         body = _saved(_put(admin, order_id, _body(
-            order_number=" 1001-1002 ", order_date="2026-01-12", requested_by="PEDRO", **POS_FIELDS,
+            order_number=" 1002 ", order_date="2026-01-12", requested_by="PEDRO", **POS_FIELDS,
             lines=[_line(id=_plate_ids(db_conn, order_id)[0])],
         )))
         assert set(body) == DETAIL_KEYS
         assert {name: body[name] for name in POS_FIELDS} == POS_FIELDS
         assert (body["id"], body["order_number"], body["order_date"], body["requested_by"]) == (
-            order_id, "1001-1002", "2026-01-12", "PEDRO",
+            order_id, "1002", "2026-01-12", "PEDRO",
         )
         assert admin.get(f"{URL}/{order_id}").get_json() == body
 
@@ -268,6 +268,7 @@ class TestRefusals:
         ({"requested_by": "PEDRO123"}, {}, "requested_by",
          "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo."),
         ({"order_number": "PEDIDO"}, {}, "order_number", MSG_ORDER_NUMBER),
+        ({"order_number": "1001-1002"}, {}, "order_number", MSG_ORDER_NUMBER),
         ({}, {"city": "PALMRA"}, "lines.1.city", MSG_CITY_UNKNOWN),
         ({}, {"plate_number": "123456"}, "lines.1.plate_number", None),
         ({}, {"plate_to": "123456"}, "lines.1.plate_to", None),

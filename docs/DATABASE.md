@@ -286,7 +286,7 @@ first index outside a PK/UNIQUE — see quirks for both.
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
 | `id` | SERIAL | PK | |
-| `order_number` | TEXT | NOT NULL | Digits only (`4235`), or two joined by a dash when one sale covers two numbers (`4235-4236`): `normalize_fields.normalize_order_number`, which refuses anything else. `TEXT` because of the second form. No `UNIQUE`. |
+| `order_number` | TEXT | NOT NULL | One number, digits only (`4235`): `normalize_fields.normalize_order_number` refuses anything else. Migration `0025` split the old doubles (`4235/4236`): the first number stayed and the second went to `notes`. No `UNIQUE`. |
 | `order_date` | DATE | NOT NULL | Actual business date, distinct from `created_at`. |
 | `requested_by` | TEXT | NOT NULL | "Solicitado por" (requested by) — normalized in `app/shared/normalize.py`. Since Phase 1, a denormalized copy of `customers.name` — see quirks. |
 | `receipt_type` | TEXT | nullable | Expected value: `normalize.RECEIPT_TYPES` (`FACTURA`/`RECIBO`/`OTROS`); manual-entry field at the point of sale, with no printed equivalent on the order PDF. Before Phase 1c, this column was called `comprobante_tipo`. |

@@ -543,6 +543,25 @@ class TestApplySqlMigrations:
 # --------------------------------------------------------------------------
 
 
+class TestSingleOrderNumber:
+    def test_0025_keeps_the_first_number_and_notes_the_second(self, db_conn):
+        dashed = _insert_order(db_conn, "ANA", "1001-1002")
+        slashed = _insert_order(db_conn, "ANA", "1003/1004")
+        single = _insert_order(db_conn, "ANA", "1005")
+        db_conn.execute("UPDATE production_orders SET notes = 'Urgente' WHERE id = %s", (slashed,))
+        statement = (_MIGRATIONS_DIR / "0025_single_order_number.sql").read_text(encoding="utf-8")
+        for _ in range(2):
+            db_conn.execute(statement)
+        rows = db_conn.execute("SELECT id, order_number, notes FROM production_orders").fetchall()
+        assert {row["id"]: (row["order_number"], row["notes"]) for row in rows} == {
+            dashed: ("1001", "También usó el N.º de pedido 1002."),
+            slashed: ("1003", "Urgente\nTambién usó el N.º de pedido 1004."),
+            single: ("1005", None),
+        }
+        changes = db_conn.execute("SELECT old_value, new_value FROM data_normalization_changes ORDER BY row_id").fetchall()
+        assert [(row["old_value"], row["new_value"]) for row in changes] == [("1001-1002", "1001"), ("1003/1004", "1003")]
+
+
 class TestBackfillCustomers:
     def test_two_spelling_variants_collapse_into_one_customer(self, db_conn):
         """PTOV and PUNTODEVENTA both normalize to PTO.V (normalize.py's
