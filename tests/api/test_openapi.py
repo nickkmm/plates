@@ -114,6 +114,9 @@ DRAFT_CONFLICT = {"oneOf": [
     {"$ref": f"#/components/schemas/{name}"}
     for name in ("DeclarationUnusableResponse", "CustomerPedidoUnusableResponse")
 ]}
+UPDATE_DECLARATION_CONFLICT = {"oneOf": [
+    {"$ref": f"#/components/schemas/{name}"} for name in ("RepeatedDocumentResponse", "ErrorResponse")
+]}
 
 
 def _contract() -> dict:
@@ -157,6 +160,9 @@ def test_contract_error_responses_use_error_response():
                         continue
                     if key == ("/api/order-drafts", "post", "409"):
                         assert response["content"]["application/json"]["schema"] == DRAFT_CONFLICT
+                        continue
+                    if key == ("/api/declarations/{declaration_id}", "patch", "409"):
+                        assert response["content"]["application/json"]["schema"] == UPDATE_DECLARATION_CONFLICT
                         continue
                     if key in FIELD_ERROR_RESPONSES:
                         expected = FIELD_ERROR_REF
