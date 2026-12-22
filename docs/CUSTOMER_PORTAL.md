@@ -77,8 +77,9 @@ for the walk-in, one-to-one customer.
 ### Open pedido (the batch)
 
 - There is **at most one open pedido per user**, visible only to that user
-  until sent. It is created on the first plate added and saved on every
-  change; there is no "save" button.
+  until sent. It is created on the first plate added. Every plate added or
+  deleted is stored at once; an edit to a line is stored with *Guardar
+  cambios* and dropped with *Cancelar*.
 - A line is what a row of the paper form holds: **plate or range**
   (from-to), **plate type**, **quantity**, **city**. The plate format is
   validated as the point of sale does, and the city is required on every

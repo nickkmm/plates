@@ -117,10 +117,6 @@ export function clientErrors(draft: LineDraft): FieldErrors {
   return errors;
 }
 
-export function isComplete(draft: LineDraft): boolean {
-  return Object.keys(clientErrors(draft)).length === 0;
-}
-
 export function bodyOf(draft: LineDraft): PedidoLineBody {
   const range = draft.line_type === "rango";
   return {
@@ -140,6 +136,22 @@ export function sameDraft(draft: LineDraft, other: LineDraft): boolean {
 export function focusFirstInvalid(idPrefix: string, errors: FieldErrors): void {
   const field = LINE_FIELDS.find((name) => errors[name]);
   if (field) document.getElementById(`${idPrefix}-${field}`)?.focus();
+}
+
+export function saveButtonId(lineId: number): string {
+  return `line-${lineId}-save`;
+}
+
+export function editButtonId(lineId: number): string {
+  return `line-${lineId}-edit`;
+}
+
+export function focusSaveButton(lineId: number): void {
+  document.getElementById(saveButtonId(lineId))?.focus();
+}
+
+export function focusEditButton(lineId: number): void {
+  document.getElementById(editButtonId(lineId))?.focus();
 }
 
 export function plateCount(lines: readonly Pick<PedidoLine, "quantity">[]): number {

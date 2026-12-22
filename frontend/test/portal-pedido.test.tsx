@@ -318,17 +318,10 @@ describe("PedidoEditor", () => {
     expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
   });
 
-  it("saves an edited line on blur with no save button, and shows warnings", async () => {
+  it("shows a line's warnings", async () => {
     lines = [line({ warnings: ["Ya la enviaste en el P-0231"] })];
     render(<PedidoEditor />, { wrapper: Wrapper });
     expect(await screen.findByText("Ya la enviaste en el P-0231")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Editar la placa ABC123" }));
-    const editCity = document.getElementById("line-1-city") as HTMLInputElement;
-    fireEvent.change(editCity, { target: { value: "BOGOTA" } });
-    fireEvent.blur(editCity);
-    await waitFor(() => expect(requests.some((request) => request.method === "PATCH")).toBe(true));
-    expect(requests.find((request) => request.method === "PATCH")?.body).toMatchObject({ city: "BOGOTA" });
-    expect(screen.queryByRole("button", { name: /Guardar/ })).not.toBeInTheDocument();
   });
 });
 
@@ -336,201 +329,122 @@ function refuse(method: string, status: number, error: object): Handler {
   return (request) => (request.method === method ? json(status, { error }) : undefined);
 }
 
-const MOTO_FORMAT = "La placa no tiene el formato de MOTO PARTICULAR.";
-
 function editField(field: string, value: string) {
   const input = document.getElementById(`line-1-${field}`) as HTMLInputElement;
   fireEvent.change(input, { target: { value } });
   fireEvent.blur(input);
 }
 
+function patches(): Recorded[] {
+  return requests.filter((request) => request.method === "PATCH");
+}
+
+const UNKNOWN_CITY = { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } };
+const UNSAVED = /Primero guarda o cancela los cambios de la placa ABC\s?123\./;
+
 describe("editing a stored line", () => {
   async function openLine() {
-    lines = [line()];
-    render(<PedidoEditor />, { wrapper: Wrapper });
-    fireEvent.click(await screen.findByRole("button", { name: "Editar la placa ABC123" }));
-  }
-
-  it("sends a change made while the previous save is running", async () => {
-    await openLine();
-    editField("city", "BOGOTA");
-    editField("quantity", "5");
-    await screen.findByText("Guardado");
-    const patches = requests.filter((request) => request.method === "PATCH");
-    expect(patches.at(-1)?.body).toMatchObject({ city: "BOGOTA", quantity: 5 });
-  });
-
-  it("closes once the change is saved and says so", async () => {
-    await openLine();
-    editField("city", "BOGOTA");
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar edición" }));
-    expect(await screen.findByText("Guardado")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
-  });
-
-  it("stays open with the message when the change is refused", async () => {
-    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
-    await openLine();
-    editField("city", "XX");
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar edición" }));
-    expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cerrar edición" })).toBeInTheDocument();
-    expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
-  });
-
-  it("stays open after Escape when the running save is refused", async () => {
-    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
-    await openLine();
-    editField("city", "XX");
-    fireEvent.keyDown(document.getElementById("line-1-city") as HTMLElement, { key: "Escape" });
-    expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
-    fireEvent.keyDown(document.getElementById("line-1-city") as HTMLElement, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
-  });
-
-  it("toasts a refusal that arrives after another line was opened", async () => {
-    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
     lines = [line(), line({ id: 2, plate_number: "DEF456" })];
     render(<PedidoEditor />, { wrapper: Wrapper });
     fireEvent.click(await screen.findByRole("button", { name: "Editar la placa ABC123" }));
-    editField("city", "XX");
-    fireEvent.click(screen.getByRole("button", { name: "Editar la placa DEF456" }));
-    expect(await screen.findByText(/No guardamos el cambio de la placa .*Ciudad desconocida\./)).toBeInTheDocument();
-  });
-
-  it("does not offer to send while the open line has a change it cannot save", async () => {
-    await openLine();
-    editField("quantity", "1000");
-    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
-    await waitFor(() => expect(document.getElementById("line-1-quantity")).toHaveFocus());
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(requests.some((request) => request.method === "PATCH")).toBe(false);
-  });
-
-  it("does not offer to send when the open line's save is refused", async () => {
-    override = refuse("PATCH", 400, { code: "invalid_fields", message: "Revisa", fields: { city: "Ciudad desconocida." } });
-    await openLine();
-    editField("city", "XX");
-    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
-    await waitFor(() => expect(document.getElementById("line-1-city")).toHaveFocus());
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("saves the open line before offering to send", async () => {
-    await openLine();
-    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(requests.find((request) => request.method === "PATCH")?.body).toMatchObject({ quantity: 5 });
-    expect(screen.getByText("5 placas")).toBeInTheDocument();
-  });
-
-  function refuseMotoFormat(): Handler {
-    return (request, body) =>
-      request.method === "PATCH" && (body as { plate_type: string }).plate_type === "MOTO PARTICULAR"
-        ? json(400, { error: { code: "invalid_fields", message: "Revisa", fields: { plate_number: MOTO_FORMAT } } })
-        : undefined;
   }
 
-  async function chooseType(name: string) {
-    const trigger = document.getElementById("line-1-plate_type") as HTMLElement;
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("option", { name }));
-    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
-    fireEvent.blur(trigger);
-  }
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  const isClosed = () =>
+    waitFor(() => expect(screen.queryByRole("button", { name: "Guardar cambios" })).not.toBeInTheDocument());
 
-  it("clears a server error once the line is saved through another field", async () => {
-    override = refuseMotoFormat();
+  it("saves only with Guardar cambios, then closes and returns the focus to Editar", async () => {
     await openLine();
-    await chooseType("MOTO PARTICULAR");
-    expect(await screen.findByText(MOTO_FORMAT)).toBeInTheDocument();
-    await chooseType("CARRO PÚBLICO");
-    expect(await screen.findByText("Guardado")).toBeInTheDocument();
-    expect(screen.queryByText(MOTO_FORMAT)).not.toBeInTheDocument();
+    editField("city", "BOGOTA");
+    editField("quantity", "5");
+    expect(patches()).toHaveLength(0);
+    save();
+    await isClosed();
+    expect(patches().map((request) => request.body)).toEqual([expect.objectContaining({ city: "BOGOTA", quantity: 5 })]);
+    expect(screen.getByText("Guardado")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar la placa ABC123" })).toHaveFocus();
   });
 
-  it("clears a server error once the values are the stored ones again", async () => {
-    override = refuseMotoFormat();
+  it("drops the changes with Cancelar", async () => {
     await openLine();
-    await chooseType("MOTO PARTICULAR");
-    expect(await screen.findByText(MOTO_FORMAT)).toBeInTheDocument();
-    await chooseType("CARRO PARTICULAR");
-    expect(screen.queryByText(MOTO_FORMAT)).not.toBeInTheDocument();
-    expect(requests.filter((request) => request.method === "PATCH")).toHaveLength(1);
+    editField("city", "BOGOTA");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await isClosed();
+    expect(patches()).toHaveLength(0);
+    expect(lines[0].city).toBe("CALI");
+    fireEvent.click(screen.getByRole("button", { name: "Editar la placa ABC123" }));
+    expect(document.getElementById("line-1-city")).toHaveValue("CALI");
   });
 
-  it("clears the failure banner once the values are the stored ones again", async () => {
+  it("closes without a request when nothing changed", async () => {
+    await openLine();
+    save();
+    await isClosed();
+    expect(patches()).toHaveLength(0);
+  });
+
+  it("stays open with the message when the change is refused, and saves the correction", async () => {
+    override = refuse("PATCH", 400, UNKNOWN_CITY);
+    await openLine();
+    editField("city", "XX");
+    save();
+    expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
+    expect(document.getElementById("line-1-city")).toHaveFocus();
+    override = null;
+    editField("city", "BOGOTA");
+    expect(screen.queryByText("Ciudad desconocida.")).not.toBeInTheDocument();
+    save();
+    await isClosed();
+    expect(lines[0].city).toBe("BOGOTA");
+  });
+
+  it("shows any other failure inside the edit form and keeps what was typed", async () => {
     override = refuse("PATCH", 500, { code: "server_error", message: "Algo falló." });
     await openLine();
     editField("city", "BOGOTA");
-    expect(await screen.findByText("Algo falló.")).toBeInTheDocument();
-    editField("city", "CALI");
-    await waitFor(() => expect(screen.queryByText("Algo falló.")).not.toBeInTheDocument());
+    save();
+    const form = screen.getByRole("form", { name: "Editar la placa ABC123" });
+    expect(await within(form).findByText("Algo falló.")).toBeInTheDocument();
+    expect(document.getElementById("line-1-city")).toHaveValue("BOGOTA");
   });
 
-  function holdFirstPatch(first: Response, later: () => Response | undefined = () => undefined) {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    let patches = 0;
-    override = async (request) => {
-      if (request.method !== "PATCH") return undefined;
-      patches += 1;
-      if (patches > 1) return later();
-      await held;
-      return first;
-    };
-    return () => release();
-  }
-
-  function refusedPlate(message: string): Response {
-    return json(400, { error: { code: "invalid_fields", message: "Revisa", fields: { plate_number: message } } });
-  }
-
-  it("sends a correction typed while the previous value is being refused", async () => {
-    const release = holdFirstPatch(refusedPlate("ABC12 no es una placa."));
+  it("shows why it cannot save and focuses the first bad field", async () => {
     await openLine();
-    editField("plate_number", "ABC12");
-    editField("plate_number", "DEF456");
-    release();
-    expect(await screen.findByText("Guardado")).toBeInTheDocument();
-    const patches = requests.filter((request) => request.method === "PATCH");
-    expect(patches.map((request) => (request.body as { plate_number: string }).plate_number)).toEqual(["ABC12", "DEF456"]);
-    expect(screen.queryByText("ABC12 no es una placa.")).not.toBeInTheDocument();
-    expect(lines[0].plate_number).toBe("DEF456");
+    editField("quantity", "1000");
+    save();
+    expect(screen.getByText(MESSAGES.quantity)).toBeInTheDocument();
+    expect(document.getElementById("line-1-quantity")).toHaveFocus();
+    expect(patches()).toHaveLength(0);
   });
 
-  it("shows only the last refusal when the correction is refused too", async () => {
-    const release = holdFirstPatch(refusedPlate("ABC12 no es una placa."), () => refusedPlate("DEF45 no es una placa."));
+  it.each(["Enviar a INGSE", "Editar la placa DEF456"])("asks to save or cancel before %s", async (action) => {
     await openLine();
-    editField("plate_number", "ABC12");
-    editField("plate_number", "DEF45");
-    release();
-    expect(await screen.findByText("DEF45 no es una placa.")).toBeInTheDocument();
-    expect(screen.queryByText("ABC12 no es una placa.")).not.toBeInTheDocument();
-    expect(screen.queryByText("Guardando…")).not.toBeInTheDocument();
+    editField("city", "BOGOTA");
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(await screen.findByText(UNSAVED)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toHaveFocus();
+    expect(document.getElementById("line-1-city")).toHaveValue("BOGOTA");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("closes only the open Tipo de placa list on Escape", async () => {
+  it("lets an unchanged open line go when sending or opening another", async () => {
     await openLine();
-    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Editar la placa DEF456" }));
+    expect(document.getElementById("line-2-city")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes only the open Tipo de placa list on Escape, then cancels the edit", async () => {
+    await openLine();
+    editField("quantity", "8");
     fireEvent.keyDown(document.getElementById("line-1-plate_type") as HTMLElement, { key: "ArrowDown" });
     fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
-    expect(document.getElementById("line-1-quantity")).toHaveValue("1000");
+    expect(document.getElementById("line-1-quantity")).toHaveValue("8");
     fireEvent.keyDown(document.getElementById("line-1-quantity") as HTMLElement, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Cerrar edición" })).not.toBeInTheDocument());
-  });
-
-  it("shows why at once when Enter cannot save, and focuses the first bad field", async () => {
-    await openLine();
-    fireEvent.change(document.getElementById("line-1-quantity") as HTMLElement, { target: { value: "1000" } });
-    const city = document.getElementById("line-1-city") as HTMLInputElement;
-    city.focus();
-    fireEvent.keyDown(city, { key: "Enter" });
-    expect(screen.getByText(MESSAGES.quantity)).toBeInTheDocument();
-    expect(document.getElementById("line-1-quantity")).toHaveFocus();
-    expect(requests.some((request) => request.method === "PATCH")).toBe(false);
+    await isClosed();
+    expect(patches()).toHaveLength(0);
   });
 
   it("names Editar and Eliminar in a tooltip on keyboard focus", async () => {

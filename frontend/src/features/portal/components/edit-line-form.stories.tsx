@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { fn } from "storybook/test";
 import { draftOf } from "@/features/portal/schemas";
 import { StoryProviders, storyLine } from "@/features/portal/story-providers";
 import { EditLineForm } from "./edit-line-form";
@@ -9,7 +8,7 @@ const line = storyLine();
 const meta = {
   title: "Features/Portal/EditLineForm",
   component: EditLineForm,
-  args: { line, editing: { lineId: 1, stored: draftOf(line), draft: draftOf(line), touched: {}, serverErrors: {}, submitted: false }, onFailure: fn() },
+  args: { line, editing: { lineId: 1, stored: draftOf(line), draft: draftOf(line), touched: {}, serverErrors: {}, submitted: false } },
   decorators: [(Story) => <StoryProviders><div className="max-w-[640px]"><Story /></div></StoryProviders>],
 } satisfies Meta<typeof EditLineForm>;
 

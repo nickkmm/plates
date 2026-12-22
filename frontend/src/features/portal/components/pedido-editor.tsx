@@ -1,14 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useOpenPedido } from "@/features/portal/api/use-open-pedido";
-import type { EditLineHandle } from "@/features/portal/components/edit-line-form";
 import { EditorSkeleton } from "@/features/portal/components/editor-skeleton";
 import { NewLineForm } from "@/features/portal/components/new-line-form";
 import { PedidoImport } from "@/features/portal/components/pedido-import";
 import { PedidoPanel } from "@/features/portal/components/pedido-panel";
 import { SubmitDialog } from "@/features/portal/components/submit-dialog";
+import { useUnsavedEditGuard } from "@/features/portal/hooks/use-unsaved-edit-guard";
 import { plateCount } from "@/features/portal/schemas";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ const MSG_LOAD_FAILED = "No pudimos cargar tu pedido. Revisa tu conexi√≥n e int√
 
 export function PedidoEditor() {
   const pedido = useOpenPedido();
-  const editingLine = useRef<EditLineHandle>(null);
+  const hasUnsavedEdit = useUnsavedEditGuard();
   const [sending, setSending] = useState(false);
 
   if (pedido.isPending) return <EditorSkeleton />;
@@ -34,9 +34,8 @@ export function PedidoEditor() {
   const lines = pedido.data.lines;
   const count = plateCount(lines);
 
-  async function handleSend() {
-    if (editingLine.current && !(await editingLine.current.finish())) return;
-    setSending(true);
+  function handleSend() {
+    if (!hasUnsavedEdit()) setSending(true);
   }
 
   return (
@@ -54,7 +53,7 @@ export function PedidoEditor() {
           <PedidoImport storedPlates={count} />
         </div>
       </div>
-      <PedidoPanel lines={lines} editingRef={editingLine} onSend={handleSend} />
+      <PedidoPanel lines={lines} onSend={handleSend} />
       <SubmitDialog open={sending} onOpenChange={setSending} count={count} />
     </div>
   );

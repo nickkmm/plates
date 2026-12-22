@@ -1067,17 +1067,14 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   P-0231", never blocking), and icon buttons *Editar* and *Eliminar*, each with a
   Tooltip.
   *Eliminar* deletes at once and the toast's *Deshacer* adds the line
-  again. *Editar* turns the row into the line's fields, saved with
-  `PATCH` on blur or Enter, with no save button (`useLineAutosave`: one
-  save at a time, the last change wins and only its result shows). A server
-  error goes away when the line is saved or its values are the stored ones
-  again. Enter with a bad value shows the error and focuses the first bad
-  field. *Cerrar edición* saves first and
-  stays open with the message when the save is refused; Escape
-  drops what was typed after the last save, or only closes the *Tipo de
-  placa* list when it is open. Opening another line leaves at
-  once, and a refusal that arrives later is a toast. *Enviar a INGSE* saves
-  the open line first, and goes to its bad field instead when it can't. They
+  again. *Editar* turns the row into the line's fields with *Guardar
+  cambios* (or Enter), which sends one `PATCH` and closes, and *Cancelar* (or
+  Escape, which only closes the *Tipo de placa* list when it is open), which
+  drops the changes. Nothing is saved on blur. A bad value or a refusal keeps
+  the form open with the message under its field, focused, or in a banner
+  above the buttons. With unsaved changes, *Enviar a INGSE* and *Editar* on
+  another line do nothing but toast "Primero guarda o cancela los cambios de
+  la placa ABC123." and focus *Guardar cambios* (`useUnsavedEditGuard`). The lines
   live in the second step (`PedidoPanel`); an empty pedido shows only "Aún no
   tienes placas en tu pedido.", with no button: the form beside it is the one
   way to add.
