@@ -393,7 +393,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0022_customer_pedidos.sql'),
     ('0023_portal_accounts.sql'),
     ('0024_data_normalization_changes.sql'),
-    ('0025_single_order_number.sql');
+    ('0025_single_order_number.sql'),
+    ('0026_customer_aliases.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this
@@ -527,3 +528,10 @@ CREATE TABLE data_normalization_changes (
     new_value TEXT,
     changed_at TIMESTAMP NOT NULL DEFAULT now()
 );
+
+CREATE TABLE customer_aliases (
+    name TEXT PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX customer_aliases_customer_id_idx ON customer_aliases (customer_id);

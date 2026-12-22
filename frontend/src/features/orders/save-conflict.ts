@@ -1,21 +1,28 @@
 import { findField } from "@/features/orders/field-id";
 import type { OrderDraft } from "@/features/orders/draft-schema";
 import {
+  customerDocumentConflictSchema,
   type DuplicatePlate,
   duplicatePlatesSchema,
   type ExistingOrder,
   orderNumberConflictSchema,
+  type SameDocumentCustomer,
 } from "@/features/orders/schemas";
 import { type DraftErrors, lineKey } from "@/features/orders/validate-draft";
 import type { ApiError } from "@/lib/api/errors";
 
 /** A refusal the user can confirm. */
 export type SaveConflict =
+  | { kind: "customer"; customers: SameDocumentCustomer[] }
   | { kind: "order_number"; orders: ExistingOrder[] }
   | { kind: "plates"; plates: DuplicatePlate[] };
 
 /** The 409 the dialogs can answer, or null for any other error. */
 export function conflictOf(error: ApiError): SaveConflict | null {
+  if (error.code === "customer_document_exists") {
+    const result = customerDocumentConflictSchema.safeParse(error.details);
+    return result.success ? { kind: "customer", customers: result.data.customers } : null;
+  }
   if (error.code === "order_number_exists") {
     const result = orderNumberConflictSchema.safeParse(error.details);
     return result.success ? { kind: "order_number", orders: result.data.orders } : null;

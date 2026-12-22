@@ -19,6 +19,7 @@ from psycopg.rows import DictRow, class_row
 
 from app.customers.repository.ownership_cards import relink_plates
 from app.shared.normalize import normalize_requested_by
+from app.shared.normalize_fields import document_search_key
 
 
 @dataclass
@@ -62,6 +63,52 @@ def get_customer_by_name(conn: psycopg.Connection[DictRow], name: str) -> Custom
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
         cur.execute(f"SELECT {_SELECT_COLUMNS} FROM customers WHERE name = %s", (canonical,))
         return cur.fetchone()
+
+
+def find_customer(
+    conn: psycopg.Connection[DictRow], name: str, document_number: str | None = None,
+) -> CustomerRecord | None:
+    customer = get_customer_by_name(conn, name)
+    if customer is not None:
+        return customer
+    with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
+        cur.execute(
+            f"SELECT {_SELECT_COLUMNS} FROM customers "
+            "WHERE id = (SELECT customer_id FROM customer_aliases WHERE name = %s)",
+            (normalize_requested_by(name),),
+        )
+        aliased = cur.fetchone()
+    if aliased is None or _is_other_document(aliased.document_number, document_number):
+        return None
+    return aliased
+
+
+def _is_other_document(stored: str | None, typed: str | None) -> bool:
+    return bool(stored and typed) and document_search_key(stored) != document_search_key(typed)
+
+
+def customers_with_document(conn: psycopg.Connection[DictRow], document_number: str) -> list[CustomerRecord]:
+    with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
+        cur.execute(
+            f"SELECT {_SELECT_COLUMNS} FROM customers WHERE document_number = %s ORDER BY name", (document_number,),
+        )
+        return cur.fetchall()
+
+
+def list_aliases(conn: psycopg.Connection[DictRow]) -> dict[int, list[str]]:
+    aliases: dict[int, list[str]] = {}
+    for row in conn.execute("SELECT customer_id, name FROM customer_aliases ORDER BY name").fetchall():
+        aliases.setdefault(row["customer_id"], []).append(row["name"])
+    return aliases
+
+
+def _keep_old_name(conn: psycopg.Connection[DictRow], customer_id: int, new_name: str) -> None:
+    conn.execute(
+        "INSERT INTO customer_aliases (name, customer_id) SELECT name, id FROM customers WHERE id = %s AND name <> %s "
+        "ON CONFLICT (name) DO UPDATE SET customer_id = EXCLUDED.customer_id",
+        (customer_id, new_name),
+    )
+    conn.execute("DELETE FROM customer_aliases WHERE name = %s", (new_name,))
 
 
 def list_customers(conn: psycopg.Connection[DictRow]) -> list[CustomerRecord]:
@@ -110,7 +157,8 @@ def resolve_or_create_customer(
     every keyword as NULL, so COALESCE(existing, NULL) = existing for them --
     a true no-op, unchanged from before.
     """
-    canonical = normalize_requested_by(name)
+    known = find_customer(conn, name, document_number)
+    canonical = known.name if known else normalize_requested_by(name)
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -170,6 +218,7 @@ def update_customer(
     psycopg.errors.UniqueViolation, which the web route catches to show a
     friendly message instead of a 500.
     """
+    _keep_old_name(conn, customer_id, name)
     with conn.cursor() as cur:
         cur.execute(
             """

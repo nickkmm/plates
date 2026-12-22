@@ -6,7 +6,9 @@ import type { OrderCreate } from "@/features/orders/schemas";
 import { parseQuantity, shownPrice, type Tariffs } from "@/features/orders/totals";
 
 /** What the user confirmed in the dialogs of this save; never stored. */
-export type Confirmations = Partial<Pick<OrderCreate, "confirm_order_duplicate" | "confirm_duplicate" | "replace">>;
+export type Confirmations = Partial<
+  Pick<OrderCreate, "confirm_new_customer" | "confirm_order_duplicate" | "confirm_duplicate" | "replace">
+>;
 
 type BodyContext = { today: string; stored: Customer | null; tariffs: Tariffs };
 
@@ -61,6 +63,7 @@ export function toOrderBody(draft: OrderDraft, context: BodyContext, confirmatio
     lines: draft.lines.map((line) => lineBody(line, context.tariffs)),
     declaration_id: draft.source.kind === "declaration" ? draft.source.id : null,
     customer_pedido_id: null,
+    confirm_new_customer: confirmations.confirm_new_customer ?? false,
     confirm_order_duplicate: confirmations.confirm_order_duplicate ?? false,
     confirm_duplicate: confirmations.confirm_duplicate ?? false,
     replace: confirmations.replace ?? false,

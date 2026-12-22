@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { OrderLink } from "@/features/orders/components/existing-orders-warning";
 import type { SaveConflict } from "@/features/orders/save-conflict";
-import type { DuplicatePlate, ExistingOrder } from "@/features/orders/schemas";
+import type { DuplicatePlate, ExistingOrder, SameDocumentCustomer } from "@/features/orders/schemas";
 import { formatDate } from "@/lib/format";
 
 type SaveConflictDialogProps = {
@@ -22,7 +22,21 @@ type SaveConflictDialogProps = {
   onCancel: () => void;
   onConfirm: (kind: SaveConflict["kind"]) => void;
   onReplace: () => void;
+  onSelectCustomer: (customer: SameDocumentCustomer) => void;
 };
+
+type CustomerItemProps = { customer: SameDocumentCustomer; saving: boolean; onSelect: (customer: SameDocumentCustomer) => void };
+
+function CustomerItem({ customer, saving, onSelect }: CustomerItemProps) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2">
+      <span className="min-w-0 font-semibold break-words">{customer.name}</span>
+      <Button variant="ghost" disabled={saving} aria-label={`Usar ${customer.name}`} onClick={() => onSelect(customer)}>
+        Usar este cliente
+      </Button>
+    </li>
+  );
+}
 
 function OrderItem({ order, linked }: { order: ExistingOrder; linked: boolean }) {
   return (
@@ -50,6 +64,12 @@ function PlateItem({ plate, linked }: { plate: DuplicatePlate; linked: boolean }
 }
 
 function copyOf(conflict: SaveConflict): { title: string; description: string } {
+  if (conflict.kind === "customer") {
+    return {
+      title: "Este documento ya es de otro cliente",
+      description: "Usa el cliente que ya existe, o crea otro con el mismo documento.",
+    };
+  }
   if (conflict.kind === "order_number") {
     const [{ order_number }] = conflict.orders;
     return {
@@ -64,7 +84,9 @@ function copyOf(conflict: SaveConflict): { title: string; description: string } 
 
 // A save the API refused until someone confirms. The same dialog stays open
 // when one confirmation leads to the next.
-export function SaveConflictDialog({ conflict, saving, linked, onCancel, onConfirm, onReplace }: SaveConflictDialogProps) {
+export function SaveConflictDialog({
+  conflict, saving, linked, onCancel, onConfirm, onReplace, onSelectCustomer,
+}: SaveConflictDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   const kind = conflict?.kind;
   useEffect(() => {
@@ -72,7 +94,11 @@ export function SaveConflictDialog({ conflict, saving, linked, onCancel, onConfi
   }, [kind]);
 
   let list: ReactNode = null;
-  if (conflict?.kind === "order_number") {
+  if (conflict?.kind === "customer") {
+    list = conflict.customers.map((customer) => (
+      <CustomerItem key={customer.id} customer={customer} saving={saving} onSelect={onSelectCustomer} />
+    ));
+  } else if (conflict?.kind === "order_number") {
     list = conflict.orders.map((order) => <OrderItem key={order.id} order={order} linked={linked} />);
   } else if (conflict) {
     list = conflict.plates.map((plate) => <PlateItem key={plate.plate_number} plate={plate} linked={linked} />);
@@ -98,7 +124,7 @@ export function SaveConflictDialog({ conflict, saving, linked, onCancel, onConfi
               </Button>
             )}
             <Button loading={saving} onClick={() => onConfirm(conflict.kind)}>
-              Guardar de todas formas
+              {conflict.kind === "customer" ? "Crear cliente nuevo" : "Guardar de todas formas"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

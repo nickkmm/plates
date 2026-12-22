@@ -46,6 +46,9 @@ export const declarationUnusableSchema = z.object({
   attended_order: z.object({ id: z.number(), order_number: z.string() }).nullable(),
 });
 export type AttendedOrder = NonNullable<z.infer<typeof declarationUnusableSchema>["attended_order"]>;
+const sameDocumentCustomerSchema = z.object({ id: z.number(), name: z.string() });
+export type SameDocumentCustomer = z.infer<typeof sameDocumentCustomerSchema>;
+export const customerDocumentConflictSchema = z.object({ customers: z.array(sameDocumentCustomerSchema).min(1) });
 export const duplicatePlatesSchema = z.object({
   plates: z.array(z.object({ plate_number: z.string(), orders: z.array(existingOrderSchema) })).min(1),
 });

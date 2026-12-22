@@ -107,7 +107,7 @@ CREATE_ORDER_CONFLICT = {"oneOf": [
     {"$ref": f"#/components/schemas/{name}"}
     for name in (
         "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse",
-        "CustomerPedidoUnusableResponse", "ErrorResponse",
+        "CustomerPedidoUnusableResponse", "CustomerDocumentExistsResponse", "ErrorResponse",
     )
 ]}
 DRAFT_CONFLICT = {"oneOf": [
