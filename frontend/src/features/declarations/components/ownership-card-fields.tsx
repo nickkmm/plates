@@ -1,5 +1,6 @@
 "use client";
 
+import { CityField } from "@/features/declarations/components/city-field";
 import { LossNote } from "@/features/declarations/components/loss-note";
 import { PlateField } from "@/features/declarations/components/plate-field";
 import { QuantityField } from "@/features/declarations/components/quantity-field";
@@ -61,10 +62,10 @@ export function OwnershipCardFields({ position, rules }: { position: number; rul
         />
       </div>
       <div className={PAIR}>
-        <TextField
+        <CityField
           name={`${card}.registered_in`}
           label="Matriculado en"
-          autoComplete="off"
+          cities={rules.cities}
           maxLength={MAX_LENGTHS.registered_in}
         />
         <TextField

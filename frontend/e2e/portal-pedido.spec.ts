@@ -49,6 +49,7 @@ async function stubApi(page: Page, { returned = false } = {}) {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/portal/pedidos") return route.fulfill({ json: { items: returned ? [RETURNED] : [] } });
+    if (path === "/api/portal/cities") return route.fulfill({ json: { items: ["BOGOTÁ", "CALI", "COLOMBIA", "PALMIRA"] } });
     if (path === "/api/portal/pedidos/open") return route.fulfill({ json: { id: lines.length ? 3 : null, lines, updated_at: null } });
     if (path === "/api/portal/pedidos/open/lines" && request.method() === "POST") {
       const body = request.postDataJSON() as Omit<Line, "id" | "added_at" | "warnings">;
@@ -80,7 +81,7 @@ async function addLine(page: Page, plate: string) {
     await page.getByRole("option", { name: "CARRO PARTICULAR", exact: true }).click();
   }
   await form.getByRole("textbox", { name: /^Placa/ }).fill(plate);
-  const city = form.getByRole("textbox", { name: /^Ciudad/ });
+  const city = form.getByRole("combobox", { name: /^Ciudad/ });
   if (!(await city.inputValue())) await city.fill("CALI");
   await form.getByRole("button", { name: "Agregar placa" }).click();
   await expect(page.getByText("Guardado")).toBeVisible();
@@ -127,7 +128,7 @@ test("a car range shows its total, and an empty pedido has nothing to send", asy
   await expect(form.getByRole("status", { name: "Total del rango" })).toHaveText("20 placas");
   await expect(form.getByRole("textbox", { name: /^Cantidad/ })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await form.getByRole("textbox", { name: /^Ciudad/ }).fill("CALI");
+  await form.getByRole("combobox", { name: /^Ciudad/ }).fill("CALI");
   await form.getByRole("button", { name: "Agregar rango" }).click();
   await expect(page.getByText("20 placas", { exact: true })).toBeVisible();
 });

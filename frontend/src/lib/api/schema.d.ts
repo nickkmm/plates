@@ -192,6 +192,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/municipalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The municipalities a customer can have */
+        get: operations["customers_api_list_municipalities_municipalities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}": {
         parameters: {
             query?: never;
@@ -594,6 +611,23 @@ export interface paths {
         head?: never;
         /** Edit a plate, or only set or clear its possible-duplicate flag */
         patch: operations["plates_api_update_plate__int_plate_id__patch"];
+        trace?: never;
+    };
+    "/api/portal/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cities a pedido line accepts */
+        get: operations["portal_api_list_cities_cities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/portal/pedidos": {
@@ -1218,6 +1252,19 @@ export interface components {
             /** Vehicle Brand */
             vehicle_brand: string | null;
         };
+        /** CustomerDocumentExistsDetail */
+        CustomerDocumentExistsDetail: {
+            /** Code */
+            code: string;
+            /** Customers */
+            customers: components["schemas"]["SameDocumentCustomerOut"][];
+            /** Message */
+            message: string;
+        };
+        /** CustomerDocumentExistsResponse */
+        CustomerDocumentExistsResponse: {
+            error: components["schemas"]["CustomerDocumentExistsDetail"];
+        };
         /** CustomerList */
         CustomerList: {
             /** Items */
@@ -1470,6 +1517,8 @@ export interface components {
          *     `turnstile_site_key` is null when there is no widget to draw.
          */
         DeclarationFormOut: {
+            /** Cities */
+            cities: string[];
             data_policy: components["schemas"]["DataPolicyOut"];
             /** Document Types */
             document_types: string[];
@@ -1846,6 +1895,11 @@ export interface components {
             /** Plate Count */
             plate_count: number;
         };
+        /** MunicipalityList */
+        MunicipalityList: {
+            /** Items */
+            items: string[];
+        };
         /**
          * NotarizationOut
          * @description `needed`: approved with a PÉRDIDA card; `received_by` a username.
@@ -1890,6 +1944,11 @@ export interface components {
              * @default false
              */
             confirm_duplicate: boolean;
+            /**
+             * Confirm New Customer
+             * @default false
+             */
+            confirm_new_customer: boolean;
             /**
              * Confirm Order Duplicate
              * @default false
@@ -2841,6 +2900,11 @@ export interface components {
             /** Plates */
             plates: number;
         };
+        /** PortalCityListOut */
+        PortalCityListOut: {
+            /** Items */
+            items: string[];
+        };
         /** PortalPedidoDetailOut */
         PortalPedidoDetailOut: {
             /** Id */
@@ -3365,6 +3429,13 @@ export interface components {
              * @default null
              */
             permissions: string[] | null;
+        };
+        /** SameDocumentCustomerOut */
+        SameDocumentCustomerOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** SentPedidoOut */
         SentPedidoOut: {
@@ -4174,6 +4245,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_list_municipalities_municipalities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipalityList"];
                 };
             };
             /** @description Unauthorized */
@@ -5175,13 +5284,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered */
+            /** @description order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"] | components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"] | components["schemas"]["CustomerDocumentExistsResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -5794,6 +5903,44 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_list_cities_cities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalCityListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

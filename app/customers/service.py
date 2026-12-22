@@ -9,13 +9,14 @@ app/shared/db.py).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 
 import psycopg
 from psycopg.rows import DictRow
 
 from app.customers import repository
 from app.customers.repository import CustomerRecord
+from app.shared.cities import require_city
 from app.shared.normalize import (
     CUSTOMER_TYPES,
     DOCUMENT_RELATIONS,
@@ -24,6 +25,13 @@ from app.shared.normalize import (
     normalize_choice,
     normalize_requested_by,
 )
+from app.shared.normalize_fields import (
+    document_search_key,
+    normalize_document_number,
+    normalize_email,
+    normalize_phone,
+)
+from app.shared.normalize_text import upper_text
 
 MSG_NAME_REQUIRED = "El nombre no puede quedar vacío."
 MSG_INVALID_TYPE = "El tipo de cliente no es válido. Elige uno de la lista."
@@ -114,11 +122,15 @@ def search_customers(
         if customer_type is None:
             raise InvalidFilterError(type)
     needle = fold(q or "")
+    document_needle = document_search_key(q) if any(ch.isdigit() for ch in needle) else ""
     rows = repository.list_customers(conn)
+    aliases = repository.list_aliases(conn) if needle else {}
     return [
         c for c in rows
         if (customer_type is None or c.type == customer_type)
-        and (not needle or needle in fold(c.name) or needle in fold(c.document_number or ""))
+        and (not needle or needle in fold(c.name) or needle in fold(c.document_number or "")
+             or any(needle in fold(alias) for alias in aliases.get(c.id, ()))
+             or (document_needle and document_needle in document_search_key(c.document_number)))
     ]
 
 
@@ -168,6 +180,29 @@ def _validate(fields: dict[str, str | None]) -> dict[str, str]:
     return errors
 
 
+_TEXT_NORMALIZERS: dict[str, Callable[[str | None], str | None]] = {
+    "phone": normalize_phone,
+    "email": normalize_email,
+    "address": upper_text,
+    "neighborhood": upper_text,
+    "municipality": require_city,
+}
+
+
+def _normalize_changed(fields: dict[str, str | None], changed: Collection[str]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    normalizers = {name: normalize for name, normalize in _TEXT_NORMALIZERS.items() if name in changed}
+    if {"document_type", "document_number"} & set(changed):
+        document_type = fields["document_type"]
+        normalizers["document_number"] = lambda value: normalize_document_number(document_type, value)
+    for name, normalize in normalizers.items():
+        try:
+            fields[name] = normalize(fields[name])
+        except ValueError as exc:
+            errors[name] = str(exc)
+    return errors
+
+
 def update_customer(
     conn: psycopg.Connection[DictRow], customer_id: int, changes: Mapping[str, str | None],
 ) -> CustomerRecord:
@@ -190,9 +225,11 @@ def update_customer(
         merged[key] = _clean(value)
 
     errors = _validate(merged)
+    merged = apply_type_rules(merged)
+    changed = {key for key in EDITABLE_FIELDS if merged[key] != getattr(existing, key)}
+    errors = _normalize_changed(merged, changed) | errors
     if errors:
         raise CustomerValidationError(errors)
-    merged = apply_type_rules(merged)
     name = merged.pop("name")
     assert name is not None, "_validate rejects a missing name"
     canonical = normalize_requested_by(name)

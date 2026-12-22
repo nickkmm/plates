@@ -83,6 +83,7 @@ function mockApi() {
       if (path === "/api/auth/me") {
         return json(200, { user: { id: 7, username: "ana.portal" }, permissions: [], must_change_password: false, customer });
       }
+      if (path === "/api/portal/cities") return json(200, { items: ["BOGOTÁ", "CALI", "COLOMBIA", "PALMIRA"] });
       if (path === "/api/portal/pedidos/open") return json(200, { id: 3, lines, updated_at: null });
       if (path === "/api/portal/pedidos") {
         return json(200, {
@@ -335,6 +336,10 @@ function editField(field: string, value: string) {
   fireEvent.blur(input);
 }
 
+function typeCity(value: string) {
+  fireEvent.change(document.getElementById("line-1-city")!, { target: { value } });
+}
+
 function patches(): Recorded[] {
   return requests.filter((request) => request.method === "PATCH");
 }
@@ -363,6 +368,28 @@ describe("editing a stored line", () => {
     expect(patches().map((request) => request.body)).toEqual([expect.objectContaining({ city: "BOGOTA", quantity: 5 })]);
     expect(screen.getByText("Guardado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar la placa ABC123" })).toHaveFocus();
+  });
+
+  it("offers the accepted cities while typing", async () => {
+    await openLine();
+    typeCity("bogo");
+    fireEvent.click(await screen.findByRole("option", { name: "BOGOTÁ" }));
+    expect(document.getElementById("line-1-city")).toHaveValue("BOGOTÁ");
+    save();
+    await isClosed();
+    expect(patches().map((request) => request.body)).toEqual([expect.objectContaining({ city: "BOGOTÁ" })]);
+  });
+
+  it("closes only the city list with Esc, then the form", async () => {
+    await openLine();
+    typeCity("pal");
+    await screen.findByRole("option", { name: "PALMIRA" });
+    const city = document.getElementById("line-1-city")!;
+    fireEvent.keyDown(city, { key: "Escape" });
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    fireEvent.keyDown(city, { key: "Escape" });
+    await isClosed();
   });
 
   it("drops the changes with Cancelar", async () => {

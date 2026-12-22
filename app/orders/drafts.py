@@ -28,6 +28,7 @@ from app.orders.customer_pedidos import current_tariffs, usable_customer_pedido
 from app.orders.pdf_extract import ParsedPedido
 from app.orders.service import DRAFT_CUSTOMER_FIELDS, DraftCustomer, OrderHeader
 from app.pricing import repository as pricing_repository
+from app.shared.cities import find_city
 from app.shared.normalize import (
     _CITY_SPECIFIC_TYPES,
     PAYMENT_METHODS,
@@ -35,10 +36,10 @@ from app.shared.normalize import (
     clean_plate,
     is_real_plate,
     normalize_choice,
-    normalize_city,
     normalize_plate_type,
     normalize_requested_by,
 )
+from app.shared.normalize_fields import normalize_order_number
 
 
 @dataclass
@@ -105,7 +106,22 @@ def _customer_named(
     conn: psycopg.Connection[DictRow], name: str,
 ) -> customers_repository.CustomerRecord | None:
     """The stored customer the save would reuse for this name."""
-    return customers_repository.get_customer_by_name(conn, name) if name else None
+    return customers_repository.find_customer(conn, name) if name else None
+
+
+def _file_order_number(value: str) -> str | None:
+    try:
+        return normalize_order_number(value)
+    except ValueError:
+        return None
+
+
+def _unknown_city_notice(index: int, city: str | None) -> list[DraftNotice]:
+    if not city or find_city(city):
+        return []
+    return [DraftNotice(
+        f"lines.{index}.city", f"La ciudad «{city}» no está en la lista. Elígela antes de guardar.",
+    )]
 
 
 def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -> PrefilledOrder:
@@ -116,7 +132,8 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
     so each line just carries its own, exactly as the file has it.
     """
     notices: list[DraftNotice] = []
-    if not pedido.order_number:
+    order_number = _file_order_number(pedido.order_number)
+    if not order_number:
         notices.append(DraftNotice("order_number", "No pudimos leer el N.º de pedido. Escríbelo antes de guardar."))
     if pedido.order_date is None:
         notices.append(DraftNotice("order_date", "No pudimos leer la fecha del pedido. Elígela antes de guardar."))
@@ -143,12 +160,14 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
         )
         for index, line in enumerate(pedido.lines) if not line.plate_type
     ]
+    for index, line in enumerate(pedido.lines):
+        notices += _unknown_city_notice(index, line.city)
     customer = _customer_named(conn, pedido.requested_by)
 
     return PrefilledOrder(
         header=OrderHeader(
             order_date=pedido.order_date.isoformat() if pedido.order_date else None,
-            order_number=pedido.order_number or None,
+            order_number=order_number,
             requested_by=pedido.requested_by or None,
             payment_method=payment_method,
             tracking_number=pedido.tracking_number or None,
@@ -166,13 +185,13 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
             PrefilledLine(
                 line_type=line.line_type, plate_type=line.plate_type or None,
                 plate_number=line.plate_number or None, plate_to=line.plate_to or None,
-                quantity=line.quantity, city=line.city or None,
+                quantity=line.quantity, city=find_city(line.city),
             )
             for line in pedido.lines
         ],
         notices=notices,
         customer_id=customer.id if customer else None,
-        existing_orders=service.orders_with_number(conn, pedido.order_number) if pedido.order_number else [],
+        existing_orders=service.orders_with_number(conn, order_number) if order_number else [],
     )
 
 
@@ -225,14 +244,16 @@ def draft_from_declaration(conn: psycopg.Connection[DictRow], declaration_id: in
     lines: list[PrefilledLine] = []
     for index, card in enumerate(cards):
         plate_type = normalize_plate_type(card.vehicle_type)
-        city = normalize_city(card.registered_in)
+        city = find_city(card.registered_in)
+        unknown_city = _unknown_city_notice(index, card.registered_in)
+        notices += unknown_city
         if plate_type not in PLATE_TYPES:
             plate_type = None
             notices.append(DraftNotice(
                 f"lines.{index}.plate_type",
                 "La tarjeta de propiedad no tiene un tipo de placa reconocido. Elígelo antes de guardar.",
             ))
-        elif plate_type in _CITY_SPECIFIC_TYPES and not city:
+        elif plate_type in _CITY_SPECIFIC_TYPES and not city and not unknown_city:
             notices.append(DraftNotice(
                 f"lines.{index}.city", f"Completa la ciudad: las placas de {plate_type} son de una ciudad específica.",
             ))

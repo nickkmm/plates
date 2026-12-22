@@ -385,7 +385,7 @@ class TestReviewList:
         assert "card_other_owner" in item.pop("review_flags")
         assert item == {
             "id": declaration_id, "stage": "to_review", "status": "pending_review", "acting_as": "GESTOR",
-            "declarant": {"name": "GESTORIA SUR", "document_type": "NIT", "document_number": "900123456"},
+            "declarant": {"name": "GESTORIA SUR", "document_type": "NIT", "document_number": "900123456-8"},
             "cards": {
                 "card_count": 3, "plate_total": 4, "plates": ["ABC123", "DEF456", "GHI789"],
                 "plate_types": ["CARRO PARTICULAR", "CARRO PARTICULAR", "CARRO PARTICULAR"],

@@ -17,6 +17,7 @@ from psycopg.rows import DictRow
 
 from app.inventory import repository
 from app.shared.normalize import INVENTORY_CATEGORIES
+from app.shared.normalize_text import upper_text
 
 MSG_CATEGORY_REQUIRED = "Elige la categoría."
 MSG_CATEGORY_UNKNOWN = "Elige una categoría de la lista."
@@ -120,7 +121,7 @@ def parse_blank_preparation(body: dict) -> BlankPreparation:
         prep_date = _parse_prep_date(body.get("prep_date"))
     except ValueError:
         fields["prep_date"] = MSG_PREP_DATE_INVALID
-    prepared_by = (body.get("prepared_by") or "").strip() or None
+    prepared_by = upper_text(body.get("prepared_by"))
     if prepared_by is not None and len(prepared_by) > MAX_PREPARED_BY_LENGTH:
         fields["prepared_by"] = MSG_PREPARED_BY_TOO_LONG
     if fields:

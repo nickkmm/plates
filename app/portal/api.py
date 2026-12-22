@@ -35,6 +35,7 @@ from app.portal.schemas import (
     PedidoPaymentIn,
     PedidoStateOut,
     PedidoSubmit,
+    PortalCityListOut,
     PortalPedidoDetailOut,
     PortalPedidoListOut,
     PortalPedidoOut,
@@ -50,6 +51,7 @@ from app.shared.api import (
     http_error_response,
 )
 from app.shared.auth import current_user, portal_required
+from app.shared.cities import CITIES
 
 bp = APIBlueprint("portal_api", __name__, url_prefix="/api/portal", abp_tags=[Tag(name="portal")])
 
@@ -134,6 +136,16 @@ def _portal_pedido_out(item: service.PortalPedido) -> PortalPedidoOut:
 
 def _detail_out(detail: service.PortalPedidoDetail) -> PortalPedidoDetailOut:
     return PortalPedidoDetailOut(**dict(_portal_pedido_out(detail)), lines=[_line_out(line) for line in detail.lines])
+
+
+@bp.get(
+    "/cities",
+    summary="The cities a pedido line accepts",
+    responses={200: PortalCityListOut, 401: ErrorResponse, 403: ErrorResponse},
+)
+@portal_required
+def list_cities(customer_id: int) -> Response:
+    return _json(PortalCityListOut(items=list(CITIES)))
 
 
 @bp.get(

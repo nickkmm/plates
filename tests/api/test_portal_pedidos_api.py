@@ -161,6 +161,19 @@ class TestGetOpenPedido:
         assert pedido["lines"][1]["plate_to"] == "BBB109"
 
 
+class TestCities:
+    def test_a_line_accepts_every_listed_city(self, client, people):
+        _login(client, "ana")
+        items = client.get("/api/portal/cities").get_json()["items"]
+        assert {"COLOMBIA", "PALMIRA"} <= set(items)
+        assert _added(client, city="palmira")["city"] in items
+
+    def test_an_unlisted_city_is_refused(self, client, people):
+        _login(client, "ana")
+        error = _assert_error(_add(client, city="XX"), 400, "invalid_fields")
+        assert "no está en la lista" in error["fields"]["city"]
+
+
 class TestAddLine:
     def test_adds_the_cleaned_line_and_creates_the_open_pedido_once(self, client, db_conn, people):
         _login(client, "ana")

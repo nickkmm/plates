@@ -18,7 +18,7 @@ export function DataStep({ options }: { options: DeclarationFormOptions }) {
       </div>
       <div className="flex flex-col gap-5">
         <RadioField name="acting_as" label="Calidad en la que actúas" options={ACTING_AS_CHOICES} />
-        <DeclarantFields documentTypes={options.document_types} />
+        <DeclarantFields documentTypes={options.document_types} cities={options.cities} />
       </div>
       <div className="flex flex-col gap-5 border-t pt-6">
         <DataPolicyText policy={options.data_policy} />

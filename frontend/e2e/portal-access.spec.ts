@@ -95,6 +95,7 @@ async function stubApi(page: Page) {
     route.fulfill({ json: new URL(route.request().url()).pathname.endsWith("/open") ? { id: null, lines: [], updated_at: null } : { items: [] } }),
   );
   await page.route("**/api/customers**", (route) => {
+    if (route.request().url().endsWith("/municipalities")) return route.fulfill({ json: { items: ["CALI", "PALMIRA"] } });
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/customers") return route.fulfill({ json: { items: [CUSTOMER] } });

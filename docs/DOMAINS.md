@@ -90,8 +90,8 @@ transactions that were not atomic with respect to each other); see the
 Pydantic schema for one ledger/order line, shared as-is by every ingestion
 entry point so that `app/orders/service.py` only has to handle one data shape.
 
-- **`ExtractedRow`** — `order_number` (str, not int: there are values like
-  `"NT 895"`), `order_date`, `requested_by`, `plate_type`, `city`,
+- **`ExtractedRow`** — `order_number` (str, digits only
+  once normalized), `order_date`, `requested_by`, `plate_type`, `city`,
   `plate_number` (raw RANGO cell), `plate_to`, `quantity` (default 1),
   `material`, `prepared_by`, and three flags that default to `False` and
   are normally inferred later in `normalize_row`. **POS fields (Phase
@@ -127,7 +127,8 @@ Pure normalization, no database access — testable in isolation.
 | `normalize_plate_type(value)` | Canonicalizes free-form labels, including the historical mapping `MOTO PÚBLICO` → `MOTO CARRO PÚBLICO`. |
 | `clean_plate(value)` | Uppercase + strip (`"arn 911"` → `"ARN911"`). |
 | `validate_plate(value, plate_type)` | Validates against the type's regex pattern; raises `ValueError` with a Spanish message. Only used in manual entry, not in historical migration data. |
-| `normalize_city(value)` | Uppercase/single spaces; `None` for punctuation garbage. |
+| `find_city(value)` / `require_city(value)` (`cities.py`) | The one spelling of a city, from the list, its aliases, a department suffix (`Palmira - Valle`) or a transit office name; unknown → `None` / `ValueError` with the Spanish message. |
+| `normalize_fields.py` | One function per field: order number, document number (NIT check digit included), phone, email, receipt number, client order number and vehicle codes. Each raises `ValueError` with the Spanish message for the field. |
 | `is_real_plate(plate_number)` | `TypeGuard[str]` — `False` for `None` and non-identifier markers (`MUESTRA`, `INGSE`, `KWP`, `S/...` notes). It is the filter that decides what enters duplicate detection. |
 | `annulment_kind(*folded_texts)` | Classifies annulment text found in SOLICITADO/RANGO/CIUDAD as `"order"` (not consumed), `"plate"` (consumed but lost) or `"bare"`/`None`. |
 | `normalize_row(row)` | Main entry point — normalizes text and infers the 3 flags from the RANGO token (`REPOSICION` → `is_batch_replacement=True` + `plate_number=None`) and from the result of `annulment_kind`; never turns off a flag that already came in as `True`. |
@@ -568,6 +569,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 |---|---|
 | `resolve_or_create_customer(conn, name, *, type=None, document_type=None, ...)` | Looks up by canonical `name` (`normalize_requested_by`); if it exists, `ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name, type = COALESCE(customers.type, EXCLUDED.type), ...` for each attribute — it never overwrites an attribute the customer ALREADY has, but it does fill in any that is still NULL (so the customers from the historical backfill, all with NULL attributes, fill themselves in through normal use instead of staying blank forever). The attributes of a genuinely new customer are written in the INSERT branch as usual. `app/orders/service.py` (`process_rows`/`replace_order`/`update_order`) calls this function with the name only (everything `None`), so for them `COALESCE(existing, NULL) = existing` — a no-op, same as before; `create_order` calls it with the attributes of the order's customer. The attributes are `type`/`document_type`/`document_number`/`document_relation`/`phone`/`email` plus the person data `address`/`neighborhood`/`municipality` (also with `COALESCE`: never overwritten). |
 | `get_customer(conn, customer_id)` / `get_customer_by_name(conn, name)` | Point lookups. |
+| `find_customer(conn, name, document_number)` | The customer of a name, or of an old name in `customer_aliases` unless the document is another one. |
 | `list_customers(conn)` | All customers, alphabetical; used by `GET /api/customers` (through `service.search_customers`), which the point of sale's customer search calls. |
 | `update_customer(conn, customer_id, *, name, type, document_type, ...)` | REAL overwrite, no `COALESCE` — unlike `resolve_or_create_customer`, this one does replace (or delete, if `None` is passed) an attribute the customer already had. It is the only function that can do so (including `address`/`neighborhood`/`municipality`; `transit_license` no longer exists in `customers`); it is used exclusively by `PATCH /api/customers/<id>` (the Next.js `/customers` screen), the admin screen for manually correcting a mistyped value or completing one of the 191 customers from the historical backfill. No uniqueness pre-check on `name` — a rename that collides with another existing customer raises `psycopg.errors.UniqueViolation`, which the service turns into a 409 `customer_name_exists` with a Spanish message instead of a 500. The service (`app/customers/service.py::update_customer`) validates the merged customer first: a `document_number` with no `document_type` is refused (`CustomerValidationError` on `document_type`, "Elige el tipo de documento para este número."); a type with no number is allowed. |
 

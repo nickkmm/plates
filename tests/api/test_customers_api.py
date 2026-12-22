@@ -17,7 +17,9 @@ from __future__ import annotations
 import pytest
 
 from app.customers import repository as customers_repository
+from app.shared.cities import MUNICIPALITY_CHOICES
 from tests.api._helpers import XHR, api_login
+from tests.api.test_orders_api import _order
 from tests.conftest import (
     PRODUCCION_PASSWORD,
     PRODUCCION_USERNAME,
@@ -123,6 +125,16 @@ class TestList:
         _assert_error(admin.get(LIST_URL, query_string={"type": "foo"}), 400, "invalid_filter")
 
 
+class TestMunicipalities:
+    def test_lists_every_accepted_municipality(self, point_of_sale):
+        resp = point_of_sale.get(f"{LIST_URL}/municipalities")
+        assert resp.status_code == 200
+        assert resp.get_json() == {"items": list(MUNICIPALITY_CHOICES)}
+
+    def test_needs_a_token(self, client, clean_db):
+        _assert_error(client.get(f"{LIST_URL}/municipalities"), 401, "not_authenticated")
+
+
 class TestDetail:
     def test_returns_every_column(self, admin, cliente):
         resp = admin.get(_url(cliente))
@@ -141,16 +153,34 @@ class TestDetail:
 class TestUpdate:
     def test_changes_only_the_fields_sent(self, admin, db_conn, cliente):
         before = _stored(db_conn, cliente)
-        resp = _patch(admin, cliente, {"phone": " 300 "})
+        resp = _patch(admin, cliente, {"phone": " 300 765 4321 "})
         assert resp.status_code == 200
         assert resp.headers["Cache-Control"] == "no-store"
         body = resp.get_json()
         assert set(body) == CUSTOMER_KEYS
-        assert body["phone"] == "300"
+        assert body["phone"] == "3007654321"
         after = _stored(db_conn, cliente)
-        assert after.phone == "300"
+        assert after.phone == "3007654321"
         assert {**vars(after), "phone": before.phone} == vars(before)
         assert body == vars(after)
+
+    def test_a_field_that_was_not_changed_never_blocks_the_save(self, admin, db_conn):
+        customer_id = customers_repository.resolve_or_create_customer(db_conn, "VIEJO", phone="304")
+        assert _patch(admin, customer_id, {"phone": "304", "email": "A@B.com"}).get_json()["email"] == "a@b.com"
+        assert _stored(db_conn, customer_id).phone == "304"
+
+    def test_values_in_another_format_are_refused_under_their_field(self, admin, cliente):
+        body = {"document_number": "12", "phone": "300", "email": "ana", "municipality": "PALMRA"}
+        error = _assert_error(_patch(admin, cliente, body), 400, "invalid_fields")
+        assert set(error["fields"]) == set(body)
+
+    def test_a_new_name_is_copied_to_the_orders(self, admin, db_conn, cliente):
+        order_id = _order(db_conn, requested_by="GUTIÉRREZ PÉREZ")
+        db_conn.execute("UPDATE production_orders SET customer_id = %s WHERE id = %s", (cliente, order_id))
+        db_conn.commit()
+        assert _patch(admin, cliente, {"name": "ANA GUTIÉRREZ"}).status_code == 200
+        row = db_conn.execute("SELECT requested_by FROM production_orders WHERE id = %s", (order_id,)).fetchone()
+        assert row["requested_by"] == "ANA GUTIÉRREZ"
 
     def test_null_or_blank_clears_a_field(self, admin, db_conn, cliente):
         assert _patch(admin, cliente, {"email": None, "phone": "  "}).status_code == 200

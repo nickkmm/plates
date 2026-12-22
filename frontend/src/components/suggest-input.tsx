@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type KeyboardEvent, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { foldText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type SuggestInputProps = Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "type"> & {
@@ -13,10 +14,6 @@ type SuggestInputProps = Omit<ComponentProps<"input">, "value" | "defaultValue" 
   listLabel: string;
   maxItems?: number;
 };
-
-function fold(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
-}
 
 // A text field that suggests but never forces a value (a Combobox only lets
 // one be chosen). The list opens while typing, with ArrowDown or on a click;
@@ -36,8 +33,8 @@ export function SuggestInput({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const typed = fold(value);
-  const matches = suggestions.filter((item) => fold(item).includes(typed) && item !== value).slice(0, maxItems);
+  const typed = foldText(value);
+  const matches = suggestions.filter((item) => foldText(item).includes(typed) && item !== value).slice(0, maxItems);
   const expanded = open && matches.length > 0;
 
   function close() {

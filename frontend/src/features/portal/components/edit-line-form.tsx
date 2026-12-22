@@ -66,7 +66,7 @@ export function EditLineForm({ line, editing }: EditLineFormProps) {
 
   function handleKeyDown(event: KeyboardEvent) {
     const cameFromOpenList = !event.currentTarget.contains(event.target as Node);
-    if (event.key === "Escape" && !cameFromOpenList && !update.isPending) close();
+    if (event.key === "Escape" && !event.defaultPrevented && !cameFromOpenList && !update.isPending) close();
   }
 
   return (

@@ -51,6 +51,7 @@ type StoryProvidersProps = {
 export function StoryProviders({ lines = [], returned = [], state = initialPortalPedidoState, children }: StoryProvidersProps) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const pedido: OpenPedido = { id: 3, lines, updated_at: null };
+  client.setQueryData(portalKeys.cities(), ["BOGOTÁ", "CALI", "COLOMBIA", "PALMIRA"]);
   client.setQueryData(portalKeys.openPedido(), pedido);
   client.setQueryData(portalKeys.returnedPedidos(), returned);
   client.setQueryData(sessionKeys.me(), {

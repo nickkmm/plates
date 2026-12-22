@@ -286,11 +286,11 @@ first index outside a PK/UNIQUE — see quirks for both.
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
 | `id` | SERIAL | PK | |
-| `order_number` | TEXT | NOT NULL | `TEXT`, not `INTEGER`, on purpose — there are real non-numeric numbers (e.g. `"NT 895"`). No `UNIQUE`. |
+| `order_number` | TEXT | NOT NULL | One number, digits only (`4235`): `normalize_fields.normalize_order_number` refuses anything else. Migration `0025` split the old doubles (`4235/4236`): the first number stayed and the second went to `notes`. No `UNIQUE`. |
 | `order_date` | DATE | NOT NULL | Actual business date, distinct from `created_at`. |
 | `requested_by` | TEXT | NOT NULL | "Solicitado por" (requested by) — normalized in `app/shared/normalize.py`. Since Phase 1, a denormalized copy of `customers.name` — see quirks. |
 | `receipt_type` | TEXT | nullable | Expected value: `normalize.RECEIPT_TYPES` (`FACTURA`/`RECIBO`/`OTROS`); manual-entry field at the point of sale, with no printed equivalent on the order PDF. Before Phase 1c, this column was called `comprobante_tipo`. |
-| `receipt_number` | TEXT | nullable | Same — no vocabulary normalization, it is a free number/code. Before Phase 1c, `comprobante_numero`. |
+| `receipt_number` | TEXT | nullable | Free code, uppercase with dashes for spaces (`RC-1001`, `normalize_fields.normalize_receipt_number`). Before Phase 1c, `comprobante_numero`. |
 | `customer_id` | INTEGER | FK → `customers(id)`, nullable | Nullable because not every historical `requested_by` value resolves to a clean customer — see the backfill in `app/schema_migrate.py` and quirks. Before Phase 1c, `cliente_id`. |
 | `payment_method` | TEXT | nullable | Expected value: `normalize.PAYMENT_METHODS` (`EFECTIVO`/`TRANSFERENCIA`/`CRÉDITO`/`OTROS`). **Required at the point of sale** since Phase 3 (it is the key that the cash summary, `/cash-summary`, groups by) — it stays `NULL` on every order from before that phase, hence the "SIN FORMA DE PAGO" (no payment method) bucket in the cash summary (see quirks). Before Phase 1c, `forma_pago`. |
 | `tracking_number` | TEXT | nullable | Before Phase 1c, `guia_numero`. |
@@ -316,7 +316,7 @@ first index outside a PK/UNIQUE — see quirks for both.
 | `quantity` | INTEGER | NOT NULL DEFAULT 1 | |
 | `material` | TEXT | nullable | Rarely filled in directly — the actual material is derived from `plate_type`. |
 | `prepared_by` | TEXT | nullable | Rarely filled in. |
-| `city` | TEXT | nullable | **Per plate, not per order** — one order may ship to several cities. |
+| `city` | TEXT | nullable | **Per plate, not per order** — one order may ship to several cities. One of `cities.CITIES` (see quirks); a few old rows that need a manual review are the exception. |
 | `unit_price` | NUMERIC(12,2) | nullable | Snapshot of the price at the moment the plate is saved/edited, taken from `plate_type_prices` but editable — not a live reference to the rate (the exact re-snapshot rule, including the 3 editing cases, lives in `app/orders/repository/plates.py::_resnapshot_unit_price`, see [`DOMAINS.md`](DOMAINS.md)). `NULL` means "no rate captured" — the cash summary excludes it from the total and lists it as a warning, never treats it as `0`. |
 | `reason` | TEXT | nullable | A vehicle/plate datum, not an order one. Expected value: `normalize.REASONS` (`DETERIORO`/`PÉRDIDA`/`OTROS`). Before Phase 1c, this column was called `motivo`. |
 | `vehicle_brand` | TEXT | nullable | A vehicle datum, always entered manually (it is not printed on the order PDF). Before Phase 1c, `marca_vehiculo`. |
@@ -336,13 +336,13 @@ etc.), now with attributes of its own.
 | `name` | TEXT | NOT NULL UNIQUE | **Canonical** form: `normalize.normalize_requested_by(value)`. See quirks — it is the first `UNIQUE` in the schema apart from the PKs. Before Phase 1c, this column was called `nombre`. |
 | `type` | TEXT | nullable | Expected value: `normalize.CUSTOMER_TYPES` (`TRÁNSITO`/`EMPRESA`/`GESTOR`/`CLIENTE`). `CLIENTE` is the former `PERSONA NATURAL` (renamed by migration `0005`); `OTROS` no longer exists (those rows became `NULL`). Do not confuse with the *values* of `plates.reason` or with `document_type`. |
 | `document_type` | TEXT | nullable | Expected value: `normalize.DOCUMENT_TYPES` (`NIT`/`CÉDULA`/`CÉDULA DE EXTRANJERÍA`/`OTROS`). A `document_number` requires a type: the customer edit (`update_customer`) refuses a number without one, and the order save (`POST /api/orders`) refuses an order until both are filled in. A type without a number is allowed. Missing types were filled by migration `0020`. |
-| `document_number` | TEXT | nullable | Always `TEXT`, even if it is sometimes numeric — a NIT carries a check digit/hyphens. |
+| `document_number` | TEXT | nullable | One format per type (`normalize_fields.normalize_document_number`): a NIT is `900123456-8`, with its check digit computed when missing and verified when typed; a `CÉDULA` is 5 to 10 digits; the others are uppercase with no spaces or dots. |
 | `document_relation` | TEXT | nullable | Owner/Holder (`DUEÑO`/`POSEEDOR`/`OTROS`). Only meaningful if `type = 'CLIENTE'`; it must stay `NULL` in any other case (enforced on the server, not only in the HTML). |
-| `phone` | TEXT | nullable | |
-| `email` | TEXT | nullable | |
+| `phone` | TEXT | nullable | 10 digits (`3001234567`, `6022729999`), or `+` and digits for a foreign one. |
+| `email` | TEXT | nullable | Lowercase. |
 | `address` | TEXT | nullable | Address. Only meaningful if `type` is `GESTOR` or `CLIENTE`; `NULL` for `TRÁNSITO`/`EMPRESA`, same server-side enforcement (`app/orders/service.py::customer_fields`). Added by migration `0005`. |
 | `neighborhood` | TEXT | nullable | Neighborhood. Same rule as `address`. |
-| `municipality` | TEXT | nullable | Municipality. Same rule as `address`. |
+| `municipality` | TEXT | nullable | Municipality, one of `cities.CITIES`. Same rule as `address`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
 
 **Migration `0005` (`app/migrations/0005_customer_types_and_person_fields.sql`)**:
@@ -881,7 +881,8 @@ use it directly without going through `customers`
 `order_detail`, `distinct_requested_by`). A rule to respect in any new code:
 **every write that sets `customer_id` must also set `requested_by =
 customers.name` in the same operation** — leaving them out of sync is a
-bug, not a valid variant.
+bug, not a valid variant. Renaming a customer (`update_customer`) renames
+its orders for the same reason.
 
 ### `customers.name UNIQUE` — the first real uniqueness constraint
 
@@ -966,6 +967,40 @@ same `order_number` — nothing in the schema or in the old code prevented it.
 `find_orders_by_number()` can return 0, 1, or 2+ rows; the function
 `replace_order()` (see [`DOMAINS.md`](DOMAINS.md)) exists precisely to **merge** all
 the matches into a single order when the user explicitly asks for it.
+
+### Every stored value has one spelling
+
+The write paths normalize before saving, with `app/shared/cities.py` and
+`app/shared/normalize_fields.py`, and refuse what they can't normalize with
+an error on its field. `plates.city`, `customers.municipality`,
+`ownership_cards.registered_in`, `declaration_cards.registered_in` and
+`customer_pedido_lines.city` hold one of `CITIES`: the DANE municipalities
+under their everyday name (`CALI`, `BUGA`), `COLOMBIA`, and the places in
+`EXTRA_PLACES` that staff use but are not municipalities (`ROZO`). To accept
+a new place, add it there; to accept a new spelling, add it to `_ALIASES`.
+
+The one-time step `0024_normalize_stored_data` of `app/schema_migrate.py`
+(`app/normalize_stored_data.py`) rewrote the existing rows with the same
+rules. It leaves what it can't resolve as it was and prints how many per
+column. `declarations.submitted_data` is legal evidence: it is never
+rewritten.
+
+### `data_normalization_changes`
+
+*Added in migration `0024`.* One row per value that step changed:
+`table_name`, `row_id`, `column_name`, `old_value`, `new_value`,
+`changed_at`. The app never reads it; it is there to check or undo a change.
+
+### `customer_aliases`
+
+*Added in migration `0026`.* Other names of a customer: `name` (PK, canonical
+form), `customer_id` (FK → `customers(id)`, `ON DELETE CASCADE`, indexed) and
+`created_at`. Renaming a customer keeps its old name here, and `0026` took the
+names of the customers merged by hand. `find_customer` and
+`resolve_or_create_customer` look a name up in `customers` first and here
+second, and ignore the alias when the typed document is not the customer's:
+that is another person with the same name. `requested_by` always stores
+`customers.name`, never the alias.
 
 ### `city` lives in `plates`, not in `production_orders`
 

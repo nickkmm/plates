@@ -52,6 +52,7 @@ from collections import defaultdict
 import psycopg
 from psycopg.rows import DictRow
 
+from app import normalize_stored_data
 from app.auth.login import ROLE_ADMIN, load_roles, load_users
 from app.shared import db
 from app.shared.normalize import normalize_requested_by
@@ -64,6 +65,7 @@ _MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migr
 # tables/columns they depend on.
 BACKFILL_CUSTOMERS_VERSION = "0002_backfill_clientes"
 BACKFILL_USERS_VERSION = "0003_backfill_usuarios"
+NORMALIZE_DATA_VERSION = "0024_normalize_stored_data"
 
 
 def _migration_files() -> list[str]:
@@ -238,6 +240,19 @@ def backfill_users(conn: psycopg.Connection[DictRow]) -> None:
         raise
 
 
+def normalize_data(conn: psycopg.Connection[DictRow]) -> None:
+    try:
+        unresolved = normalize_stored_data.normalize_stored_data(conn)
+        with conn.cursor() as cur:
+            _record_version(cur, NORMALIZE_DATA_VERSION)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    for column, count in sorted(unresolved.items()):
+        print(f"normalize_data: {count} value(s) of {column} need a manual review")
+
+
 def run_backfills(conn: psycopg.Connection[DictRow]) -> None:
     """Run each backfill step that hasn't been recorded as applied yet."""
     applied = _applied_versions(conn)
@@ -245,6 +260,8 @@ def run_backfills(conn: psycopg.Connection[DictRow]) -> None:
         backfill_customers(conn)
     if BACKFILL_USERS_VERSION not in applied:
         backfill_users(conn)
+    if NORMALIZE_DATA_VERSION not in applied:
+        normalize_data(conn)
 
 
 def main() -> None:

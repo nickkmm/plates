@@ -190,7 +190,7 @@ attended by another order or returned, as for declarations. `attended_at` and
 ## API (sketch)
 
 - Customer, open pedido (implemented, `app/portal/api.py`; see
-  [`WEB.md`](WEB.md), "Portal endpoints"): `GET /api/portal/pedidos/open`,
+  [`WEB.md`](WEB.md), "Portal endpoints"): `GET /api/portal/cities`, `GET /api/portal/pedidos/open`,
   `POST /api/portal/pedidos/open/lines`,
   `PATCH|DELETE /api/portal/pedidos/open/lines/{id}`,
   `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`.

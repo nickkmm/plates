@@ -107,7 +107,7 @@ class TestCreate:
         assert body["requested_by"] == "PEDRO"
         assert body["payment_method"] == "OTROS"
         assert [(p["plate_number"], p["plate_type"], p["quantity"], p["city"]) for p in body["plates"]] == [
-            ("AAA111", "CARRO PARTICULAR", 1, "BOGOTA"),
+            ("AAA111", "CARRO PARTICULAR", 1, "BOGOTÁ"),
         ]
         assert body["customer"]["document_number"] == "1000000001"
         got = admin.get(f"{URL}/{body['id']}").get_json()
@@ -182,12 +182,12 @@ class TestCreate:
             db_conn, "PEDRO", type="EMPRESA", document_type="NIT", phone="111",
         )
         body = _created(_post(admin, _body(customer={
-            "type": "CLIENTE", "document_type": "CÉDULA", "document_number": "900", "phone": "999",
+            "type": "CLIENTE", "document_type": "CÉDULA", "document_number": "900123456", "phone": "999",
         })))
         stored = body["customer"]
         assert stored["id"] == customer_id
         assert (stored["type"], stored["document_type"], stored["document_number"], stored["phone"]) == (
-            "EMPRESA", "NIT", "900", "111",
+            "EMPRESA", "NIT", "900123456-8", "111",
         )
 
     def test_lines_with_a_blank_plate_type_are_skipped(self, admin):
@@ -465,7 +465,7 @@ class TestCustomerFields:
     """Per-type applicability, enforced server-side (a raw request can carry stale values)."""
 
     FULL = {
-        "document_type": "CÉDULA", "document_number": " 123 ", "document_relation": "DUEÑO", "phone": "300",
+        "document_type": "CÉDULA", "document_number": " 1.000.001 ", "document_relation": "DUEÑO", "phone": "300 123 4567",
         "email": "a@b.com", "address": " CALLE 1 ", "neighborhood": "CENTRO", "municipality": "CALI",
     }
 
@@ -477,7 +477,7 @@ class TestCustomerFields:
         assert f["type"] == "CLIENTE"
         assert f["document_relation"] == "DUEÑO"
         assert (f["address"], f["neighborhood"], f["municipality"]) == ("CALLE 1", "CENTRO", "CALI")
-        assert f["document_number"] == "123"
+        assert f["document_number"] == "1000001"
 
     def test_gestor_keeps_person_fields_but_drops_document_relation(self):
         f = self._fields("GESTOR")
@@ -488,7 +488,19 @@ class TestCustomerFields:
     def test_other_types_drop_stale_relation_and_person_fields(self, customer_type):
         f = self._fields(customer_type)
         assert (f["document_relation"], f["address"], f["neighborhood"], f["municipality"]) == (None,) * 4
-        assert (f["document_type"], f["document_number"], f["phone"], f["email"]) == ("CÉDULA", "123", "300", "a@b.com")
+        assert (f["document_type"], f["document_number"], f["phone"], f["email"]) == (
+            "CÉDULA", "1000001", "3001234567", "a@b.com",
+        )
+
+    def test_every_bad_field_is_reported_under_its_own_key(self):
+        customer = service.DraftCustomer(
+            type="CLIENTE", document_type="CÉDULA", document_number="12", phone="300", email="ana", municipality="PALMRA",
+        )
+        with pytest.raises(service.OrderValidationError) as error:
+            service.customer_fields(customer)
+        assert set(error.value.fields) == {
+            "customer.document_number", "customer.phone", "customer.email", "customer.municipality",
+        }
 
     def test_blank_person_fields_become_none(self):
         assert service.customer_fields(service.DraftCustomer(type="CLIENTE", address="  "))["address"] is None

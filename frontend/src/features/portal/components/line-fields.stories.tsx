@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 import { emptyDraft } from "@/features/portal/schemas";
+import { StoryProviders } from "@/features/portal/story-providers";
 import { LineFields } from "./line-fields";
 
 const meta = {
   title: "Features/Portal/LineFields",
   component: LineFields,
   args: { idPrefix: "story", draft: emptyDraft(), errors: {}, onChange: fn(), onBlur: fn() },
-  decorators: [(Story) => <div className="max-w-[640px]"><Story /></div>],
+  decorators: [(Story) => <StoryProviders><div className="max-w-[640px]"><Story /></div></StoryProviders>],
 } satisfies Meta<typeof LineFields>;
 
 export default meta;

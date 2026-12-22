@@ -27,7 +27,10 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.rows import DictRow, class_row
 
+from app.shared.cities import find_city
 from app.shared.normalize import clean_plate, is_real_plate
+from app.shared.normalize_fields import normalize_vehicle_code
+from app.shared.normalize_text import upper_text
 
 # Customer types whose plates NEVER get an ownership_card_id: EMPRESA and
 # TRÁNSITO have no "tarjeta de propiedad" (their plates hang off the company
@@ -76,7 +79,7 @@ class CardLookup:
 
 
 def _normalize_transit_license(value: str) -> str:
-    return value.strip().upper()
+    return normalize_vehicle_code(value) or ""
 
 
 def _clean_text(value: str | None) -> str | None:
@@ -112,8 +115,8 @@ def create_ownership_card(
             RETURNING id
             """,
             (customer_id, _normalize_transit_license(transit_license), clean_plate(plate_number),
-             _clean_text(engine_number), _clean_text(chassis_number), _clean_text(vehicle_type),
-             _clean_text(registered_in), _clean_text(vehicle_brand)),
+             normalize_vehicle_code(engine_number), normalize_vehicle_code(chassis_number), _clean_text(vehicle_type),
+             find_city(registered_in) or upper_text(registered_in), upper_text(vehicle_brand)),
         )
         row = cur.fetchone()
         assert row is not None, "INSERT ... RETURNING id always yields a row"

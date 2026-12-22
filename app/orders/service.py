@@ -49,11 +49,11 @@ from __future__ import annotations
 import io
 import logging
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import Any, TypeVar
 
 import psycopg
 from openpyxl import Workbook
@@ -82,6 +82,7 @@ from app.orders.customer_pedidos import (
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
 from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED
+from app.shared.cities import cities_by_use, require_city
 from app.shared.models import ExtractedRow
 from app.shared.normalize import (
     CUSTOMER_TYPES,
@@ -95,10 +96,22 @@ from app.shared.normalize import (
     inventory_category,
     is_real_plate,
     normalize_choice,
+    normalize_requested_by,
     normalize_row,
     validate_plate,
 )
+from app.shared.normalize_fields import (
+    normalize_client_order_number,
+    normalize_document_number,
+    normalize_email,
+    normalize_order_number,
+    normalize_phone,
+    normalize_receipt_number,
+)
+from app.shared.normalize_text import upper_text
 from app.shared.timezones import BOGOTA_TZ
+
+T = TypeVar("T")
 
 
 class OrderDeliveredError(ValueError):
@@ -448,6 +461,7 @@ MSG_RANGE_REQUIRED = "En 'Rango' tienes que indicar desde y hasta."
 MSG_ORDER_NUMBER_EXISTS = (
     "Ya existe una orden con este número. Confirma para guardarla como orden nueva o reemplázala."
 )
+MSG_CUSTOMER_DOCUMENT_EXISTS = "Este documento ya es de otro cliente. Usa ese cliente o confirma para crear uno nuevo."
 MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para guardarlas igual."
 
 # Highest value a Postgres INTEGER id can hold; a larger declaration id can
@@ -484,6 +498,13 @@ class OrderNumberExistsError(Exception):
         super().__init__(MSG_ORDER_NUMBER_EXISTS)
         self.message = MSG_ORDER_NUMBER_EXISTS
         self.orders = orders
+
+
+class CustomerDocumentExistsError(Exception):
+    def __init__(self, customers: list[customers_repository.CustomerRecord]):
+        super().__init__(MSG_CUSTOMER_DOCUMENT_EXISTS)
+        self.message = MSG_CUSTOMER_DOCUMENT_EXISTS
+        self.customers = customers
 
 
 class DuplicatePlatesError(Exception):
@@ -686,12 +707,18 @@ def today_iso() -> str:
     return datetime.now(BOGOTA_TZ).date().isoformat()
 
 
+EARLIEST_ORDER_DATE = "2020-01-01"
+MSG_ORDER_DATE_TOO_OLD = "Revisa el año de la fecha del pedido."
+
+
 def _validate_order_header(*, requested_by: str, order_date: str) -> None:
     """Order-level validations shared by every door that saves a header
     (create_order, and editing an existing order's header in /records)."""
     if any(ch.isdigit() for ch in requested_by):
         message = "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo."
         raise OrderValidationError(message, {"requested_by": message})
+    if order_date and order_date < EARLIEST_ORDER_DATE:
+        raise OrderValidationError(MSG_ORDER_DATE_TOO_OLD, {"order_date": MSG_ORDER_DATE_TOO_OLD})
     if order_date and order_date > today_iso():
         message = f"La fecha {order_date} es futura. Corrige la fecha."
         raise OrderValidationError(message, {"order_date": message})
@@ -702,27 +729,41 @@ def _text(value: str | None) -> str | None:
     return (value or "").strip() or None
 
 
-def customer_fields(customer: DraftCustomer) -> dict[str, str | None]:
-    """The customer attributes to save, keyed to match
-    customers_repository.resolve_or_create_customer's kwargs (name is
-    handled separately). An unrecognized vocabulary value becomes None.
+_CUSTOMER_NORMALIZERS: dict[str, Callable[[str | None], str | None]] = {
+    "phone": normalize_phone,
+    "email": normalize_email,
+    "address": upper_text,
+    "neighborhood": upper_text,
+    "municipality": require_city,
+}
 
-    Per-type applicability is app.customers.service.apply_type_rules: the
-    point of sale already disables the inputs that don't apply, so a browser
-    never sends them, but a raw request could still carry a stale
-    value, so it is enforced again here rather than trusted from the client.
-    """
-    return apply_type_rules({
+
+def customer_fields(
+    customer: DraftCustomer, stored: customers_repository.CustomerRecord | None = None,
+) -> dict[str, str | None]:
+    document_type = normalize_choice(customer.document_type, DOCUMENT_TYPES)
+    number_type = (stored.document_type if stored else None) or document_type
+    normalizers = _CUSTOMER_NORMALIZERS | {
+        "document_number": lambda value: normalize_document_number(number_type, value),
+    }
+    fields = {
         "type": normalize_choice(customer.type, CUSTOMER_TYPES),
-        "document_type": normalize_choice(customer.document_type, DOCUMENT_TYPES),
-        "document_number": _text(customer.document_number),
+        "document_type": document_type,
         "document_relation": normalize_choice(customer.document_relation, DOCUMENT_RELATIONS),
-        "phone": _text(customer.phone),
-        "email": _text(customer.email),
-        "address": _text(customer.address),
-        "neighborhood": _text(customer.neighborhood),
-        "municipality": _text(customer.municipality),
-    })
+        **{name: _text(getattr(customer, name)) for name in normalizers},
+    }
+    fields = apply_type_rules(fields)
+    errors: dict[str, str] = {}
+    for name, normalize in normalizers.items():
+        if stored is not None and getattr(stored, name):
+            continue
+        try:
+            fields[name] = normalize(fields[name])
+        except ValueError as exc:
+            errors[f"customer.{name}"] = str(exc)
+    if errors:
+        raise OrderValidationError(next(iter(errors.values())), errors)
+    return fields
 
 
 def _missing_customer_document(customer: DraftCustomer) -> dict[str, str]:
@@ -735,6 +776,13 @@ def _missing_customer_document(customer: DraftCustomer) -> dict[str, str]:
     if not _text(customer.document_number):
         missing["customer.document_number"] = MSG_DOCUMENT_NUMBER_REQUIRED
     return missing
+
+
+def _checked(key: str, normalize: Callable[[str | None], T], value: str | None) -> T:
+    try:
+        return normalize(value)
+    except ValueError as exc:
+        raise OrderValidationError(str(exc), {key: str(exc)}) from None
 
 
 def _line_plate(value: str, plate_type: str, key: str) -> str:
@@ -751,21 +799,21 @@ def _header_values(header: OrderHeader) -> dict[str, Any]:
     payment method becomes None; raises OrderValidationError
     (_validate_order_header)."""
     order_date = header.order_date or ""
-    requested_by = (header.requested_by or "").strip()
+    requested_by = normalize_requested_by((header.requested_by or "").strip())
     _validate_order_header(requested_by=requested_by, order_date=order_date)
     return {
-        "order_number": (header.order_number or "").strip(),
+        "order_number": _checked("order_number", normalize_order_number, header.order_number),
         "order_date": order_date,
         "requested_by": requested_by,
         "receipt_type": normalize_choice(header.receipt_type, RECEIPT_TYPES),
-        "receipt_number": _text(header.receipt_number),
+        "receipt_number": normalize_receipt_number(header.receipt_number),
         "payment_method": normalize_choice(header.payment_method, PAYMENT_METHODS),
-        "tracking_number": _text(header.tracking_number),
-        "client_order_number": _text(header.client_order_number),
+        "tracking_number": upper_text(header.tracking_number),
+        "client_order_number": normalize_client_order_number(header.client_order_number),
         "delivery_date": _text(header.delivery_date),
         "payment_date": _text(header.payment_date),
-        "dispatched_by": _text(header.dispatched_by),
-        "received_by": _text(header.received_by),
+        "dispatched_by": upper_text(header.dispatched_by),
+        "received_by": upper_text(header.received_by),
         "notes": _text(header.notes),
     }
 
@@ -838,11 +886,11 @@ def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
                 plate_number = _line_plate(plate_number, ptype, f"{key}.plate_number")
         rows.append(ExtractedRow(
             **header,
-            city=_text(line.city),
+            city=_checked(f"{key}.city", require_city, line.city),
             plate_type=ptype, plate_number=plate_number, plate_to=plate_to,
             quantity=int(line.quantity or 1), is_batch_replacement=is_batch, is_voided=is_voided,
             is_plate_annulled=is_plate_annulled,
-            reason=normalize_choice(line.reason, REASONS), vehicle_brand=_text(line.vehicle_brand),
+            reason=normalize_choice(line.reason, REASONS), vehicle_brand=upper_text(line.vehicle_brand),
             unit_price=_text(line.unit_price),
         ))
     return rows
@@ -884,7 +932,7 @@ def _check_customer_pedido(
 def create_order(
     conn: psycopg.Connection[DictRow], draft: OrderDraft, *, created_by: int | None,
     declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
-    replace: bool = False, customer_pedido_id: int | None = None,
+    replace: bool = False, customer_pedido_id: int | None = None, confirm_new_customer: bool = False,
 ) -> CreatedOrder:
     """Save one point-of-sale order, the flow POST /api/orders runs. The checks
     run in this order and the first failure raises with nothing written:
@@ -917,13 +965,22 @@ def create_order(
     if missing:
         raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
 
+    stored_customer = customers_repository.find_customer(
+        conn, draft.requested_by or "", draft.customer.document_number,
+    )
+    customer_values = customer_fields(draft.customer, stored_customer)
     rows = _build_rows(draft)
     if not rows:
         raise OrderValidationError(MSG_NO_LINES, {"lines": MSG_NO_LINES})
     head = rows[0]
+    document_number = customer_values["document_number"]
+    if stored_customer is None and document_number and not confirm_new_customer:
+        same_document = customers_repository.customers_with_document(conn, document_number)
+        if same_document:
+            raise CustomerDocumentExistsError(same_document)
 
     if replace:
-        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_fields(draft.customer))
+        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_values)
         summary = replace_order(conn, head.order_number, rows, created_by=created_by)
     else:
         # The order-number collision check runs BEFORE the plate-number dup
@@ -941,7 +998,7 @@ def create_order(
                 raise DuplicatePlatesError(
                     {pn: orders_repository.find_orders_for_plate(conn, pn) for pn in sorted(blocking)}
                 )
-        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_fields(draft.customer))
+        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_values)
         summary = process_rows(conn, rows, created_by=created_by)
 
     # Every row shares one order_number, so this call inserted one order.
@@ -1045,11 +1102,11 @@ def _build_edit_rows(
             plate_to = _line_plate(plate_to, plate_type, f"{key}.plate_to")
         rows.append((line.id, ExtractedRow(
             **header,
-            city=_text(line.city),
+            city=_checked(f"{key}.city", require_city, line.city),
             plate_type=plate_type, plate_number=plate_number, plate_to=plate_to,
             quantity=int(line.quantity or 1), is_voided=edit.is_voided,
             is_plate_annulled=line.is_plate_annulled,
-            reason=normalize_choice(line.reason, REASONS), vehicle_brand=_text(line.vehicle_brand),
+            reason=normalize_choice(line.reason, REASONS), vehicle_brand=upper_text(line.vehicle_brand),
             unit_price=_text(line.unit_price),
         )))
     return rows
@@ -1514,9 +1571,7 @@ def export_orders(
 
 
 def order_cities(conn: psycopg.Connection[DictRow]) -> list[str]:
-    """The cities already used on plates, most used first: the point of
-    sale's suggestions (orders_repository.distinct_cities)."""
-    return orders_repository.distinct_cities(conn)
+        return cities_by_use(orders_repository.distinct_cities(conn))
 
 
 def cash_summary_buckets(

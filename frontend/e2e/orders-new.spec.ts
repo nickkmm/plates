@@ -122,6 +122,7 @@ async function stubApi(page: Page) {
     }),
   );
   await page.route("**/api/customers**", (route) => {
+    if (route.request().url().endsWith("/municipalities")) return route.fulfill({ json: { items: ["CALI", "PALMIRA"] } });
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/12")) return route.fulfill({ json: MARIA });
     const q = (url.searchParams.get("q") ?? "").toUpperCase();
@@ -292,6 +293,27 @@ test("cancelling a conflict forgets what was confirmed; confirming both sends bo
   await byPlate.getByRole("button", { name: "Guardar de todas formas" }).click();
   await expect(page.getByText("Pedido 4127 guardado")).toBeVisible();
   expect(api.posts.at(-1)).toMatchObject({ confirm_order_duplicate: true, confirm_duplicate: true, replace: false });
+});
+
+test("a new customer whose document exists can be swapped for the stored one", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await open(page);
+  await page.getByLabel("N.º de pedido").fill("4999");
+  await choose(page, "Forma de pago", "EFECTIVO");
+  await page.getByRole("combobox", { name: "Cliente", exact: true }).click();
+  await page.getByPlaceholder("Nombre o documento").fill("Luis Pérez");
+  await page.getByRole("option", { name: 'Crear cliente nuevo "Luis Pérez"' }).click();
+  await choose(page, "Tipo de documento", "CÉDULA");
+  await page.getByLabel("N.º de documento").fill(MARIA.document_number);
+  await page.getByLabel("Placa", { exact: true }).fill("ABC12D");
+  api.refuse = (route) =>
+    error(route, 409, "customer_document_exists", "Este documento ya es de otro cliente.", { customers: [{ id: 12, name: MARIA.name }] });
+  await save(page).click();
+  const dialog = page.getByRole("alertdialog", { name: "Este documento ya es de otro cliente" });
+  await dialog.getByRole("button", { name: `Usar ${MARIA.name}` }).click();
+  await expect(page.getByText("Pedido 4999 guardado")).toBeVisible();
+  expect(api.posts.at(-1)).toMatchObject({ requested_by: MARIA.name, confirm_new_customer: false });
 });
 
 test("Reemplazar counts the plates it deletes first, and a delivered order keeps the form", async ({ page }) => {

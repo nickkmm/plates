@@ -29,6 +29,8 @@ from app.inventory import repository as inventory_repository
 from app.orders import repository as orders_repository
 from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
+from app.shared.cities import MSG_CITY_UNKNOWN
+from app.shared.normalize_fields import MSG_ORDER_NUMBER
 from tests.api._helpers import XHR, api_login
 from tests.api.test_orders_api import DETAIL_KEYS, _order
 from tests.api.test_production_api import _assert_error, _custom_role_user
@@ -102,13 +104,13 @@ class TestHeader:
         order_id = _order(db_conn)
         db_conn.commit()
         body = _saved(_put(admin, order_id, _body(
-            order_number=" 1001-B ", order_date="2026-01-12", requested_by="PEDRO", **POS_FIELDS,
+            order_number=" 1002 ", order_date="2026-01-12", requested_by="PEDRO", **POS_FIELDS,
             lines=[_line(id=_plate_ids(db_conn, order_id)[0])],
         )))
         assert set(body) == DETAIL_KEYS
         assert {name: body[name] for name in POS_FIELDS} == POS_FIELDS
         assert (body["id"], body["order_number"], body["order_date"], body["requested_by"]) == (
-            order_id, "1001-B", "2026-01-12", "PEDRO",
+            order_id, "1002", "2026-01-12", "PEDRO",
         )
         assert admin.get(f"{URL}/{order_id}").get_json() == body
 
@@ -265,6 +267,9 @@ class TestRefusals:
         ({"order_date": "2999-01-01"}, {}, "order_date", "La fecha 2999-01-01 es futura. Corrige la fecha."),
         ({"requested_by": "PEDRO123"}, {}, "requested_by",
          "'Solicitado por' no debería contener números (parece una placa). Revisa ese campo."),
+        ({"order_number": "PEDIDO"}, {}, "order_number", MSG_ORDER_NUMBER),
+        ({"order_number": "1001-1002"}, {}, "order_number", MSG_ORDER_NUMBER),
+        ({}, {"city": "PALMRA"}, "lines.1.city", MSG_CITY_UNKNOWN),
         ({}, {"plate_number": "123456"}, "lines.1.plate_number", None),
         ({}, {"plate_to": "123456"}, "lines.1.plate_to", None),
         ({}, {"plate_type": " "}, "lines.1.plate_type", "Elige el tipo de placa."),
@@ -275,7 +280,7 @@ class TestRefusals:
         before = orders_repository.order_detail(db_conn, order_id)
         # The skipped blank line still counts in the index.
         lines = [_line(plate_type=""), _line(id=_plate_ids(db_conn, order_id)[0], **line)]
-        resp = _put(admin, order_id, _body(**{"order_number": "NO", "lines": lines, **overrides}))
+        resp = _put(admin, order_id, _body(**{"order_number": "777", "lines": lines, **overrides}))
         fields = _assert_error(resp, 400, "invalid_fields")["fields"]
         assert list(fields) == [field]
         if message is not None:
@@ -288,7 +293,7 @@ class TestRefusals:
         db_conn.commit()
         before = [orders_repository.order_detail(db_conn, i) for i in (order_id, other_id)]
         lines = [_line(id=_plate_ids(db_conn, order_id)[0]), _line(id=_plate_ids(db_conn, other_id)[0])]
-        resp = _put(admin, order_id, _body(order_number="NO", lines=lines))
+        resp = _put(admin, order_id, _body(order_number="777", lines=lines))
         assert _assert_error(resp, 400, "invalid_fields")["fields"] == {"lines.1.id": MSG_NOT_IN_ORDER}
         assert [orders_repository.order_detail(db_conn, i) for i in (order_id, other_id)] == before
 
@@ -298,7 +303,7 @@ class TestRefusals:
         before = orders_repository.order_detail(db_conn, order_id)
         plate_id = _plate_ids(db_conn, order_id)[0]
         lines = [_line(id=plate_id), _line(id=plate_id, plate_number="AAA112")]
-        resp = _put(admin, order_id, _body(order_number="NO", lines=lines))
+        resp = _put(admin, order_id, _body(order_number="777", lines=lines))
         assert _assert_error(resp, 400, "invalid_fields")["fields"] == {"lines.1.id": MSG_REPEATED}
         assert orders_repository.order_detail(db_conn, order_id) == before
 

@@ -55,6 +55,7 @@ class TestSearchCustomers:
     @pytest.fixture(autouse=True)
     def _rows(self, monkeypatch):
         monkeypatch.setattr(service.repository, "list_customers", lambda conn: list(self.ROWS))
+        monkeypatch.setattr(service.repository, "list_aliases", lambda conn: {})
 
     def _ids(self, q, customer_type=None):
         return [c.id for c in service.search_customers(None, q, customer_type)]  # type: ignore[arg-type]

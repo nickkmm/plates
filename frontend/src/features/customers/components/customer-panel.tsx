@@ -8,6 +8,7 @@ import { toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useCustomer } from "@/features/customers/api/use-customer";
 import { useCustomerOwnershipCards } from "@/features/customers/api/use-customer-ownership-cards";
+import { useMunicipalities } from "@/features/customers/api/use-municipalities";
 import { useUpdateCustomer } from "@/features/customers/api/use-update-customer";
 import { CustomerForm, type CustomerFormHandle } from "@/features/customers/components/customer-form";
 import { CustomerFormFooter } from "@/features/customers/components/customer-form-footer";
@@ -28,6 +29,7 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
   const customer = useCustomer(customerId);
   const cards = useCustomerOwnershipCards(customerId);
   const update = useUpdateCustomer();
+  const municipalities = useMunicipalities();
 
   const data = customer.data;
   const notFound = customer.error instanceof ApiError && customer.error.status === 404;
@@ -58,6 +60,7 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
           onSubmit={save}
           error={update.error}
           pending={update.isPending}
+          municipalities={municipalities}
         />
         {showCards && (
           <OwnershipCards

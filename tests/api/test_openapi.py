@@ -18,6 +18,7 @@ EXPECTED_OPERATIONS = {
     "/api/cash-summary/pdf": {"get"},
     "/api/dashboard": {"get"},
     "/api/customers": {"get"},
+    "/api/customers/municipalities": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
     "/api/customers/{customer_id}/users": {"get", "post"},
@@ -41,6 +42,7 @@ EXPECTED_OPERATIONS = {
     "/api/plate-lookups": {"post"},
     "/api/plates": {"get"},
     "/api/plates/{plate_id}": {"patch", "delete"},
+    "/api/portal/cities": {"get"},
     "/api/portal/pedidos/open": {"get"},
     "/api/portal/pedidos/open/lines": {"post"},
     "/api/portal/pedidos/open/lines/{line_id}": {"patch", "delete"},
@@ -106,7 +108,7 @@ CREATE_ORDER_CONFLICT = {"oneOf": [
     {"$ref": f"#/components/schemas/{name}"}
     for name in (
         "OrderNumberExistsResponse", "DuplicatePlatesResponse", "DeclarationUnusableResponse",
-        "CustomerPedidoUnusableResponse", "ErrorResponse",
+        "CustomerPedidoUnusableResponse", "CustomerDocumentExistsResponse", "ErrorResponse",
     )
 ]}
 DRAFT_CONFLICT = {"oneOf": [

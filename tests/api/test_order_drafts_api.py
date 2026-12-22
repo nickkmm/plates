@@ -118,7 +118,7 @@ class TestFileDraft:
         pricing_lines = [
             _line(plate_type="MOTO PARTICULAR", plate_number="ABC12D"),
             _line(plate_type="MOTO PARTICULAR", plate_number="EFG34H"),
-            _line(plate_type="CARRO PÚBLICO", plate_number="PUB100", quantity=2, city="CIUDAD DEMO"),
+            _line(plate_type="CARRO PÚBLICO", plate_number="PUB100", quantity=2, city="PALMIRA"),
             _line(line_type="rango", plate_type="CARRO PARTICULAR", plate_number="RNG001", plate_to="RNG009",
                   quantity=9),
         ]
@@ -180,6 +180,15 @@ class TestFileDraft:
 
     def test_a_complete_pedido_has_no_notice(self, admin):
         assert _draft(_upload(admin, build_pedido_pdf(**FULL, order_date="01/01/2026")))["notices"] == []
+
+    def test_a_city_outside_the_list_is_null_with_a_notice(self, admin):
+        body = _draft(_upload(admin, build_pedido_pdf(forma_pago="EFECTIVO", order_date="01/01/2026", lines=[
+            {"item": "1", "placa": "PUB100", "ciudad": "CIUDAD FALSA", "tipo": "PÚBLICA"},
+        ])))
+        assert body["lines"][0]["city"] is None
+        assert _notices(body) == [
+            ("lines.0.city", "La ciudad «CIUDAD FALSA» no está en la lista. Elígela antes de guardar."),
+        ]
 
     def test_a_missing_number_and_client_and_a_future_date(self, admin):
         future = date.today() + timedelta(days=30)

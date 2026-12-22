@@ -467,7 +467,8 @@ longest matching entry, so *Pedidos* stays off).
 - **Plate lines** (`line-rules.ts` mirrors `app/shared/normalize.py` and
   `_build_rows`): six types, each with only its own fields. `Enter` in a text
   field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*
-  is free text with the suggestions of `GET /api/orders/cities`, and a
+  suggests the list of `GET /api/orders/cities` and the API refuses a city
+  outside it, and a
   nationwide plate type gets an editable `COLOMBIA`. *Valor* is the tariff
   until someone types a price. A loaded line may have no plate type yet: an
   empty required select, with no format example, format error or tariff, and
@@ -483,6 +484,8 @@ longest matching entry, so *Pedidos* stays off).
 - **Saving** (`hooks/use-save-order.ts`): one request at a time. A
   `409 order_number_exists` or `duplicate_plates` opens a dialog whose
   confirmations add up within one attempt and are forgotten on cancel.
+  `409 customer_document_exists` opens the same dialog, where *Usar este
+  cliente* selects the stored customer and saves again.
   *Reemplazar* asks again, naming every order it deletes and its plates,
   counted at that moment; without the count it can't be confirmed. A `400`
   goes under its field (`lines.<i>` to that line) and anything else to one
@@ -1081,8 +1084,10 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
 - **New line** (the first step): *Una placa* or *Un rango* (`OptionField`, a
   radio group drawn as two boxes), *Tipo de placa* (select of
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
-  (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad* (free text,
-  help "Si la placa no lleva ciudad, escribe COLOMBIA.").
+  (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad*
+  (`SuggestInput` over `GET /api/portal/cities`, the only values the API
+  accepts; help "Escribe las primeras letras y elígela. Si la placa no lleva
+  ciudad, elige COLOMBIA.").
   A range has no *Cantidad* field: *Total del rango* shows "20 placas" as
   text (`RangeTotal`), calculated from both ends
   (`plate-range.ts`, the same count as `app/portal/plate_ranges.py`), and a

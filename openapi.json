@@ -588,6 +588,44 @@
         "title": "CollidingPlateOut",
         "type": "object"
       },
+      "CustomerDocumentExistsDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/SameDocumentCustomerOut"
+            },
+            "title": "Customers",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "customers"
+        ],
+        "title": "CustomerDocumentExistsDetail",
+        "type": "object"
+      },
+      "CustomerDocumentExistsResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/CustomerDocumentExistsDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "CustomerDocumentExistsResponse",
+        "type": "object"
+      },
       "CustomerList": {
         "properties": {
           "items": {
@@ -1361,6 +1399,13 @@
       "DeclarationFormOut": {
         "description": "What the public form needs. `form_token` goes back in the submission;\n`turnstile_site_key` is null when there is no widget to draw.",
         "properties": {
+          "cities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
           "data_policy": {
             "$ref": "#/components/schemas/DataPolicyOut"
           },
@@ -1421,6 +1466,7 @@
           "document_types",
           "reasons",
           "vehicle_types",
+          "cities",
           "max_plates_by_type",
           "max_cards",
           "data_policy",
@@ -2353,6 +2399,22 @@
         "title": "MissingPriceOut",
         "type": "object"
       },
+      "MunicipalityList": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MunicipalityList",
+        "type": "object"
+      },
       "NotarizationOut": {
         "description": "`needed`: approved with a PÉRDIDA card; `received_by` a username.",
         "properties": {
@@ -2457,6 +2519,11 @@
           "confirm_duplicate": {
             "default": false,
             "title": "Confirm Duplicate",
+            "type": "boolean"
+          },
+          "confirm_new_customer": {
+            "default": false,
+            "title": "Confirm New Customer",
             "type": "boolean"
           },
           "confirm_order_duplicate": {
@@ -5117,6 +5184,22 @@
         "title": "PlatesToDeliverOut",
         "type": "object"
       },
+      "PortalCityListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PortalCityListOut",
+        "type": "object"
+      },
       "PortalPedidoDetailOut": {
         "properties": {
           "id": {
@@ -6548,6 +6631,24 @@
           }
         },
         "title": "RoleUpdate",
+        "type": "object"
+      },
+      "SameDocumentCustomerOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SameDocumentCustomerOut",
         "type": "object"
       },
       "SentPedidoOut": {
@@ -8103,6 +8204,47 @@
         ]
       }
     },
+    "/api/customers/municipalities": {
+      "get": {
+        "operationId": "customers_api_list_municipalities_municipalities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The municipalities a customer can have",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/api/customers/{customer_id}": {
       "get": {
         "operationId": "customers_api_get_customer__int_customer_id__get",
@@ -9586,13 +9728,16 @@
                       "$ref": "#/components/schemas/CustomerPedidoUnusableResponse"
                     },
                     {
+                      "$ref": "#/components/schemas/CustomerDocumentExistsResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/ErrorResponse"
                     }
                   ]
                 }
               }
             },
-            "description": "order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered"
+            "description": "order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered"
           }
         },
         "summary": "Create an order from the point of sale with its plates and customer",
@@ -10483,6 +10628,47 @@
         "summary": "Edit a plate, or only set or clear its possible-duplicate flag",
         "tags": [
           "orders"
+        ]
+      }
+    },
+    "/api/portal/cities": {
+      "get": {
+        "operationId": "portal_api_list_cities_cities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalCityListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cities a pedido line accepts",
+        "tags": [
+          "portal"
         ]
       }
     },

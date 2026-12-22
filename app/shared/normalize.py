@@ -15,10 +15,11 @@ Two responsibilities:
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import TypeGuard
 
+from app.shared.cities import NATIONWIDE, find_city
 from app.shared.models import ExtractedRow
+from app.shared.normalize_text import fold, strip_accents, upper_text
 
 # Curated requested_by normalization, confirmed manually with the user (the same
 # decisions used to clean the first ledger; see data/normalize.py). Maps known
@@ -78,23 +79,13 @@ _REQUESTED_BY_MAP_RAW = {
 _WHITESPACE = re.compile(r"\s+")
 
 
-def _strip_accents(text: str) -> str:
-    nfkd = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
-
-
-def fold(text: str) -> str:
-    """Uppercase, accent-stripped, single-spaced — for token matching only."""
-    return _WHITESPACE.sub(" ", _strip_accents(text).upper()).strip()
-
-
 _DOTS_SPACES = re.compile(r"[.\s]+")
 _NUMERIC = re.compile(r"\d+(\.0)?")
 
 
 def _rb_key(text: str) -> str:
     """Matching key for requested_by: uppercase, accent-stripped, no dots/spaces."""
-    return _DOTS_SPACES.sub("", _strip_accents(text).upper())
+    return _DOTS_SPACES.sub("", strip_accents(text).upper())
 
 
 # Derived once: map keyed by the robust matching key (collapses accent variants).
@@ -283,20 +274,6 @@ def validate_plate(value: str, plate_type: str) -> str:
 # PARTICULAR). Used as an inference-on-blank rule ONLY: a row of another type
 # that does carry a real city keeps it untouched.
 _CITY_SPECIFIC_TYPES = ("CARRO PARTICULAR", "CARRO PÚBLICO")
-_IMPLICIT_CITY = "COLOMBIA"
-
-
-def normalize_city(value: str | None) -> str | None:
-    """Uppercase + single-space the city so 'Cali' and 'CALI' collapse into one.
-
-    Keeps accents (BOGOTÁ). Returns None for blanks or punctuation-only junk ('-', '//').
-    """
-    if not value:
-        return None
-    v = _WHITESPACE.sub(" ", value.strip().upper())
-    if not any(ch.isalnum() for ch in v):
-        return None
-    return v or None
 
 
 def _is_reposicion(folded: str) -> bool:
@@ -352,7 +329,8 @@ def normalize_row(row: ExtractedRow) -> ExtractedRow:
     data = row.model_dump()
     data["requested_by"] = normalize_requested_by(row.requested_by)
     data["plate_type"] = normalize_plate_type(row.plate_type)  # merge público variants
-    data["city"] = normalize_city(row.city)
+    data["city"] = find_city(row.city)
+    data["vehicle_brand"] = upper_text(row.vehicle_brand)
     data["plate_to"] = fold(row.plate_to) if row.plate_to else None  # range end, uppercased
 
     plate_folded = fold(row.plate_number) if row.plate_number else ""
@@ -388,6 +366,6 @@ def normalize_row(row: ExtractedRow) -> ExtractedRow:
     # of those types that DOES name a real city (FLORENCIA, GRANADA, ...) keeps it.
     # Evaluated last, so it also covers a city cell emptied by the ANULAD rule above.
     if data["plate_type"] not in _CITY_SPECIFIC_TYPES and not data["city"]:
-        data["city"] = _IMPLICIT_CITY
+        data["city"] = NATIONWIDE
 
     return ExtractedRow(**data)

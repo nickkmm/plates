@@ -20,7 +20,7 @@ import { usePermission } from "@/lib/auth";
 // right. Enter in a field never saves by accident; the button and Ctrl+Enter do.
 export function OrderForm() {
   const { banner, conflict, saving } = useSaveState();
-  const { cancel, confirmConflict, askToReplace } = useSaveActions();
+  const { cancel, confirmConflict, askToReplace, selectExistingCustomer } = useSaveActions();
   const { reading } = usePrefillState();
   const { retryDeclaration } = usePrefillActions();
   const canViewOrders = usePermission("records.view");
@@ -69,6 +69,7 @@ export function OrderForm() {
         onCancel={cancel}
         onConfirm={confirmConflict}
         onReplace={askToReplace}
+        onSelectCustomer={selectExistingCustomer}
       />
       <ReplaceOrderDialog />
     </div>

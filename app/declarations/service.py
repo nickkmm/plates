@@ -64,7 +64,7 @@ import re
 import unicodedata
 import zipfile
 from collections.abc import Callable, Collection
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -91,6 +91,7 @@ from app.declarations.repository import (
     requires_notarization,
 )
 from app.orders import repository as orders_repository
+from app.shared.cities import MSG_CITY_UNKNOWN, find_city, require_city
 from app.shared.normalize import (
     ACTING_AS,
     DECLARATION_REASONS,
@@ -104,6 +105,13 @@ from app.shared.normalize import (
     normalize_requested_by,
     validate_plate,
 )
+from app.shared.normalize_fields import (
+    normalize_document_number,
+    normalize_email,
+    normalize_phone,
+    normalize_vehicle_code,
+)
+from app.shared.normalize_text import upper_text
 from app.shared.storage import get_storage
 from app.shared.timezones import utc_now
 from app.shared.uploads import UploadError, stored_key
@@ -244,6 +252,59 @@ def _blank(value: str | None) -> bool:
     return not (value and value.strip())
 
 
+def _person_normalizers(person: PersonInput) -> dict[str, Callable[[str | None], str | None]]:
+    document_type = normalize_choice(person.document_type, DOCUMENT_TYPES)
+    return {
+        "document_number": lambda value: normalize_document_number(document_type, value),
+        "municipality": require_city,
+        "phone": normalize_phone,
+        "email": normalize_email,
+    }
+
+
+def _person_format_errors(person: PersonInput, prefix: str) -> list[tuple[str, str]]:
+    errors: list[tuple[str, str]] = []
+    for leaf, normalize in _person_normalizers(person).items():
+        try:
+            normalize(getattr(person, leaf))
+        except ValueError as exc:
+            errors.append((f"{prefix}_{leaf}", str(exc)))
+    return errors
+
+
+def _normalized_or_typed(normalize: Callable[[str | None], str | None], value: str) -> str:
+    try:
+        return normalize(value) or ""
+    except ValueError:
+        return value.strip()
+
+
+def normalized_person(person: PersonInput) -> PersonInput:
+    values = {
+        leaf: _normalized_or_typed(normalize, getattr(person, leaf))
+        for leaf, normalize in _person_normalizers(person).items()
+    }
+    return replace(
+        person, name=normalize_requested_by(person.name), address=upper_text(person.address) or "",
+        neighborhood=upper_text(person.neighborhood) or "", **values,
+    )
+
+
+def _normalized_card(card: OwnershipCardInput) -> OwnershipCardInput:
+    return replace(
+        card, plate_number=clean_plate(card.plate_number), transit_license=_license_key(card.transit_license),
+        engine_number=normalize_vehicle_code(card.engine_number) or "",
+        chassis_number=normalize_vehicle_code(card.chassis_number) or "",
+        registered_in=find_city(card.registered_in) or upper_text(card.registered_in) or "",
+        vehicle_brand=upper_text(card.vehicle_brand) or "",
+        owner=normalized_person(card.owner) if card.owner else None,
+    )
+
+
+def normalized_declaration(inp: DeclarationInput) -> DeclarationInput:
+    return replace(inp, declarant=normalized_person(inp.declarant), cards=[_normalized_card(card) for card in inp.cards])
+
+
 def _validate_person(person: PersonInput, label: str, prefix: str) -> list[tuple[str, str]]:
     """(form field, message) of each error; the fields are `<prefix>_<person field>`."""
     errors: list[tuple[str, str]] = []
@@ -263,12 +324,12 @@ def _validate_person(person: PersonInput, label: str, prefix: str) -> list[tuple
         errors.append((f"{prefix}_document_type", f"Falta el tipo de documento {label}."))
     elif normalize_choice(person.document_type, DOCUMENT_TYPES) is None:
         errors.append((f"{prefix}_document_type", f"El tipo de documento {label} no es válido."))
-    return errors
+    return errors + _person_format_errors(person, prefix)
 
 
 def _license_key(value: str) -> str:
     """Same normalization ownership_cards applies to a transit licence."""
-    return value.strip().upper()
+    return normalize_vehicle_code(value) or ""
 
 
 def _validate_card(card: OwnershipCardInput, *, gestor: bool) -> list[tuple[str, str]]:
@@ -286,6 +347,8 @@ def _validate_card(card: OwnershipCardInput, *, gestor: bool) -> list[tuple[str,
         errors.append(("vehicle_type", "El tipo de vehículo no es válido."))
     if _blank(card.registered_in):
         errors.append(("registered_in", "Falta dónde está matriculado el vehículo."))
+    elif find_city(card.registered_in) is None:
+        errors.append(("registered_in", MSG_CITY_UNKNOWN))
     if _blank(card.front_file):
         errors.append(("front", "Falta la foto de la tarjeta de propiedad (frente)."))
     if _blank(card.back_file):
@@ -452,6 +515,7 @@ def _create_customer(
     conn: psycopg.Connection[DictRow], person: PersonInput, customer_type: str,
     document_relation: str | None = None,
 ) -> int:
+    person = normalized_person(person)
     return customers_repository.resolve_or_create_customer(
         conn, person.name, type=customer_type,
         document_type=normalize_choice(person.document_type, DOCUMENT_TYPES),
@@ -612,6 +676,7 @@ def submit_declaration(
 
     `today` defaults to the Bogotá calendar date; tests pass a fixed one.
     """
+    inp = normalized_declaration(inp)
     today = today or bogota_today()
     acting_as = normalize_choice(inp.acting_as, ACTING_AS) or inp.acting_as
     plans, existing_gestor = _plan_cards(conn, inp, today)
