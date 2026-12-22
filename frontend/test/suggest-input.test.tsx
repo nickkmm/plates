@@ -3,13 +3,15 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SuggestInput } from "@/components/suggest-input";
 
-function Example({ onKeyDown }: { onKeyDown?: (handled: boolean) => void }) {
+type ExampleProps = { onKeyDown?: (handled: boolean) => void; suggestions?: string[] };
+
+function Example({ onKeyDown, suggestions = ["CALI", "BOGOTÁ", "CANDELARIA"] }: ExampleProps) {
   const [value, setValue] = useState("");
   return (
     <SuggestInput
       aria-label="Ciudad"
       listLabel="Ciudades"
-      suggestions={["CALI", "BOGOTÁ", "CANDELARIA"]}
+      suggestions={suggestions}
       value={value}
       onChange={setValue}
       onKeyDown={(event) => onKeyDown?.(event.defaultPrevented)}
@@ -43,6 +45,14 @@ describe("SuggestInput", () => {
     expect(options()).toEqual([]);
     fireEvent.keyDown(field(), { key: "Enter" });
     expect(handled).toHaveBeenLastCalledWith(false);
+  });
+
+  it("lists what was typed first, and nothing once it is complete", () => {
+    render(<Example suggestions={["CALIFORNIA", "CALIMA", "CALI"]} />);
+    fireEvent.change(field(), { target: { value: "cali" } });
+    expect(options()).toEqual(["CALI", "CALIFORNIA", "CALIMA"]);
+    fireEvent.change(field(), { target: { value: "CALI" } });
+    expect(options()).toEqual([]);
   });
 
   it("closes with Escape and when focus leaves", () => {

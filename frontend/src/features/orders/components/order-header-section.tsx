@@ -8,7 +8,8 @@ import { useDraftActions, useDraftHeader } from "@/features/orders/context/order
 import type { DraftHeader } from "@/features/orders/draft-schema";
 import { useDraftField } from "@/features/orders/hooks/use-draft-field";
 import { useToday } from "@/features/orders/hooks/use-today";
-import { PAYMENT_METHODS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { RECEIPT_TYPES } from "@/features/orders/schemas";
+import { PAYMENT_METHODS } from "@/lib/plate-values";
 
 // Keeps the browser's date field to 4-digit years, the only ones the API reads.
 const LAST_DATE = "9999-12-31";

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OrderSelectFilter } from "@/features/orders/components/order-select-filter";
-import { PAYMENT_METHODS, type PaymentMethod } from "@/features/orders/schemas";
+import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/plate-values";
 import { PRODUCTION_STATUSES, PRODUCTION_STATUS_LABELS } from "@/features/production";
 import { type DateRange, thisMonthRange, thisWeekRange, todayRange } from "@/lib/dates";
 

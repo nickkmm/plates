@@ -1,6 +1,6 @@
 import { createParser, parseAsInteger, parseAsString, parseAsStringLiteral } from "nuqs";
 import { PRODUCTION_STATUSES } from "@/features/production";
-import { PAYMENT_METHODS } from "@/features/orders/schemas";
+import { PAYMENT_METHODS } from "@/lib/plate-values";
 
 // /orders' URL state: the search, the order-date range, the customer, the
 // payment method, the production status (?status=, the API's

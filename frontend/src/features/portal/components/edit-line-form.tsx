@@ -1,0 +1,100 @@
+"use client";
+
+import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { flushSync } from "react-dom";
+import { FormBanner } from "@/components/form-banner";
+import { Button } from "@/components/ui/button";
+import { useUpdateLine } from "@/features/portal/api/use-line-mutations";
+import { LineFields } from "@/features/portal/components/line-fields";
+import {
+  type EditingState,
+  shownErrors,
+  usePortalPedidoDispatch,
+} from "@/features/portal/context/portal-pedido-context";
+import {
+  bodyOf,
+  clientErrors,
+  focusEditButton,
+  focusFirstInvalid,
+  lineFieldErrors,
+  type PedidoLine,
+  sameDraft,
+  saveButtonId,
+} from "@/features/portal/schemas";
+import { formatPlate } from "@/lib/format";
+
+type EditLineFormProps = { line: PedidoLine; editing: EditingState };
+
+export function EditLineForm({ line, editing }: EditLineFormProps) {
+  const dispatch = usePortalPedidoDispatch();
+  const update = useUpdateLine();
+  const [failure, setFailure] = useState<string | null>(null);
+  const idPrefix = `line-${line.id}`;
+  const errors = shownErrors(editing, clientErrors(editing.draft));
+
+  function close() {
+    flushSync(() => dispatch({ type: "edit/stop", lineId: line.id }));
+    focusEditButton(line.id);
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (update.isPending) return;
+    dispatch({ type: "edit/submit" });
+    const invalid = clientErrors(editing.draft);
+    if (Object.keys(invalid).length > 0) return focusFirstInvalid(idPrefix, invalid);
+    if (sameDraft(editing.draft, editing.stored)) return close();
+    setFailure(null);
+    dispatch({ type: "save/status", status: "saving" });
+    update.mutate(
+      { lineId: line.id, body: bodyOf(editing.draft) },
+      {
+        onSuccess: () => {
+          dispatch({ type: "save/status", status: "saved" });
+          close();
+        },
+        onError: (error) => {
+          dispatch({ type: "save/status", status: "idle" });
+          const fields = lineFieldErrors(error.fields);
+          if (Object.keys(fields).length === 0) return setFailure(error.message);
+          dispatch({ type: "edit/serverErrors", errors: fields });
+          focusFirstInvalid(idPrefix, fields);
+        },
+      },
+    );
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    const cameFromOpenList = !event.currentTarget.contains(event.target as Node);
+    if (event.key === "Escape" && !event.defaultPrevented && !cameFromOpenList && !update.isPending) close();
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      aria-label={`Editar la placa ${formatPlate(line.plate_number ?? "")}`}
+      className="flex flex-col gap-5"
+    >
+      <LineFields
+        idPrefix={idPrefix}
+        draft={editing.draft}
+        errors={errors}
+        onChange={(field, value) => {
+          if (!update.isPending) dispatch({ type: "edit/change", field, value });
+        }}
+        onBlur={(field) => dispatch({ type: "edit/blur", field })}
+        onKeyDown={handleKeyDown}
+      />
+      {failure && <FormBanner message={failure} />}
+      <div className="flex flex-wrap gap-2">
+        <Button id={saveButtonId(line.id)} type="submit" loading={update.isPending}>
+          Guardar cambios
+        </Button>
+        <Button type="button" variant="ghost" onClick={close} disabled={update.isPending}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}

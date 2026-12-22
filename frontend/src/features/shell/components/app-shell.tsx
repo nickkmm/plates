@@ -3,6 +3,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { SessionUserMenu } from "@/components/session-user-menu";
+import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { usePendingDeclarationCount } from "@/features/declarations";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,9 +13,7 @@ import { DesktopSidebar } from "@/features/shell/components/desktop-sidebar";
 import { MobileNav } from "@/features/shell/components/mobile-nav";
 import { SearchButton } from "@/features/shell/components/search-button";
 import { ShellSkeleton } from "@/features/shell/components/shell-skeleton";
-import { ShellUserMenu } from "@/features/shell/components/shell-user-menu";
 import { StatusMessage } from "@/features/shell/components/status-message";
-import { TopBar } from "@/features/shell/components/top-bar";
 import { useSetCommandPaletteOpen } from "@/features/shell/context/command-palette-context";
 import { usePaletteShortcut } from "@/features/shell/hooks/use-palette-shortcut";
 import { useShortcutKeys } from "@/features/shell/hooks/use-shortcut-keys";
@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <TopBar
           menu={authenticated && <MobileNav groups={groups} pathname={pathname} counts={counts} />}
           search={authenticated && <SearchButton keys={shortcutKeys} onClick={() => setPaletteOpen(true)} />}
-          userMenu={authenticated && <ShellUserMenu username={session.user.username} />}
+          userMenu={authenticated && <SessionUserMenu username={session.user.username} />}
         />
         <div className="flex flex-1">
           {!authenticated && session.status !== "error" ? (

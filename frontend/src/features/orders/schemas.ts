@@ -17,20 +17,8 @@ export type PlateLookupOrder = PlateLookup["orders"][number];
 
 // The closed vocabularies, equal to app/shared/normalize.py. They are stored
 // and shown in capitals, as staff write them.
-export const PAYMENT_METHODS = ["EFECTIVO", "TRANSFERENCIA", "CRÉDITO", "OTROS"] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const RECEIPT_TYPES = ["FACTURA", "RECIBO", "OTROS"] as const;
 export const REASONS = ["DETERIORO", "PÉRDIDA", "OTROS"] as const;
-export const PLATE_TYPES = [
-  "MOTO PARTICULAR",
-  "CARRO PARTICULAR",
-  "MOTO CARRO PARTICULAR",
-  "MOTO CARRO PÚBLICO",
-  "CARRO PÚBLICO",
-  "REMOLQUE",
-  "ORNAMENTAL",
-] as const;
-export type PlateType = (typeof PLATE_TYPES)[number];
 
 const existingOrderSchema = z.object({
   id: z.number(),

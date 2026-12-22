@@ -127,6 +127,10 @@ class PortalPedidoDetailOut(PortalPedidoOut):
     lines: list[PedidoLineOut]
 
 
+class PortalCityListOut(BaseModel):
+    items: list[str]
+
+
 class PortalPedidoListOut(BaseModel):
     items: list[PortalPedidoOut]
 

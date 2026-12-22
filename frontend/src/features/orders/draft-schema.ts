@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CUSTOMER_TYPES, DOCUMENT_RELATIONS, DOCUMENT_TYPES } from "@/features/customers";
-import { PAYMENT_METHODS, PLATE_TYPES, REASONS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { REASONS, RECEIPT_TYPES } from "@/features/orders/schemas";
+import { PAYMENT_METHODS, PLATE_TYPES } from "@/lib/plate-values";
 
 export const LINE_TYPES = ["placa", "rango", "reposicion", "anulada_orden", "placa_anulada", "muestra"] as const;
 export type LineType = (typeof LINE_TYPES)[number];

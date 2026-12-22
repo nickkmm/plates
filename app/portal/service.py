@@ -28,6 +28,7 @@ from app.orders.pdf_extract import ParsedLine, PdfExtractError
 from app.orders.pedido_upload import read_uploaded_pedido
 from app.orders.service import OrderProgress, order_progress
 from app.portal import repository
+from app.portal.plate_ranges import PlateRangeError, count_range
 from app.portal.repository import (
     STATUS_OPEN,
     STATUS_RETURNED,
@@ -41,6 +42,7 @@ from app.shared.normalize import (
     PAYMENT_METHODS,
     PLATE_TYPES,
     clean_plate,
+    max_plates_per_card,
     normalize_choice,
     validate_plate,
 )
@@ -153,6 +155,10 @@ MSG_RANGE_FROM_REQUIRED = "Escribe la primera placa del rango."
 MSG_RANGE_TO_REQUIRED = "Escribe la última placa del rango."
 MSG_CITY_REQUIRED = "Elige la ciudad (para las placas que no dependen de una ciudad usa COLOMBIA)."
 MSG_QUANTITY = f"La cantidad debe ser un número entre {QUANTITY_MIN} y {QUANTITY_MAX}."
+MSG_RANGE_TOO_LONG = (
+    "El rango tiene {count} placas y el máximo por línea es {maximum}. Divide el rango en varias líneas."
+)
+MSG_RANGE_QUANTITY = "La cantidad del rango {first} a {last} debe ser {expected}."
 MSG_PAYMENT_METHOD = "Elige una forma de pago de la lista."
 MSG_EMPTY_PEDIDO = "Agrega al menos una placa antes de enviar el pedido."
 MSG_TOO_MANY_LINES = "Agregaste demasiadas placas en la última hora. Espera un rato e inténtalo de nuevo."
@@ -230,6 +236,21 @@ class SentPedido:
     lines: list[PedidoLine]
 
 
+def _range_errors(plate_type: str, first: str, last: str, quantity: int) -> dict[str, str]:
+    try:
+        count = count_range(plate_type, first, last)
+    except PlateRangeError as exc:
+        return {"plate_to": str(exc)}
+    if count > QUANTITY_MAX:
+        return {"plate_to": MSG_RANGE_TOO_LONG.format(count=count, maximum=QUANTITY_MAX)}
+    totals = [count * plates for plates in range(1, max_plates_per_card(plate_type) + 1)]
+    allowed = [total for total in totals if total <= QUANTITY_MAX]
+    if quantity in allowed:
+        return {}
+    expected = " o ".join(str(value) for value in allowed)
+    return {"quantity": MSG_RANGE_QUANTITY.format(first=first, last=last, expected=expected)}
+
+
 def clean_line(line: ParsedLine, prefix: str = "") -> ParsedLine:
     """The line as it is stored: canonical plate type, cleaned plates, no
     plate_to on a placa, normalized city (required on every line). Raises
@@ -256,6 +277,8 @@ def clean_line(line: ParsedLine, prefix: str = "") -> ParsedLine:
     plate_to = plate("plate_to", line.plate_to, MSG_RANGE_TO_REQUIRED) if is_range else None
     if not QUANTITY_MIN <= line.quantity <= QUANTITY_MAX:
         errors["quantity"] = MSG_QUANTITY
+    if plate_type and plate_number and plate_to:
+        errors = {**_range_errors(plate_type, plate_number, plate_to, line.quantity), **errors}
     city = find_city(line.city)
     if city is None:
         errors["city"] = MSG_CITY_UNKNOWN if (line.city or "").strip() else MSG_CITY_REQUIRED

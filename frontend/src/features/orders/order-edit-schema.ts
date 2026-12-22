@@ -1,7 +1,8 @@
 import type { FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { validatePlate } from "@/features/orders/line-rules";
-import { type Order, type OrderPlate, PLATE_TYPES, type PlateType } from "@/features/orders/schemas";
+import { type Order, type OrderPlate } from "@/features/orders/schemas";
+import { PLATE_TYPES, type PlateType } from "@/lib/plate-values";
 import type { components } from "@/lib/api/schema";
 
 // The edit of a saved order in the /orders panel: the form's values, their

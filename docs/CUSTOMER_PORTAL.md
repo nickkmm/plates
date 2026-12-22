@@ -13,10 +13,11 @@ it, add, edit and delete lines, import an Excel and send it; see
 [`WEB.md`](WEB.md), "Portal endpoints"). Staff create portal users
 directly and turn them on or off in the customer panel (*Acceso al portal*),
 a user with a pending change is kept on the forced `/account/password`
-page, and a portal user lands on a placeholder `/portal` (see
-[`FRONTEND.md`](FRONTEND.md)). The rest (the portal's pedido screens, sent
-pedidos and tracking, returned pedidos, the staff review, invitations and
-password reset by email, *Crear pedido*) is not implemented.
+page, and a portal user lands on `/portal`, where they build their open
+pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). The rest
+(the sent pedidos screens and tracking, fixing returned pedidos, the staff
+review screens, invitations and password reset by email, *Crear pedido*) is
+not implemented.
 
 ## Problem
 
@@ -68,20 +69,27 @@ for the walk-in, one-to-one customer.
   screen: the *Acceso al portal* section of the customer panel in
   `/customers`, which shows the temporary password once after *Crear
   usuario*. On first login the user lands on `/account/password` and can
-  open nothing else until the password is changed; then on `/portal`, a
-  placeholder with the customer's name (see [`FRONTEND.md`](FRONTEND.md),
+  open nothing else until the password is changed; then on `/portal`, the
+  open pedido screen (see [`FRONTEND.md`](FRONTEND.md),
   "Password change" and "Portal"). Email invitations and password reset by
   email are still to come (`users` has no email column yet).
 
 ### Open pedido (the batch)
 
 - There is **at most one open pedido per user**, visible only to that user
-  until sent. It is created on the first plate added and saved on every
-  change; there is no "save" button.
+  until sent. It is created on the first plate added. Every plate added or
+  deleted is stored at once; an edit to a line is stored with *Guardar
+  cambios* and dropped with *Cancelar*.
 - A line is what a row of the paper form holds: **plate or range**
   (from-to), **plate type**, **quantity**, **city**. The plate format is
   validated as the point of sale does, and the city is required on every
   line, as in the point of sale.
+- **The quantity of a range is never typed**: it is how many numbers the
+  range holds, times 1 or 2 plates per car (the customer chooses) and 1 for
+  every other type. Within the same ending letters a range may cross series:
+  a moto series counts 99 numbers (`01` to `99`), the others every number
+  from `000`. The API refuses any other quantity, in an Excel import too
+  (`app/portal/plate_ranges.py`).
 - Each line records when it was added.
 - Lines can be edited or removed until the pedido is sent.
 - **Importar Excel**: the customer can still upload the Excel they use
@@ -182,7 +190,7 @@ attended by another order or returned, as for declarations. `attended_at` and
 ## API (sketch)
 
 - Customer, open pedido (implemented, `app/portal/api.py`; see
-  [`WEB.md`](WEB.md), "Portal endpoints"): `GET /api/portal/pedidos/open`,
+  [`WEB.md`](WEB.md), "Portal endpoints"): `GET /api/portal/cities`, `GET /api/portal/pedidos/open`,
   `POST /api/portal/pedidos/open/lines`,
   `PATCH|DELETE /api/portal/pedidos/open/lines/{id}`,
   `POST /api/portal/pedidos/open/import` (Excel), `POST /api/portal/pedidos/open/submit`.

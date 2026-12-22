@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLATE_TYPES } from "@/features/orders";
+import { PLATE_TYPES } from "@/lib/plate-values";
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatNumber, formatPlate, normalizePlate } from "@/lib/format";
 

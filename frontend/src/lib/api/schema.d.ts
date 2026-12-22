@@ -613,6 +613,23 @@ export interface paths {
         patch: operations["plates_api_update_plate__int_plate_id__patch"];
         trace?: never;
     };
+    "/api/portal/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cities a pedido line accepts */
+        get: operations["portal_api_list_cities_cities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/pedidos": {
         parameters: {
             query?: never;
@@ -2896,6 +2913,11 @@ export interface components {
             orders: number;
             /** Plates */
             plates: number;
+        };
+        /** PortalCityListOut */
+        PortalCityListOut: {
+            /** Items */
+            items: string[];
         };
         /** PortalPedidoDetailOut */
         PortalPedidoDetailOut: {
@@ -5923,6 +5945,44 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_list_cities_cities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalCityListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

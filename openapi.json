@@ -5223,6 +5223,22 @@
         "title": "PlatesToDeliverOut",
         "type": "object"
       },
+      "PortalCityListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PortalCityListOut",
+        "type": "object"
+      },
       "PortalPedidoDetailOut": {
         "properties": {
           "id": {
@@ -10743,6 +10759,47 @@
         "summary": "Edit a plate, or only set or clear its possible-duplicate flag",
         "tags": [
           "orders"
+        ]
+      }
+    },
+    "/api/portal/cities": {
+      "get": {
+        "operationId": "portal_api_list_cities_cities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalCityListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The cities a pedido line accepts",
+        "tags": [
+          "portal"
         ]
       }
     },

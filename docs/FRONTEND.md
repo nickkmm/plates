@@ -37,7 +37,8 @@ frontend/src/
   app/                          routes only: thin pages that compose features
     (auth)/login/page.tsx
     (account)/account/password/page.tsx   forced password change, no shell
-    (account)/portal/page.tsx   portal user's home, no shell
+    (portal)/layout.tsx         portal shell: top bar, Mi pedido, no sidebar
+    (portal)/portal/page.tsx    portal user's home: the open pedido
     (app)/layout.tsx            app shell: sidebar, top bar, command palette
     (app)/orders/new/page.tsx   point of sale
     (app)/orders/page.tsx
@@ -240,7 +241,8 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   field like the others.
 - **SuggestInput** (`components/suggest-input.tsx`): a text field with a list
   of suggestions (`suggestions`, best first, matched without accents) that
-  still accepts any text. `Enter` picks only while an option is active, and
+  still accepts any text. The suggestion equal to what was typed comes first,
+  and the list closes once the field holds one. `Enter` picks only while an option is active, and
   then marks the event as handled.
 - **DateRangePicker**: the value is `{ from, to }` with date-only
   `YYYY-MM-DD` days (both included) or `null`, shown as
@@ -262,7 +264,8 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   the rest with a message under the zone (`role="alert"`) built from those
   props. Accepted files go to `onFile` (or `onFiles` with `multiple`). It
   uploads nothing: the screen uploads and passes `progress` (0 to 100),
-  shown as a progress bar with the file name.
+  shown as a progress bar with the file name. `compact` draws it as one row,
+  for a screen where the file is the secondary way in.
 - **SignaturePad**: a handwritten signature drawn with a finger, a stylus
   or the mouse on a canvas (pointer events, `touch-none`, backing store
   scaled by `devicePixelRatio`). The screen passes every string, with no
@@ -354,8 +357,9 @@ around every signed-in Next page.
   holds `LANDING_ORDER`, the one source of the landing order: the first
   screen after *Inicio* (`landingItem`), linked from it when it has no block
   for the user.
-- **Top bar** (`ink-800` with light text in both themes, the
-  `top-bar-*` tokens): the logo, "Buscar" (opens the palette, with the
+- **Top bar** (`components/top-bar.tsx`, shared with the portal shell;
+  `ink-800` with light text in both themes, the
+  `top-bar-*` tokens): the logo (its `homeHref`, `/` here), "Buscar" (opens the palette, with the
   shortcut), the theme toggle and the user menu with "Cerrar sesión", which
   calls `POST /api/auth/logout` (`useLogout`, `lib/auth`), removes the
   point-of-sale draft and then loads `/login`.
@@ -375,8 +379,9 @@ around every signed-in Next page.
   dialog live in the shell, so `/login` has none.
 - **Routes:** `/` and any unknown URL
   that reaches Next (`(app)/[...slug]`) render inside the shell, the latter
-  as "Página no encontrada". `/account/password` and `/portal` are the
-  `(account)` group, outside the shell (below). The not-found, no-permission, error and loading
+  as "Página no encontrada". `/account/password` is the `(account)`
+  group and `/portal` the `(portal)` group, both outside the staff shell
+  (below). The not-found, no-permission, error and loading
   states are full-content states of the shell's main area: a heading, one
   line and at most one action.
 
@@ -1045,16 +1050,83 @@ pattern: form (auth variant).
 
 ### Portal (`/portal`)
 
-The portal user's home, `src/app/(account)/portal/` and
-`src/features/portal/`, a placeholder until the pedido screens exist. Page
-pattern: dashboard (placeholder).
+The portal user's home, where they build their open pedido and send it to
+INGSE: `src/app/(portal)/` and `src/features/portal/`. Page pattern: form,
+in two numbered steps side by side (up to 1080 px wide): *1 Agrega las
+placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
+640 px, phone first.
 
-- `AccountFrame` with the customer's name (`session.customer.name`) as the
-  heading and one line, "Pronto podrás armar y enviar tus pedidos desde
-  aquí.", plus *Cerrar sesión*. No staff navigation, and no request but `/me`
-  and the logout.
-- Staff are sent to `/`, and a user with a pending change to
-  `/account/password`.
+- **Shell:** `PortalShell` (`(portal)/layout.tsx`): the INGSE `TopBar`
+  (`components/top-bar.tsx`, its logo linking to `/portal`), the theme
+  toggle, the user menu (`components/session-user-menu.tsx`) with the
+  customer's name and *Cerrar sesión*, and a nav row with *Mi pedido*
+  (`aria-current`). No staff sidebar, palette or search. It calls
+  `useHomeGuard("/portal")` and shows a skeleton until the user belongs
+  here: staff are sent to `/`, a user with a pending change to
+  `/account/password`. A session error shows "No pudimos cargar tu sesión."
+  with *Reintentar*. The route keeps `loading.tsx` (the editor skeleton)
+  and `error.tsx`.
+- **Screen:** `PortalScreen`: the heading *Mi pedido* with the customer's
+  name under it, one banner per returned pedido ("El pedido P-0231 fue
+  devuelto para corregir.", `GET /api/portal/pedidos?status=returned`, no
+  link until the sent pedidos screen exists) and `PedidoEditor`.
+- **Lines:** each stored line shows its `<Plate>` (both ends of a range),
+  type, quantity and city, its `warnings` under it ("Ya la enviaste en el
+  P-0231", never blocking), and icon buttons *Editar* and *Eliminar*, each with a
+  Tooltip.
+  *Eliminar* deletes at once and the toast's *Deshacer* adds the line
+  again. *Editar* turns the row into the line's fields with *Guardar
+  cambios* (or Enter), which sends one `PATCH` and closes, and *Cancelar* (or
+  Escape, which only closes the *Tipo de placa* list when it is open), which
+  drops the changes. Nothing is saved on blur. A bad value or a refusal keeps
+  the form open with the message under its field, focused, or in a banner
+  above the buttons. With unsaved changes, *Enviar a INGSE* and *Editar* on
+  another line do nothing but toast "Primero guarda o cancela los cambios de
+  la placa ABC123." and focus *Guardar cambios* (`useUnsavedEditGuard`). The lines
+  live in the second step (`PedidoPanel`); an empty pedido shows only "Aún no
+  tienes placas en tu pedido.", with no button: the form beside it is the one
+  way to add.
+- **New line** (the first step): *Una placa* or *Un rango* (`OptionField`, a
+  radio group drawn as two boxes), *Tipo de placa* (select of
+  `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
+  (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad*
+  (`SuggestInput` over `GET /api/portal/cities`, the only values the API
+  accepts; help "Escribe las primeras letras y elígela. Si la placa no lleva
+  ciudad, elige COLOMBIA.").
+  A range has no *Cantidad* field: *Total del rango* shows "20 placas" as
+  text (`RangeTotal`), calculated from both ends
+  (`plate-range.ts`, the same count as `app/portal/plate_ranges.py`), and a
+  car type also asks *Placas por carro* (1 or 2, default 2), which multiplies
+  it; a range that can't be counted or passes 999 says why under *Hasta*.
+  *Agregar placa* (*Agregar rango* for a range) posts every key of the line and clears the form, keeping
+  the type and the city. Required fields are checked on blur and on submit
+  (an empty *Placa* only on submit, so its message never moves a button
+  under the click that leaves the field);
+  an `invalid_fields` puts each message under its field; any other error
+  (`too_many_lines`, network) is one banner above the button. A quiet
+  status (`aria-live="polite"`) says "Guardando…" during a write and
+  "Guardado" after it.
+- **Importar Excel:** a `compact` `FileDropzone` (`.xlsx`, 5 MB) at the foot
+  of the first step, posting multipart
+  `file` to `/open/import`; on success the lines refresh and the toast says
+  "Agregamos N placas". `invalid_file`, `file_too_large`, `too_many_lines`
+  and the first rows of an `invalid_fields` ("Fila 3: ...") show in the
+  zone.
+- **Enviar a INGSE:** a bar with the plate count (the sum of quantities,
+  "1 placa", "11 placas") and the primary button, at the foot of the second
+  step and fixed at the bottom of the screen under `lg`. It appears with the
+  first plate. Its dialog confirms "Vas a enviar 11 placas. Después de enviarlo
+  ya no puedes cambiarlo." and asks *Forma de pago* (radio of
+  `PAYMENT_METHODS`, as stored) in one step; *Enviar pedido* without one
+  sends nothing, focuses the first option and announces "Elige la forma de
+  pago.". With one it posts the submit, closes the dialog, moves the focus to
+  the main area and toasts "Enviamos tu pedido P-0001". An error
+  (`409 empty_pedido`, network) stays in the dialog as a banner.
+- **State:** server data lives in TanStack Query (`features/portal/api/`,
+  `portalKeys`); `PortalPedidoProvider` holds only the line being typed or
+  edited and the save status.
+- **Tests:** `test/portal-pedido.test.tsx` and `e2e/portal-pedido.spec.ts`
+  (API stubbed in memory, axe at 375 px in light and dark).
 
 ### Users, roles, prices, inventory, customers
 

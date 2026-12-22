@@ -4,9 +4,9 @@ import { customerValues, sameCustomerName } from "@/features/orders/customer-rul
 import { createDraft, createLine, type DraftLine, EMPTY_CUSTOMER_FIELDS, isBlankDraft, type LineType, type OrderDraft } from "@/features/orders/draft-schema";
 import { plateToLookUp, repeatedPlates, validatePlate, withLineType, withPlateType } from "@/features/orders/line-rules";
 import { toOrderBody } from "@/features/orders/order-body";
-import { PLATE_TYPES } from "@/features/orders/schemas";
 import { draftTotals } from "@/features/orders/totals";
 import { validateDraft } from "@/features/orders/validate-draft";
+import { PLATE_TYPES } from "@/lib/plate-values";
 
 const TODAY = "2026-07-21";
 const TARIFFS = new Map([["MOTO PARTICULAR", 35000], ["CARRO PARTICULAR", 60000]]);

@@ -42,6 +42,7 @@ EXPECTED_OPERATIONS = {
     "/api/plate-lookups": {"post"},
     "/api/plates": {"get"},
     "/api/plates/{plate_id}": {"patch", "delete"},
+    "/api/portal/cities": {"get"},
     "/api/portal/pedidos/open": {"get"},
     "/api/portal/pedidos/open/lines": {"post"},
     "/api/portal/pedidos/open/lines/{line_id}": {"patch", "delete"},

@@ -91,6 +91,9 @@ async function stubApi(page: Page) {
     signedIn.mustChange = false;
     return route.fulfill({ json: { user: { id: signedIn.id, username: signedIn.username, roles: [] }, permissions: [] } });
   });
+  await page.route("**/api/portal/**", (route) =>
+    route.fulfill({ json: new URL(route.request().url()).pathname.endsWith("/open") ? { id: null, lines: [], updated_at: null } : { items: [] } }),
+  );
   await page.route("**/api/customers**", (route) => {
     if (route.request().url().endsWith("/municipalities")) return route.fulfill({ json: { items: ["CALI", "PALMIRA"] } });
     const request = route.request();
@@ -185,7 +188,7 @@ test("a portal user created by staff changes the password first and then lands o
   await page.getByRole("button", { name: "Cambiar contraseña" }).click();
 
   await expect(page).toHaveURL(/\/portal$/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: CUSTOMER.name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mi pedido" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
   await page.goto("/orders");
   await expect(page).toHaveURL(/\/portal$/);
@@ -241,7 +244,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByLabel("Nueva contraseña", { exact: true }).fill("mi-clave-nueva-2026");
       await page.getByLabel("Repite la nueva contraseña").fill("mi-clave-nueva-2026");
       await page.getByRole("button", { name: "Cambiar contraseña" }).click();
-      await expect(page.getByRole("heading", { name: CUSTOMER.name })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Mi pedido" })).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
   });

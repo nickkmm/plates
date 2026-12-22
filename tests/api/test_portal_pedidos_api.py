@@ -161,6 +161,19 @@ class TestGetOpenPedido:
         assert pedido["lines"][1]["plate_to"] == "BBB109"
 
 
+class TestCities:
+    def test_a_line_accepts_every_listed_city(self, client, people):
+        _login(client, "ana")
+        items = client.get("/api/portal/cities").get_json()["items"]
+        assert {"COLOMBIA", "PALMIRA"} <= set(items)
+        assert _added(client, city="palmira")["city"] in items
+
+    def test_an_unlisted_city_is_refused(self, client, people):
+        _login(client, "ana")
+        error = _assert_error(_add(client, city="XX"), 400, "invalid_fields")
+        assert "no está en la lista" in error["fields"]["city"]
+
+
 class TestAddLine:
     def test_adds_the_cleaned_line_and_creates_the_open_pedido_once(self, client, db_conn, people):
         _login(client, "ana")
@@ -191,6 +204,8 @@ class TestAddLine:
         ({"plate_number": ""}, "plate_number"),
         ({"line_type": "rango", "plate_number": "ABC100", "plate_to": None}, "plate_to"),
         ({"line_type": "rango", "plate_number": "ABC100", "plate_to": "12"}, "plate_to"),
+        ({"line_type": "rango", "plate_number": "ABC109", "plate_to": "ABC100", "quantity": 10}, "plate_to"),
+        ({"line_type": "rango", "plate_number": "ABC100", "plate_to": "ABC109", "quantity": 7}, "quantity"),
         ({"quantity": 0}, "quantity"),
         ({"quantity": 1000}, "quantity"),
         ({"city": None}, "city"),
@@ -307,7 +322,7 @@ class TestWarnings:
         _login(client, "ana")
         line = _added(client)
         assert line["warnings"] == [f"La placa ABC123 ya la enviaste en el {number}."]
-        repeated = _added(client, line_type="rango", plate_number="ZZZ100", plate_to="abc123", quantity=2)
+        repeated = _added(client, line_type="rango", plate_number="ABC114", plate_to="abc123", quantity=10)
         assert repeated["warnings"] == [
             f"La placa ABC123 ya la enviaste en el {number}.",
             "La placa ABC123 ya está en otra línea de este pedido.",
