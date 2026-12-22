@@ -5,7 +5,7 @@ import re
 from app.shared.normalize_text import fold, upper_text
 
 MSG_ORDER_NUMBER_REQUIRED = "Escribe el número del pedido."
-MSG_ORDER_NUMBER = "Escribe el N.º de pedido solo con números, por ejemplo 4235. Si son dos, 4235-4236."
+MSG_ORDER_NUMBER = "Escribe el N.º de pedido solo con números, por ejemplo 4235."
 MSG_NIT = "Revisa el NIT: escribe 9 números y el dígito de verificación, por ejemplo 900123456-8."
 MSG_NIT_CHECK_DIGIT = "El dígito de verificación no corresponde a este NIT. Revisa el número."
 MSG_CEDULA = "Escribe la cédula solo con números, entre 5 y 10."
@@ -13,7 +13,7 @@ MSG_PHONE = "Escribe un teléfono de 10 números, por ejemplo 3001234567."
 MSG_EMAIL = "Escribe un correo como nombre@correo.com."
 
 _ORDER_PREFIX = re.compile(r"^(?:PEDIDO|ORDEN|NT|N\.?\s?O|N)?[\s#°º.:|]*")
-_ORDER_NUMBER = re.compile(r"(\d{1,6})(?:\s?[-/]\s?(\d{1,6}))?\s?/?")
+_ORDER_NUMBER = re.compile(r"(\d{1,6})\s?/?")
 _EXPLICIT_CHECK_DIGIT = re.compile(r"[-\s]\s*\d$")
 _NIT_WEIGHTS = (3, 7, 13, 17, 19, 23, 29, 37, 41, 43)
 _EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+")
@@ -32,10 +32,10 @@ def normalize_order_number(value: str | None) -> str:
     match = _ORDER_NUMBER.fullmatch(text)
     if match is None:
         raise ValueError(MSG_ORDER_NUMBER)
-    first, last = int(match[1]), int(match[2]) if match[2] else None
-    if first == 0 or (last is not None and last <= first):
+    number = int(match[1])
+    if number == 0:
         raise ValueError(MSG_ORDER_NUMBER)
-    return str(first) if last is None else f"{first}-{last}"
+    return str(number)
 
 
 def nit_check_digit(base: str) -> str:

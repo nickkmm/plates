@@ -15,13 +15,13 @@ from app.shared.normalize_fields import (
 
 @pytest.mark.parametrize(("typed", "stored"), [
     (" 4235 ", "4235"), ("NT 100", "100"), ("PEDIDO4232", "4232"), ("PEDIDO #8", "8"), ("4032/", "4032"),
-    ("|4314", "4314"), ("4235/4236", "4235-4236"), ("4104 - 4105", "4104-4105"), ("N.º 12", "12"),
+    ("|4314", "4314"), ("N.º 12", "12"),
 ])
 def test_order_number(typed: str, stored: str):
     assert normalize_order_number(typed) == stored
 
 
-@pytest.mark.parametrize("typed", [None, "", "//", "PEDIDO", "900123456", "4236-4235", "42A5", "0"])
+@pytest.mark.parametrize("typed", [None, "", "//", "PEDIDO", "900123456", "4235-4236", "4235/4236", "4104 - 4105", "42A5", "0"])
 def test_bad_order_number(typed: str | None):
     with pytest.raises(ValueError):
         normalize_order_number(typed)
