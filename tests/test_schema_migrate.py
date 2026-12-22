@@ -36,6 +36,7 @@ from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 
 from app import schema_migrate
+from app.customers import repository as customers_repository
 from app.auth.permissions import PERMISSIONS
 from app.orders import repository as orders_repository
 from app.shared.models import ExtractedRow
@@ -109,7 +110,7 @@ _APP_TABLES = (
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
     "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
     "customer_pedidos", "customer_pedido_lines", "account_tokens", "login_attempts",
-    "data_normalization_changes",
+    "data_normalization_changes", "customer_aliases",
 )
 
 
@@ -560,6 +561,19 @@ class TestSingleOrderNumber:
         }
         changes = db_conn.execute("SELECT old_value, new_value FROM data_normalization_changes ORDER BY row_id").fetchall()
         assert [(row["old_value"], row["new_value"]) for row in changes] == [("1001-1002", "1001"), ("1003/1004", "1003")]
+
+
+class TestCustomerAliases:
+    def test_0026_takes_the_names_of_merged_customers(self, db_conn):
+        customer_id = customers_repository.resolve_or_create_customer(db_conn, "ANA LOPEZ")
+        db_conn.execute(
+            "INSERT INTO data_normalization_changes (table_name, row_id, column_name, old_value, new_value) "
+            "VALUES ('customers', 999, 'merged_into', '{\"name\": \"ANA\"}', %s)", (str(customer_id),),
+        )
+        statement = (_MIGRATIONS_DIR / "0026_customer_aliases.sql").read_text(encoding="utf-8")
+        for _ in range(2):
+            db_conn.execute(statement)
+        assert customers_repository.list_aliases(db_conn) == {customer_id: ["ANA"]}
 
 
 class TestBackfillCustomers:

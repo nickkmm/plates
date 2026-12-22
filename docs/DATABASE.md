@@ -991,6 +991,17 @@ rewritten.
 `table_name`, `row_id`, `column_name`, `old_value`, `new_value`,
 `changed_at`. The app never reads it; it is there to check or undo a change.
 
+### `customer_aliases`
+
+*Added in migration `0026`.* Other names of a customer: `name` (PK, canonical
+form), `customer_id` (FK → `customers(id)`, `ON DELETE CASCADE`, indexed) and
+`created_at`. Renaming a customer keeps its old name here, and `0026` took the
+names of the customers merged by hand. `find_customer` and
+`resolve_or_create_customer` look a name up in `customers` first and here
+second, and ignore the alias when the typed document is not the customer's:
+that is another person with the same name. `requested_by` always stores
+`customers.name`, never the alias.
+
 ### `city` lives in `plates`, not in `production_orders`
 
 This is deliberate: an order can have plates for several cities at once

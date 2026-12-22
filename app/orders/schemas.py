@@ -209,6 +209,7 @@ class OrderCreate(BaseModel):
     customer_pedido_id: int | None = None
     confirm_order_duplicate: bool = False
     confirm_duplicate: bool = False
+    confirm_new_customer: bool = False
     replace: bool = False
 
 
@@ -273,6 +274,21 @@ class OrderNumberExistsResponse(BaseModel):
     """409 order_number_exists: the orders already carrying the number."""
 
     error: OrderNumberExistsDetail
+
+
+class SameDocumentCustomerOut(BaseModel):
+    id: int
+    name: str
+
+
+class CustomerDocumentExistsDetail(BaseModel):
+    code: str
+    message: str
+    customers: list[SameDocumentCustomerOut]
+
+
+class CustomerDocumentExistsResponse(BaseModel):
+    error: CustomerDocumentExistsDetail
 
 
 class DuplicatePlateOut(BaseModel):

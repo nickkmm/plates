@@ -106,7 +106,7 @@ def _customer_named(
     conn: psycopg.Connection[DictRow], name: str,
 ) -> customers_repository.CustomerRecord | None:
     """The stored customer the save would reuse for this name."""
-    return customers_repository.get_customer_by_name(conn, name) if name else None
+    return customers_repository.find_customer(conn, name) if name else None
 
 
 def _file_order_number(value: str) -> str | None:

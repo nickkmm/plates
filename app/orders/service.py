@@ -461,6 +461,7 @@ MSG_RANGE_REQUIRED = "En 'Rango' tienes que indicar desde y hasta."
 MSG_ORDER_NUMBER_EXISTS = (
     "Ya existe una orden con este número. Confirma para guardarla como orden nueva o reemplázala."
 )
+MSG_CUSTOMER_DOCUMENT_EXISTS = "Este documento ya es de otro cliente. Usa ese cliente o confirma para crear uno nuevo."
 MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para guardarlas igual."
 
 # Highest value a Postgres INTEGER id can hold; a larger declaration id can
@@ -497,6 +498,13 @@ class OrderNumberExistsError(Exception):
         super().__init__(MSG_ORDER_NUMBER_EXISTS)
         self.message = MSG_ORDER_NUMBER_EXISTS
         self.orders = orders
+
+
+class CustomerDocumentExistsError(Exception):
+    def __init__(self, customers: list[customers_repository.CustomerRecord]):
+        super().__init__(MSG_CUSTOMER_DOCUMENT_EXISTS)
+        self.message = MSG_CUSTOMER_DOCUMENT_EXISTS
+        self.customers = customers
 
 
 class DuplicatePlatesError(Exception):
@@ -924,7 +932,7 @@ def _check_customer_pedido(
 def create_order(
     conn: psycopg.Connection[DictRow], draft: OrderDraft, *, created_by: int | None,
     declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
-    replace: bool = False, customer_pedido_id: int | None = None,
+    replace: bool = False, customer_pedido_id: int | None = None, confirm_new_customer: bool = False,
 ) -> CreatedOrder:
     """Save one point-of-sale order, the flow POST /api/orders runs. The checks
     run in this order and the first failure raises with nothing written:
@@ -957,12 +965,19 @@ def create_order(
     if missing:
         raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
 
-    stored_customer = customers_repository.get_customer_by_name(conn, draft.requested_by or "")
+    stored_customer = customers_repository.find_customer(
+        conn, draft.requested_by or "", draft.customer.document_number,
+    )
     customer_values = customer_fields(draft.customer, stored_customer)
     rows = _build_rows(draft)
     if not rows:
         raise OrderValidationError(MSG_NO_LINES, {"lines": MSG_NO_LINES})
     head = rows[0]
+    document_number = customer_values["document_number"]
+    if stored_customer is None and document_number and not confirm_new_customer:
+        same_document = customers_repository.customers_with_document(conn, document_number)
+        if same_document:
+            raise CustomerDocumentExistsError(same_document)
 
     if replace:
         customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_values)

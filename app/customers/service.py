@@ -124,10 +124,12 @@ def search_customers(
     needle = fold(q or "")
     document_needle = document_search_key(q) if any(ch.isdigit() for ch in needle) else ""
     rows = repository.list_customers(conn)
+    aliases = repository.list_aliases(conn) if needle else {}
     return [
         c for c in rows
         if (customer_type is None or c.type == customer_type)
         and (not needle or needle in fold(c.name) or needle in fold(c.document_number or "")
+             or any(needle in fold(alias) for alias in aliases.get(c.id, ()))
              or (document_needle and document_needle in document_search_key(c.document_number)))
     ]
 

@@ -11,7 +11,7 @@ import { toTariffs } from "@/features/orders/hooks/use-tariffs";
 import type { OrderBanner } from "@/features/orders/order-banner";
 import { type Confirmations, toOrderBody } from "@/features/orders/order-body";
 import { conflictOf, placeFieldErrors, type SaveConflict } from "@/features/orders/save-conflict";
-import { declarationUnusableSchema, type Order, orderHref } from "@/features/orders/schemas";
+import { declarationUnusableSchema, type Order, orderHref, type SameDocumentCustomer } from "@/features/orders/schemas";
 import { validateDraft } from "@/features/orders/validate-draft";
 import { type PlateTypePrice, priceKeys } from "@/features/pricing";
 import { ApiError, UNEXPECTED_MESSAGE } from "@/lib/api/errors";
@@ -31,12 +31,19 @@ export type SaveState = {
 export type SaveActions = {
   save: () => void;
   confirmConflict: (kind: SaveConflict["kind"]) => void;
+  selectExistingCustomer: (customer: SameDocumentCustomer) => void;
   askToReplace: () => void;
   confirmReplace: () => void;
   /** Closes the dialogs and forgets what was confirmed. */
   cancel: () => void;
   /** Shows a message at the top of the form and moves the focus to it; null removes it. */
   showBanner: (banner: OrderBanner | null) => void;
+};
+
+const CONFIRMATION_OF: Record<SaveConflict["kind"], Confirmations> = {
+  customer: { confirm_new_customer: true },
+  order_number: { confirm_order_duplicate: true },
+  plates: { confirm_duplicate: true },
 };
 
 const IDLE: SaveState = { saving: false, banner: null, conflict: null, replacing: null };
@@ -155,13 +162,17 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
         if (!inFlight.current) returnTo.current = document.activeElement as HTMLElement | null;
         start({});
       },
-      confirmConflict: (kind) =>
-        start({
-          ...confirmed.current,
-          ...(kind === "order_number" ? { confirm_order_duplicate: true } : { confirm_duplicate: true }),
-        }),
+      confirmConflict: (kind) => start({ ...confirmed.current, ...CONFIRMATION_OF[kind] }),
+      selectExistingCustomer: ({ id, name }) => {
+        if (inFlight.current) return;
+        flushSync(() => dispatch({ type: "selectCustomer", id, name }));
+        start(confirmed.current);
+      },
       askToReplace: () => setState({ ...IDLE, replacing: getDraft().header.order_number.trim() }),
-      confirmReplace: () => start({ replace: true }),
+      confirmReplace: () => {
+        const { confirm_new_customer } = confirmed.current;
+        start({ ...(confirm_new_customer && { confirm_new_customer }), replace: true });
+      },
       cancel: () => {
         if (!inFlight.current) settle({});
       },

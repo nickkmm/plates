@@ -1235,6 +1235,19 @@ export interface components {
             /** Vehicle Brand */
             vehicle_brand: string | null;
         };
+        /** CustomerDocumentExistsDetail */
+        CustomerDocumentExistsDetail: {
+            /** Code */
+            code: string;
+            /** Customers */
+            customers: components["schemas"]["SameDocumentCustomerOut"][];
+            /** Message */
+            message: string;
+        };
+        /** CustomerDocumentExistsResponse */
+        CustomerDocumentExistsResponse: {
+            error: components["schemas"]["CustomerDocumentExistsDetail"];
+        };
         /** CustomerList */
         CustomerList: {
             /** Items */
@@ -1914,6 +1927,11 @@ export interface components {
              * @default false
              */
             confirm_duplicate: boolean;
+            /**
+             * Confirm New Customer
+             * @default false
+             */
+            confirm_new_customer: boolean;
             /**
              * Confirm Order Duplicate
              * @default false
@@ -3389,6 +3407,13 @@ export interface components {
              * @default null
              */
             permissions: string[] | null;
+        };
+        /** SameDocumentCustomerOut */
+        SameDocumentCustomerOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** SentPedidoOut */
         SentPedidoOut: {
@@ -5237,13 +5262,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description order_number_exists, duplicate_plates, declaration_unusable, customer_pedido_unusable or order_delivered */
+            /** @description order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"] | components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["OrderNumberExistsResponse"] | components["schemas"]["DuplicatePlatesResponse"] | components["schemas"]["DeclarationUnusableResponse"] | components["schemas"]["CustomerPedidoUnusableResponse"] | components["schemas"]["CustomerDocumentExistsResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -66,11 +66,6 @@ def insert_order(
     makes an explicit choice, same convention as insert_plate's
     is_possible_duplicate.
 
-    requested_by keeps being written verbatim -- it's a denormalized copy of
-    customers.name kept in sync by every writer that sets customer_id (see
-    docs/DATABASE.md's "rareza"), and this function is exactly one of those
-    writers.
-
     No city here on purpose: city belongs to the PLATE (one order can ship plates
     to several cities). The Registros list derives an order's cities from them.
     """
@@ -83,11 +78,12 @@ def insert_order(
                 client_order_number, delivery_date, payment_date,
                 dispatched_by, received_by, notes, created_by
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, COALESCE((SELECT name FROM customers WHERE id = %s), %s), %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s)
             RETURNING id
             """,
             (
-                row.order_number, row.order_date, row.requested_by, customer_id,
+                row.order_number, row.order_date, customer_id, row.requested_by, customer_id,
                 row.receipt_type, row.receipt_number, row.payment_method, row.tracking_number,
                 row.client_order_number, row.delivery_date, row.payment_date,
                 row.dispatched_by, row.received_by, row.notes, created_by,
@@ -155,13 +151,14 @@ def update_order(
             cur.execute(
                 """
                 UPDATE production_orders
-                SET order_number = %s, order_date = %s, requested_by = %s, customer_id = %s,
+                SET order_number = %s, order_date = %s,
+                    requested_by = COALESCE((SELECT name FROM customers WHERE id = %s), %s), customer_id = %s,
                     receipt_type = %s, receipt_number = %s, payment_method = %s,
                     tracking_number = %s, client_order_number = %s, delivery_date = %s,
                     payment_date = %s, dispatched_by = %s, received_by = %s, notes = %s
                 WHERE id = %s
                 """,
-                (order_number, order_date, requested_by, customer_id,
+                (order_number, order_date, customer_id, requested_by, customer_id,
                  receipt_type, receipt_number, payment_method, tracking_number,
                  client_order_number, delivery_date, payment_date, dispatched_by,
                  received_by, notes, order_id),

@@ -480,6 +480,8 @@ longest matching entry, so *Pedidos* stays off).
 - **Saving** (`hooks/use-save-order.ts`): one request at a time. A
   `409 order_number_exists` or `duplicate_plates` opens a dialog whose
   confirmations add up within one attempt and are forgotten on cancel.
+  `409 customer_document_exists` opens the same dialog, where *Usar este
+  cliente* selects the stored customer and saves again.
   *Reemplazar* asks again, naming every order it deletes and its plates,
   counted at that moment; without the count it can't be confirmed. A `400`
   goes under its field (`lines.<i>` to that line) and anything else to one
