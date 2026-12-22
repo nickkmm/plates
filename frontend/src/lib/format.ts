@@ -2,6 +2,10 @@
 // "Rules"): COP currency, dates in America/Bogota, and plate numbers. The
 // results never depend on the machine's time zone or locale.
 
+export function foldText(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
+}
+
 const TIME_ZONE = "America/Bogota";
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 

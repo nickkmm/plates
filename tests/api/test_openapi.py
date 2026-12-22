@@ -18,6 +18,7 @@ EXPECTED_OPERATIONS = {
     "/api/cash-summary/pdf": {"get"},
     "/api/dashboard": {"get"},
     "/api/customers": {"get"},
+    "/api/customers/municipalities": {"get"},
     "/api/customers/{customer_id}": {"get", "patch"},
     "/api/customers/{customer_id}/ownership-cards": {"get"},
     "/api/customers/{customer_id}/users": {"get", "post"},

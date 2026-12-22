@@ -3,6 +3,7 @@ export { customerQuery, useCustomer } from "@/features/customers/api/use-custome
 export { useCustomerOwnershipCards } from "@/features/customers/api/use-customer-ownership-cards";
 export { useCustomers } from "@/features/customers/api/use-customers";
 export { useCreatePortalUser } from "@/features/customers/api/use-create-portal-user";
+export { useMunicipalities } from "@/features/customers/api/use-municipalities";
 export { usePortalUsers } from "@/features/customers/api/use-portal-users";
 export { useSetPortalUserActive } from "@/features/customers/api/use-set-portal-user-active";
 export { useUpdateCustomer } from "@/features/customers/api/use-update-customer";

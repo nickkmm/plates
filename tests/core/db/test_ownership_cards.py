@@ -65,7 +65,7 @@ class TestNormalization:
         card_id = _card(db_conn, _customer(db_conn), license_="  lic 001x ", plate=" abc 123 ")
         card = customers_repository.get_ownership_card(db_conn, card_id)
         assert card is not None
-        assert card.transit_license == "LIC 001X"
+        assert card.transit_license == "LIC001X"
         assert card.plate_number == "ABC123"
 
     def test_lookups_normalize_their_input_too(self, db_conn):

@@ -192,6 +192,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/municipalities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The municipalities a customer can have */
+        get: operations["customers_api_list_municipalities_municipalities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}": {
         parameters: {
             query?: never;
@@ -1470,6 +1487,8 @@ export interface components {
          *     `turnstile_site_key` is null when there is no widget to draw.
          */
         DeclarationFormOut: {
+            /** Cities */
+            cities: string[];
             data_policy: components["schemas"]["DataPolicyOut"];
             /** Document Types */
             document_types: string[];
@@ -1845,6 +1864,11 @@ export interface components {
             orders: components["schemas"]["MissingPriceOrderOut"][];
             /** Plate Count */
             plate_count: number;
+        };
+        /** MunicipalityList */
+        MunicipalityList: {
+            /** Items */
+            items: string[];
         };
         /**
          * NotarizationOut
@@ -4174,6 +4198,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customers_api_list_municipalities_municipalities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MunicipalityList"];
                 };
             };
             /** @description Unauthorized */

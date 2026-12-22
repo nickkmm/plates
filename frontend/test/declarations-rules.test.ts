@@ -55,7 +55,7 @@ describe("declaration schema", () => {
     });
   });
 
-  it.each(["name", "document_number", "address", "neighborhood", "municipality", "phone"] as const)(
+  it.each(["name", "document_number", "address", "neighborhood"] as const)(
     "counts spaces as blank, and limits the length, in declarant.%s",
     (field) => {
       expect(declarantErrors({ [field]: "   " })).toEqual({ [`declarant.${field}`]: MESSAGES[field] });
@@ -65,6 +65,21 @@ describe("declaration schema", () => {
       });
     },
   );
+
+  it("takes a listed municipality with or without accents, and no other text", () => {
+    expect(declarantErrors({ municipality: "tulua" })).toEqual({});
+    expect(declarantErrors({ municipality: "   " })).toEqual({ "declarant.municipality": MESSAGES.municipality });
+    expect(declarantErrors({ municipality: "PALMRA" })).toEqual({ "declarant.municipality": MESSAGES.city_unknown });
+    expect(cardErrors({ registered_in: "GARANTIA" })).toEqual({ "cards.0.registered_in": MESSAGES.city_unknown });
+  });
+
+  it.each(["300 123 4567", "+57 3001234567", "(602) 272 9999", "+1 305 555 0100"])("takes the phone %s", (phone) => {
+    expect(declarantErrors({ phone })).toEqual({});
+  });
+
+  it.each(["304", "30012345"])("refuses the phone %s", (phone) => {
+    expect(declarantErrors({ phone })).toEqual({ "declarant.phone": MESSAGES.phone_format });
+  });
 
   it("limits the optional fields of a card", () => {
     const tooLong = "a".repeat(101);

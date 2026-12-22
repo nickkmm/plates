@@ -463,7 +463,8 @@ longest matching entry, so *Pedidos* stays off).
 - **Plate lines** (`line-rules.ts` mirrors `app/shared/normalize.py` and
   `_build_rows`): six types, each with only its own fields. `Enter` in a text
   field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*
-  is free text with the suggestions of `GET /api/orders/cities`, and a
+  suggests the list of `GET /api/orders/cities` and the API refuses a city
+  outside it, and a
   nationwide plate type gets an editable `COLOMBIA`. *Valor* is the tariff
   until someone types a price. A loaded line may have no plate type yet: an
   empty required select, with no format example, format error or tariff, and

@@ -182,6 +182,10 @@ def update_customer(
             (name, type, document_type, document_number, document_relation,
              phone, email, address, neighborhood, municipality, customer_id),
         )
+        cur.execute(
+            "UPDATE production_orders SET requested_by = %s WHERE customer_id = %s AND requested_by <> %s",
+            (name, customer_id, name),
+        )
     # A type change (e.g. CLIENTE -> EMPRESA) changes which of this customer's
     # plates may carry an ownership_card_id.
     relink_plates(conn, customer_id=customer_id)

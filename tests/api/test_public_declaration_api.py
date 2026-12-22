@@ -22,6 +22,7 @@ from app.main import app as flask_app
 from app.orders import repository as orders_repository
 from app.shared import normalize
 from app.shared.api import MSG_INVALID_FIELDS
+from app.shared.cities import MUNICIPALITY_CHOICES
 from tests.core.db._helpers import _insert_order, make_row
 from tests.public_declaration_fixtures import (  # noqa: F401 -- fixtures
     FORM_URL,
@@ -97,6 +98,7 @@ class TestForm:
             "document_types": list(normalize.DOCUMENT_TYPES),
             "reasons": list(normalize.DECLARATION_REASONS),
             "vehicle_types": vehicle_types,
+            "cities": list(MUNICIPALITY_CHOICES),
             "max_plates_by_type": {t: normalize.max_plates_per_card(t) for t in vehicle_types},
             "max_cards": MAX_CARDS,
             "data_policy": {

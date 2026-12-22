@@ -22,6 +22,10 @@ class CustomerList(BaseModel):
     items: list[CustomerSummary]
 
 
+class MunicipalityList(BaseModel):
+    items: list[str]
+
+
 class CustomerOut(BaseModel):
     id: int
     name: str

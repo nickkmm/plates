@@ -43,7 +43,7 @@ CHECKBOX_INDEX = {
 DEFAULT_LINES: list[dict[str, str]] = [
     {"item": "1", "placa": "ABC12D", "tipo": "MOTO"},
     {"item": "", "placa": "EFG34H", "tipo": "MOTO"},
-    {"item": "3", "placa": "PUB100", "ciudad": "CIUDAD DEMO", "cant": "2", "tipo": "PÚBLICA"},
+    {"item": "3", "placa": "PUB100", "ciudad": "PALMIRA", "cant": "2", "tipo": "PÚBLICA"},
     {"item": "4", "rango_ini": "RNG001", "rango_fin": "RNG009", "cant": "9", "tipo": "PARTICULAR"},
     {"item": "5"},
 ]

@@ -36,7 +36,7 @@ async function fillCard(page: Page, number: number, vehicleType: string, plate: 
   await choose(scope, page, "Tipo de vehículo", vehicleType);
   await scope.getByRole("textbox", { name: "Placa" }).fill(plate);
   await scope.getByRole("textbox", { name: "Licencia de tránsito No." }).fill(`${digits(9)}${number}`);
-  await scope.getByRole("textbox", { name: "Matriculado en" }).fill("PALMIRA");
+  await scope.getByRole("combobox", { name: "Matriculado en" }).fill("PALMIRA");
   await scope.getByRole("radio", { name: "Deterioro de las placas" }).click();
 }
 
@@ -53,7 +53,7 @@ test("a customer sends a declaration with two cards and staff find it", async ({
   await page.getByRole("textbox", { name: "Número de documento" }).fill(digits(10));
   await page.getByRole("textbox", { name: "Dirección de domicilio" }).fill("Calle 10 # 4-20");
   await page.getByRole("textbox", { name: "Barrio" }).fill("Centro");
-  await page.getByRole("textbox", { name: "Municipio" }).fill("Palmira");
+  await page.getByRole("combobox", { name: "Municipio" }).fill("Palmira");
   await page.getByRole("textbox", { name: "Teléfono" }).fill("3001234567");
   await page.getByRole("checkbox", { name: /Autorizo el tratamiento/ }).click();
   await page.getByRole("radio", { name: "NO" }).click();

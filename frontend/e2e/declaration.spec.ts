@@ -33,6 +33,7 @@ const OPTIONS = {
     "CARRO PÚBLICO",
     "REMOLQUE",
   ],
+  cities: ["CALI", "CANDELARIA", "PALMIRA"],
   max_plates_by_type: {
     "MOTO PARTICULAR": 1,
     "CARRO PARTICULAR": 2,
@@ -91,7 +92,7 @@ async function fillData(page: Page) {
   await page.getByRole("textbox", { name: "Número de documento" }).fill("1032456789");
   await page.getByRole("textbox", { name: "Dirección de domicilio" }).fill("Calle 10 # 4-20");
   await page.getByRole("textbox", { name: "Barrio" }).fill("Centro");
-  await page.getByRole("textbox", { name: "Municipio" }).fill("Palmira");
+  await page.getByRole("combobox", { name: "Municipio" }).fill("Palmira");
   await page.getByRole("textbox", { name: "Teléfono" }).fill("3001234567");
   await answerConsents(page);
 }
@@ -101,7 +102,7 @@ async function fillCard(page: Page, number: number, vehicleType: string, plate: 
   await choose(scope, page, "Tipo de vehículo", vehicleType);
   await scope.getByRole("textbox", { name: "Placa" }).fill(plate);
   await scope.getByRole("textbox", { name: "Licencia de tránsito No." }).fill(`1001234${number}`);
-  await scope.getByRole("textbox", { name: "Matriculado en" }).fill("PALMIRA");
+  await scope.getByRole("combobox", { name: "Matriculado en" }).fill("PALMIRA");
   await scope.getByRole("radio", { name: "Deterioro de las placas" }).click();
 }
 
@@ -490,12 +491,12 @@ test("Siguiente on an empty form marks every required field and focuses the firs
     "Número de documento": "Escribe tu número de documento.",
     "Dirección de domicilio": "Escribe tu dirección de domicilio.",
     Barrio: "Escribe tu barrio.",
-    Municipio: "Escribe tu municipio.",
     Teléfono: "Escribe tu teléfono.",
   };
   for (const [name, message] of Object.entries(required)) {
     await expect(page.getByRole("textbox", { name })).toHaveAccessibleDescription(message);
   }
+  await expect(page.getByRole("combobox", { name: "Municipio" })).toHaveAccessibleDescription("Escribe tu municipio.");
   await expect(page.getByRole("combobox", { name: "Tipo de documento" })).toHaveAccessibleDescription(
     "Elige el tipo de documento.",
   );
@@ -523,7 +524,7 @@ test("a focused field and its error stay clear of the buttons at the bottom", as
   await page.getByRole("textbox", { name: "Número de documento" }).fill("1032456789");
   await page.getByRole("textbox", { name: "Dirección de domicilio" }).fill("Calle 10");
   await page.getByRole("textbox", { name: "Barrio" }).fill("Centro");
-  await page.getByRole("textbox", { name: "Municipio" }).fill("Palmira");
+  await page.getByRole("combobox", { name: "Municipio" }).fill("Palmira");
   await page.evaluate(() => window.scrollTo(0, 0));
   await next(page);
 

@@ -28,6 +28,7 @@ from app.customers.schemas import (
     CustomerQuery,
     CustomerSummary,
     CustomerUpdate,
+    MunicipalityList,
     OwnershipCardList,
     OwnershipCardOut,
 )
@@ -40,6 +41,7 @@ from app.shared.api import (
     http_error_response,
 )
 from app.shared.auth import permission_required
+from app.shared.cities import MUNICIPALITY_CHOICES
 
 bp = APIBlueprint("customers_api", __name__, url_prefix="/api/customers", abp_tags=[Tag(name="customers")])
 
@@ -84,6 +86,16 @@ def list_customers(query: CustomerQuery) -> Response:
     fields = CustomerSummary.model_fields
     items = [CustomerSummary(**{key: getattr(c, key) for key in fields}) for c in rows]
     return jsonify(CustomerList(items=items).model_dump())
+
+
+@bp.get(
+    "/municipalities",
+    summary="The municipalities a customer can have",
+    responses={200: MunicipalityList, 401: ErrorResponse, 403: ErrorResponse},
+)
+@permission_required(*READ_PERMISSIONS)
+def list_municipalities() -> Response:
+    return jsonify(MunicipalityList(items=list(MUNICIPALITY_CHOICES)).model_dump())
 
 
 @bp.get(

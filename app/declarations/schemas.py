@@ -266,6 +266,7 @@ class DeclarationFormOut(BaseModel):
     document_types: list[str]
     reasons: list[str]
     vehicle_types: list[str]
+    cities: list[str]
     max_plates_by_type: dict[str, int]
     max_cards: int
     data_policy: DataPolicyOut

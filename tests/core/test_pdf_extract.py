@@ -265,7 +265,7 @@ class TestPlateLines:
         line = pedido.lines[2]
         assert line.plate_number == "PUB100"
         assert line.plate_type == "CARRO PÚBLICO"
-        assert line.city == "CIUDAD DEMO"
+        assert line.city == "PALMIRA"
         assert line.quantity == 2
 
     def test_range_line_maps_to_plate_number_and_plate_to(self, pedido):
@@ -378,7 +378,7 @@ class TestExtractRowsFromPdf:
         first, ranged = rows[0], rows[3]
         assert (first.plate_number, first.plate_type, first.quantity) == ("ABC12D", "MOTO PARTICULAR", 1)
         assert first.city is None
-        assert rows[2].city == "CIUDAD DEMO"
+        assert rows[2].city == "PALMIRA"
         assert (ranged.plate_number, ranged.plate_to, ranged.quantity) == ("RNG001", "RNG009", 9)
 
     def test_refuses_to_build_rows_from_an_incomplete_header(self):

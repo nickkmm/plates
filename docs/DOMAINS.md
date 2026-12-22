@@ -89,8 +89,8 @@ transactions that were not atomic with respect to each other); see the
 Pydantic schema for one ledger/order line, shared as-is by every ingestion
 entry point so that `app/orders/service.py` only has to handle one data shape.
 
-- **`ExtractedRow`** — `order_number` (str, not int: there are values like
-  `"NT 895"`), `order_date`, `requested_by`, `plate_type`, `city`,
+- **`ExtractedRow`** — `order_number` (str, not int: a sale can
+  cover two numbers, `"4235-4236"`), `order_date`, `requested_by`, `plate_type`, `city`,
   `plate_number` (raw RANGO cell), `plate_to`, `quantity` (default 1),
   `material`, `prepared_by`, and three flags that default to `False` and
   are normally inferred later in `normalize_row`. **POS fields (Phase
@@ -126,7 +126,8 @@ Pure normalization, no database access — testable in isolation.
 | `normalize_plate_type(value)` | Canonicalizes free-form labels, including the historical mapping `MOTO PÚBLICO` → `MOTO CARRO PÚBLICO`. |
 | `clean_plate(value)` | Uppercase + strip (`"arn 911"` → `"ARN911"`). |
 | `validate_plate(value, plate_type)` | Validates against the type's regex pattern; raises `ValueError` with a Spanish message. Only used in manual entry, not in historical migration data. |
-| `normalize_city(value)` | Uppercase/single spaces; `None` for punctuation garbage. |
+| `find_city(value)` / `require_city(value)` (`cities.py`) | The one spelling of a city, from the list, its aliases, a department suffix (`Palmira - Valle`) or a transit office name; unknown → `None` / `ValueError` with the Spanish message. |
+| `normalize_fields.py` | One function per field: order number, document number (NIT check digit included), phone, email, receipt number, client order number and vehicle codes. Each raises `ValueError` with the Spanish message for the field. |
 | `is_real_plate(plate_number)` | `TypeGuard[str]` — `False` for `None` and non-identifier markers (`MUESTRA`, `INGSE`, `KWP`, `S/...` notes). It is the filter that decides what enters duplicate detection. |
 | `annulment_kind(*folded_texts)` | Classifies annulment text found in SOLICITADO/RANGO/CIUDAD as `"order"` (not consumed), `"plate"` (consumed but lost) or `"bare"`/`None`. |
 | `normalize_row(row)` | Main entry point — normalizes text and infers the 3 flags from the RANGO token (`REPOSICION` → `is_batch_replacement=True` + `plate_number=None`) and from the result of `annulment_kind`; never turns off a flag that already came in as `True`. |

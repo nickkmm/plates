@@ -166,6 +166,7 @@ export const FORM_OPTIONS: DeclarationFormOptions = {
     "CARRO PÚBLICO",
     "REMOLQUE",
   ],
+  cities: ["BOGOTÁ", "BUGA", "CALI", "CANDELARIA", "MEDELLÍN", "PALMIRA", "TULUÁ"],
   max_plates_by_type: {
     "MOTO PARTICULAR": 1,
     "CARRO PARTICULAR": 2,

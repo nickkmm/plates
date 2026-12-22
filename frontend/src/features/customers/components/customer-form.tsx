@@ -32,6 +32,7 @@ type CustomerFormProps = {
   /** The last failed save: field errors go under their fields, the rest in one banner. */
   error?: ApiError | null;
   pending?: boolean;
+  municipalities?: readonly string[];
 };
 
 function isCustomerField(key: string): key is CustomerField {
@@ -41,7 +42,9 @@ function isCustomerField(key: string): key is CustomerField {
 // The edit form of the side panel, prefilled from the stored customer. It
 // sends only the changed fields, and follows the type rules of
 // app/customers/service.py: a type that excludes a field disables and clears it.
-export function CustomerForm({ ref, customer, formId, onSubmit, error = null, pending = false }: CustomerFormProps) {
+export function CustomerForm({
+  ref, customer, formId, onSubmit, error = null, pending = false, municipalities = [],
+}: CustomerFormProps) {
   const {
     register,
     control,
@@ -102,7 +105,14 @@ export function CustomerForm({ ref, customer, formId, onSubmit, error = null, pe
         </div>
       )}
       <fieldset disabled={pending} className="contents">
-        <CustomerFormFields register={register} control={control} errors={errors} type={type} onTypeChange={changeType} />
+        <CustomerFormFields
+          register={register}
+          control={control}
+          errors={errors}
+          type={type}
+          onTypeChange={changeType}
+          municipalities={municipalities}
+        />
       </fieldset>
     </form>
   );

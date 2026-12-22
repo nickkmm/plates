@@ -27,6 +27,7 @@ from app.declarations.schemas import (
     PublicDeclarationCreate,
 )
 from app.shared.api import ErrorResponse, FieldErrorResponse, error_response, field_error_response
+from app.shared.cities import MUNICIPALITY_CHOICES
 
 bp = APIBlueprint(
     "public_declarations_api", __name__, url_prefix="/api/public", abp_tags=[Tag(name="public declarations")],
@@ -67,7 +68,7 @@ def get_declaration_form() -> Response:
     body = DeclarationFormOut(
         form_token=options.token, turnstile_site_key=options.turnstile_site_key,
         document_types=list(options.document_types), reasons=list(options.reasons),
-        vehicle_types=list(options.vehicle_types), max_plates_by_type=options.max_plates_by_type,
+        vehicle_types=list(options.vehicle_types), cities=list(MUNICIPALITY_CHOICES), max_plates_by_type=options.max_plates_by_type,
         max_cards=options.max_cards,
         data_policy=DataPolicyOut(
             title=options.data_policy_title, paragraph_1=options.data_policy_paragraph_1,

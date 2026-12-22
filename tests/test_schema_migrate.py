@@ -109,6 +109,7 @@ _APP_TABLES = (
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
     "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
     "customer_pedidos", "customer_pedido_lines", "account_tokens", "login_attempts",
+    "data_normalization_changes",
 )
 
 

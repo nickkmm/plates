@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { components } from "@/lib/api/schema";
-import { normalizePlate } from "@/lib/format";
+import { foldText, normalizePlate } from "@/lib/format";
 
 export type Declaration = components["schemas"]["DeclarationOut"];
 export type DeclarationCard = components["schemas"]["DeclarationCardOut"];
@@ -120,7 +120,7 @@ export type DeclarationFormOptions = components["schemas"]["DeclarationFormOut"]
 /** What the rules need of the options of GET /api/public/declaration-form. */
 export type DeclarationRules = Pick<
   DeclarationFormOptions,
-  "document_types" | "reasons" | "vehicle_types" | "max_plates_by_type" | "max_cards" | "marketing"
+  "document_types" | "reasons" | "vehicle_types" | "cities" | "max_plates_by_type" | "max_cards" | "marketing"
 >;
 
 // The public form is only for people who declare for themselves: the server
@@ -177,6 +177,8 @@ export const MESSAGES = {
   neighborhood: "Escribe tu barrio.",
   municipality: "Escribe tu municipio.",
   phone: "Escribe tu teléfono.",
+  phone_format: "Escribe un teléfono de 10 números, por ejemplo 3001234567.",
+  city_unknown: "Esa ciudad no está en la lista. Escribe las primeras letras y elígela.",
   email: "Escribe un correo como nombre@correo.com.",
   accept_data_policy: "Autoriza el tratamiento de tus datos para continuar.",
   marketing_consent: "Elige SÍ o NO.",
@@ -256,6 +258,17 @@ function choice(options: readonly string[], message: string) {
   return z.string().refine((value) => options.includes(value), message);
 }
 
+function cityCheck(cities: readonly string[]) {
+  const listed = new Set(cities.map(foldText));
+  return (text: string) => (listed.has(foldText(text)) ? null : MESSAGES.city_unknown);
+}
+
+function phoneError(text: string): string | null {
+  const digits = text.replace(/\D/g, "").replace(/^57(?=\d{10}$)/, "");
+  const isForeign = text.startsWith("+") && !text.startsWith("+57") && digits.length >= 8 && digits.length <= 15;
+  return isForeign || /^(3\d{9}|60\d{8})$/.test(digits) ? null : MESSAGES.phone_format;
+}
+
 const declarantSchema = (rules: DeclarationRules) =>
   z.object({
     name: textField({
@@ -267,8 +280,8 @@ const declarantSchema = (rules: DeclarationRules) =>
     document_number: textField({ max: MAX_LENGTHS.document_number, required: MESSAGES.document_number }),
     address: textField({ max: MAX_LENGTHS.address, required: MESSAGES.address }),
     neighborhood: textField({ max: MAX_LENGTHS.neighborhood, required: MESSAGES.neighborhood }),
-    municipality: textField({ max: MAX_LENGTHS.municipality, required: MESSAGES.municipality }),
-    phone: textField({ max: MAX_LENGTHS.phone, required: MESSAGES.phone }),
+    municipality: textField({ max: MAX_LENGTHS.municipality, required: MESSAGES.municipality, check: cityCheck(rules.cities) }),
+    phone: textField({ max: MAX_LENGTHS.phone, required: MESSAGES.phone, check: phoneError }),
     // The browser's own type="email" rule, which today's form relies on.
     email: textField({
       max: MAX_LENGTHS.email,
@@ -286,7 +299,7 @@ const cardSchema = (rules: DeclarationRules) =>
       transit_license: textField({ max: MAX_LENGTHS.transit_license, required: MESSAGES.transit_license }),
       engine_number: textField({ max: MAX_LENGTHS.engine_number }),
       chassis_number: textField({ max: MAX_LENGTHS.chassis_number }),
-      registered_in: textField({ max: MAX_LENGTHS.registered_in, required: MESSAGES.registered_in }),
+      registered_in: textField({ max: MAX_LENGTHS.registered_in, required: MESSAGES.registered_in, check: cityCheck(rules.cities) }),
       vehicle_brand: textField({ max: MAX_LENGTHS.vehicle_brand }),
       reason: choice(rules.reasons, MESSAGES.reason),
       plate_quantity: z.number(),
