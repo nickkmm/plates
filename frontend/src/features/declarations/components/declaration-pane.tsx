@@ -8,10 +8,11 @@ import { useDeclaration } from "@/features/declarations/api/use-declaration";
 import { useReviewDeclaration } from "@/features/declarations/api/use-review-declaration";
 import { useSetNotarized } from "@/features/declarations/api/use-set-notarized";
 import { DeclarationDetail } from "@/features/declarations/components/declaration-detail";
+import { RepeatedDocumentDialog } from "@/features/declarations/components/repeated-document-dialog";
 import { ReviewBar } from "@/features/declarations/components/review-bar";
 import { ReviewDraftProvider, useReviewDraft, useReviewDraftActions } from "@/features/declarations/context/review-draft-context";
 import { useReviewShortcuts } from "@/features/declarations/hooks/use-review-shortcuts";
-import { nextPendingId } from "@/features/declarations/schemas";
+import { type CustomerChoice, nextPendingId, type RepeatedDocument, repeatedDocumentOf } from "@/features/declarations/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { usePermission } from "@/lib/auth";
 
@@ -42,18 +43,38 @@ function PaneContent({ id, queue, onReviewed, onClose }: DeclarationPaneProps) {
   const { note, reassignIds } = useReviewDraft();
   const { setNote, setReassign } = useReviewDraftActions();
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [question, setQuestion] = useState<{ repeated: RepeatedDocument; answered: CustomerChoice[] } | null>(null);
 
   const declaration = detail.data;
   const saving = review.isPending || notarize.isPending;
   const pending = declaration?.status === "pending_review";
 
-  function approve() {
+  function approve(customerChoices: CustomerChoice[] = []) {
     if (saving) return;
     const snapshot = [...queue];
     review.mutate(
-      { id, status: "approved", note, reassignCardIds: [...reassignIds] },
-      { onSuccess: () => onReviewed(nextPendingId(snapshot, id)) },
+      { id, status: "approved", note, reassignCardIds: [...reassignIds], customerChoices },
+      {
+        onSuccess: () => {
+          setQuestion(null);
+          onReviewed(nextPendingId(snapshot, id));
+        },
+        onError: (error) => {
+          const repeated = repeatedDocumentOf(error);
+          setQuestion(repeated && { repeated, answered: customerChoices });
+        },
+      },
     );
+  }
+
+  function answerQuestion(customerName: string | null) {
+    if (!question) return;
+    approve([...question.answered, { ...question.repeated.person, customer_name: customerName }]);
+  }
+
+  function cancelQuestion() {
+    setQuestion(null);
+    review.reset();
   }
 
   function reject(reason: string) {
@@ -73,7 +94,7 @@ function PaneContent({ id, queue, onReviewed, onClose }: DeclarationPaneProps) {
     );
   }
 
-  useReviewShortcuts({ enabled: pending && !saving && !rejectOpen, onApprove: approve, onReject: () => setRejectOpen(true) });
+  useReviewShortcuts({ enabled: pending && !saving && !rejectOpen && !question, onApprove: () => approve(), onReject: () => setRejectOpen(true) });
 
   if (!declaration) {
     if (detail.error instanceof ApiError && detail.error.status === 404) {
@@ -96,23 +117,31 @@ function PaneContent({ id, queue, onReviewed, onClose }: DeclarationPaneProps) {
     <DeclarationDetail
       declaration={declaration}
       canOpenCustomers={canOpenCustomers}
-      banner={error && !noteError ? error.message : null}
+      banner={error && !noteError && !question ? error.message : null}
       saving={saving}
       reassignIds={reassignIds}
       onReassignChange={setReassign}
       onNotarizedChange={(notarized) => notarize.mutate({ id, notarized })}
       review={
-        <ReviewBar
-          declarationId={id}
-          note={note}
-          onNoteChange={setNote}
-          onApprove={approve}
-          rejectOpen={rejectOpen}
-          onRejectOpenChange={setRejectOpen}
-          onReject={reject}
-          saving={saving}
-          rejectNoteError={noteError}
-        />
+        <>
+          <ReviewBar
+            declarationId={id}
+            note={note}
+            onNoteChange={setNote}
+            onApprove={() => approve()}
+            rejectOpen={rejectOpen}
+            onRejectOpenChange={setRejectOpen}
+            onReject={reject}
+            saving={saving}
+            rejectNoteError={noteError}
+          />
+          <RepeatedDocumentDialog
+            repeated={question?.repeated ?? null}
+            saving={saving}
+            onCancel={cancelQuestion}
+            onAnswer={answerQuestion}
+          />
+        </>
       }
     />
   );

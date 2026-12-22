@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { components } from "@/lib/api/schema";
+import type { ApiError } from "@/lib/api/errors";
 import { foldText, normalizePlate } from "@/lib/format";
 
 export type Declaration = components["schemas"]["DeclarationOut"];
@@ -352,6 +353,19 @@ export function declarationFormSchema(rules: DeclarationRules) {
 }
 
 export type DeclarationFormValues = z.input<ReturnType<typeof declarationFormSchema>>;
+export type CustomerChoice = components["schemas"]["CustomerChoiceIn"];
+
+const repeatedDocumentSchema = z.object({
+  person: z.object({ name: z.string(), document_number: z.string() }),
+  customers: z.array(z.object({ id: z.number().nullable(), name: z.string() })).min(1),
+});
+export type RepeatedDocument = z.infer<typeof repeatedDocumentSchema>;
+
+export function repeatedDocumentOf(error: ApiError): RepeatedDocument | null {
+  if (error.code !== "customer_document_exists") return null;
+  return repeatedDocumentSchema.safeParse(error.details).data ?? null;
+}
+
 export type DeclarationCardValues = DeclarationFormValues["cards"][number];
 
 export function emptyCard(index: number): DeclarationCardValues {

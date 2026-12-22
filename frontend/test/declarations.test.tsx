@@ -359,6 +359,71 @@ describe("the review", () => {
   });
 });
 
+describe("a document another customer already has", () => {
+  const repeated = (name: string, ...customers: string[]) =>
+    json(409, {
+      error: {
+        code: "customer_document_exists", message: "Este documento ya es de otro cliente.",
+        person: { name, document_number: "1020304050" }, customers: customers.map((customer, id) => ({ id, name: customer })),
+      },
+    });
+  const choice = (name: string, customer: string | null) => ({ name, document_number: "1020304050", customer_name: customer });
+  const open = async () => {
+    mockApi();
+    renderScreen("?declaration=1");
+    await heading(1);
+    fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "ok" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    return screen.findByRole("alertdialog", { name: "Este documento ya es de otro cliente" });
+  };
+
+  it("approves with the customer that already has it", async () => {
+    onPatch = (_id, body) => (body.customer_choices ? null : repeated("MARIA LOPES", "MARIA LOPEZ"));
+    const dialog = await open();
+    expect(dialog).toHaveTextContent("MARIA LOPES, documento 1020304050");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Usar este cliente: MARIA LOPEZ" }));
+    await heading(2);
+    expect(patches.at(-1)?.body).toEqual({
+      status: "approved", note: "ok", reassign_card_ids: [], customer_choices: [choice("MARIA LOPES", "MARIA LOPEZ")],
+    });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks about each person and sends every answer", async () => {
+    onPatch = (_id, body) => {
+      const answers = (body.customer_choices as unknown[] | undefined)?.length ?? 0;
+      if (answers === 0) return repeated("MARIA LOPES", "MARIA LOPEZ");
+      return answers === 1 ? repeated("PEDRO RUIS", "PEDRO RUIZ") : null;
+    };
+    fireEvent.click(within(await open()).getByRole("button", { name: "Crear cliente nuevo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Usar este cliente: PEDRO RUIZ" }));
+    await heading(2);
+    expect(patches.at(-1)?.body.customer_choices).toEqual([choice("MARIA LOPES", null), choice("PEDRO RUIS", "PEDRO RUIZ")]);
+  });
+
+  it("changes nothing on Cancelar and asks again on the next approval", async () => {
+    onPatch = () => repeated("MARIA LOPES", "MARIA LOPEZ");
+    fireEvent.click(within(await open()).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nota (opcional)")).toHaveValue("ok");
+    expect(patches).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    await screen.findByRole("alertdialog");
+    expect(patches.at(-1)?.body).not.toHaveProperty("customer_choices");
+  });
+
+  it("closes and says why when the chosen customer can't be used", async () => {
+    const message = "El cliente 'MARIA LOPEZ' ya existe con tipo EMPRESA.";
+    onPatch = (_id, body) =>
+      body.customer_choices ? json(409, { error: { code: "review_conflict", message } }) : repeated("MARIA LOPES", "MARIA LOPEZ");
+    fireEvent.click(within(await open()).getByRole("button", { name: /^Usar este cliente/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
 describe("the notarization", () => {
   it("marks the notarized copy and Deshacer sends the undo", async () => {
     seed(declaration(5, "awaiting_notarization", {

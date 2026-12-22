@@ -95,6 +95,17 @@ async function stubDeclarations(page: Page) {
     if (request.method() !== "PATCH") return route.fulfill({ json: current });
     const body = request.postDataJSON() as Record<string, unknown>;
     patches.push({ id, body });
+    if (id === 2 && body.status === "approved" && !body.customer_choices) {
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: "customer_document_exists", message: "Este documento ya es de otro cliente.",
+            person: { name: "MARIA LOPEZ", document_number: "1020304050" }, customers: [{ id: 12, name: "MARIA LOPEZ RUIZ" }],
+          },
+        },
+      });
+    }
     const approved = body.status === "approved";
     const next = { ...current, status: approved ? "approved" : "rejected", stage: approved ? "ready" : "rejected", review_note: (body.note as string) ?? null, reviewed_by: "ana", reviewed_at: "2026-12-15T14:00:00Z" };
     store.set(id, next);
@@ -144,6 +155,30 @@ test("R asks the reason, refuses a blank one and rejects", async ({ page }) => {
   expect(patches).toEqual([{ id: 2, body: { status: "rejected", note: "datos falsos" } }]);
   await expect(page.getByRole("heading", { name: "Declaración #1" })).toBeVisible();
 });
+
+for (const [button, customerName] of [["Usar este cliente: MARIA LOPEZ RUIZ", "MARIA LOPEZ RUIZ"], ["Crear cliente nuevo", null]] as const) {
+  test(`a repeated document is settled with "${button}"`, async ({ page }) => {
+    await signIn(page);
+    const patches = await stubDeclarations(page);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/declarations?declaration=2");
+    await page.getByRole("button", { name: "Aprobar" }).click();
+
+    const dialog = page.getByRole("alertdialog", { name: "Este documento ya es de otro cliente" });
+    await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
+    expect((await new AxeBuilder({ page }).include("[role=alertdialog]").analyze()).violations).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Declaración #2" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Aprobar" }).click();
+    await dialog.getByRole("button", { name: button }).click();
+    await expect(page.getByText("Declaración #2 aprobada")).toBeVisible();
+    expect(patches.at(-1)!.body.customer_choices).toEqual([
+      { name: "MARIA LOPEZ", document_number: "1020304050", customer_name: customerName },
+    ]);
+  });
+}
 
 test("Crear pedido opens the point of sale with the declaration", async ({ page }) => {
   await signIn(page);

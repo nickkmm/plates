@@ -8,6 +8,7 @@ Every public declaration is stored as pending_review (flags or not); an
 from __future__ import annotations
 
 import uuid
+import zlib
 from dataclasses import replace
 from datetime import date
 
@@ -80,6 +81,10 @@ def _make_order(db_conn, order_number: str = "7001") -> int:
     return orders_repository.insert_order(db_conn, row=row, customer_id=None, created_by=None)
 
 
+def _document_of(name: str) -> str:
+    return str(1_000_000_000 + zlib.crc32(name.encode()) % 1_000_000_000)
+
+
 def _submit_approved(db_conn, inp=None) -> int:
     """Submit (always pending) and approve it as the reviewer: the one helper
     every "approved declaration" fixture goes through."""
@@ -92,7 +97,8 @@ def _submit_approved(db_conn, inp=None) -> int:
 def _approved(db_conn, name: str = "ANA APROBADA", plate: str = "AAA111") -> int:
     """An approved declaration whose only card is a DETERIORO (no notary step)."""
     return _submit_approved(db_conn, _input(
-        declarant=_owner(name=name), cards=[_card(plate_number=plate, transit_license=f"L-{plate}")],
+        declarant=_owner(name=name, document_number=_document_of(name)),
+        cards=[_card(plate_number=plate, transit_license=f"L-{plate}")],
     ))
 
 
@@ -159,7 +165,7 @@ def _loss_approved(db_conn, name: str = "LUISA PERDIDA", plate: str = "LLL111", 
     """An approved declaration whose only card is a PÉRDIDA (awaiting the
     notarized copy until it is marked received)."""
     return _submit_approved(db_conn, _input(
-        declarant=_owner(name=name),
+        declarant=_owner(name=name, document_number=_document_of(name)),
         cards=[_card(plate_number=plate, transit_license=f"L-{plate}", reason="PÉRDIDA")],
         **input_kw,
     ))

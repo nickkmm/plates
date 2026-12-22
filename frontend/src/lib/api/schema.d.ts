@@ -1235,6 +1235,15 @@ export interface components {
             /** Vehicle Brand */
             vehicle_brand: string | null;
         };
+        /** CustomerChoiceIn */
+        CustomerChoiceIn: {
+            /** Customer Name */
+            customer_name: string | null;
+            /** Document Number */
+            document_number: string;
+            /** Name */
+            name: string;
+        };
         /** CustomerDocumentExistsDetail */
         CustomerDocumentExistsDetail: {
             /** Code */
@@ -1419,6 +1428,11 @@ export interface components {
          *     customer and moves to the declared owner; a blank note is null.
          */
         DeclarationApprove: {
+            /**
+             * Customer Choices
+             * @default []
+             */
+            customer_choices: components["schemas"]["CustomerChoiceIn"][];
             /**
              * Note
              * @default null
@@ -3304,6 +3318,34 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RepeatedDocumentCustomerOut */
+        RepeatedDocumentCustomerOut: {
+            /** Id */
+            id: number | null;
+            /** Name */
+            name: string;
+        };
+        /** RepeatedDocumentDetail */
+        RepeatedDocumentDetail: {
+            /** Code */
+            code: string;
+            /** Customers */
+            customers: components["schemas"]["RepeatedDocumentCustomerOut"][];
+            /** Message */
+            message: string;
+            person: components["schemas"]["RepeatedDocumentPersonOut"];
+        };
+        /** RepeatedDocumentPersonOut */
+        RepeatedDocumentPersonOut: {
+            /** Document Number */
+            document_number: string;
+            /** Name */
+            name: string;
+        };
+        /** RepeatedDocumentResponse */
+        RepeatedDocumentResponse: {
+            error: components["schemas"]["RepeatedDocumentDetail"];
+        };
         /** ReviewPlateList */
         ReviewPlateList: {
             /** Items */
@@ -4824,13 +4866,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Conflict */
+            /** @description customer_document_exists, review_conflict or notarization_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["RepeatedDocumentResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

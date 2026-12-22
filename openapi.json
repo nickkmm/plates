@@ -588,6 +588,37 @@
         "title": "CollidingPlateOut",
         "type": "object"
       },
+      "CustomerChoiceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "document_number": {
+            "title": "Document Number",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document_number",
+          "customer_name"
+        ],
+        "title": "CustomerChoiceIn",
+        "type": "object"
+      },
       "CustomerDocumentExistsDetail": {
         "properties": {
           "code": {
@@ -1140,6 +1171,14 @@
         "additionalProperties": false,
         "description": "Approve a pending declaration. `reassign_card_ids` are card ids (of\nthis declaration) whose existing ownership card belongs to another\ncustomer and moves to the declared owner; a blank note is null.",
         "properties": {
+          "customer_choices": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CustomerChoiceIn"
+            },
+            "title": "Customer Choices",
+            "type": "array"
+          },
           "note": {
             "anyOf": [
               {
@@ -6341,6 +6380,91 @@
         "title": "ReasonCountOut",
         "type": "object"
       },
+      "RepeatedDocumentCustomerOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RepeatedDocumentCustomerOut",
+        "type": "object"
+      },
+      "RepeatedDocumentDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/RepeatedDocumentCustomerOut"
+            },
+            "title": "Customers",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/RepeatedDocumentPersonOut"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "person",
+          "customers"
+        ],
+        "title": "RepeatedDocumentDetail",
+        "type": "object"
+      },
+      "RepeatedDocumentPersonOut": {
+        "properties": {
+          "document_number": {
+            "title": "Document Number",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document_number"
+        ],
+        "title": "RepeatedDocumentPersonOut",
+        "type": "object"
+      },
+      "RepeatedDocumentResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/RepeatedDocumentDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "RepeatedDocumentResponse",
+        "type": "object"
+      },
       "ReviewPlateList": {
         "properties": {
           "items": {
@@ -8970,11 +9094,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RepeatedDocumentResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict"
+            "description": "customer_document_exists, review_conflict or notarization_conflict"
           }
         },
         "summary": "Approve or reject a pending declaration, or mark or undo its notarized copy",
