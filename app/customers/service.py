@@ -10,12 +10,14 @@ app/shared/db.py).
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
+from types import EllipsisType
 
 import psycopg
 from psycopg.rows import DictRow
 
 from app.customers import repository
-from app.customers.repository import CustomerRecord
+from app.customers.repository import CustomerRecord, CustomerRef
 from app.shared.cities import require_city
 from app.shared.normalize import (
     CUSTOMER_TYPES,
@@ -43,6 +45,9 @@ MSG_PORTAL_TYPE = (
     "Cambia el tipo del cliente si corresponde."
 )
 MSG_PORTAL_DOCUMENT = "Este cliente necesita tipo y número de documento antes de tener acceso al portal."
+MSG_PARENT_SELF = "Un cliente no puede pertenecer a sí mismo."
+MSG_PARENT_NOT_FOUND = "No encontramos esa empresa. Elígela de la lista."
+MSG_PARENT_HAS_MEMBERS = "Este cliente ya tiene personas a su nombre: no puede pertenecer a otra empresa."
 
 # The columns an edit may change (every customers column but id).
 EDITABLE_FIELDS = (
@@ -94,6 +99,57 @@ def get_customer(conn: psycopg.Connection[DictRow], customer_id: int) -> Custome
     """One customer by id, or None (the portal account's customer, for
     GET /api/auth/me)."""
     return repository.get_customer(conn, customer_id)
+
+
+@dataclass
+class CustomerDetail:
+    customer: CustomerRecord
+    members: list[CustomerRef]
+    billing: CustomerRecord
+
+
+def customer_detail(conn: psycopg.Connection[DictRow], customer_id: int) -> CustomerDetail | None:
+    customer = repository.get_customer(conn, customer_id)
+    if customer is None:
+        return None
+    return CustomerDetail(customer, repository.list_members(conn, customer_id), billing_customer(conn, customer))
+
+
+def parent_of(customer: CustomerRecord) -> CustomerRef | None:
+    if customer.parent_customer_id is None or customer.parent_name is None:
+        return None
+    return CustomerRef(customer.parent_customer_id, customer.parent_name)
+
+
+def group_company(conn: psycopg.Connection[DictRow], customer: CustomerRecord) -> CustomerRef | None:
+    parent = parent_of(customer)
+    if parent is not None:
+        return parent
+    if customer.type == "EMPRESA" or repository.list_members(conn, customer.id):
+        return CustomerRef(customer.id, customer.name)
+    return None
+
+
+def billing_customer(conn: psycopg.Connection[DictRow], customer: CustomerRecord) -> CustomerRecord:
+    if customer.parent_customer_id is None or not customer.uses_parent_document:
+        return customer
+    return repository.get_customer(conn, customer.parent_customer_id) or customer
+
+
+def parent_problem(
+    conn: psycopg.Connection[DictRow], parent_customer_id: int, *, customer_id: int | None = None,
+) -> str | None:
+    if parent_customer_id == customer_id:
+        return MSG_PARENT_SELF
+    repository.lock_customers(conn, [i for i in (parent_customer_id, customer_id) if i is not None])
+    parent = repository.get_customer(conn, parent_customer_id)
+    if parent is None:
+        return MSG_PARENT_NOT_FOUND
+    if parent.parent_name is not None:
+        return f"{parent.name} ya pertenece a {parent.parent_name}. Elige esa empresa."
+    if customer_id is not None and repository.list_members(conn, customer_id):
+        return MSG_PARENT_HAS_MEMBERS
+    return None
 
 
 def portal_ineligibility(customer: CustomerRecord) -> str | None:
@@ -204,7 +260,8 @@ def _normalize_changed(fields: dict[str, str | None], changed: Collection[str]) 
 
 
 def update_customer(
-    conn: psycopg.Connection[DictRow], customer_id: int, changes: Mapping[str, str | None],
+    conn: psycopg.Connection[DictRow], customer_id: int, changes: Mapping[str, str | None], *,
+    parent_customer_id: int | None | EllipsisType = ...,
 ) -> CustomerRecord:
     """Apply `changes` (EDITABLE_FIELDS keys) to a customer and return it as
     stored. An omitted key keeps the stored value; None or a blank string
@@ -228,6 +285,10 @@ def update_customer(
     merged = apply_type_rules(merged)
     changed = {key for key in EDITABLE_FIELDS if merged[key] != getattr(existing, key)}
     errors = _normalize_changed(merged, changed) | errors
+    if isinstance(parent_customer_id, int) and parent_customer_id != existing.parent_customer_id:
+        problem = parent_problem(conn, parent_customer_id, customer_id=customer_id)
+        if problem:
+            errors["parent_customer_id"] = problem
     if errors:
         raise CustomerValidationError(errors)
     name = merged.pop("name")
@@ -237,6 +298,8 @@ def update_customer(
         repository.update_customer(conn, customer_id, name=canonical, **merged)
     except psycopg.errors.UniqueViolation as exc:
         raise CustomerNameExistsError(canonical) from exc
+    if not isinstance(parent_customer_id, EllipsisType):
+        repository.set_parent(conn, customer_id, parent_customer_id)
     updated = repository.get_customer(conn, customer_id)
     assert updated is not None, "the row was just updated"
     return updated

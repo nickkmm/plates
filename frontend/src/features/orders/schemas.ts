@@ -34,7 +34,8 @@ export const declarationUnusableSchema = z.object({
   attended_order: z.object({ id: z.number(), order_number: z.string() }).nullable(),
 });
 export type AttendedOrder = NonNullable<z.infer<typeof declarationUnusableSchema>["attended_order"]>;
-const sameDocumentCustomerSchema = z.object({ id: z.number(), name: z.string() });
+const customerRefSchema = z.object({ id: z.number(), name: z.string() });
+const sameDocumentCustomerSchema = customerRefSchema.extend({ company: customerRefSchema.nullable() });
 export type SameDocumentCustomer = z.infer<typeof sameDocumentCustomerSchema>;
 export const customerDocumentConflictSchema = z.object({ customers: z.array(sameDocumentCustomerSchema).min(1) });
 export const duplicatePlatesSchema = z.object({
@@ -62,6 +63,7 @@ export type OrderFilters = {
   from: string | null;
   to: string | null;
   customer: string;
+  company: number | null;
   paymentMethod: string | null;
   status: string | null;
 };
@@ -72,6 +74,7 @@ export function orderQuery(filters: OrderFilters): Record<string, string> {
     ["from", filters.from],
     ["to", filters.to],
     ["customer", filters.customer.trim()],
+    ["company_id", filters.company === null ? null : String(filters.company)],
     ["payment_method", filters.paymentMethod],
     ["production_status", filters.status],
     ["q", filters.q.trim()],
@@ -108,6 +111,14 @@ export function orderListSummary(count: number): string {
 /** The line over the lookup result: "Se revisaron 3 placas de pedido-4130.pdf.", "Se revisó 1 placa de …". */
 export function plateLookupSummary(count: number, fileName: string): string {
   return count === 1 ? `Se revisó 1 placa de ${fileName}.` : `Se revisaron ${count} placas de ${fileName}.`;
+}
+
+export function orderCustomerText({ customer, company }: OrderSummary): string {
+  return company ? `${customer} · ${company}` : customer;
+}
+
+export function billingText({ name, document_type, document_number }: OrderCustomer["billing"]): string {
+  return [name, [document_type, document_number].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 }
 
 /** "CÉDULA 1020304050 (DUEÑO)": the parts the customer has. */

@@ -7,6 +7,17 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class CustomerRefOut(BaseModel):
+    id: int
+    name: str
+
+
+class CustomerBillingOut(BaseModel):
+    name: str
+    document_type: str | None
+    document_number: str | None
+
+
 class CustomerSummary(BaseModel):
     id: int
     name: str
@@ -16,6 +27,7 @@ class CustomerSummary(BaseModel):
     phone: str | None
     email: str | None
     municipality: str | None
+    parent: CustomerRefOut | None
 
 
 class CustomerList(BaseModel):
@@ -38,6 +50,9 @@ class CustomerOut(BaseModel):
     address: str | None
     neighborhood: str | None
     municipality: str | None
+    parent: CustomerRefOut | None
+    members: list[CustomerRefOut]
+    billing: CustomerBillingOut
 
 
 class CustomerUpdate(BaseModel):
@@ -57,6 +72,7 @@ class CustomerUpdate(BaseModel):
     address: str | None = None
     neighborhood: str | None = None
     municipality: str | None = None
+    parent_customer_id: int | None = None
 
 
 class OwnershipCardOut(BaseModel):

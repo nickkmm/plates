@@ -9,6 +9,7 @@ import { TextField } from "./text-field";
 const STORED: Customer = {
   id: 12, name: "MARIA LOPEZ", type: "CLIENTE", document_type: "CÉDULA", document_number: "1020304050",
   document_relation: null, phone: "3001112233", email: null, address: null, neighborhood: null, municipality: null,
+  parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
 
 const meta = {

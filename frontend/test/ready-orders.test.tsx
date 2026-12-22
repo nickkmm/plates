@@ -11,6 +11,7 @@ import { SessionProvider } from "@/lib/auth";
 const MARIA = {
   id: 12, name: "MARIA LOPEZ", type: "EMPRESA", document_type: "NIT", document_number: "900",
   document_relation: null, phone: null, email: null, address: null, neighborhood: null, municipality: null,
+  parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
 const ALL = ["orders.capture", "production.view", "production.deliver"];
 const READY: ProductionOrderSummary = {
@@ -118,7 +119,7 @@ describe("Listos para entregar", () => {
   });
 
   it("renders nothing for a new customer", async () => {
-    await renderScreen(withCustomer({ kind: "new", name: "LUIS", fields: createDraft().customer.fields }));
+    await renderScreen(withCustomer({ kind: "new", name: "LUIS", parent: null, fields: createDraft().customer.fields }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(heading()).not.toBeInTheDocument();
     expect(listQueries).toHaveLength(0);

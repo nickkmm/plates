@@ -14,8 +14,14 @@ export function useUpdateCustomer() {
   return useMutation<Customer, ApiError, UpdateVariables>({
     mutationFn: async ({ id, changes }) =>
       unwrap(await api.PATCH("/api/customers/{customer_id}", { params: { path: { customer_id: id } }, body: changes as CustomerUpdate })),
-    onSuccess: (customer, { id }) => {
+    onSuccess: (customer, { id, changes }) => {
       queryClient.setQueryData(customerKeys.detail(id), customer);
+      if (changes.parent_customer_id !== undefined || changes.name || changes.document_number !== undefined) {
+        void queryClient.invalidateQueries({
+          queryKey: customerKeys.details(),
+          predicate: ({ queryKey }) => queryKey[2] !== id,
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: customerKeys.lists() });
     },
   });

@@ -1,6 +1,7 @@
 export { customerKeys } from "@/features/customers/api/customer-keys";
 export { customerQuery, useCustomer } from "@/features/customers/api/use-customer";
 export { useCustomerOwnershipCards } from "@/features/customers/api/use-customer-ownership-cards";
+export { useCustomerSearch } from "@/features/customers/api/use-customer-search";
 export { useCustomers } from "@/features/customers/api/use-customers";
 export { useCreatePortalUser } from "@/features/customers/api/use-create-portal-user";
 export { useMunicipalities } from "@/features/customers/api/use-municipalities";
@@ -8,7 +9,9 @@ export { usePortalUsers } from "@/features/customers/api/use-portal-users";
 export { useSetPortalUserActive } from "@/features/customers/api/use-set-portal-user-active";
 export { useUpdateCustomer } from "@/features/customers/api/use-update-customer";
 export { CustomersScreen } from "@/features/customers/components/customers-screen";
+export { ParentCustomerField } from "@/features/customers/components/parent-customer-field";
 export {
+  CUSTOMER_SEARCH_FAILED,
   CUSTOMER_TYPES,
   DOCUMENT_RELATIONS,
   DOCUMENT_TYPES,
@@ -30,6 +33,7 @@ export type {
   CustomerChanges,
   CustomerFilters,
   CustomerFormValues,
+  CustomerRef,
   CustomerSummary,
   CustomerUpdate,
   OwnershipCard,

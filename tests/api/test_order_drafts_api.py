@@ -74,7 +74,7 @@ def _draft(resp) -> dict:
         assert set(notice) == {"field", "message"}
         assert "—" not in notice["message"] and "(s)" not in notice["message"]
     assert set(body["header"]) == set(service.DRAFT_HEADER_FIELDS)
-    assert set(body["customer"]) == set(OrderCustomerIn.model_fields)
+    assert set(body["customer"]) == set(OrderCustomerIn.model_fields) - {"parent_customer_id"}
     assert all(set(line) == set(OrderLineIn.model_fields) for line in body["lines"])
     return body
 

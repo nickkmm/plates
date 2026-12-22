@@ -1,6 +1,6 @@
 import { FieldList } from "@/features/orders/components/field-list";
 import { PanelSection } from "@/features/orders/components/panel-section";
-import { customerDocumentText, type OrderCustomer } from "@/features/orders/schemas";
+import { billingText, customerDocumentText, type OrderCustomer } from "@/features/orders/schemas";
 
 // Who the order is for: only the fields the customer has.
 export function OrderCustomerSection({ customer }: { customer: OrderCustomer | null }) {
@@ -10,6 +10,8 @@ export function OrderCustomerSection({ customer }: { customer: OrderCustomer | n
         <FieldList
           fields={[
             { label: "Nombre", value: customer.name },
+            { label: "Empresa", value: customer.company?.name },
+            { label: "Se factura a", value: customer.company && billingText(customer.billing) },
             { label: "Tipo", value: customer.type },
             { label: "Documento", value: customerDocumentText(customer) },
             { label: "Teléfono", value: customer.phone },

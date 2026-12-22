@@ -101,7 +101,7 @@ async function stubDeclarations(page: Page) {
         json: {
           error: {
             code: "customer_document_exists", message: "Este documento ya es de otro cliente.",
-            person: { name: "MARIA LOPEZ", document_number: "1020304050" }, customers: [{ id: 12, name: "MARIA LOPEZ RUIZ" }],
+            person: { name: "MARIA LOPEZ", document_number: "1020304050" }, customers: [{ id: 12, name: "MARIA LOPEZ RUIZ", company: null }],
           },
         },
       });
@@ -175,7 +175,7 @@ for (const [button, customerName] of [["Usar este cliente: MARIA LOPEZ RUIZ", "M
     await dialog.getByRole("button", { name: button }).click();
     await expect(page.getByText("Declaración #2 aprobada")).toBeVisible();
     expect(patches.at(-1)!.body.customer_choices).toEqual([
-      { name: "MARIA LOPEZ", document_number: "1020304050", customer_name: customerName },
+      { name: "MARIA LOPEZ", document_number: "1020304050", customer_name: customerName, parent_customer_id: null },
     ]);
   });
 }

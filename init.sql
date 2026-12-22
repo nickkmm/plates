@@ -99,8 +99,10 @@ CREATE TABLE customers (
     address TEXT,                  -- only meaningful when type = GESTOR or CLIENTE
     neighborhood TEXT,             -- only meaningful when type = GESTOR or CLIENTE
     municipality TEXT,             -- only meaningful when type = GESTOR or CLIENTE
-    created_at TIMESTAMP DEFAULT now()
+    created_at TIMESTAMP DEFAULT now(),
+    parent_customer_id INTEGER REFERENCES customers(id)
 );
+CREATE INDEX customers_parent_customer_id_idx ON customers (parent_customer_id);
 
 -- Roles and their permissions (see app/migrations/0015_roles_and_permissions.sql
 -- and docs/DATABASE.md). name is the English identifier stored in
@@ -394,7 +396,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0023_portal_accounts.sql'),
     ('0024_data_normalization_changes.sql'),
     ('0025_single_order_number.sql'),
-    ('0026_customer_aliases.sql');
+    ('0026_customer_aliases.sql'),
+    ('0027_customer_parent.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this

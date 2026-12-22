@@ -8,7 +8,7 @@ const meta = {
   args: {
     repeated: {
       person: { name: "MARIA LOPES", document_number: "1020304050" },
-      customers: [{ id: 12, name: "MARIA LOPEZ" }],
+      customers: [{ id: 12, name: "MARIA LOPEZ", company: null }],
     },
     saving: false,
     onCancel: fn(),
@@ -35,11 +35,22 @@ export const SeveralCustomers: Story = {
   args: {
     repeated: {
       person: { name: "MARIA LOPES", document_number: "1020304050" },
-      customers: [{ id: 12, name: "MARIA LOPEZ" }, { id: null, name: "MARIA LOPEZ RUIZ" }],
+      customers: [{ id: 12, name: "MARIA LOPEZ", company: null }, { id: null, name: "MARIA LOPEZ RUIZ", company: null }],
     },
   },
 };
 export const SeveralCustomersDark: Story = { ...SeveralCustomers, ...dark };
+
+const COMPANY = { id: 30, name: "FLOTA ANDINA SAS" };
+export const Company: Story = {
+  args: {
+    repeated: {
+      person: { name: "MARIA LOPES", document_number: "900123456" },
+      customers: [{ ...COMPANY, company: COMPANY }],
+    },
+  },
+};
+export const CompanyDark: Story = { ...Company, ...dark };
 
 export const Saving: Story = { args: { saving: true } };
 export const SavingDark: Story = { ...Saving, ...dark };

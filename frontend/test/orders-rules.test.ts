@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Customer } from "@/features/customers";
-import { customerValues, sameCustomerName } from "@/features/orders/customer-rules";
+import { customerValues, memberName, sameCustomerName } from "@/features/orders/customer-rules";
 import { createDraft, createLine, type DraftLine, EMPTY_CUSTOMER_FIELDS, isBlankDraft, type LineType, type OrderDraft } from "@/features/orders/draft-schema";
 import { plateToLookUp, repeatedPlates, validatePlate, withLineType, withPlateType } from "@/features/orders/line-rules";
 import { toOrderBody } from "@/features/orders/order-body";
@@ -14,7 +14,9 @@ const CONTEXT = { today: TODAY, stored: null };
 const STORED: Customer = {
   id: 12, name: "MARIA LOPEZ", type: "CLIENTE", document_type: "CÉDULA", document_number: "1020304050",
   document_relation: null, phone: "3001112233", email: "sin-arroba", address: null, neighborhood: null, municipality: null,
+  parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
+const COMPANY = { id: 30, name: "FLOTA ANDINA SAS", has_document: true };
 
 const line = (changes: Partial<DraftLine> = {}): DraftLine => ({ ...createLine(1), ...changes });
 
@@ -25,7 +27,7 @@ function draft(lines: DraftLine[] = [line()], changes: Partial<OrderDraft> = {})
     ...blank,
     header: { ...blank.header, order_number: "598", payment_method: "EFECTIVO" },
     customer: {
-      kind: "new", name: "LUIS PEREZ",
+      kind: "new", name: "LUIS PEREZ", parent: null,
       fields: { ...EMPTY_CUSTOMER_FIELDS, document_type: "CÉDULA", document_number: "94500111" },
     },
     lines,
@@ -164,8 +166,36 @@ describe("customer fields", () => {
     });
   });
 
+  it("asks for no document when the company has one", () => {
+    const customer = { kind: "new" as const, name: "FLOTA ANDINA LUIS", parent: COMPANY, fields: EMPTY_CUSTOMER_FIELDS };
+    const member = draft([line()], { customer });
+    expect(validateDraft(member, CONTEXT)).toEqual({});
+    expect(toOrderBody(member, { ...CONTEXT, tariffs: TARIFFS }).customer).toMatchObject({ parent_customer_id: 30, document_number: null });
+    const withoutDocument = draft([line()], { customer: { ...customer, parent: { ...COMPANY, has_document: false } } });
+    expect(Object.keys(validateDraft(withoutDocument, CONTEXT))).toEqual(["customer.document_type", "customer.document_number"]);
+  });
+
+  it("asks a stored member for no document either", () => {
+    const stored: Customer = {
+      ...STORED, email: null, document_type: null, document_number: null, parent: { id: 30, name: COMPANY.name },
+      billing: { name: COMPANY.name, document_type: "NIT", document_number: "900123456" },
+    };
+    const existing = draft([line()], { customer: { kind: "existing", id: 12, name: "MARIA LOPEZ", fields: EMPTY_CUSTOMER_FIELDS } });
+    expect(validateDraft(existing, { today: TODAY, stored })).toEqual({});
+    expect(toOrderBody(existing, { today: TODAY, stored, tariffs: TARIFFS }).customer.parent_customer_id).toBeNull();
+  });
+
+  it.each([
+    ["ANA", "FLOTA ANDINA SAS", "FLOTA ANDINA ANA"],
+    ["Ana Flota Andina", "FLOTA ANDINA S.A.S.", "FLOTA ANDINA ANA"],
+    ["FLOTA ANDINA ANA", "FLOTA ANDINA LTDA", "FLOTA ANDINA ANA"],
+    ["HÉCTOR", "FLOTA", "FLOTA HÉCTOR"],
+  ])("puts %s of %s as %s", (name, company, expected) => {
+    expect(memberName(name, company)).toBe(expected);
+  });
+
   it("requires a name without digits, the document and a valid email", () => {
-    const bad = draft([line()], { customer: { kind: "new", name: "KWD91G", fields: { ...EMPTY_CUSTOMER_FIELDS, email: "ana" } } });
+    const bad = draft([line()], { customer: { kind: "new", name: "KWD91G", parent: null, fields: { ...EMPTY_CUSTOMER_FIELDS, email: "ana" } } });
     expect(Object.keys(validateDraft(bad, CONTEXT))).toEqual([
       "requested_by", "customer.document_type", "customer.document_number", "customer.email",
     ]);

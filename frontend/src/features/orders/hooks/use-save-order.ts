@@ -2,10 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toastSuccess } from "@/components/toast";
-import { type Customer, customerKeys, customerQuery } from "@/features/customers";
+import { type Customer, customerKeys, customerQuery, type CustomerRef } from "@/features/customers";
 import { orderKeys } from "@/features/orders/api/order-keys";
 import { useCreateOrder } from "@/features/orders/api/use-create-order";
 import { useDraftActions } from "@/features/orders/context/order-draft-context";
+import { memberName } from "@/features/orders/customer-rules";
 import { BANNER_KEY, CUSTOMER_LOAD_ERROR_KEY, focusField } from "@/features/orders/field-id";
 import { toTariffs } from "@/features/orders/hooks/use-tariffs";
 import type { OrderBanner } from "@/features/orders/order-banner";
@@ -32,6 +33,7 @@ export type SaveActions = {
   save: () => void;
   confirmConflict: (kind: SaveConflict["kind"]) => void;
   selectExistingCustomer: (customer: SameDocumentCustomer) => void;
+  selectCompany: (company: CustomerRef) => void;
   askToReplace: () => void;
   confirmReplace: () => void;
   /** Closes the dialogs and forgets what was confirmed. */
@@ -166,6 +168,14 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
       selectExistingCustomer: ({ id, name }) => {
         if (inFlight.current) return;
         flushSync(() => dispatch({ type: "selectCustomer", id, name }));
+        start(confirmed.current);
+      },
+      selectCompany: ({ id, name }) => {
+        if (inFlight.current) return;
+        flushSync(() => {
+          dispatch({ type: "renameCustomer", name: memberName(getDraft().customer.name, name) });
+          dispatch({ type: "setCustomerParent", parent: { id, name, has_document: false } });
+        });
         start(confirmed.current);
       },
       askToReplace: () => setState({ ...IDLE, replacing: getDraft().header.order_number.trim() }),

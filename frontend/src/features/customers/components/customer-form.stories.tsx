@@ -17,7 +17,11 @@ const CLIENTE: Customer = {
   address: "CALLE 1 # 2-3",
   neighborhood: "CENTRO",
   municipality: "PALMIRA",
+  parent: null,
+  members: [],
+  billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
+const COMPANY = { id: 30, name: "FLOTA ANDINA SAS" };
 const NO_ADDRESS = { document_relation: null, address: null, neighborhood: null, municipality: null };
 
 const meta = {
@@ -92,3 +96,19 @@ export const SaveError: Story = {
 };
 
 export const Saving: Story = { args: { pending: true } };
+
+export const BelongsToCompany: Story = {
+  args: {
+    customer: {
+      ...CLIENTE,
+      document_type: null,
+      document_number: null,
+      parent: COMPANY,
+      billing: { name: COMPANY.name, document_type: "NIT", document_number: "900123456" },
+    },
+  },
+};
+
+export const CompanyWithMembers: Story = {
+  args: { customer: { ...CLIENTE, ...NO_ADDRESS, name: COMPANY.name, type: "EMPRESA", members: [{ id: 31, name: "FLOTA ANDINA ANA" }] } },
+};

@@ -34,6 +34,7 @@ class OrderSummaryOut(BaseModel):
     order_number: str
     order_date: date
     customer: str
+    company: str | None
     cities: list[str]
     plate_count: int
     total: int
@@ -41,6 +42,21 @@ class OrderSummaryOut(BaseModel):
     production_status: str
     is_possible_duplicate: bool
     matched_plates: list[MatchedPlateOut]
+
+
+class OrderCompanyOut(BaseModel):
+    id: int
+    name: str
+
+
+class OrderCompanyList(BaseModel):
+    items: list[OrderCompanyOut]
+
+
+class OrderBillingOut(BaseModel):
+    name: str
+    document_type: str | None
+    document_number: str | None
 
 
 class OrderList(BaseModel):
@@ -65,6 +81,8 @@ class OrderCustomerOut(BaseModel):
     address: str | None
     neighborhood: str | None
     municipality: str | None
+    company: OrderCompanyOut | None
+    billing: OrderBillingOut
 
 
 class OrderPlateOut(BaseModel):
@@ -139,6 +157,7 @@ class OrderExportQuery(BaseModel):
     q: str | None = None
     plate_number: str | None = None
     order_number: str | None = None
+    company_id: str | None = None
 
 
 class OrderQuery(OrderExportQuery):
@@ -165,6 +184,7 @@ class OrderCustomerIn(BaseModel):
     address: str | None = None
     neighborhood: str | None = None
     municipality: str | None = None
+    parent_customer_id: int | None = None
 
 
 class OrderLineIn(BaseModel):
@@ -279,6 +299,7 @@ class OrderNumberExistsResponse(BaseModel):
 class SameDocumentCustomerOut(BaseModel):
     id: int
     name: str
+    company: OrderCompanyOut | None
 
 
 class CustomerDocumentExistsDetail(BaseModel):

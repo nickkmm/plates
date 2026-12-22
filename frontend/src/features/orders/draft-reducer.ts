@@ -6,6 +6,7 @@ import {
   type DraftCustomer,
   type DraftHeader,
   type DraftLine,
+  type DraftParent,
   EMPTY_CUSTOMER_FIELDS,
   type LineType,
   type OrderDraft,
@@ -21,6 +22,7 @@ export type DraftAction =
   | { type: "selectCustomer"; id: number; name: string }
   | { type: "createCustomer"; name: string }
   | { type: "renameCustomer"; name: string }
+  | { type: "setCustomerParent"; parent: DraftParent | null }
   | { type: "setCustomerField"; field: CustomerField; value: string }
   | { type: "addLine" }
   | { type: "removeLine"; id: number }
@@ -66,6 +68,7 @@ function changeCustomer(state: DraftState, customer: DraftCustomer, gone: (key: 
   return change(state, { ...state.draft, customer }, gone);
 }
 
+const PARENT_KEYS = new Set(["customer.parent_customer_id", "customer.document_type", "customer.document_number"]);
 const isCustomerKey = (key: string) => key === "requested_by" || key.startsWith("customer.");
 
 function addLine(state: DraftState): DraftState {
@@ -94,10 +97,13 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
       return changeCustomer(state, { kind: "existing", id: action.id, name: action.name, fields }, isCustomerKey);
     }
     case "createCustomer":
-      return changeCustomer(state, { kind: "new", name: action.name, fields: EMPTY_CUSTOMER_FIELDS }, isCustomerKey);
+      return changeCustomer(state, { kind: "new", name: action.name, parent: null, fields: EMPTY_CUSTOMER_FIELDS }, isCustomerKey);
     case "renameCustomer":
       if (draft.customer.kind !== "new") return state;
       return changeCustomer(state, { ...draft.customer, name: action.name }, (key) => key === "requested_by");
+    case "setCustomerParent":
+      if (draft.customer.kind !== "new") return state;
+      return changeCustomer(state, { ...draft.customer, parent: action.parent }, (key) => PARENT_KEYS.has(key));
     case "setCustomerField": {
       const typed = { ...draft.customer.fields, [action.field]: action.value };
       const fields = action.field === "type" ? applyTypeRules(typed) : typed;

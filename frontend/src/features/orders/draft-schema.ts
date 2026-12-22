@@ -39,12 +39,19 @@ const customerFieldsSchema = z.object({
   municipality: z.string(),
 });
 
+const draftParentSchema = z.object({ id: z.number().int(), name: z.string(), has_document: z.boolean() });
+
 // "existing" holds only what was typed to complete the stored customer: the
 // stored values themselves stay in TanStack Query.
 const customerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none"), name: z.literal(""), fields: customerFieldsSchema }),
   z.object({ kind: z.literal("existing"), id: z.number().int(), name: z.string(), fields: customerFieldsSchema }),
-  z.object({ kind: z.literal("new"), name: z.string(), fields: customerFieldsSchema }),
+  z.object({
+    kind: z.literal("new"),
+    name: z.string(),
+    parent: draftParentSchema.nullable().default(null),
+    fields: customerFieldsSchema,
+  }),
 ]);
 
 const lineSchema = z.object({
@@ -85,6 +92,7 @@ export const orderDraftSchema = z.object({
 export type OrderDraft = z.infer<typeof orderDraftSchema>;
 export type DraftHeader = z.infer<typeof headerSchema>;
 export type DraftCustomer = z.infer<typeof customerSchema>;
+export type DraftParent = z.infer<typeof draftParentSchema>;
 export type CustomerFields = z.infer<typeof customerFieldsSchema>;
 export type CustomerField = keyof CustomerFields;
 export type DraftLine = z.infer<typeof lineSchema>;

@@ -25,6 +25,7 @@ from flask import Response, current_app, jsonify, request, send_file
 from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import BaseModel, ValidationError
 
+from app.customers import repository as customers_repository
 from app.orders import service
 from app.orders.customer_pedidos import CustomerPedidoNotFoundError, CustomerPedidoUnusableError
 from app.orders.schemas import (
@@ -38,6 +39,9 @@ from app.orders.schemas import (
     DuplicatePlatesResponse,
     ExistingOrderOut,
     MatchedPlateOut,
+    OrderBillingOut,
+    OrderCompanyList,
+    OrderCompanyOut,
     OrderCreate,
     OrderCustomerOut,
     OrderDeclarationOut,
@@ -154,13 +158,14 @@ def list_orders(query: OrderQuery) -> Response:
                 conn, date_from=query.date_from, date_to=query.date_to, customer=query.customer,
                 payment_method=query.payment_method, production_status=query.production_status, q=query.q,
                 plate_number=query.plate_number, order_number=query.order_number, limit=query.limit,
+                company_id=query.company_id,
             )
     except service.InvalidFilterError as exc:
         return error_response(400, "invalid_filter", str(exc))
     return _json(OrderList(items=[
         OrderSummaryOut(
             id=item.id, order_number=item.order_number, order_date=item.order_date, customer=item.customer,
-            cities=item.cities, plate_count=item.plate_count, total=item.total,
+            company=item.company, cities=item.cities, plate_count=item.plate_count, total=item.total,
             payment_method=item.payment_method, production_status=item.production_status,
             is_possible_duplicate=item.is_possible_duplicate,
             matched_plates=[
@@ -186,7 +191,7 @@ def export_orders(query: OrderExportQuery) -> Response:
             export = service.export_orders(
                 conn, date_from=query.date_from, date_to=query.date_to, customer=query.customer,
                 payment_method=query.payment_method, production_status=query.production_status, q=query.q,
-                plate_number=query.plate_number, order_number=query.order_number,
+                plate_number=query.plate_number, order_number=query.order_number, company_id=query.company_id,
             )
     except service.InvalidFilterError as exc:
         return error_response(400, "invalid_filter", str(exc))
@@ -206,6 +211,18 @@ def list_cities() -> Response:
 
 
 @bp.get(
+    "/companies",
+    summary="The companies other customers belong to (the orders filter)",
+    responses={200: OrderCompanyList, 401: ErrorResponse, 403: ErrorResponse},
+)
+@permission_required(READ_PERMISSION)
+def list_companies() -> Response:
+    with db.get_conn() as conn:
+        companies = customers_repository.list_parents(conn)
+    return _json(OrderCompanyList(items=[OrderCompanyOut(id=c.id, name=c.name) for c in companies]))
+
+
+@bp.get(
     "/<int:order_id>",
     summary="One order with its customer, plates, total, production status and declarations",
     responses={200: OrderOut, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
@@ -219,6 +236,10 @@ def get_order(path: OrderPath) -> Response:
     return _json(_order_out(detail))
 
 
+def _company_out(company: customers_repository.CustomerRef | None) -> OrderCompanyOut | None:
+    return None if company is None else OrderCompanyOut(id=company.id, name=company.name)
+
+
 def _order_out(detail: service.OrderDetail) -> OrderOut:
     """The OrderOut of one order (GET /api/orders/<id> and the 201 of the POST)."""
     order = detail.order
@@ -226,6 +247,8 @@ def _order_out(detail: service.OrderDetail) -> OrderOut:
     if order["customer_id"] is not None:
         customer = OrderCustomerOut(
             id=order["customer_id"], **{name: order[f"customer_{name}"] for name in _CUSTOMER_FIELDS},
+            company=_company_out(detail.company),
+            billing=OrderBillingOut.model_validate(detail.billing, from_attributes=True),
         )
     plates = [OrderPlateOut(**{**plate, "unit_price": service.pesos(plate["unit_price"])}) for plate in detail.plates]
     return OrderOut(
@@ -308,7 +331,9 @@ def create_order() -> Response:
     except service.CustomerDocumentExistsError as exc:
         return _json(CustomerDocumentExistsResponse(error=CustomerDocumentExistsDetail(
             code="customer_document_exists", message=exc.message,
-            customers=[SameDocumentCustomerOut(id=c.id, name=c.name) for c in exc.customers],
+            customers=[
+                SameDocumentCustomerOut(id=c.id, name=c.name, company=_company_out(c.company)) for c in exc.customers
+            ],
         )), 409)
     except service.OrderNumberExistsError as exc:
         return _json(OrderNumberExistsResponse(error=OrderNumberExistsDetail(

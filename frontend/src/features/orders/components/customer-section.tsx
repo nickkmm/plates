@@ -3,8 +3,7 @@
 import { useRef } from "react";
 import { Combobox } from "@/components/combobox";
 import { KeyboardHint } from "@/components/keyboard-hint";
-import type { CustomerSummary } from "@/features/customers";
-import { useCustomerSearch } from "@/features/orders/api/use-customer-search";
+import { CUSTOMER_SEARCH_FAILED, type CustomerSummary, useCustomerSearch } from "@/features/customers";
 import { ExistingCustomerDetails, NewCustomerDetails } from "@/features/orders/components/customer-details";
 import { FormSection } from "@/features/orders/components/form-section";
 import { useDraftActions, useDraftCustomer } from "@/features/orders/context/order-draft-context";
@@ -16,10 +15,10 @@ type Option = Pick<CustomerSummary, "id" | "name"> & Partial<CustomerSummary>;
 
 // More than these are found faster by typing than by scrolling.
 const MAX_OPTIONS = 50;
-export const SEARCH_FAILED = "No pudimos buscar clientes. Revisa tu conexión e inténtalo de nuevo.";
 
-function optionLabel({ name, document_type, document_number }: Option): string {
-  return document_number ? `${name}, ${[document_type, document_number].filter(Boolean).join(" ")}` : name;
+function optionLabel({ name, parent, document_type, document_number }: Option): string {
+  const person = parent ? `${name} · ${parent.name}` : name;
+  return document_number ? `${person}, ${[document_type, document_number].filter(Boolean).join(" ")}` : person;
 }
 
 // Who the order is for: a stored customer, or a new one typed here.
@@ -65,7 +64,7 @@ export function CustomerSection() {
           found.current = await search(query);
           return found.current.slice(0, MAX_OPTIONS);
         }}
-        errorText={SEARCH_FAILED}
+        errorText={CUSTOMER_SEARCH_FAILED}
         getOptionLabel={optionLabel}
         getOptionValue={(option) => String(option.id)}
         value={customer.kind === "none" ? null : { id: 0, name: isNew ? "Cliente nuevo" : customer.name }}

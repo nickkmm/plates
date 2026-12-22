@@ -25,6 +25,9 @@ const CLIENTE: Customer = {
   address: "CALLE 1 # 2-3",
   neighborhood: "CENTRO",
   municipality: "PALMIRA",
+  parent: null,
+  members: [],
+  billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
 
 let patches: unknown[];
@@ -115,8 +118,8 @@ describe("customers list", () => {
         json(200, {
           items: [
             { ...CLIENTE, document_type: "NIT", document_number: "900123456" },
-            { id: 3, name: "SIN NADA", type: null, document_type: null, document_number: null, phone: null, email: null, municipality: null },
-            { id: 4, name: "SOLO TIPO", type: null, document_type: "CÉDULA DE EXTRANJERÍA", document_number: null, phone: null, email: null, municipality: null },
+            { id: 3, name: "SIN NADA", type: null, document_type: null, document_number: null, phone: null, email: null, municipality: null, parent: null },
+            { id: 4, name: "SOLO TIPO", type: null, document_type: "CÉDULA DE EXTRANJERÍA", document_number: null, phone: null, email: null, municipality: null, parent: null },
           ],
         }),
     });
