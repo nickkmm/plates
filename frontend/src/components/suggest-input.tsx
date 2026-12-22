@@ -15,6 +15,14 @@ type SuggestInputProps = Omit<ComponentProps<"input">, "value" | "defaultValue" 
   maxItems?: number;
 };
 
+function matchingSuggestions(suggestions: readonly string[], value: string): string[] {
+  if (suggestions.includes(value)) return [];
+  const typed = foldText(value);
+  const matches = suggestions.filter((item) => foldText(item).includes(typed));
+  const sameText = matches.filter((item) => foldText(item) === typed);
+  return [...sameText, ...matches.filter((item) => foldText(item) !== typed)];
+}
+
 // A text field that suggests but never forces a value (a Combobox only lets
 // one be chosen). The list opens while typing, with ArrowDown or on a click;
 // arrows move, Enter picks the active one and Esc closes. While an option is
@@ -33,8 +41,7 @@ export function SuggestInput({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const typed = foldText(value);
-  const matches = suggestions.filter((item) => foldText(item).includes(typed) && item !== value).slice(0, maxItems);
+  const matches = matchingSuggestions(suggestions, value).slice(0, maxItems);
   const expanded = open && matches.length > 0;
 
   function close() {

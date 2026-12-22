@@ -49,7 +49,7 @@ async function stubApi(page: Page, { returned = false } = {}) {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/portal/pedidos") return route.fulfill({ json: { items: returned ? [RETURNED] : [] } });
-    if (path === "/api/portal/cities") return route.fulfill({ json: { items: ["BOGOTÁ", "CALI", "COLOMBIA", "PALMIRA"] } });
+    if (path === "/api/portal/cities") return route.fulfill({ json: { items: ["BOGOTÁ", "CALI", "CALIFORNIA", "CALIMA", "COLOMBIA", "PALMIRA"] } });
     if (path === "/api/portal/pedidos/open") return route.fulfill({ json: { id: lines.length ? 3 : null, lines, updated_at: null } });
     if (path === "/api/portal/pedidos/open/lines" && request.method() === "POST") {
       const body = request.postDataJSON() as Omit<Line, "id" | "added_at" | "warnings">;

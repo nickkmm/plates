@@ -241,7 +241,8 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   field like the others.
 - **SuggestInput** (`components/suggest-input.tsx`): a text field with a list
   of suggestions (`suggestions`, best first, matched without accents) that
-  still accepts any text. `Enter` picks only while an option is active, and
+  still accepts any text. The suggestion equal to what was typed comes first,
+  and the list closes once the field holds one. `Enter` picks only while an option is active, and
   then marks the event as handled.
 - **DateRangePicker**: the value is `{ from, to }` with date-only
   `YYYY-MM-DD` days (both included) or `null`, shown as
