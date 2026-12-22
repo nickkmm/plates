@@ -27,7 +27,7 @@ export const MESSAGES = {
   rangeTo: "Escribe la última placa del rango.",
   rangeReversed: "La última placa del rango debe ir después de la primera.",
   rangeSeries: "Las dos placas del rango deben terminar en las mismas letras. Divide el rango en varias líneas.",
-  city: "Elige la ciudad (para las placas que no dependen de una ciudad usa COLOMBIA).",
+  city: "Escribe la ciudad. Si la placa no lleva ciudad, escribe COLOMBIA.",
   quantity: `La cantidad debe ser un número entre ${QUANTITY_MIN} y ${QUANTITY_MAX}.`,
 } as const;
 

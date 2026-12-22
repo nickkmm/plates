@@ -263,7 +263,8 @@ are the field's, and `onBlur`, `ref`, `name`, `id`, `disabled` and the
   the rest with a message under the zone (`role="alert"`) built from those
   props. Accepted files go to `onFile` (or `onFiles` with `multiple`). It
   uploads nothing: the screen uploads and passes `progress` (0 to 100),
-  shown as a progress bar with the file name.
+  shown as a progress bar with the file name. `compact` draws it as one row,
+  for a screen where the file is the secondary way in.
 - **SignaturePad**: a handwritten signature drawn with a finger, a stylus
   or the mouse on a canvas (pointer events, `touch-none`, backing store
   scaled by `devicePixelRatio`). The screen passes every string, with no
@@ -1043,7 +1044,9 @@ pattern: form (auth variant).
 
 The portal user's home, where they build their open pedido and send it to
 INGSE: `src/app/(portal)/` and `src/features/portal/`. Page pattern: form,
-a centered column of about 640 px (full width on phones), phone first.
+in two numbered steps side by side (up to 1080 px wide): *1 Agrega las
+placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
+640 px, phone first.
 
 - **Shell:** `PortalShell` (`(portal)/layout.tsx`): the INGSE `TopBar`
   (`components/top-bar.tsx`, its logo linking to `/portal`), the theme
@@ -1074,40 +1077,44 @@ a centered column of about 640 px (full width on phones), phone first.
   drops what was typed after the last save, or only closes the *Tipo de
   placa* list when it is open. Opening another line leaves at
   once, and a refusal that arrives later is a toast. *Enviar a INGSE* saves
-  the open line first, and goes to its bad field instead when it can't. An empty pedido shows "Aún no tienes placas en tu
-  pedido." with *Agregar placa*, which focuses the new-line form.
-- **New line:** *Placa* or *Rango* (radio), *Tipo de placa* (select of
+  the open line first, and goes to its bad field instead when it can't. They
+  live in the second step (`PedidoPanel`); an empty pedido shows only "Aún no
+  tienes placas en tu pedido.", with no button: the form beside it is the one
+  way to add.
+- **New line** (the first step): *Una placa* or *Un rango* (`OptionField`, a
+  radio group drawn as two boxes), *Tipo de placa* (select of
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
   (`PlateInput`), *Cantidad* (1 to 999, default 1) and *Ciudad* (free text,
-  help "Para las placas que no dependen de una ciudad usa COLOMBIA.").
-  In a range *Cantidad* is read-only and calculated from both ends
+  help "Si la placa no lleva ciudad, escribe COLOMBIA.").
+  A range has no *Cantidad* field: *Total del rango* shows "20 placas" as
+  text (`RangeTotal`), calculated from both ends
   (`plate-range.ts`, the same count as `app/portal/plate_ranges.py`), and a
   car type also asks *Placas por carro* (1 or 2, default 2), which multiplies
   it; a range that can't be counted or passes 999 says why under *Hasta*.
-  *Agregar placa* posts every key of the line and clears the form, keeping
+  *Agregar placa* (*Agregar rango* for a range) posts every key of the line and clears the form, keeping
   the type and the city. Required fields are checked on blur and on submit
-  (an empty *Placa* only on submit, so its message never moves *Enviar a
-  INGSE* under the click that leaves the field);
+  (an empty *Placa* only on submit, so its message never moves a button
+  under the click that leaves the field);
   an `invalid_fields` puts each message under its field; any other error
-  (`too_many_lines`, network) is one banner above the lines. A quiet
+  (`too_many_lines`, network) is one banner above the button. A quiet
   status (`aria-live="polite"`) says "Guardando…" during a write and
   "Guardado" after it.
-- **Importar Excel:** a `FileDropzone` (`.xlsx`, 5 MB) posting multipart
+- **Importar Excel:** a `compact` `FileDropzone` (`.xlsx`, 5 MB) at the foot
+  of the first step, posting multipart
   `file` to `/open/import`; on success the lines refresh and the toast says
   "Agregamos N placas". `invalid_file`, `file_too_large`, `too_many_lines`
   and the first rows of an `invalid_fields` ("Fila 3: ...") show in the
   zone.
-- **Enviar a INGSE:** a bar under the editor with the plate count (the sum
-  of quantities, "1 placa", "11 placas"), sticky at the bottom on phones,
-  and the primary button. With an empty pedido it says "Agrega al menos una
-  placa para enviar tu pedido." and focuses the plate field. Its dialog asks
-  *Forma de pago* (radio of `PAYMENT_METHODS`, as stored; *Continuar* without one focuses the
-  first option and announces "Elige la forma de pago."), then confirms
-  "Vas a enviar 11 placas. Después de enviarlo ya no puedes cambiarlo.";
-  *Enviar pedido*, which ignores the second click of a double click on
-  *Continuar*, posts the submit, closes the dialog and toasts "Enviamos
-  tu pedido P-0001". An error (`409 empty_pedido`, network) stays in the
-  dialog as a banner.
+- **Enviar a INGSE:** a bar with the plate count (the sum of quantities,
+  "1 placa", "11 placas") and the primary button, at the foot of the second
+  step and fixed at the bottom of the screen under `lg`. It appears with the
+  first plate. Its dialog confirms "Vas a enviar 11 placas. Después de enviarlo
+  ya no puedes cambiarlo." and asks *Forma de pago* (radio of
+  `PAYMENT_METHODS`, as stored) in one step; *Enviar pedido* without one
+  sends nothing, focuses the first option and announces "Elige la forma de
+  pago.". With one it posts the submit, closes the dialog, moves the focus to
+  the main area and toasts "Enviamos tu pedido P-0001". An error
+  (`409 empty_pedido`, network) stays in the dialog as a banner.
 - **State:** server data lives in TanStack Query (`features/portal/api/`,
   `portalKeys`); `PortalPedidoProvider` holds only the line being typed or
   edited and the save status.

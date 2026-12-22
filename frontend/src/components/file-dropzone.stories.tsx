@@ -36,6 +36,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Idle: Story = {};
 
+export const Compact: Story = { args: { compact: true, label: "Importar Excel", acceptLabel: ".xlsx" } };
+
 export const DragOver: Story = {
   play: async ({ canvasElement }) => {
     fireEvent.dragEnter(within(canvasElement).getByRole("button"));

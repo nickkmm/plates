@@ -42,7 +42,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           ) : signedIn ? (
             children
           ) : (
-            <SkeletonBlock className="mx-auto h-64 max-w-[640px]" />
+            <SkeletonBlock className="mx-auto h-64 max-w-[640px] lg:max-w-[1080px]" />
           )}
         </main>
       </div>

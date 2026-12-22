@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { fn } from "storybook/test";
 import { initialPortalPedidoState } from "@/features/portal/context/portal-pedido-context";
 import { StoryProviders } from "@/features/portal/story-providers";
 import { NewLineForm } from "./new-line-form";
@@ -7,7 +6,6 @@ import { NewLineForm } from "./new-line-form";
 const meta = {
   title: "Features/Portal/NewLineForm",
   component: NewLineForm,
-  args: { onFailure: fn() },
 } satisfies Meta<typeof NewLineForm>;
 
 export default meta;

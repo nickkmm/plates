@@ -7,7 +7,7 @@ import { PedidoEditor } from "./pedido-editor";
 const meta = {
   title: "Features/Portal/PedidoEditor",
   component: PedidoEditor,
-  decorators: [(Story) => <div className="max-w-[640px]"><Story /></div>],
+  decorators: [(Story) => <div className="max-w-[1080px]"><Story /></div>],
 } satisfies Meta<typeof PedidoEditor>;
 
 export default meta;

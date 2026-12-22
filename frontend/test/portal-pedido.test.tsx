@@ -248,30 +248,40 @@ describe("PortalPedidoProvider", () => {
 });
 
 describe("PedidoEditor", () => {
-  it("shows the empty state inside the frame", async () => {
+  it("offers one way to add a plate and nothing to send while the pedido is empty", async () => {
     render(<PedidoEditor />, { wrapper: Wrapper });
     expect(await screen.findByText("Aún no tienes placas en tu pedido.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Agrega al menos una placa para enviar tu pedido.");
-    expect(document.getElementById("new-line-plate_number")).toHaveFocus();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Agregar/ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Enviar a INGSE" })).not.toBeInTheDocument();
   });
 
-  it("calculates a car range's quantity in a read-only field and posts it", async () => {
+  it("shows a failed add inside the form", async () => {
+    override = refuse("POST", 429, { code: "too_many_lines", message: "Espera un rato." });
+    render(
+      <Wrapper state={withNewLine({ plate_type: "CARRO PARTICULAR", city: "CALI", plate_number: "ABC123" })}>
+        <PedidoEditor />
+      </Wrapper>,
+    );
+    const form = await screen.findByRole("form", { name: "Agrega las placas" });
+    fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
+    expect(await within(form).findByText("Espera un rato.")).toBeInTheDocument();
+  });
+
+  it("shows a car range's total as text, with no quantity to type, and posts it", async () => {
     render(
       <Wrapper state={withNewLine({ line_type: "rango", plate_type: "CARRO PARTICULAR", city: "CALI", quantity: "" })}>
         <PedidoEditor />
       </Wrapper>,
     );
-    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    const form = await screen.findByRole("form", { name: "Agrega las placas" });
     fireEvent.change(within(form).getByRole("textbox", { name: /^Desde/ }), { target: { value: "lzp111" } });
     fireEvent.change(within(form).getByRole("textbox", { name: /^Hasta/ }), { target: { value: "lzp120" } });
-    const quantity = within(form).getByRole("textbox", { name: /^Cantidad/ });
-    expect(quantity).toHaveValue("20");
-    expect(quantity).toHaveAttribute("readonly");
-    fireEvent.click(within(form).getByRole("radio", { name: "1" }));
-    expect(quantity).toHaveValue("10");
-    fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
+    const total = within(form).getByRole("status", { name: "Total del rango" });
+    expect(total).toHaveTextContent("20 placas");
+    expect(within(form).queryByRole("textbox", { name: /^Cantidad/ })).not.toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("radio", { name: "1 placa" }));
+    expect(total).toHaveTextContent("10 placas");
+    fireEvent.click(within(form).getByRole("button", { name: "Agregar rango" }));
     await screen.findByText("Guardado");
     const post = requests.find((request) => request.method === "POST" && request.path.endsWith("/open/lines"));
     expect(post?.body).toMatchObject({ plate_number: "LZP111", plate_to: "LZP120", quantity: 10 });
@@ -284,7 +294,7 @@ describe("PedidoEditor", () => {
         <PedidoEditor />
       </Wrapper>,
     );
-    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    const form = await screen.findByRole("form", { name: "Agrega las placas" });
     fireEvent.change(within(form).getByRole("textbox", { name: /^Placa/ }), { target: { value: "abc123" } });
     fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
     await screen.findByText("Guardado");
@@ -303,7 +313,7 @@ describe("PedidoEditor", () => {
         <PedidoEditor />
       </Wrapper>,
     );
-    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    const form = await screen.findByRole("form", { name: "Agrega las placas" });
     fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
     expect(await screen.findByText("Ciudad desconocida.")).toBeInTheDocument();
   });
@@ -412,7 +422,7 @@ describe("editing a stored line", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar a INGSE" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(requests.find((request) => request.method === "PATCH")?.body).toMatchObject({ quantity: 5 });
-    expect(screen.getByText("5 placas en tu pedido")).toBeInTheDocument();
+    expect(screen.getByText("5 placas")).toBeInTheDocument();
   });
 
   function refuseMotoFormat(): Handler {
@@ -549,7 +559,7 @@ describe("editing a stored line", () => {
 describe("NewLineForm", () => {
   it("does not ask for a plate when the empty field is left, so the layout holds still under a click", async () => {
     render(<PedidoEditor />, { wrapper: Wrapper });
-    await screen.findByRole("form", { name: "Agregar placa" });
+    await screen.findByRole("form", { name: "Agrega las placas" });
     fireEvent.blur(document.getElementById("new-line-plate_number") as HTMLElement);
     expect(screen.queryByText(MESSAGES.plate)).not.toBeInTheDocument();
   });
@@ -560,7 +570,7 @@ describe("NewLineForm", () => {
         <PedidoEditor />
       </Wrapper>,
     );
-    const form = await screen.findByRole("form", { name: "Agregar placa" });
+    const form = await screen.findByRole("form", { name: "Agrega las placas" });
     fireEvent.click(within(form).getByRole("button", { name: "Agregar placa" }));
     expect(document.getElementById("new-line-plate_number")).toHaveFocus();
   });
@@ -573,14 +583,15 @@ describe("SubmitDialog", () => {
         <SubmitDialog open onOpenChange={() => {}} count={3} />
       </Wrapper>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
+    expect(requests.some((request) => request.path.endsWith("/submit"))).toBe(false);
     expect(screen.getByRole("alert")).toHaveTextContent("Elige la forma de pago.");
     expect(screen.getAllByRole("radio")[0]).toHaveFocus();
     expect(screen.getAllByRole("radio")[0]).not.toBeChecked();
     expect(screen.getByRole("radiogroup", { name: "Forma de pago" })).toHaveAccessibleDescription("Elige la forma de pago.");
   });
 
-  it("asks the payment method, confirms the count and keeps the dialog open on an error", async () => {
+  it("confirms the count, sends the payment method and keeps the dialog open on an error", async () => {
     override = (request) =>
       new URL(request.url).pathname.endsWith("/submit")
         ? json(409, { error: { code: "empty_pedido", message: "Tu pedido no tiene placas." } })
@@ -590,14 +601,8 @@ describe("SubmitDialog", () => {
         <SubmitDialog open onOpenChange={() => {}} count={3} />
       </Wrapper>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    expect(screen.getByText("Elige la forma de pago.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "TRANSFERENCIA" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByText("Vas a enviar 3 placas. Después de enviarlo ya no puedes cambiarlo.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
-    expect(requests.some((request) => request.path.endsWith("/submit"))).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 450));
     fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Tu pedido no tiene placas.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -621,8 +626,6 @@ describe("closing the send dialog while it sends", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("radio", { name: "EFECTIVO" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
-    await new Promise((resolve) => setTimeout(resolve, 450));
     fireEvent.click(within(dialog).getByRole("button", { name: "Enviar pedido" }));
     await waitFor(() => expect(requests.some((request) => request.path.endsWith("/submit"))).toBe(true));
     fireEvent.keyDown(dialog, { key: "Escape" });

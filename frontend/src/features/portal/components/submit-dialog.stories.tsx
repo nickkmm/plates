@@ -13,18 +13,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const PaymentMethod: Story = {};
+export const ManyPlates: Story = {};
 
-export const Confirmation: Story = {
+export const OnePlate: Story = { args: { count: 1 } };
+
+export const MissingPaymentMethod: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.click(body.getByRole("radio", { name: "TRANSFERENCIA" }));
-    await userEvent.click(body.getByRole("button", { name: "Continuar" }));
-    await expect(body.getByText(/Vas a enviar 11 placas/)).toBeInTheDocument();
+    await userEvent.click(body.getByRole("button", { name: "Enviar pedido" }));
+    await expect(body.getByText("Elige la forma de pago.")).toBeInTheDocument();
   },
-};
-
-export const OnePlate: Story = {
-  args: { count: 1 },
-  play: Confirmation.play,
 };

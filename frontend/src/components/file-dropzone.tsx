@@ -18,6 +18,7 @@ type FileDropzoneProps = {
   fileName?: string;
   disabled?: boolean;
   label?: string;
+  compact?: boolean;
   /** How the accepted types read in messages, e.g. "PDF o Excel". */
   acceptLabel?: string;
   typeError?: (acceptLabel: string) => string;
@@ -61,6 +62,7 @@ export function FileDropzone({
   fileName,
   disabled = false,
   label = "Arrastra un archivo aquí o elige uno",
+  compact = false,
   acceptLabel = describeAccept(accept),
   typeError = (types) => `Este tipo de archivo no se admite. Sube un archivo ${types}.`,
   sizeError = (size) => `El archivo pesa más de ${size}. Sube uno más liviano.`,
@@ -109,9 +111,12 @@ export function FileDropzone({
         onDragOver={onDragOver}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-input bg-card p-6 text-center text-sm text-foreground outline-none transition-colors hover:bg-muted focus-visible:border-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 data-[dragging=true]:border-primary data-[dragging=true]:bg-muted"
+        className={cn(
+          "flex w-full items-center justify-center rounded-lg border-dashed border-input bg-card text-center text-sm text-foreground outline-none transition-colors hover:bg-muted focus-visible:border-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 data-[dragging=true]:border-primary data-[dragging=true]:bg-muted",
+          compact ? "min-h-12 flex-wrap gap-x-2 border px-4 py-2" : "min-h-32 flex-col gap-2 border-2 p-6",
+        )}
       >
-        <UploadIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+        <UploadIcon aria-hidden="true" className={cn("text-muted-foreground", compact ? "size-4" : "size-6")} />
         <span className="font-medium">{label}</span>
         <span id={`${id}-hint`} className="text-muted-foreground">
           {acceptLabel} · {describeSize(maxSizeBytes)} máximo

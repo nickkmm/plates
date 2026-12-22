@@ -74,7 +74,7 @@ async function stubApi(page: Page, { returned = false } = {}) {
 }
 
 async function addLine(page: Page, plate: string) {
-  const form = page.getByRole("form", { name: "Agregar placa" });
+  const form = page.getByRole("form", { name: "Agrega las placas" });
   if (!(await form.getByRole("combobox", { name: /Tipo de placa/ }).textContent())?.includes("CARRO PARTICULAR")) {
     await form.getByRole("combobox", { name: /Tipo de placa/ }).click();
     await page.getByRole("option", { name: "CARRO PARTICULAR", exact: true }).click();
@@ -103,33 +103,33 @@ test("three lines survive a reload and are sent with TRANSFERENCIA", async ({ pa
   await page.getByRole("button", { name: "Enviar a INGSE" }).click();
   const dialog = page.getByRole("dialog", { name: "Enviar a INGSE" });
   await dialog.getByRole("radio", { name: "TRANSFERENCIA" }).click();
-  await dialog.getByRole("button", { name: "Continuar" }).click();
   await expect(dialog).toContainText("Vas a enviar 3 placas. Después de enviarlo ya no puedes cambiarlo.");
-  await page.waitForTimeout(450);
   await dialog.getByRole("button", { name: "Enviar pedido" }).click();
 
   await expect(page.getByText("Enviamos tu pedido P-0001")).toBeVisible();
   await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible();
+  await expect(page.getByRole("main")).toBeFocused();
   expect(submitted).toEqual([{ payment_method: "TRANSFERENCIA" }]);
 });
 
-test("a car range fills its quantity and an empty pedido says what is missing", async ({ page }) => {
+test("a car range shows its total, and an empty pedido has nothing to send", async ({ page }) => {
   await stubApi(page);
   await page.goto("/portal");
-  await page.getByRole("button", { name: "Enviar a INGSE" }).click({ timeout: 20_000 });
-  await expect(page.getByText("Agrega al menos una placa para enviar tu pedido.")).toBeVisible();
+  await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Enviar a INGSE" })).toHaveCount(0);
 
-  const form = page.getByRole("form", { name: "Agregar placa" });
-  await form.getByRole("radio", { name: "Rango" }).click();
+  const form = page.getByRole("form", { name: "Agrega las placas" });
+  await form.getByRole("radio", { name: "Un rango" }).click();
   await form.getByRole("combobox", { name: /Tipo de placa/ }).click();
   await page.getByRole("option", { name: "CARRO PARTICULAR", exact: true }).click();
   await form.getByRole("textbox", { name: /^Desde/ }).fill("LZP111");
   await form.getByRole("textbox", { name: /^Hasta/ }).fill("LZP120");
-  await expect(form.getByRole("textbox", { name: /^Cantidad/ })).toHaveValue("20");
+  await expect(form.getByRole("status", { name: "Total del rango" })).toHaveText("20 placas");
+  await expect(form.getByRole("textbox", { name: /^Cantidad/ })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await form.getByRole("textbox", { name: /^Ciudad/ }).fill("CALI");
-  await form.getByRole("button", { name: "Agregar placa" }).click();
-  await expect(page.getByText("20 placas en tu pedido")).toBeVisible();
+  await form.getByRole("button", { name: "Agregar rango" }).click();
+  await expect(page.getByText("20 placas", { exact: true })).toBeVisible();
 });
 
 test("editing by keyboard: tooltips, Escape in the open list and Enter with a bad value", async ({ page }) => {
@@ -160,17 +160,17 @@ test("editing by keyboard: tooltips, Escape in the open list and Enter with a ba
   await expect(quantity).toBeFocused();
   await quantity.fill("5");
   await quantity.press("Enter");
-  await expect(page.getByText("5 placas en tu pedido")).toBeVisible();
+  await expect(page.getByText("5 placas", { exact: true })).toBeVisible();
 });
 
-test("Continuar without a payment method focuses the first option and announces why", async ({ page }) => {
+test("Enviar pedido without a payment method focuses the first option and announces why", async ({ page }) => {
   await stubApi(page);
   await page.goto("/portal");
   await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible({ timeout: 20_000 });
   await addLine(page, "ABC123");
   await page.getByRole("button", { name: "Enviar a INGSE" }).click();
   const dialog = page.getByRole("dialog", { name: "Enviar a INGSE" });
-  await dialog.getByRole("button", { name: "Continuar" }).click();
+  await dialog.getByRole("button", { name: "Enviar pedido" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Elige la forma de pago.");
   await expect(dialog.getByRole("radio").first()).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

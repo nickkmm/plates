@@ -14,24 +14,20 @@ export function PedidoImport({ storedPlates }: { storedPlates: number }) {
   const message = error ? [error.message, ...rows].join(" ") : null;
 
   return (
-    <section aria-labelledby="import-title" className="flex flex-col gap-3">
-      <h2 id="import-title" className="text-base font-semibold">
-        Importar Excel
-      </h2>
-      <FileDropzone
-        accept={[XLSX]}
-        acceptLabel="Excel (.xlsx)"
-        maxSizeBytes={MAX_IMPORT_BYTES}
-        label="Arrastra el Excel del pedido aquí o elígelo"
-        progress={upload.isPending ? 50 : null}
-        progressLabel="Importando"
-        error={message}
-        onFile={(file) =>
-          upload.mutate(file, {
-            onSuccess: (pedido) => toastSuccess(importedMessage(Math.max(plateCount(pedido.lines) - storedPlates, 0))),
-          })
-        }
-      />
-    </section>
+    <FileDropzone
+      accept={[XLSX]}
+      acceptLabel=".xlsx"
+      maxSizeBytes={MAX_IMPORT_BYTES}
+      label="Importar Excel"
+      compact
+      progress={upload.isPending ? 50 : null}
+      progressLabel="Importando"
+      error={message}
+      onFile={(file) =>
+        upload.mutate(file, {
+          onSuccess: (pedido) => toastSuccess(importedMessage(Math.max(plateCount(pedido.lines) - storedPlates, 0))),
+        })
+      }
+    />
   );
 }
