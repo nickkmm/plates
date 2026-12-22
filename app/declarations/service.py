@@ -106,6 +106,7 @@ from app.shared.normalize import (
     validate_plate,
 )
 from app.shared.normalize_fields import (
+    document_search_key,
     normalize_document_number,
     normalize_email,
     normalize_phone,
@@ -131,6 +132,7 @@ _RELATION_FOR_ACTING_AS = {"PROPIETARIO": "DUEÑO", "POSEEDOR": "POSEEDOR"}
 MIN_MONTHS_BETWEEN_PLATES = 6
 MAX_CARDS = 30   # ownership cards per declaration; bounds what the anonymous public form can submit
 BOGOTA_TZ = ZoneInfo("America/Bogota")
+MSG_REPEATED_DOCUMENT = "Este documento ya es de otro cliente. Usa ese cliente o confirma para crear uno nuevo."
 
 # --- Personal-data authorization (Ley 1581 de 2012) -------------------------
 # The ONE copy of the legal text: the public form (through
@@ -235,6 +237,27 @@ class DeclarationInput:
     accepted_data_policy: bool = False   # ticked the personal-data authorization (required)
     accepts_marketing: bool | None = None   # SÍ / NO to commercial information; None = not answered (required)
     submitted_data: dict[str, Any] = field(default_factory=dict)   # raw form copy
+
+
+@dataclass(frozen=True)
+class CustomerChoice:
+    name: str
+    document_number: str
+    customer_name: str | None
+
+
+@dataclass(frozen=True)
+class SameDocumentCustomer:
+    id: int | None
+    name: str
+
+
+class RepeatedDocumentError(Exception):
+    def __init__(self, person: PersonInput, customers: list[SameDocumentCustomer]):
+        super().__init__(MSG_REPEATED_DOCUMENT)
+        self.message = MSG_REPEATED_DOCUMENT
+        self.person = person
+        self.customers = customers
 
 
 @dataclass
@@ -525,6 +548,12 @@ def _create_customer(
     )
 
 
+def _known_customer(
+    conn: psycopg.Connection[DictRow], person: PersonInput,
+) -> customers_repository.CustomerRecord | None:
+    return customers_repository.find_customer(conn, person.name, person.document_number)
+
+
 def _type_mismatch(customer: customers_repository.CustomerRecord | None, expected: str) -> bool:
     return customer is not None and customer.type != expected
 
@@ -593,7 +622,7 @@ def _plan_cards(
     gestor customer, if the declarant is a gestor that already exists."""
     acting_as = normalize_choice(inp.acting_as, ACTING_AS)
     is_gestor = acting_as == ACTING_AS_GESTOR
-    existing_gestor = customers_repository.get_customer_by_name(conn, inp.declarant.name) if is_gestor else None
+    existing_gestor = _known_customer(conn, inp.declarant) if is_gestor else None
     declarant_flags: list[str] = []
     if is_gestor:
         if _type_mismatch(existing_gestor, GESTOR_TYPE):
@@ -612,7 +641,7 @@ def _plan_cards(
     for position, card in enumerate(inp.cards):
         owner, relation = _owner_and_relation(acting_as, inp.declarant, card)
         flags: list[str] = []
-        existing_owner = customers_repository.get_customer_by_name(conn, owner.name)
+        existing_owner = _known_customer(conn, owner)
 
         last_made = orders_repository.last_fabrication_date(conn, card.plate_number)
         if last_made is not None and last_made + relativedelta(months=MIN_MONTHS_BETWEEN_PLATES) > today:
@@ -717,13 +746,77 @@ def _load_pending(conn: psycopg.Connection[DictRow], declaration_id: int) -> dec
     return declaration
 
 
+@dataclass(frozen=True)
+class _ApprovalCustomer:
+    name: str
+    existing: customers_repository.CustomerRecord | None
+
+
+_PersonKey = tuple[str, str]
+
+
+def _person_key(name: str, document_number: str) -> _PersonKey:
+    return normalize_requested_by(name), document_search_key(document_number)
+
+
+def _same_document_customers(
+    conn: psycopg.Connection[DictRow], person: PersonInput, declared: dict[_PersonKey, _ApprovalCustomer],
+) -> dict[str, _ApprovalCustomer]:
+    if _blank(person.document_number):
+        return {}
+    stored = customers_repository.customers_with_document(conn, person.document_number)
+    customers = {customer.name: _ApprovalCustomer(customer.name, customer) for customer in stored}
+    document_key = document_search_key(person.document_number)
+    for (_name, declared_document), customer in declared.items():
+        if declared_document == document_key:
+            customers.setdefault(customer.name, customer)
+    return customers
+
+
+def _approval_customer(
+    conn: psycopg.Connection[DictRow], person: PersonInput, declared: dict[_PersonKey, _ApprovalCustomer],
+    chosen_names: dict[_PersonKey, str | None],
+) -> _ApprovalCustomer:
+    known = _known_customer(conn, person)
+    if known is not None:
+        return _ApprovalCustomer(known.name, known)
+    new_customer = _ApprovalCustomer(person.name, None)
+    same_document = _same_document_customers(conn, person, declared)
+    if not same_document:
+        return new_customer
+    key = _person_key(person.name, person.document_number)
+    chosen_name = chosen_names.get(key)
+    if key in chosen_names and chosen_name is None:
+        return new_customer
+    if chosen_name is None or chosen_name not in same_document:
+        raise RepeatedDocumentError(person, [
+            SameDocumentCustomer(customer.existing.id if customer.existing else None, customer.name)
+            for customer in same_document.values()
+        ])
+    return same_document[chosen_name]
+
+
+def _approval_customers(
+    conn: psycopg.Connection[DictRow], people: list[PersonInput], choices: Collection[CustomerChoice],
+) -> list[_ApprovalCustomer]:
+    chosen_names = {_person_key(choice.name, choice.document_number): choice.customer_name for choice in choices}
+    declared: dict[_PersonKey, _ApprovalCustomer] = {}
+    customers: list[_ApprovalCustomer] = []
+    for person in map(normalized_person, people):
+        key = _person_key(person.name, person.document_number)
+        if key not in declared:
+            declared[key] = _approval_customer(conn, person, declared, chosen_names)
+        customers.append(declared[key])
+    return customers
+
+
 def _resolve_for_approval(
-    conn: psycopg.Connection[DictRow], person: PersonInput, expected_type: str,
+    conn: psycopg.Connection[DictRow], person: PersonInput, customer: _ApprovalCustomer, expected_type: str,
     document_relation: str | None,
 ) -> int:
     """Existing customer: NULL type is set to `expected_type` (the admin's
     explicit approval); a DIFFERENT type is an error. Absent: created."""
-    existing = customers_repository.get_customer_by_name(conn, person.name)
+    existing = customer.existing or customers_repository.get_customer_by_name(conn, customer.name)
     if existing is None:
         return _create_customer(conn, person, expected_type, document_relation)
     if existing.type is None:
@@ -744,6 +837,7 @@ def _card_label(card: declarations_repository.DeclarationCardRecord) -> str:
 def approve_declaration(
     conn: psycopg.Connection[DictRow], declaration_id: int, reviewer_user_id: int, *,
     reassign_card_ids: Collection[int] = (), note: str | None = None,
+    customer_choices: Collection[CustomerChoice] = (),
 ) -> None:
     """Approve a `pending_review` declaration: create/link the customers and
     the ownership cards of EVERY card from the stored declaration (same
@@ -778,29 +872,28 @@ def approve_declaration(
     owners = [_person_from_data(card.owner_data) for card in cards]
 
     # --- checks (no writes) ---
+    gestors = [declarant] if is_gestor else []
+    people = [*gestors, *owners]
+    customers = _approval_customers(conn, people, customer_choices)
+    owner_customers = customers[len(gestors):]
+    roles = [(GESTOR_TYPE, "el gestor") for _ in gestors] + [(OWNER_TYPE, _card_label(card)) for card in cards]
     expected_types: dict[str, str] = {}
-    people: list[tuple[PersonInput, str, str]] = []   # (person, expected type, where)
-    if is_gestor:
-        people.append((declarant, GESTOR_TYPE, "el gestor"))
-    people += [(owner, OWNER_TYPE, _card_label(card)) for owner, card in zip(owners, cards, strict=True)]
-    for person, expected, where in people:
-        key = normalize_requested_by(person.name)
-        if expected_types.setdefault(key, expected) != expected:
+    for person, customer, (expected, where) in zip(people, customers, roles, strict=True):
+        if expected_types.setdefault(customer.name, expected) != expected:
             raise ValueError(
                 f"'{person.name}' aparece como gestor y como propietario/poseedor en la misma "
                 f"declaración ({where}); no se puede aprobar."
             )
-        existing = customers_repository.get_customer_by_name(conn, person.name)
+        existing = customer.existing
         if existing is not None and existing.type not in (None, expected):
             raise ValueError(
                 f"El cliente '{existing.name}' ya existe con tipo {existing.type}; "
                 f"corrija su tipo a {expected} antes de aprobar ({where})."
             )
     lookups: list[customers_repository.CardLookup] = []
-    for owner, card in zip(owners, cards, strict=True):
-        existing_owner = customers_repository.get_customer_by_name(conn, owner.name)
+    for owner_customer, card in zip(owner_customers, cards, strict=True):
         lookup = customers_repository.find_card_conflicts(
-            conn, customer_id=existing_owner.id if existing_owner else None,
+            conn, customer_id=owner_customer.existing.id if owner_customer.existing else None,
             transit_license=card.transit_license, plate_number=card.plate_number,
         )
         if lookup.status == customers_repository.CARD_STATUS_DATA_MISMATCH:
@@ -816,10 +909,10 @@ def approve_declaration(
         lookups.append(lookup)
 
     # --- writes ---
-    gestor_id = _resolve_for_approval(conn, declarant, GESTOR_TYPE, None) if is_gestor else None
-    for owner, card, lookup in zip(owners, cards, lookups, strict=True):
+    gestor_id = _resolve_for_approval(conn, declarant, customers[0], GESTOR_TYPE, None) if is_gestor else None
+    for owner, owner_customer, card, lookup in zip(owners, owner_customers, cards, lookups, strict=True):
         owner_id = _resolve_for_approval(
-            conn, owner, OWNER_TYPE, normalize_choice(card.owner_relation, DOCUMENT_RELATIONS),
+            conn, owner, owner_customer, OWNER_TYPE, normalize_choice(card.owner_relation, DOCUMENT_RELATIONS),
         )
         if lookup.status == customers_repository.CARD_STATUS_NEW:
             card_id = _create_card(conn, owner_id, card)
@@ -997,7 +1090,7 @@ def flag_details(
             title = "Un cliente existente tiene un tipo distinto al esperado"
             for person, expected, label in ((owner, "CLIENTE", "Propietario/poseedor"),
                                             (gestor, "GESTOR", "Gestor")):
-                existing = customers_repository.get_customer_by_name(conn, str(person.get("name") or "")) if person else None
+                existing = _known_customer(conn, _person_from_data(person)) if person else None
                 if existing is not None and existing.type != expected:
                     lines.append(
                         f"{label} '{existing.name}' ya existe con tipo "
@@ -1011,7 +1104,7 @@ def flag_details(
         elif flag == FLAG_CUSTOMER_DOCUMENT_MISMATCH:
             title = "Un cliente existente con el mismo nombre tiene otro documento"
             for person, label in ((owner, "Propietario/poseedor"), (gestor, "Gestor")):
-                existing = customers_repository.get_customer_by_name(conn, str(person.get("name") or "")) if person else None
+                existing = _known_customer(conn, _person_from_data(person)) if person else None
                 if existing is not None and existing.document_number:
                     lines.append(
                         f"{label} '{existing.name}': documento guardado {existing.document_number}, "

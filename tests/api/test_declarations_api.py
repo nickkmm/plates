@@ -550,6 +550,41 @@ class TestReviewApprove:
         assert _status(db_conn, declaration_id) == _status(db_conn, other_id) == "pending_review"
 
 
+class TestRepeatedDocument:
+    @pytest.fixture
+    def declaration_id(self, client, db_conn) -> int:
+        customers_repository.resolve_or_create_customer(
+            db_conn, "MARIA LOPEZ RUIZ", type="CLIENTE", document_type="CÉDULA", document_number="1020304050",
+        )
+        declaration_id = _unflagged_pending(db_conn)
+        db_conn.commit()
+        _login(client, "admin")
+        return declaration_id
+
+    def test_it_says_whose_document_it_is(self, client, db_conn, declaration_id):
+        error = _assert_error(
+            _patch(client, declaration_id, {"status": "approved"}), 409, "customer_document_exists",
+        )
+        (customer,) = error["customers"]
+        assert customer["name"] == "MARIA LOPEZ RUIZ"
+        assert error["person"] == {"name": "MARIA LOPEZ", "document_number": "1020304050"}
+        assert _status(db_conn, declaration_id) == "pending_review"
+
+    @pytest.mark.parametrize("chosen, linked", [("MARIA LOPEZ RUIZ", "MARIA LOPEZ RUIZ"), (None, "MARIA LOPEZ")])
+    def test_the_answer_approves_it(self, client, declaration_id, chosen, linked):
+        choice = {"name": "MARIA LOPEZ", "document_number": "1020304050", "customer_name": chosen}
+        body = _ok(_patch(client, declaration_id, {"status": "approved", "customer_choices": [choice]}))
+        assert body["status"] == "approved"
+        assert body["cards"][0]["customer"]["name"] == linked
+
+    @pytest.mark.parametrize("choice", [
+        "MARIA LOPEZ", {"name": "MARIA LOPEZ"}, {"name": 1, "document_number": "1", "customer_name": None},
+    ])
+    def test_a_malformed_answer_is_400(self, client, declaration_id, choice):
+        body = {"status": "approved", "customer_choices": [choice]}
+        _assert_error(_patch(client, declaration_id, body), 400, "invalid_body")
+
+
 class TestReviewReject:
     def test_reject_with_note(self, client, db_conn, caplog):
         declaration_id = _three_cards_one_flagged(db_conn)

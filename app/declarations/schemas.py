@@ -208,6 +208,35 @@ class DeclarationOut(BaseModel):
     attended_order: AttendedOrderOut | None
 
 
+class CustomerChoiceIn(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    name: str
+    document_number: str
+    customer_name: str | None
+
+
+class RepeatedDocumentPersonOut(BaseModel):
+    name: str
+    document_number: str
+
+
+class RepeatedDocumentCustomerOut(BaseModel):
+    id: int | None
+    name: str
+
+
+class RepeatedDocumentDetail(BaseModel):
+    code: str
+    message: str
+    person: RepeatedDocumentPersonOut
+    customers: list[RepeatedDocumentCustomerOut]
+
+
+class RepeatedDocumentResponse(BaseModel):
+    error: RepeatedDocumentDetail
+
+
 class DeclarationApprove(BaseModel):
     """Approve a pending declaration. `reassign_card_ids` are card ids (of
     this declaration) whose existing ownership card belongs to another
@@ -219,6 +248,7 @@ class DeclarationApprove(BaseModel):
     status: Literal["approved"]
     note: str | None = None
     reassign_card_ids: list[int] = []
+    customer_choices: list[CustomerChoiceIn] = []
 
 
 class DeclarationReject(BaseModel):

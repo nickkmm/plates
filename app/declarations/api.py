@@ -72,6 +72,10 @@ from app.declarations.schemas import (
     OwnershipCardRefOut,
     PersonOut,
     ReasonCountOut,
+    RepeatedDocumentCustomerOut,
+    RepeatedDocumentDetail,
+    RepeatedDocumentPersonOut,
+    RepeatedDocumentResponse,
     StageCountsOut,
 )
 from app.production import repository as production_repository
@@ -93,13 +97,23 @@ bp = APIBlueprint(
 # The update bodies are declared for the contract only: the view validates
 # them by hand, so every bad body answers invalid_body (flask-openapi3's own
 # validation would answer its 422 body).
-for _model in (DeclarationApprove, DeclarationReject, DeclarationNotarized):
-    bp.components_schemas[_model.__name__] = Schema(**_model.model_json_schema())
+for _model in (DeclarationApprove, DeclarationReject, DeclarationNotarized, RepeatedDocumentResponse):
+    _schema = _model.model_json_schema(ref_template="#/components/schemas/{model}")
+    for _name, _definition in _schema.pop("$defs", {}).items():
+        bp.components_schemas[_name] = Schema(**_definition)
+    bp.components_schemas[_model.__name__] = Schema(**_schema)
 _UPDATE_BODY = {
     "required": True,
     "content": {"application/json": {"schema": {"oneOf": [
         {"$ref": f"#/components/schemas/{name}"}
         for name in ("DeclarationApprove", "DeclarationReject", "DeclarationNotarized")
+    ]}}},
+}
+
+_UPDATE_CONFLICT = {
+    "description": "customer_document_exists, review_conflict or notarization_conflict",
+    "content": {"application/json": {"schema": {"oneOf": [
+        {"$ref": f"#/components/schemas/{name}"} for name in ("RepeatedDocumentResponse", "ErrorResponse")
     ]}}},
 }
 
@@ -137,10 +151,12 @@ def _attachment(content: bytes, mimetype: str, name: str) -> Response:
     return response
 
 
-def _json(body: DeclarationList | DeclarationOut) -> Response:
+def _json(body: DeclarationList | DeclarationOut | RepeatedDocumentResponse, status: int = 200) -> Response:
     # mode="json" writes the dates as ISO 8601 (Flask's jsonify would write
     # an RFC 822 date).
-    return jsonify(body.model_dump(mode="json"))
+    response = jsonify(body.model_dump(mode="json"))
+    response.status_code = status
+    return response
 
 
 def _person(data: dict[str, Any] | None) -> PersonOut:
@@ -319,7 +335,7 @@ def _update_body(data: dict[str, Any]) -> UpdateBody | None:
     summary="Approve or reject a pending declaration, or mark or undo its notarized copy",
     responses={
         200: DeclarationOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse,
-        404: ErrorResponse, 409: ErrorResponse,
+        404: ErrorResponse, 409: _UPDATE_CONFLICT,
     },
     openapi_extensions={"requestBody": _UPDATE_BODY},
 )
@@ -345,10 +361,20 @@ def update_declaration(path: DeclarationPath) -> Response:
                 service.approve_declaration(
                     conn, path.declaration_id, user.user_id, reassign_card_ids=body.reassign_card_ids,
                     note=(body.note or "").strip() or None,
+                    customer_choices=[
+                        service.CustomerChoice(choice.name, choice.document_number, choice.customer_name)
+                        for choice in body.customer_choices
+                    ],
                 )
             else:
                 service.reject_declaration(conn, path.declaration_id, user.user_id, body.note)
             conn.commit()
+    except service.RepeatedDocumentError as exc:
+        return _json(RepeatedDocumentResponse(error=RepeatedDocumentDetail(
+            code="customer_document_exists", message=exc.message,
+            person=RepeatedDocumentPersonOut(name=exc.person.name, document_number=exc.person.document_number),
+            customers=[RepeatedDocumentCustomerOut(id=c.id, name=c.name) for c in exc.customers],
+        )), 409)
     except ValueError as exc:
         code = "notarization_conflict" if isinstance(body, DeclarationNotarized) else "review_conflict"
         return error_response(409, code, str(exc))

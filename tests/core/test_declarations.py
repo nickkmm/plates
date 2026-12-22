@@ -857,6 +857,26 @@ def _pending(db_conn, inp: DeclarationInput | None = None, recent_plate: str | N
     return result.declaration_id
 
 
+def _client_with_document(db_conn, name: str = "MARIA LOPEZ", type_: str = "CLIENTE") -> int:
+    return customers_repository.resolve_or_create_customer(
+        db_conn, name, type=type_, document_type="CÉDULA", document_number="1020304050",
+    )
+
+
+def _renamed_client(db_conn) -> int:
+    customer_id = _client_with_document(db_conn)
+    customers_repository.update_customer(
+        db_conn, customer_id, name="MARIA LOPEZ RUIZ", type="CLIENTE", document_type="CÉDULA",
+        document_number="1020304050", document_relation=None, phone=None, email=None, address=None,
+        neighborhood=None, municipality=None,
+    )
+    return customer_id
+
+
+def _choice(name: str, customer_name: str | None) -> decl.CustomerChoice:
+    return decl.CustomerChoice(name, "1020304050", customer_name)
+
+
 class TestApprove:
     def test_creates_owner_card_and_marks_approved(self, db_conn):
         declaration_id = _pending(db_conn)
@@ -969,7 +989,7 @@ class TestApprove:
         other = _existing_client(db_conn, "PEDRO RUIZ")
         customers_repository.create_ownership_card(db_conn, other, transit_license="L2", plate_number="DEF456")
         cards = [_gcard("ABC123", "L1", owner=_owner(name="LUIS PEREZ")),
-                 _gcard("DEF456", "L2", owner=_owner(name="ANA GOMEZ"))]
+                 _gcard("DEF456", "L2", owner=_owner(name="ANA GOMEZ", document_number="777"))]
         declaration_id = _pending(db_conn, _gestor_input(cards=cards))
         customers_before = _count(db_conn, "customers")
         with pytest.raises(ValueError, match="tarjeta 2 \\(placa DEF456\\)"):
@@ -1011,6 +1031,101 @@ class TestApprove:
         with pytest.raises(ValueError, match="no coinciden"):
             decl.approve_declaration(db_conn, declaration_id, _reviewer_id(db_conn),
                                      reassign_card_ids=[row.id])
+
+    def test_an_old_name_links_the_current_customer(self, db_conn):
+        maria = _renamed_client(db_conn)
+        declaration_id = _pending(db_conn)
+        _approve(db_conn, declaration_id)
+        assert _cards_of(db_conn, declaration_id)[0].customer_id == maria
+        assert _count(db_conn, "customers") == 1
+
+    def test_an_old_name_with_another_document_is_another_person(self, db_conn):
+        maria = _renamed_client(db_conn)
+        declaration_id = _pending(db_conn, _input(declarant=_owner(document_number="99887766")))
+        _approve(db_conn, declaration_id)
+        owner = customers_repository.get_customer(db_conn, _cards_of(db_conn, declaration_id)[0].customer_id)
+        assert (owner.name, owner.document_number) == ("MARIA LOPEZ", "99887766")
+        assert owner.id != maria
+
+    def test_a_repeated_document_asks_and_changes_nothing(self, db_conn):
+        maria = _client_with_document(db_conn)
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES")))
+        with pytest.raises(decl.RepeatedDocumentError) as raised:
+            decl.approve_declaration(db_conn, declaration_id, _reviewer_id(db_conn))
+        assert (raised.value.person.name, raised.value.person.document_number) == ("MARIA LOPES", "1020304050")
+        assert raised.value.customers == [decl.SameDocumentCustomer(maria, "MARIA LOPEZ")]
+        assert _count(db_conn, "customers") == 1
+        assert _count(db_conn, "ownership_cards") == 0
+        assert declarations_repository.get_declaration(db_conn, declaration_id).status == "pending_review"
+
+    def test_the_chosen_customer_is_linked_untouched(self, db_conn):
+        maria = _client_with_document(db_conn)
+        before = customers_repository.get_customer(db_conn, maria)
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES", phone="3009998877")))
+        _approve(db_conn, declaration_id, customer_choices=[_choice("MARIA LOPES", "MARIA LOPEZ")])
+        assert _cards_of(db_conn, declaration_id)[0].customer_id == maria
+        assert customers_repository.get_customer(db_conn, maria) == before
+        assert _count(db_conn, "customers") == 1
+
+    def test_a_new_customer_is_created_once_confirmed(self, db_conn):
+        maria = _client_with_document(db_conn)
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES")))
+        _approve(db_conn, declaration_id, customer_choices=[_choice("MARIA LOPES", None)])
+        owner = customers_repository.get_customer(db_conn, _cards_of(db_conn, declaration_id)[0].customer_id)
+        assert owner.name == "MARIA LOPES"
+        assert owner.id != maria
+
+    def test_a_choice_that_is_not_an_option_asks_again(self, db_conn):
+        _client_with_document(db_conn)
+        _existing_client(db_conn, "PEDRO RUIZ")
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES")))
+        with pytest.raises(decl.RepeatedDocumentError):
+            decl.approve_declaration(
+                db_conn, declaration_id, _reviewer_id(db_conn),
+                customer_choices=[_choice("MARIA LOPES", "PEDRO RUIZ")],
+            )
+
+    def test_the_chosen_customer_keeps_the_type_rule(self, db_conn):
+        _client_with_document(db_conn, type_="EMPRESA")
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES")))
+        with pytest.raises(ValueError, match="EMPRESA"):
+            decl.approve_declaration(
+                db_conn, declaration_id, _reviewer_id(db_conn),
+                customer_choices=[_choice("MARIA LOPES", "MARIA LOPEZ")],
+            )
+
+    def test_the_chosen_customers_own_card_is_linked(self, db_conn):
+        maria = _client_with_document(db_conn)
+        card_id = customers_repository.create_ownership_card(
+            db_conn, maria, transit_license="LIC-001", plate_number="ABC123",
+        )
+        declaration_id = _pending(db_conn, _input(declarant=_owner(name="MARIA LOPES")))
+        _approve(db_conn, declaration_id, customer_choices=[_choice("MARIA LOPES", "MARIA LOPEZ")])
+        assert _cards_of(db_conn, declaration_id)[0].ownership_card_id == card_id
+
+    def test_one_document_under_two_names_in_the_declaration_asks_too(self, db_conn):
+        cards = [_gcard("ABC123", "L1"), _gcard("DEF456", "L2", owner=_owner(name="MARIA LOPES"))]
+        declaration_id = _pending(db_conn, _gestor_input(cards=cards))
+        customers_before = _count(db_conn, "customers")
+        with pytest.raises(decl.RepeatedDocumentError) as raised:
+            decl.approve_declaration(db_conn, declaration_id, _reviewer_id(db_conn))
+        assert raised.value.customers == [decl.SameDocumentCustomer(None, "MARIA LOPEZ")]
+        _approve(db_conn, declaration_id, customer_choices=[_choice("MARIA LOPES", "MARIA LOPEZ")])
+        first, second = _cards_of(db_conn, declaration_id)
+        assert first.customer_id == second.customer_id
+        assert _count(db_conn, "customers") == customers_before + 2
+
+    def test_the_gestor_is_asked_about_too(self, db_conn):
+        declaration_id = _pending(db_conn, _gestor_input())
+        document = decl.normalized_person(_gestor()).document_number
+        gestor = customers_repository.resolve_or_create_customer(
+            db_conn, "GESTORIA DEL SUR", type="GESTOR", document_type="NIT", document_number=document,
+        )
+        with pytest.raises(decl.RepeatedDocumentError) as raised:
+            decl.approve_declaration(db_conn, declaration_id, _reviewer_id(db_conn))
+        assert raised.value.person.name == "GESTORIA SUR"
+        choice = decl.CustomerChoice("GESTORIA SUR", document, "GESTORIA DEL SUR")
+        assert _approve(db_conn, declaration_id, customer_choices=[choice]).gestor_id == gestor
 
     def test_same_card_is_linked(self, db_conn):
         client = _existing_client(db_conn)

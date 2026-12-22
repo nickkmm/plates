@@ -861,7 +861,11 @@ answers the old `/declaraciones` with a 301, and the old detail
   that requires *Motivo del rechazo*. The shortcuts work only on a pending
   declaration, never while typing, inside a dialog, with the focus in a
   dropdown or menu (*Motivo*, the user menu), with a modifier key or during a
-  save.
+  save. A `409 customer_document_exists` opens a dialog with the declared
+  person and the customers that have that document: *Usar este cliente*,
+  *Crear cliente nuevo* or *Cancelar*. Each answer approves again with every
+  answer so far, so a second person opens the dialog again; *Cancelar* forgets
+  them and saves nothing.
 - **Auto-advance:** after a review, the pending declaration after it in the
   list that was on screen opens, else the first other pending one, else
   "No quedan declaraciones por revisar" (`nextPendingId` in `schemas.ts`).
