@@ -563,7 +563,7 @@ class TestSubmitThenApprove:
         record = _approve(db_conn, declaration_id)
         gestor = customers_repository.get_customer(db_conn, record.gestor_id)
         assert gestor is not None
-        assert (gestor.type, gestor.document_type, gestor.document_number) == ("GESTOR", "NIT", "900123456")
+        assert (gestor.type, gestor.document_type, gestor.document_number) == ("GESTOR", "NIT", "900123456-8")
         assert gestor.document_relation is None
         (row,) = _cards_of(db_conn, declaration_id)
         owner = customers_repository.get_customer(db_conn, row.customer_id)

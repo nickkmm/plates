@@ -45,6 +45,7 @@ async function signIn(page: Page) {
 async function stubCustomers(page: Page) {
   const customers = seed();
   await page.route("**/api/customers**", async (route) => {
+    if (route.request().url().endsWith("/municipalities")) return route.fulfill({ json: { items: ["CALI", "PALMIRA"] } });
     const request = route.request();
     const url = new URL(request.url());
     const [, id, sub] = url.pathname.match(/^\/api\/customers(?:\/(\d+))?(\/ownership-cards|\/users)?$/) ?? [];

@@ -1,10 +1,13 @@
+import { CityField } from "@/features/declarations/components/city-field";
 import { SelectField } from "@/features/declarations/components/select-field";
 import { TextField } from "@/features/declarations/components/text-field";
 import { MAX_LENGTHS } from "@/features/declarations/schemas";
 
 const PAIR = "grid items-start gap-5 sm:grid-cols-2";
 
-export function DeclarantFields({ documentTypes }: { documentTypes: readonly string[] }) {
+type DeclarantFieldsProps = { documentTypes: readonly string[]; cities: readonly string[] };
+
+export function DeclarantFields({ documentTypes, cities }: DeclarantFieldsProps) {
   return (
     <>
       <TextField name="declarant.name" label="Nombre completo" autoComplete="name" maxLength={MAX_LENGTHS.name} />
@@ -31,10 +34,10 @@ export function DeclarantFields({ documentTypes }: { documentTypes: readonly str
           autoComplete="off"
           maxLength={MAX_LENGTHS.neighborhood}
         />
-        <TextField
+        <CityField
           name="declarant.municipality"
           label="Municipio"
-          autoComplete="address-level2"
+          cities={cities}
           maxLength={MAX_LENGTHS.municipality}
         />
       </div>

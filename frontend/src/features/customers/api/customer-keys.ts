@@ -10,6 +10,7 @@ export const customerKeys = {
   details: () => [...customerKeys.all, "detail"] as const,
   detail: (id: number) => [...customerKeys.details(), id] as const,
   ownershipCards: (id: number) => [...customerKeys.all, "ownership-cards", id] as const,
+  municipalities: () => [...customerKeys.all, "municipalities"] as const,
   // Never holds a password: the API's answer has none.
   portalUsers: (id: number) => [...customerKeys.all, "portal-users", id] as const,
 };

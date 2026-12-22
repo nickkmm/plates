@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { describedByOf, FormField } from "@/components/form-field";
+import { SuggestInput } from "@/components/suggest-input";
 import { CUSTOMER_TYPES, DOCUMENT_RELATIONS, DOCUMENT_TYPES } from "@/features/customers";
 import { ChoiceField } from "@/features/orders/components/choice-field";
 import { TextField } from "@/features/orders/components/text-field";
@@ -14,6 +16,7 @@ type CustomerFieldsProps = CustomerValues & {
   disabled?: boolean;
   /** The customer's name, first in the grid, while it is being created. */
   nameField?: ReactNode;
+  municipalities?: readonly string[];
 };
 
 const CHOICES: Partial<Record<CustomerField, readonly string[]>> = {
@@ -38,7 +41,7 @@ const FIELDS: readonly { field: CustomerField; label: string; required?: boolean
 // The customer's data. A stored value is locked (an order never overwrites
 // it) and a field the customer type doesn't have is disabled.
 export function CustomerFields({
-  values, locked, idOf, errorOf, onChange, onBlur, disabled = false, nameField,
+  values, locked, idOf, errorOf, onChange, onBlur, disabled = false, nameField, municipalities = [],
 }: CustomerFieldsProps) {
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2 md:grid-cols-3">
@@ -59,6 +62,23 @@ export function CustomerFields({
         if (options && !isLocked) {
           const noneLabel = required ? undefined : "Sin definir";
           return <ChoiceField key={field} {...shared} options={options} noneLabel={noneLabel} />;
+        }
+        if (field === "municipality" && !isLocked) {
+          return (
+            <FormField key={field} id={shared.id} label={label} error={shared.error}>
+              <SuggestInput
+                id={shared.id}
+                listLabel="Municipios"
+                suggestions={municipalities}
+                value={shared.value}
+                onChange={shared.onChange}
+                onBlur={shared.onBlur}
+                disabled={shared.disabled}
+                aria-invalid={shared.error ? true : undefined}
+                aria-describedby={describedByOf(shared.id, shared.error)}
+              />
+            </FormField>
+          );
         }
         return <TextField key={field} {...shared} type={INPUT_TYPES[field]} readOnly={isLocked} />;
       })}

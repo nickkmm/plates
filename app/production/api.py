@@ -57,6 +57,8 @@ from app.shared.api import (
 )
 from app.shared.auth import permission_required, signed_in_user
 from app.shared.normalize import inventory_category
+from app.shared.normalize_fields import normalize_document_number
+from app.shared.normalize_text import upper_text
 from app.shared.storage import get_storage
 from app.shared.uploads import UploadError, save_signature_file, send_stored_file, stored_key
 
@@ -311,8 +313,8 @@ def create_production_delivery(path: ProductionOrderPath) -> Response:
         with db.get_conn() as conn:
             new_status = service.deliver_order(
                 conn, path.order_id, user.user_id, expected_status=expected_status,
-                received_by_name=request.form["received_by_name"].strip(),
-                received_by_document=(request.form.get("received_by_document") or "").strip() or None,
+                received_by_name=upper_text(request.form["received_by_name"]) or "",
+                received_by_document=normalize_document_number(None, request.form.get("received_by_document")),
                 signature_key=signature_key,
             )
             conn.commit()

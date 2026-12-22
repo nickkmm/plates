@@ -29,7 +29,6 @@ from app.shared.normalize import (
     inventory_category,
     is_real_plate,
     normalize_choice,
-    normalize_city,
     normalize_plate_type,
     normalize_requested_by,
     normalize_row,
@@ -369,34 +368,6 @@ class TestIsRealPlate:
     def test_plate_starting_with_s_but_not_slash_is_real(self):
         """Must not be confused with the 'S/' serial-note prefix check."""
         assert is_real_plate("S12345") is True
-
-
-# --------------------------------------------------------------------------
-# normalize_city
-# --------------------------------------------------------------------------
-
-
-class TestNormalizeCity:
-    def test_none_returns_none(self):
-        assert normalize_city(None) is None
-
-    def test_empty_string_returns_none(self):
-        assert normalize_city("") is None
-
-    def test_lowercase_becomes_uppercase(self):
-        assert normalize_city("cali") == "CALI"
-
-    def test_keeps_accents(self):
-        assert normalize_city("  Bogotá  ") == "BOGOTÁ"
-
-    def test_collapses_internal_whitespace(self):
-        assert normalize_city("Cali   Norte") == "CALI NORTE"
-
-    def test_punctuation_only_dash_returns_none(self):
-        assert normalize_city("-") is None
-
-    def test_punctuation_only_slashes_returns_none(self):
-        assert normalize_city("//") is None
 
 
 # --------------------------------------------------------------------------

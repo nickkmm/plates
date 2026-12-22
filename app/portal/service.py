@@ -36,12 +36,12 @@ from app.portal.repository import (
     CustomerPedidoRecord,
     PlateMatchRecord,
 )
+from app.shared.cities import MSG_CITY_UNKNOWN, find_city
 from app.shared.normalize import (
     PAYMENT_METHODS,
     PLATE_TYPES,
     clean_plate,
     normalize_choice,
-    normalize_city,
     validate_plate,
 )
 
@@ -256,9 +256,9 @@ def clean_line(line: ParsedLine, prefix: str = "") -> ParsedLine:
     plate_to = plate("plate_to", line.plate_to, MSG_RANGE_TO_REQUIRED) if is_range else None
     if not QUANTITY_MIN <= line.quantity <= QUANTITY_MAX:
         errors["quantity"] = MSG_QUANTITY
-    city = normalize_city(line.city)
+    city = find_city(line.city)
     if city is None:
-        errors["city"] = MSG_CITY_REQUIRED
+        errors["city"] = MSG_CITY_UNKNOWN if (line.city or "").strip() else MSG_CITY_REQUIRED
     if errors:
         raise PedidoValidationError({f"{prefix}{key}": message for key, message in errors.items()})
     assert plate_type is not None

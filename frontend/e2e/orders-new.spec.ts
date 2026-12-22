@@ -122,6 +122,7 @@ async function stubApi(page: Page) {
     }),
   );
   await page.route("**/api/customers**", (route) => {
+    if (route.request().url().endsWith("/municipalities")) return route.fulfill({ json: { items: ["CALI", "PALMIRA"] } });
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/12")) return route.fulfill({ json: MARIA });
     const q = (url.searchParams.get("q") ?? "").toUpperCase();

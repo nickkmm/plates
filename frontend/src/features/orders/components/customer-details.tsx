@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SkeletonText } from "@/components/skeleton-variants";
-import { type Customer, useCustomer } from "@/features/customers";
+import { type Customer, useCustomer, useMunicipalities } from "@/features/customers";
 import { CustomerFields } from "@/features/orders/components/customer-fields";
 import { LoadErrorNotice } from "@/features/orders/components/load-error-notice";
 import { TextField } from "@/features/orders/components/text-field";
@@ -20,9 +20,11 @@ function ConnectedFields({ stored, nameField }: { stored: Customer | null; nameF
   const { dispatch } = useDraftActions();
   const check = useCheckField();
   const saving = useSaving();
+  const municipalities = useMunicipalities();
 
   return (
     <CustomerFields
+      municipalities={municipalities}
       {...customerValues(customer.fields, stored)}
       idOf={(field) => fieldId(`customer.${field}`)}
       errorOf={(field) => errors[`customer.${field}`]}

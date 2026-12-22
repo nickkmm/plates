@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { Controller, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
+import { describedByOf, FormField } from "@/components/form-field";
+import { SuggestInput } from "@/components/suggest-input";
 import { SelectField } from "@/features/customers/components/select-field";
 import { TextField } from "@/features/customers/components/text-field";
 import {
@@ -19,11 +21,15 @@ type CustomerFormFieldsProps = {
   /** The type being typed, which decides the enabled fields. */
   type: string;
   onTypeChange: (type: string) => void;
+  municipalities: readonly string[];
 };
 
 // The fields of CustomerForm, with the labels of today's screen, in three
 // groups: who the customer is, how to reach them and where they are.
-export function CustomerFormFields({ register, control, errors, type, onTypeChange }: CustomerFormFieldsProps) {
+export function CustomerFormFields({
+  register, control, errors, type, onTypeChange, municipalities,
+}: CustomerFormFieldsProps) {
+  const municipalityId = useId();
   const address = allowsAddress(type);
 
   return (
@@ -110,12 +116,25 @@ export function CustomerFormFields({ register, control, errors, type, onTypeChan
             error={errors.neighborhood?.message}
             {...register("neighborhood")}
           />
-          <TextField
-            label="Municipio"
-            autoComplete="off"
-            disabled={!address}
-            error={errors.municipality?.message}
-            {...register("municipality")}
+          <Controller
+            control={control}
+            name="municipality"
+            render={({ field }) => (
+              <FormField id={municipalityId} label="Municipio" error={errors.municipality?.message}>
+                <SuggestInput
+                  id={municipalityId}
+                  listLabel="Municipios"
+                  suggestions={municipalities}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  disabled={!address}
+                  aria-invalid={errors.municipality ? true : undefined}
+                  aria-describedby={describedByOf(municipalityId, errors.municipality?.message)}
+                />
+              </FormField>
+            )}
           />
         </div>
       </FieldGroup>

@@ -1361,6 +1361,13 @@
       "DeclarationFormOut": {
         "description": "What the public form needs. `form_token` goes back in the submission;\n`turnstile_site_key` is null when there is no widget to draw.",
         "properties": {
+          "cities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
           "data_policy": {
             "$ref": "#/components/schemas/DataPolicyOut"
           },
@@ -1421,6 +1428,7 @@
           "document_types",
           "reasons",
           "vehicle_types",
+          "cities",
           "max_plates_by_type",
           "max_cards",
           "data_policy",
@@ -2351,6 +2359,22 @@
           "orders"
         ],
         "title": "MissingPriceOut",
+        "type": "object"
+      },
+      "MunicipalityList": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MunicipalityList",
         "type": "object"
       },
       "NotarizationOut": {
@@ -8098,6 +8122,47 @@
           }
         },
         "summary": "Search customers by name or document number",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/api/customers/municipalities": {
+      "get": {
+        "operationId": "customers_api_list_municipalities_municipalities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MunicipalityList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The municipalities a customer can have",
         "tags": [
           "customers"
         ]

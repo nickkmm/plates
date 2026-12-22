@@ -30,6 +30,7 @@ from app.customers import repository as customers_repository
 from app.declarations import repository as declarations_repository
 from app.orders import repository as orders_repository
 from app.production import service as production_service
+from app.shared.cities import CITIES
 from app.shared.timezones import BOGOTA_TZ
 from tests.api._helpers import api_login
 from tests.api.test_production_api import _assert_error, _custom_role_user, _set_status
@@ -402,12 +403,14 @@ class TestCities:
         resp = admin.get(CITIES_URL)
         assert resp.status_code == 200
         assert resp.headers["Cache-Control"] == "no-store"
-        assert resp.get_json() == {"items": ["CALI", "PALMIRA"]}
+        items = resp.get_json()["items"]
+        assert items[:2] == ["CALI", "PALMIRA"]
+        assert sorted(items) == sorted(CITIES)
 
     def test_capture_alone_may_read_them(self, capture_only):
         resp = capture_only.get(CITIES_URL)
         assert resp.status_code == 200
-        assert resp.get_json() == {"items": []}
+        assert resp.get_json() == {"items": list(CITIES)}
 
     def test_needs_a_token(self, client, clean_db):
         _assert_error(client.get(CITIES_URL), 401, "not_authenticated")
