@@ -46,6 +46,7 @@ from tests.pdf_fixtures import (
 
 DRAFTS = "/api/order-drafts"
 LOOKUPS = "/api/plate-lookups"
+DRAFT_CUSTOMER_FIELDS = set(OrderCustomerIn.model_fields) - {"parent_customer_id"}
 BOTH = pytest.mark.parametrize("url", [DRAFTS, LOOKUPS])
 UNREADABLE = "No pudimos leer el archivo. Sube un PDF o un Excel (.xlsx)."
 VOSEO = ("Subí", "Verificá", "Ingresá", "ingresá", "Completá", "completá", "completalo", "completala", "elegí",
@@ -74,7 +75,7 @@ def _draft(resp) -> dict:
         assert set(notice) == {"field", "message"}
         assert "—" not in notice["message"] and "(s)" not in notice["message"]
     assert set(body["header"]) == set(service.DRAFT_HEADER_FIELDS)
-    assert set(body["customer"]) == set(OrderCustomerIn.model_fields) - {"parent_customer_id"}
+    assert set(body["customer"]) == DRAFT_CUSTOMER_FIELDS
     assert all(set(line) == set(OrderLineIn.model_fields) for line in body["lines"])
     return body
 
@@ -131,7 +132,7 @@ class TestFileDraft:
             "notes": "ENTREGAR EN LA TARDE",
         }
         assert body["customer"] == {
-            **dict.fromkeys(OrderCustomerIn.model_fields), "document_number": "1117521679", "phone": "3001234567",
+            **dict.fromkeys(DRAFT_CUSTOMER_FIELDS), "document_number": "1117521679", "phone": "3001234567",
         }
         assert body["lines"] == pricing_lines
         assert body["existing_orders"] == []
