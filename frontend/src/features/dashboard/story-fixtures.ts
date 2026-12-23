@@ -18,6 +18,7 @@ export const DASHBOARD = {
   attention: [
     { kind: "overdue_deliveries", count: 2, href: "/production?overdue=true", category: null, available: null },
     { kind: "declarations_to_review", count: 1, href: "/declarations", category: null, available: null },
+    { kind: "customer_pedidos_to_attend", count: 3, href: "/customer-pedidos", category: null, available: null },
     { kind: "possible_duplicates", count: 4, href: "/orders/duplicates", category: null, available: null },
     { kind: "low_blanks", count: null, href: "/inventory", category: "PÚBLICO", available: 18 },
   ],
@@ -31,6 +32,7 @@ export const DASHBOARD = {
     { actor: "ana", text: "guardó el pedido 4127", at: "2026-11-26T15:29:40Z", href: "/orders?order=41" },
     { actor: "jose.ramirez", text: "pasó el pedido 4127 a Lista para entregar", at: "2026-11-26T15:25:00Z", href: "/production?order=41" },
     { actor: null, text: "Declaración #12 recibida", at: "2026-11-26T12:10:00Z", href: "/declarations?declaration=12" },
+    { actor: null, text: "Pedido de cliente P-000007 recibido", at: "2026-11-26T12:05:00Z", href: "/customer-pedidos?pedido=7" },
     { actor: "ana", text: "cambió el precio de MOTO PARTICULAR", at: "2026-11-25T20:00:00Z", href: "/prices" },
     { actor: null, text: "Pedido 4100 pasó a En realización", at: "2026-11-20T20:00:00Z", href: "/production?order=40" },
   ],

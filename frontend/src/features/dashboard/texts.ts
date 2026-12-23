@@ -28,6 +28,7 @@ export function platesDayText(count: number, date: string): string {
 const ATTENTION_LABELS: Record<string, [singular: string, plural: string]> = {
   overdue_deliveries: ["Entrega vencida", "Entregas vencidas"],
   declarations_to_review: ["Declaración por revisar", "Declaraciones por revisar"],
+  customer_pedidos_to_attend: ["Pedido de cliente por atender", "Pedidos de clientes por atender"],
   possible_duplicates: ["Posible duplicado", "Posibles duplicados"],
   doubtful_data: ["Dato dudoso", "Datos dudosos"],
 };

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { OrderLink } from "@/features/orders/components/existing-orders-warning";
-import type { OrderBanner } from "@/features/orders/order-banner";
+import type { LinkKind } from "@/features/orders/draft-links";
+import type { LoadedSource, OrderBanner } from "@/features/orders/order-banner";
 import type { AttendedOrder } from "@/features/orders/schemas";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,7 @@ const LINK =
 type Links = {
   /** declarations.review: the declaration's number opens it. */
   canReviewDeclarations: boolean;
+  canReviewCustomerPedidos: boolean;
   /** records.view: the attending order's number opens it. */
   canViewOrders: boolean;
 };
@@ -20,11 +22,16 @@ type OrderFormBannerProps = Links & {
   retrying?: boolean;
 };
 
-function DeclarationLink({ id, linked }: { id: number; linked: boolean }) {
-  if (!linked) return <>#{id}</>;
+const UNLINKED_TEXT: Record<LinkKind, string> = {
+  declaration: " Si guardas de nuevo, el pedido queda sin declaración.",
+  customer_pedido: " Si guardas de nuevo, el pedido queda sin enlazar con el del cliente.",
+};
+
+function SourceLink({ href, name, linked }: { href: string; name: string; linked: boolean }) {
+  if (!linked) return name;
   return (
-    <a href={`/declarations?declaration=${id}`} target="_blank" rel="noopener" className={LINK}>
-      #{id}
+    <a href={href} target="_blank" rel="noopener" className={LINK}>
+      {name}
       <span className="sr-only"> (se abre en otra pestaña)</span>
     </a>
   );
@@ -44,7 +51,28 @@ function RefusalMessage({ message, order, linked }: { message: string; order: At
   );
 }
 
-function Content({ banner, canReviewDeclarations, canViewOrders }: Links & { banner: OrderBanner }) {
+function LoadedFrom({ source, canReviewDeclarations, canReviewCustomerPedidos }: Omit<Links, "canViewOrders"> & { source: LoadedSource }) {
+  switch (source.kind) {
+    case "file":
+      return "Datos cargados del archivo.";
+    case "declaration":
+      return (
+        <>
+          Datos cargados de la declaración{" "}
+          <SourceLink href={`/declarations?declaration=${source.id}`} name={`#${source.id}`} linked={canReviewDeclarations} />.
+        </>
+      );
+    case "customer_pedido":
+      return (
+        <>
+          Datos cargados del pedido de cliente{" "}
+          <SourceLink href={`/customer-pedidos?pedido=${source.id}`} name={source.number} linked={canReviewCustomerPedidos} />.
+        </>
+      );
+  }
+}
+
+function Content({ banner, canViewOrders, ...sources }: Links & { banner: OrderBanner }) {
   switch (banner.kind) {
     case "error":
       return <p>{banner.message}</p>;
@@ -52,14 +80,7 @@ function Content({ banner, canReviewDeclarations, canViewOrders }: Links & { ban
       return (
         <>
           <p>
-            {banner.declarationId === null ? (
-              "Datos cargados del archivo."
-            ) : (
-              <>
-                Datos cargados de la declaración <DeclarationLink id={banner.declarationId} linked={canReviewDeclarations} />.
-              </>
-            )}{" "}
-            Revísalos antes de guardar.
+            <LoadedFrom source={banner.source} {...sources} /> Revísalos antes de guardar.
           </p>
           {banner.notices.length > 0 && (
             <ul className="list-disc pl-5">
@@ -70,11 +91,11 @@ function Content({ banner, canReviewDeclarations, canViewOrders }: Links & { ban
           )}
         </>
       );
-    case "declaration_refused":
+    case "source_refused":
       return (
         <p>
           <RefusalMessage message={banner.message} order={banner.attendedOrder} linked={canViewOrders} />
-          {banner.unlinked && " Si guardas de nuevo, el pedido queda sin declaración."}
+          {banner.unlinked && UNLINKED_TEXT[banner.source]}
         </p>
       );
   }

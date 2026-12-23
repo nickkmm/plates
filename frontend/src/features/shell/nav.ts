@@ -4,6 +4,7 @@ import {
   CopyCheckIcon,
   FileSignatureIcon,
   HouseIcon,
+  InboxIcon,
   type LucideIcon,
   ReceiptTextIcon,
   ShoppingCartIcon,
@@ -40,6 +41,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { id: "pos", label: "Punto de venta", href: "/orders/new", permission: "orders.capture", icon: ShoppingCartIcon },
       { id: "records", label: "Pedidos", href: "/orders", permission: "records.view", icon: ReceiptTextIcon },
+      { id: "customer-pedidos", label: "Pedidos de clientes", href: "/customer-pedidos", permission: "customer_pedidos.review", icon: InboxIcon, countLabel: "por atender" },
       { id: "review", label: "Revisión", href: "/orders/duplicates", permission: "duplicates.review", icon: CopyCheckIcon },
       { id: "customers", label: "Clientes", href: "/customers", permission: "customers.manage", icon: UsersIcon },
     ],
@@ -77,6 +79,7 @@ export const LANDING_ORDER: readonly string[] = [
   "pos",
   "cash-summary",
   "declarations",
+  "customer-pedidos",
   "production",
   "review",
   "inventory",

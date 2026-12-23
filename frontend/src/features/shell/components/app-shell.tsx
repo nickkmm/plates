@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { SessionUserMenu } from "@/components/session-user-menu";
 import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
+import { useCustomerPedidosToAttend } from "@/features/customer-pedidos";
 import { usePendingDeclarationCount } from "@/features/declarations";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandPalette } from "@/features/shell/components/command-palette";
@@ -39,10 +40,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const staff = useHomeGuard("/");
   const authenticated = session.status === "authenticated" && staff;
   const groups = visibleNavGroups(session.permissions);
-  // The declarations entry shows how many wait for review (none without
-  // declarations.review, or for a user kept out of the shell: the hook asks
-  // nothing then).
-  const counts = { declarations: usePendingDeclarationCount(staff) };
+  const counts = {
+    declarations: usePendingDeclarationCount(staff),
+    "customer-pedidos": useCustomerPedidosToAttend(staff),
+  };
 
   return (
     <TooltipProvider>

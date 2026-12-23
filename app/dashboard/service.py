@@ -32,6 +32,7 @@ from app.declarations import service as declarations_service
 from app.inventory import service as inventory_service
 from app.orders import review_cases
 from app.orders import service as orders_service
+from app.orders.customer_pedidos import WaitingCustomerPedidos, waiting_customer_pedidos
 from app.pricing import service as pricing_service
 from app.production import service as production_service
 
@@ -39,12 +40,17 @@ RECORDS_VIEW = "records.view"
 PRODUCTION_VIEW = "production.view"
 CASH_SUMMARY_VIEW = "cash_summary.view"
 DECLARATIONS_REVIEW = "declarations.review"
+CUSTOMER_PEDIDOS_REVIEW = "customer_pedidos.review"
 DUPLICATES_REVIEW = "duplicates.review"
 INVENTORY_MANAGE = "inventory.manage"
 PRICING_MANAGE = "pricing.manage"
 
-ATTENTION_PERMISSIONS = frozenset({PRODUCTION_VIEW, DECLARATIONS_REVIEW, DUPLICATES_REVIEW, INVENTORY_MANAGE})
-ACTIVITY_PERMISSIONS = frozenset({RECORDS_VIEW, PRODUCTION_VIEW, DECLARATIONS_REVIEW, PRICING_MANAGE})
+ATTENTION_PERMISSIONS = frozenset({
+    PRODUCTION_VIEW, DECLARATIONS_REVIEW, CUSTOMER_PEDIDOS_REVIEW, DUPLICATES_REVIEW, INVENTORY_MANAGE,
+})
+ACTIVITY_PERMISSIONS = frozenset({
+    RECORDS_VIEW, PRODUCTION_VIEW, DECLARATIONS_REVIEW, CUSTOMER_PEDIDOS_REVIEW, PRICING_MANAGE,
+})
 
 PLATES_DAYS = 14
 ACTIVITY_LIMIT = 10
@@ -85,7 +91,7 @@ def _production(conn: psycopg.Connection[DictRow], today: date) -> ProductionCou
 
 def _attention(
     conn: psycopg.Connection[DictRow], permissions: Collection[str], overdue: int | None,
-    stock: list[inventory_service.BlankStock] | None,
+    stock: list[inventory_service.BlankStock] | None, waiting: WaitingCustomerPedidos | None,
 ) -> list[AttentionItemOut]:
     """One item per thing to attend to; nothing for a count of 0."""
     counted: list[tuple[str, int, str]] = []
@@ -93,6 +99,8 @@ def _attention(
         counted.append(("overdue_deliveries", overdue, "/production?overdue=true"))
     if DECLARATIONS_REVIEW in permissions:
         counted.append(("declarations_to_review", declarations_service.count_to_review(conn), "/declarations"))
+    if waiting is not None:
+        counted.append(("customer_pedidos_to_attend", waiting.count, "/customer-pedidos"))
     if DUPLICATES_REVIEW in permissions:
         counted.append(("possible_duplicates", orders_service.count_possible_duplicates(conn), "/orders/duplicates"))
         counted.append(("doubtful_data", review_cases.count_open_cases(conn), "/orders/duplicates"))
@@ -147,6 +155,16 @@ def _declaration_items(conn: psycopg.Connection[DictRow]) -> list[ActivityItemOu
     ]
 
 
+def _customer_pedido_items(waiting: WaitingCustomerPedidos) -> list[ActivityItemOut]:
+    return [
+        ActivityItemOut(
+            actor=None, text=f"Pedido de cliente {pedido.number} recibido",
+            at=pedido.submitted_at.replace(tzinfo=UTC), href=f"/customer-pedidos?pedido={pedido.id}",
+        )
+        for pedido in waiting.latest
+    ]
+
+
 def _price_items(conn: psycopg.Connection[DictRow]) -> list[ActivityItemOut]:
     """The latest change of each plate type, the only one that is stored."""
     return [
@@ -158,7 +176,9 @@ def _price_items(conn: psycopg.Connection[DictRow]) -> list[ActivityItemOut]:
     ]
 
 
-def _activity(conn: psycopg.Connection[DictRow], permissions: Collection[str]) -> list[ActivityItemOut]:
+def _activity(
+    conn: psycopg.Connection[DictRow], permissions: Collection[str], waiting: WaitingCustomerPedidos | None,
+) -> list[ActivityItemOut]:
     """The newest events of every source the user may see, newest first."""
     items: list[ActivityItemOut] = []
     if RECORDS_VIEW in permissions:
@@ -167,6 +187,8 @@ def _activity(conn: psycopg.Connection[DictRow], permissions: Collection[str]) -
         items += _step_items(conn)
     if DECLARATIONS_REVIEW in permissions:
         items += _declaration_items(conn)
+    if waiting is not None:
+        items += _customer_pedido_items(waiting)
     if PRICING_MANAGE in permissions:
         items += _price_items(conn)
     return sorted(items, key=lambda item: item.at, reverse=True)[:ACTIVITY_LIMIT]
@@ -180,6 +202,9 @@ def build_dashboard(conn: psycopg.Connection[DictRow], permissions: Collection[s
     can_view_production = PRODUCTION_VIEW in permissions
     overdue = production_service.count_overdue_orders(conn, today) if can_view_production else None
     stock = inventory_service.blank_stock(conn) if INVENTORY_MANAGE in permissions else None
+    waiting = (
+        waiting_customer_pedidos(conn, limit=ACTIVITY_LIMIT) if CUSTOMER_PEDIDOS_REVIEW in permissions else None
+    )
 
     kpis = _kpis(conn, permissions, today, overdue)
     if kpis is not None:
@@ -192,12 +217,12 @@ def build_dashboard(conn: psycopg.Connection[DictRow], permissions: Collection[s
             for day, count in orders_service.plates_by_day(conn, today=today, days=PLATES_DAYS)
         ]
     if not ATTENTION_PERMISSIONS.isdisjoint(permissions):
-        dashboard.attention = _attention(conn, permissions, overdue, stock)
+        dashboard.attention = _attention(conn, permissions, overdue, stock, waiting)
     if stock is not None:
         dashboard.blanks = [
             BlankStockOut(category=blank.category, available=blank.available, threshold=blank.threshold)
             for blank in stock
         ]
     if not ACTIVITY_PERMISSIONS.isdisjoint(permissions):
-        dashboard.activity = _activity(conn, permissions)
+        dashboard.activity = _activity(conn, permissions, waiting)
     return dashboard

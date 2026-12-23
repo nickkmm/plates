@@ -35,7 +35,7 @@ export type DraftAction =
   | { type: "setErrors"; errors: DraftErrors }
   | { type: "setError"; key: string; message: string | undefined }
   | { type: "load"; draft: OrderDraft; notices: DraftErrors }
-  | { type: "unlinkDeclaration" }
+  | { type: "unlinkSource" }
   | { type: "reset" };
 
 /** `notices` are the warnings of a loaded draft, by the same keys as `errors`; they block nothing. */
@@ -133,7 +133,7 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
     }
     case "load":
       return { draft: action.draft, errors: {}, notices: action.notices };
-    case "unlinkDeclaration":
+    case "unlinkSource":
       return { ...state, draft: { ...draft, source: { kind: "none" } } };
     case "reset":
       return initialState(null);

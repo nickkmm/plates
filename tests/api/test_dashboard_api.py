@@ -26,6 +26,8 @@ from app.pricing import repository as pricing_repository
 from app.production import repository as production_repository
 from app.shared.timezones import BOGOTA_TZ, utc_now
 from tests.api._helpers import api_login
+from tests.api.test_customer_pedidos_api import _attend, _line, _return, _sent_pedido
+from tests.api.test_portal_pedidos_api import people  # noqa: F401
 from tests.conftest import (
     PRODUCCION_PASSWORD,
     PRODUCCION_USERNAME,
@@ -140,12 +142,13 @@ def user_with(client, db_conn):
 
 
 @pytest.fixture
-def something_everywhere(db_conn):
+def something_everywhere(db_conn, people):  # noqa: F811
     """One event of every source and one thing to attend to of every kind."""
     order_id = _order(db_conn, delivery_date=_days_ago(1), status="in_progress", created_by=_user_id(db_conn))
     _event(db_conn, order_id, "pending", "in_progress", user_id=_user_id(db_conn))
     db_conn.execute("UPDATE plates SET is_possible_duplicate = true WHERE order_id = %s", (order_id,))
     _declaration(db_conn)
+    _sent_pedido(db_conn, people, [_line("NEW222")])
     pricing_repository.set_price(db_conn, "MOTO PARTICULAR", Decimal(95000), TEST_USERNAME)
     db_conn.commit()
 
@@ -157,11 +160,18 @@ class TestPermissions:
         assert set(body) == BLOCKS
         assert set(body["kpis"]) == KPIS
         assert {item["kind"] for item in body["attention"]} == {
-            "overdue_deliveries", "declarations_to_review", "possible_duplicates", "low_blanks",
+            "overdue_deliveries", "declarations_to_review", "customer_pedidos_to_attend", "possible_duplicates",
+            "low_blanks",
         }
         assert {item["href"].rstrip("0123456789") for item in body["activity"]} == {
-            "/orders?order=", "/production?order=", "/declarations?declaration=", "/prices",
+            "/orders?order=", "/production?order=", "/declarations?declaration=", "/customer-pedidos?pedido=", "/prices",
         }
+
+    def test_customer_pedidos_review_opens_only_the_pedidos_waiting(self, user_with):
+        body = _get(user_with("customer_pedidos.review"))
+        assert set(body) == {"attention", "activity"}
+        assert [item["kind"] for item in body["attention"]] == ["customer_pedidos_to_attend"]
+        assert [item["href"].rstrip("0123456789") for item in body["activity"]] == ["/customer-pedidos?pedido="]
 
     def test_the_production_codes_open_only_production_data(self, user_with):
         body = _get(user_with("production.view", "production.manage", "production.deliver"))
@@ -306,6 +316,25 @@ class TestAttentionAndBlanks:
             {"kind": "possible_duplicates", "count": 1, "href": "/orders/duplicates", **unset},
         ]
 
+    def test_only_the_customer_pedidos_waiting_are_counted(self, admin, db_conn, people):  # noqa: F811
+        _full_stock(db_conn)
+        waiting, returned, attended, second = (
+            _sent_pedido(db_conn, people, [_line("NEW222")]) for _ in range(4)
+        )
+        assert _return(admin, returned, status="returned", return_note="Corrige la placa").status_code == 200
+        assert _attend(admin, attended).status_code == 201
+        body = _get(admin)
+        assert body["attention"] == [{
+            "kind": "customer_pedidos_to_attend", "count": 2, "href": "/customer-pedidos",
+            "category": None, "available": None,
+        }]
+        sent = {item["href"]: item for item in body["activity"] if item["href"].startswith("/customer-pedidos")}
+        assert set(sent) == {f"/customer-pedidos?pedido={waiting}", f"/customer-pedidos?pedido={second}"}
+        number = admin.get(f"/api/customer-pedidos/{waiting}").get_json()["number"]
+        item = sent[f"/customer-pedidos?pedido={waiting}"]
+        assert (item["actor"], item["text"]) == (None, f"Pedido de cliente {number} recibido")
+        assert datetime.fromisoformat(item["at"]).utcoffset() == timedelta(0)
+
     def test_a_category_is_low_only_strictly_under_its_threshold(self, admin, db_conn):
         _stock(db_conn, "CARRO PARTICULAR", 50)
         _stock(db_conn, "MOTO PARTICULAR", 49)
@@ -374,7 +403,7 @@ class TestActivity:
 
 
 class TestQueryCount:
-    def test_is_constant_as_the_data_grows_and_at_most_twenty(self, admin, db_conn, monkeypatch):
+    def test_is_constant_as_the_data_grows_and_at_most_twenty_one(self, admin, db_conn, monkeypatch):
         statements: list[str] = []
         execute = psycopg.Cursor.execute
 
@@ -404,4 +433,4 @@ class TestQueryCount:
         add_orders(49)
         with_fifty = measure()
         assert with_one == with_fifty
-        assert 0 < with_one <= 20
+        assert 0 < with_one <= 21

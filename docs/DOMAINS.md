@@ -762,8 +762,10 @@ the other live orders holding its plates and its format warnings) and
 (`PedidoValidationError`, `PedidoNotFoundError`, `InvalidTransitionError`)
 serve `/api/customer-pedidos`. `PortalCustomerPedidoGateway` implements
 `app/orders/customer_pedidos.py::CustomerPedidoGateway`: it reads a sent
-pedido for `POST /api/order-drafts` and `POST /api/orders` and attends it
-with the new order.
+pedido for `POST /api/order-drafts` and `POST /api/orders`, attends it
+with the new order, and counts and lists the newest ones waiting to be attended
+(`waiting`, which `app/dashboard/` reads through
+`app/orders/customer_pedidos.py::waiting_customer_pedidos`).
 
 `app/portal/` imports only `app/orders/` and `app/shared/`, and only
 `app/main.py` imports it, to register its blueprint.

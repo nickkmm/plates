@@ -189,6 +189,13 @@ off or fails to load, and `axe` in light and dark.
 finds it in `/declarations`; like the login spec it needs the full stack
 (`E2E_BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`) with `TURNSTILE_BYPASS=1`.
 
+**Customer pedidos e2e.** `e2e/customer-pedidos.spec.ts` runs on `next dev`
+with `/api/customer-pedidos*` stubbed: tabs and reload, the keyboard, the
+return dialog, 375px and `axe` in light and dark.
+`e2e/customer-pedido-stack.spec.ts` needs the full stack and an admin: it
+creates an order and a portal user, then takes one pedido from the portal to
+its signed delivery, so never point it at production.
+
 ## Dependency direction (boundaries)
 
 `eslint.config.mjs` enforces the rule from FRONTEND.md with

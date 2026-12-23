@@ -5,8 +5,8 @@ import type { Dashboard, Kpis } from "@/features/dashboard/schemas";
 // skeletons and errors to show before there is an answer.
 const BLOCK_PERMISSIONS: Record<Exclude<keyof Dashboard, "kpis">, readonly string[]> = {
   production: ["production.view"],
-  attention: ["production.view", "declarations.review", "duplicates.review", "inventory.manage"],
-  activity: ["records.view", "production.view", "declarations.review", "pricing.manage"],
+  attention: ["production.view", "declarations.review", "customer_pedidos.review", "duplicates.review", "inventory.manage"],
+  activity: ["records.view", "production.view", "declarations.review", "customer_pedidos.review", "pricing.manage"],
   plates_by_day: ["records.view"],
   blanks: ["inventory.manage"],
 };

@@ -8,10 +8,11 @@ const meta = {
   title: "Features/Orders/OrderFormBanner",
   component: OrderFormBanner,
   args: {
-    banner: { kind: "loaded", declarationId: null, notices: [] },
+    banner: { kind: "loaded", source: { kind: "file" }, notices: [] },
     onRetry: fn(),
     canViewOrders: true,
     canReviewDeclarations: true,
+    canReviewCustomerPedidos: true,
   },
   decorators: [
     (Story) => (
@@ -31,27 +32,47 @@ export const LoadedWithNotices: Story = {
   args: {
     banner: {
       kind: "loaded",
-      declarationId: null,
+      source: { kind: "file" },
       notices: ["La fecha del archivo (12/12/2027) es futura. Corrígela antes de guardar.", "Revisa el total del pedido."],
     },
   },
 };
 
-export const LoadedFromDeclaration: Story = { args: { banner: { kind: "loaded", declarationId: 3, notices: [] } } };
+export const LoadedFromDeclaration: Story = { args: { banner: { kind: "loaded", source: { kind: "declaration", id: 3, exempt_plates: [] }, notices: [] } } };
 
 export const DeclarationAsText: Story = {
   args: { ...LoadedFromDeclaration.args, canReviewDeclarations: false },
 };
 
+export const LoadedFromCustomerPedido: Story = {
+  args: { banner: { kind: "loaded", source: { kind: "customer_pedido", id: 7, number: "P-000007" }, notices: [] } },
+};
+
+export const CustomerPedidoAsText: Story = {
+  args: { ...LoadedFromCustomerPedido.args, canReviewCustomerPedidos: false },
+};
+
+export const CustomerPedidoRefusedOnSave: Story = {
+  args: {
+    banner: {
+      kind: "source_refused",
+      source: "customer_pedido",
+      message: "El pedido de cliente P-000007 ya fue atendido con el pedido 4127. Ábrelo desde la lista de pedidos.",
+      attendedOrder: { id: 41, order_number: "4127" },
+      unlinked: true,
+    },
+  },
+};
+
 export const DeclarationAttended: Story = {
   args: {
-    banner: { kind: "declaration_refused", message: ATTENDED, attendedOrder: { id: 41, order_number: "4127" }, unlinked: false },
+    banner: { kind: "source_refused", source: "declaration", message: ATTENDED, attendedOrder: { id: 41, order_number: "4127" }, unlinked: false },
   },
 };
 
 export const RefusedOnSave: Story = {
   args: {
-    banner: { kind: "declaration_refused", message: ATTENDED, attendedOrder: { id: 41, order_number: "4127" }, unlinked: true },
+    banner: { kind: "source_refused", source: "declaration", message: ATTENDED, attendedOrder: { id: 41, order_number: "4127" }, unlinked: true },
   },
 };
 

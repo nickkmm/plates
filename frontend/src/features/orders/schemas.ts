@@ -29,11 +29,10 @@ const existingOrderSchema = z.object({
 
 // What the 409s of POST /api/orders carry beside their message (ApiError.details).
 export const orderNumberConflictSchema = z.object({ orders: z.array(existingOrderSchema).min(1) });
-// declaration_unusable, of POST /api/orders and POST /api/order-drafts: the order that attended it, if any.
-export const declarationUnusableSchema = z.object({
+export const linkUnusableSchema = z.object({
   attended_order: z.object({ id: z.number(), order_number: z.string() }).nullable(),
 });
-export type AttendedOrder = NonNullable<z.infer<typeof declarationUnusableSchema>["attended_order"]>;
+export type AttendedOrder = NonNullable<z.infer<typeof linkUnusableSchema>["attended_order"]>;
 const customerRefSchema = z.object({ id: z.number(), name: z.string() });
 const sameDocumentCustomerSchema = customerRefSchema.extend({ company: customerRefSchema.nullable() });
 export type SameDocumentCustomer = z.infer<typeof sameDocumentCustomerSchema>;

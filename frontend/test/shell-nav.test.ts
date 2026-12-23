@@ -12,6 +12,7 @@ const ALL = new Set([
   "production.deliver",
   "inventory.manage",
   "declarations.review",
+  "customer_pedidos.review",
   "pricing.manage",
   "cash_summary.view",
   "users.manage",
@@ -35,6 +36,7 @@ describe("nav config", () => {
         [
           ["Punto de venta", "/orders/new", "orders.capture"],
           ["Pedidos", "/orders", "records.view"],
+          ["Pedidos de clientes", "/customer-pedidos", "customer_pedidos.review"],
           ["Revisión", "/orders/duplicates", "duplicates.review"],
           ["Clientes", "/customers", "customers.manage"],
         ],
@@ -63,6 +65,7 @@ describe("nav config", () => {
       "pos",
       "cash-summary",
       "declarations",
+      "customer-pedidos",
       "production",
       "review",
       "inventory",
@@ -75,10 +78,10 @@ describe("nav config", () => {
 });
 
 describe("visibleNavGroups", () => {
-  it("gives an admin all four groups and ten entries", () => {
+  it("gives an admin all four groups and eleven entries", () => {
     const groups = visibleNavGroups(ALL);
     expect(groups.map((group) => group.label)).toEqual(["Ventas", "Producción", "Declaraciones", "Administración"]);
-    expect(groups.flatMap((group) => group.items)).toHaveLength(10);
+    expect(groups.flatMap((group) => group.items)).toHaveLength(11);
   });
 
   it("gives Producción only to a user with production.view and inventory.manage", () => {
@@ -98,10 +101,13 @@ describe("visibleNavGroups", () => {
   });
 });
 
-describe("the declarations entry", () => {
-  it("counts the declarations waiting for review", () => {
-    const entry = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === "declarations");
-    expect(entry?.countLabel).toBe("por revisar");
+describe("the entries with a count", () => {
+  it.each([
+    ["declarations", "por revisar"],
+    ["customer-pedidos", "por atender"],
+  ])("%s counts what is %s", (id, countLabel) => {
+    const entry = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === id);
+    expect(entry?.countLabel).toBe(countLabel);
   });
 });
 
@@ -134,7 +140,7 @@ describe("isFullPageHref", () => {
     (href) => expect(isFullPageHref(href)).toBe(true),
   );
 
-  it.each(["/", "/orders", "/orders/new?x=1", "/production?overdue=true", "/orders?order=4", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/cash-summary#total"])(
+  it.each(["/", "/orders", "/orders/new?x=1", "/production?overdue=true", "/orders?order=4", "/orders/duplicates?plate=7", "/inventory", "/prices", "/declarations?declaration=12", "/customer-pedidos?pedido=7", "/cash-summary#total"])(
     "goes through the router for %s",
     (href) => expect(isFullPageHref(href)).toBe(false),
   );
@@ -144,6 +150,7 @@ describe("landingItem", () => {
   it("follows the NAV_ITEMS order", () => {
     expect(landingItem(ALL)?.href).toBe("/orders/new");
     expect(landingItem(PRODUCTION_ROLE)?.href).toBe("/production");
+    expect(landingItem(new Set(["customer_pedidos.review", "production.view"]))?.href).toBe("/customer-pedidos");
     expect(landingItem(new Set(["records.view"]))?.href).toBe("/orders");
     expect(landingItem(new Set(["cash_summary.view", "declarations.review"]))?.href).toBe("/cash-summary");
   });
