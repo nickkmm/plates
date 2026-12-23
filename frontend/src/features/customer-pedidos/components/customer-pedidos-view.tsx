@@ -61,7 +61,7 @@ export function CustomerPedidosView() {
         >
           <PedidoList
             tab={tab}
-            items={list.data?.items}
+            items={list.isPlaceholderData ? undefined : list.data?.items}
             selectedId={openId}
             error={list.error?.message ?? null}
             onRetry={() => void list.refetch()}

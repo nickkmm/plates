@@ -57,7 +57,7 @@ export function storySummary(id: number, extra: Partial<CustomerPedidoSummary> =
     customer: { id: 12, name: "TRAMITES DEL VALLE", document_type: "NIT", document_number: "900123456" },
     payment_method: "TRANSFERENCIA",
     line_count: 3,
-    submitted_at: "2026-12-22T15:31:00Z",
+    submitted_at: "2026-12-22T15:31:00",
     returned_at: null,
     return_note: null,
     attended_at: null,
@@ -72,20 +72,20 @@ export function storyPedido(id: number, extra: Partial<CustomerPedido> = {}): Cu
     lines: [storyLine(1), RANGE_LINE],
     estimated_total: 470000,
     missing_tariff: false,
-    audit: { submitted: { at: "2026-12-22T15:31:00Z", by: "tramites.ana" }, returned: null, attended: null },
+    audit: { submitted: { at: "2026-12-22T15:31:00", by: "tramites.ana" }, returned: null, attended: null },
     ...extra,
   };
 }
 
 const RETURNED = {
   state: "returned",
-  returned_at: "2026-12-22T17:05:00Z",
+  returned_at: "2026-12-22T17:05:00",
   return_note: "La placa HMF92 está incompleta.\nEscríbela con sus tres números.",
 };
 
 const ATTENDED = {
   state: "attended",
-  attended_at: "2026-12-22T19:20:00Z",
+  attended_at: "2026-12-22T19:20:00",
   order: { id: 61, order_number: "4201" },
 };
 
@@ -95,8 +95,8 @@ export const ATTENDED_SUMMARY = storySummary(9, { ...ATTENDED, line_count: 1 });
 export const RETURNED_PEDIDO = storyPedido(8, {
   ...RETURNED,
   audit: {
-    submitted: { at: "2026-12-22T15:31:00Z", by: "tramites.ana" },
-    returned: { at: "2026-12-22T17:05:00Z", by: "ana" },
+    submitted: { at: "2026-12-22T15:31:00", by: "tramites.ana" },
+    returned: { at: "2026-12-22T17:05:00", by: "ana" },
     attended: null,
   },
 });
@@ -104,9 +104,9 @@ export const RETURNED_PEDIDO = storyPedido(8, {
 export const ATTENDED_PEDIDO = storyPedido(9, {
   ...ATTENDED,
   audit: {
-    submitted: { at: "2026-12-22T15:31:00Z", by: "tramites.ana" },
+    submitted: { at: "2026-12-22T15:31:00", by: "tramites.ana" },
     returned: null,
-    attended: { at: "2026-12-22T19:20:00Z", by: "ana" },
+    attended: { at: "2026-12-22T19:20:00", by: "ana" },
   },
 });
 

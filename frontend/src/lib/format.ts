@@ -8,6 +8,7 @@ export function foldText(text: string): string {
 
 const TIME_ZONE = "America/Bogota";
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const HAS_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 const dateTimeParts = new Intl.DateTimeFormat("en-US", {
   timeZone: TIME_ZONE,
@@ -47,15 +48,15 @@ export function formatMoneyInput(value: number | null): string {
   return value === null ? "" : groupThousands(value.toString());
 }
 
-// A date-only string is that calendar day at Bogota midnight (UTC-5, no DST),
-// so it is never shifted to the day before.
+function toInstant(value: Date | string): Date {
+  if (typeof value !== "string") return value;
+  if (DATE_ONLY.test(value)) return new Date(`${value}T00:00:00-05:00`);
+  return new Date(HAS_OFFSET.test(value) ? value : `${value}Z`);
+}
+
 function bogotaParts(value: Date | string): Record<string, string> {
-  const date =
-    typeof value === "string" && DATE_ONLY.test(value)
-      ? new Date(`${value}T00:00:00-05:00`)
-      : new Date(value);
   return Object.fromEntries(
-    dateTimeParts.formatToParts(date).map((part) => [part.type, part.value]),
+    dateTimeParts.formatToParts(toInstant(value)).map((part) => [part.type, part.value]),
   );
 }
 
@@ -111,7 +112,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
  * "ayer", then dd/mm/yyyy.
  */
 export function formatRelativeTime(value: Date | string, now: Date = new Date()): string {
-  const instant = new Date(value);
+  const instant = toInstant(value);
   const minutes = Math.floor((now.getTime() - instant.getTime()) / MINUTE_MS);
   if (minutes < 1) return "hace un momento";
   if (minutes < 60) return `hace ${minutes} min`;

@@ -105,7 +105,8 @@ everything the user reads on screen is Spanish.
    sidebar and the actions hide what the user can't do; the API still
    enforces it.
 9. **Formatting in one place:** currency, dates and plate numbers always go
-   through `lib/format.ts`. A plate number is always shown with the `<Plate>`
+   through `lib/format.ts`, which shows Colombia time and reads a
+   timestamp without an offset as UTC, the way the API stores it. A plate number is always shown with the `<Plate>`
    component, which takes the plate type and looks like the real plate:
    yellow for `PARTICULAR` types, a slightly gray white (`#E4E4E0`, so it
    stands apart from the white of the interface) for `PÚBLICO` types, green with white

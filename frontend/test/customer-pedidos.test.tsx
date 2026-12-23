@@ -26,15 +26,15 @@ function pedido(id: number, extra: Partial<CustomerPedido> = {}): CustomerPedido
   return {
     id, number: `P-000${id}`, state: "to_attend",
     customer: { id: 12, name: `CLIENTE ${id}`, document_type: "NIT", document_number: "900123456" },
-    payment_method: "EFECTIVO", line_count: 1, submitted_at: "2026-12-22T15:31:00Z", returned_at: null, return_note: null,
+    payment_method: "EFECTIVO", line_count: 1, submitted_at: "2026-12-22T15:31:00", returned_at: null, return_note: null,
     attended_at: null, order: null, lines: [line(id)], estimated_total: 120000, missing_tariff: false,
-    audit: { submitted: { at: "2026-12-22T15:31:00Z", by: "cliente.ana" }, returned: null, attended: null }, ...extra,
+    audit: { submitted: { at: "2026-12-22T15:31:00", by: "cliente.ana" }, returned: null, attended: null }, ...extra,
   };
 }
 
 const RETURNED = pedido(3, {
-  state: "returned", return_note: "Falta la ciudad.", returned_at: "2026-12-22T17:00:00Z",
-  audit: { submitted: { at: "2026-12-22T15:31:00Z", by: "cliente.ana" }, returned: { at: "2026-12-22T17:00:00Z", by: "ana" }, attended: null },
+  state: "returned", return_note: "Falta la ciudad.", returned_at: "2026-12-22T17:00:00",
+  audit: { submitted: { at: "2026-12-22T15:31:00", by: "cliente.ana" }, returned: { at: "2026-12-22T17:00:00", by: "ana" }, attended: null },
 });
 const ATTENDED = pedido(4, { state: "attended", order: { id: 61, order_number: "4201" } });
 
@@ -42,6 +42,7 @@ let store: Map<number, CustomerPedido>;
 let requests: string[];
 let patches: unknown[];
 let refuse: (() => Response) | null;
+let hold: Promise<void> | null;
 let urls: UrlUpdateEvent[];
 
 function mockApi(permissions: string[]) {
@@ -53,6 +54,7 @@ function mockApi(permissions: string[]) {
       if (url.pathname === "/api/auth/me") return json(200, { user: { id: 1, username: "ana" }, permissions });
       requests.push(`${request.method} ${url.pathname}${url.search}`);
       if (url.pathname === "/api/customer-pedidos") {
+        await hold;
         return json(200, { items: [...store.values()].filter((p) => p.state === url.searchParams.get("status")), counts: COUNTS });
       }
       const id = Number(url.pathname.split("/").at(-1));
@@ -109,6 +111,7 @@ beforeEach(() => {
   requests = [];
   patches = [];
   refuse = null;
+  hold = null;
   urls = [];
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
@@ -128,6 +131,26 @@ describe("the list", () => {
     expect(row).toHaveTextContent("1 línea");
     expect(row).toHaveTextContent("Pedido 4201");
     expect(urls.at(-1)?.queryString).toBe("?tab=attended");
+  });
+
+  it("shows a skeleton, never the other tab's rows or an empty message, while a tab loads", async () => {
+    renderScreen();
+    await screen.findByRole("button", { name: /P-0001/ });
+    let release = () => {};
+    hold = new Promise((resolve) => (release = resolve));
+    fireEvent.click(screen.getByRole("link", { name: /^Atendidos/ }));
+
+    expect(await screen.findByText("Cargando pedidos de clientes")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /P-0001/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("No hay pedidos atendidos")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Atendidos/ })).toHaveTextContent("5");
+    release();
+    expect(await screen.findByRole("button", { name: /P-0004/ })).toBeInTheDocument();
+  });
+
+  it("shows when each pedido was sent, in Colombia time", async () => {
+    renderScreen();
+    expect(await screen.findByRole("button", { name: /P-0001/ })).toHaveTextContent("22/12/2026 10:31");
   });
 
   it("falls back to Por atender for an unknown tab", async () => {
@@ -223,11 +246,17 @@ describe("the open pedido", () => {
     expect(screen.queryByRole("button", { name: "Devolver para corregir" })).not.toBeInTheDocument();
   });
 
-  it("shows the note and who returned it, and the order that attended one", async () => {
+  it("shows the note, who returned it and when", async () => {
     renderScreen("?pedido=3");
     await heading(3);
     expect(screen.getByText("Falta la ciudad.")).toBeInTheDocument();
-    expect(screen.getByText(/, por ana$/)).toBeInTheDocument();
+    expect(screen.getByText("22/12/2026 12:00, por ana")).toBeInTheDocument();
+  });
+
+  it("links the order that attended one", async () => {
+    renderScreen("?pedido=4", [...REVIEW, "records.view"]);
+    await heading(4);
+    expect(screen.getByRole("link", { name: "4201" })).toHaveAttribute("href", "/orders?order=61");
   });
 
   it("says it can't find an unknown pedido", async () => {
@@ -242,6 +271,16 @@ describe("returning a pedido", () => {
     await sendNote("   ");
     expect(await screen.findByText("Escribe qué debe corregir el cliente antes de devolver el pedido.")).toBeInTheDocument();
     expect(patches).toEqual([]);
+  });
+
+  it("forgets the missing note message when the dialog is opened again", async () => {
+    renderScreen("?pedido=1");
+    const dialog = await sendNote("   ");
+    await screen.findByText(/^Escribe qué debe corregir/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openDialog();
+    expect(screen.queryByText(/^Escribe qué debe corregir/)).not.toBeInTheDocument();
   });
 
   it("sends the trimmed note, keeps the pedido open and moves the focus to its heading", async () => {
@@ -266,7 +305,7 @@ describe("returning a pedido", () => {
   it("closes the dialog on a conflict, says why and reloads the pedido and the list", async () => {
     refuse = () => {
       store.set(1, { ...ATTENDED, id: 1, number: "P-0001" });
-      return json(409, { error: { code: "invalid_transition", message: "Este pedido ya fue atendido." } });
+      return json(409, { error: { code: "pedido_not_returnable", message: "Este pedido ya fue atendido." } });
     };
     renderScreen("?pedido=1");
     await sendNote("Falta la ciudad.");

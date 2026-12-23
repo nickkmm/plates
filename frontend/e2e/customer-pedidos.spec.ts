@@ -23,14 +23,14 @@ function pedido(id: number, state: string) {
   return {
     id, number: `P-000${id}`, state,
     customer: { id: 12, name: `TRAMITES DEL VALLE ${id}`, document_type: "NIT", document_number: "900123456" },
-    payment_method: "TRANSFERENCIA", line_count: 2, submitted_at: "2026-12-22T15:31:00Z",
-    returned_at: returned ? "2026-12-22T17:00:00Z" : null, return_note: returned ? "Falta la ciudad." : null,
-    attended_at: attended ? "2026-12-22T19:00:00Z" : null, order: attended ? { id: 61, order_number: "4201" } : null,
+    payment_method: "TRANSFERENCIA", line_count: 2, submitted_at: "2026-12-22T15:31:00",
+    returned_at: returned ? "2026-12-22T17:00:00" : null, return_note: returned ? "Falta la ciudad." : null,
+    attended_at: attended ? "2026-12-22T19:00:00" : null, order: attended ? { id: 61, order_number: "4201" } : null,
     lines: LINES, estimated_total: 120000, missing_tariff: true,
     audit: {
-      submitted: { at: "2026-12-22T15:31:00Z", by: "tramites.ana" },
-      returned: returned ? { at: "2026-12-22T17:00:00Z", by: "ana" } : null,
-      attended: attended ? { at: "2026-12-22T19:00:00Z", by: "ana" } : null,
+      submitted: { at: "2026-12-22T15:31:00", by: "tramites.ana" },
+      returned: returned ? { at: "2026-12-22T17:00:00", by: "ana" } : null,
+      attended: attended ? { at: "2026-12-22T19:00:00", by: "ana" } : null,
     },
   };
 }

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toaster";
 import { OrderNewScreen } from "@/features/orders";
 import { draftFromApi } from "@/features/orders/draft-from-api";
 import { draftReducer, initialState } from "@/features/orders/draft-reducer";
@@ -264,6 +265,7 @@ describe("the point of sale with ?customer_pedido_id=", () => {
           <NuqsTestingAdapter searchParams={search} hasMemory onUrlUpdate={(event) => void urls.push(event.queryString)}>
             <OrderNewScreen />
           </NuqsTestingAdapter>
+          <Toaster />
         </SessionProvider>
       </QueryClientProvider>,
     );
@@ -319,6 +321,15 @@ describe("the point of sale with ?customer_pedido_id=", () => {
     await save("7001");
     await waitFor(() => expect(saves).toHaveLength(2));
     expect(saves[1]).toMatchObject({ customer_pedido_id: null, declaration_id: null });
+  });
+
+  it("says the pedido was attended once the order is saved", async () => {
+    saveAnswer = () => json(201, { id: 90, order_number: "7001", order_date: "2026-12-22", customer: "MARIA LOPEZ" });
+    renderScreen("?customer_pedido_id=7");
+    await screen.findByText(/Datos cargados del pedido de cliente/);
+    await waitFor(() => expect(screen.getByLabelText(/N.º de documento/)).toHaveValue("1020304050"));
+    await save("7001");
+    expect(await screen.findByText(/El pedido de cliente P-0007 quedó atendido\./)).toBeInTheDocument();
   });
 
   it("doesn't offer Reemplazar for a repeated order number", async () => {

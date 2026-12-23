@@ -36,7 +36,7 @@ export function ReturnDialog({
   pedidoNumber, open, onOpenChange, onSubmit, onEdit, saving, error, focusAfterReturn,
 }: ReturnDialogProps) {
   const submitted = useRef(false);
-  const { register, handleSubmit, formState } = useForm<ReturnFormValues>({
+  const { register, handleSubmit, clearErrors, formState } = useForm<ReturnFormValues>({
     resolver: zodResolver(returnFormSchema),
     mode: "onTouched",
     defaultValues: { return_note: "" },
@@ -46,6 +46,7 @@ export function ReturnDialog({
   function changeOpen(next: boolean) {
     if (saving) return;
     submitted.current = false;
+    if (next) clearErrors();
     onOpenChange(next);
   }
 
