@@ -14,12 +14,13 @@ import {
 import { FULL_ORDER, orderPlate } from "@/features/orders/components/story-fixtures";
 import { PRODUCTION_STATUS_LABELS } from "@/features/production";
 
-const NONE: OrderFilters = { q: "", from: null, to: null, customer: "", paymentMethod: null, status: null };
+const NONE: OrderFilters = { q: "", from: null, to: null, customer: "", company: null, paymentMethod: null, status: null };
 const ALL: OrderFilters = {
   q: " ABC123 ",
   from: "2026-12-01",
   to: "2026-12-07",
   customer: "transitos ",
+  company: 30,
   paymentMethod: "CRÉDITO",
   status: "ready",
 };
@@ -30,6 +31,7 @@ describe("orderQuery", () => {
       from: "2026-12-01",
       to: "2026-12-07",
       customer: "transitos",
+      company_id: "30",
       payment_method: "CRÉDITO",
       production_status: "ready",
       q: "ABC123",

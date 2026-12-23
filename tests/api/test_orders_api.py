@@ -43,7 +43,7 @@ EXPORT_URL = "/api/orders/export.xlsx"
 CITIES_URL = "/api/orders/cities"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ITEM_KEYS = {
-    "id", "order_number", "order_date", "customer", "cities", "plate_count", "total", "payment_method",
+    "id", "order_number", "order_date", "customer", "company", "cities", "plate_count", "total", "payment_method",
     "production_status", "is_possible_duplicate", "matched_plates",
 }
 DETAIL_KEYS = {
@@ -59,11 +59,11 @@ PLATE_KEYS = {
 }
 CUSTOMER_KEYS = {
     "id", "name", "type", "document_type", "document_number", "document_relation", "phone", "email", "address",
-    "neighborhood", "municipality",
+    "neighborhood", "municipality", "company", "billing",
 }
 EXPORT_HEADERS = [
     "Fecha", "Orden", "Cliente", "Ciudad", "Placas", "Total", "Forma de pago", "Estado de producción",
-    "Posible duplicado",
+    "Posible duplicado", "Empresa",
 ]
 MSG_DATE = "La fecha del filtro no es válida. Usa el formato AAAA-MM-DD."
 MSG_RANGE = "La fecha inicial no puede ser posterior a la fecha final."
@@ -358,11 +358,11 @@ class TestExport:
         assert len(rows) == 3
         newest, oldest = rows[1], rows[2]
         assert newest[0] == datetime(2026, 1, 20)
-        assert newest[1:] == ("2", "TRANSITOS SAS", None, 0, 0, None, "Por realizar", "No")
+        assert newest[1:] == ("2", "TRANSITOS SAS", None, 0, 0, None, "Por realizar", "No", None)
         assert oldest[0] == datetime(2026, 1, 5)
         assert oldest[1:3] == ("1", "TRANSITOS SAS")
         assert sorted(oldest[3].split(", ")) == ["BOGOTA", "CALI"]
-        assert oldest[4:] == (3, 2000, "EFECTIVO", "Lista para entregar", "Sí")
+        assert oldest[4:] == (3, 2000, "EFECTIVO", "Lista para entregar", "Sí", None)
 
     def test_text_is_never_a_formula(self, admin, db_conn):
         _order(db_conn, "=2+2", requested_by="=1+1", plates=({"plate_number": "ABC123", "city": "=HYPERLINK(1)"},))

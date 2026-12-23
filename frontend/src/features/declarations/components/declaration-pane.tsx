@@ -12,7 +12,7 @@ import { RepeatedDocumentDialog } from "@/features/declarations/components/repea
 import { ReviewBar } from "@/features/declarations/components/review-bar";
 import { ReviewDraftProvider, useReviewDraft, useReviewDraftActions } from "@/features/declarations/context/review-draft-context";
 import { useReviewShortcuts } from "@/features/declarations/hooks/use-review-shortcuts";
-import { type CustomerChoice, nextPendingId, type RepeatedDocument, repeatedDocumentOf } from "@/features/declarations/schemas";
+import { type CustomerChoice, nextPendingId, type RepeatedDocument, type RepeatedDocumentAnswer, repeatedDocumentOf } from "@/features/declarations/schemas";
 import { ApiError } from "@/lib/api/errors";
 import { usePermission } from "@/lib/auth";
 
@@ -67,9 +67,9 @@ function PaneContent({ id, queue, onReviewed, onClose }: DeclarationPaneProps) {
     );
   }
 
-  function answerQuestion(customerName: string | null) {
+  function answerQuestion(answer: RepeatedDocumentAnswer) {
     if (!question) return;
-    approve([...question.answered, { ...question.repeated.person, customer_name: customerName }]);
+    approve([...question.answered, { ...question.repeated.person, ...answer }]);
   }
 
   function cancelQuestion() {

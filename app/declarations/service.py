@@ -74,6 +74,7 @@ from dateutil.relativedelta import relativedelta
 from psycopg.rows import DictRow
 
 from app.customers import repository as customers_repository
+from app.customers.service import group_company
 from app.declarations import repository as declarations_repository
 from app.declarations.repository import (
     FLAG_CARD_DATA_MISMATCH,
@@ -244,12 +245,14 @@ class CustomerChoice:
     name: str
     document_number: str
     customer_name: str | None
+    parent_customer_id: int | None = None
 
 
 @dataclass(frozen=True)
 class SameDocumentCustomer:
     id: int | None
     name: str
+    company: customers_repository.CustomerRef | None = None
 
 
 class RepeatedDocumentError(Exception):
@@ -536,13 +539,15 @@ def _build_submitted_data(inp: DeclarationInput) -> dict[str, Any]:
 
 def _create_customer(
     conn: psycopg.Connection[DictRow], person: PersonInput, customer_type: str,
-    document_relation: str | None = None,
+    document_relation: str | None = None, parent_customer_id: int | None = None,
 ) -> int:
     person = normalized_person(person)
+    has_own_document = parent_customer_id is None
     return customers_repository.resolve_or_create_customer(
-        conn, person.name, type=customer_type,
-        document_type=normalize_choice(person.document_type, DOCUMENT_TYPES),
-        document_number=_clean(person.document_number), document_relation=document_relation,
+        conn, person.name, type=customer_type, parent_customer_id=parent_customer_id,
+        document_type=normalize_choice(person.document_type, DOCUMENT_TYPES) if has_own_document else None,
+        document_number=_clean(person.document_number) if has_own_document else None,
+        document_relation=document_relation,
         phone=_clean(person.phone), email=_clean(person.email), address=_clean(person.address),
         neighborhood=_clean(person.neighborhood), municipality=_clean(person.municipality),
     )
@@ -571,9 +576,7 @@ def _document_mismatch(customer: customers_repository.CustomerRecord | None, dec
     silently. A blank on either side is not a mismatch."""
     if customer is None or declared is None:
         return False
-    existing_key = _document_key(customer.document_number)
-    declared_key = _document_key(declared.document_number)
-    return bool(existing_key and declared_key and existing_key != declared_key)
+    return customer.is_other_document(declared.document_number)
 
 
 def _same_name_documents_differ(first: PersonInput, other: PersonInput) -> bool:
@@ -750,6 +753,7 @@ def _load_pending(conn: psycopg.Connection[DictRow], declaration_id: int) -> dec
 class _ApprovalCustomer:
     name: str
     existing: customers_repository.CustomerRecord | None
+    parent_customer_id: int | None = None
 
 
 _PersonKey = tuple[str, str]
@@ -775,7 +779,7 @@ def _same_document_customers(
 
 def _approval_customer(
     conn: psycopg.Connection[DictRow], person: PersonInput, declared: dict[_PersonKey, _ApprovalCustomer],
-    chosen_names: dict[_PersonKey, str | None],
+    choices: dict[_PersonKey, CustomerChoice],
 ) -> _ApprovalCustomer:
     known = _known_customer(conn, person)
     if known is not None:
@@ -784,28 +788,34 @@ def _approval_customer(
     same_document = _same_document_customers(conn, person, declared)
     if not same_document:
         return new_customer
-    key = _person_key(person.name, person.document_number)
-    chosen_name = chosen_names.get(key)
-    if key in chosen_names and chosen_name is None:
-        return new_customer
-    if chosen_name is None or chosen_name not in same_document:
-        raise RepeatedDocumentError(person, [
-            SameDocumentCustomer(customer.existing.id if customer.existing else None, customer.name)
-            for customer in same_document.values()
-        ])
-    return same_document[chosen_name]
+    companies = {
+        name: group_company(conn, customer.existing) if customer.existing else None
+        for name, customer in same_document.items()
+    }
+    choice = choices.get(_person_key(person.name, person.document_number))
+    if choice is not None and choice.customer_name in same_document:
+        return same_document[choice.customer_name]
+    if choice is not None and choice.customer_name is None:
+        if choice.parent_customer_id is None:
+            return new_customer
+        if choice.parent_customer_id in {company.id for company in companies.values() if company}:
+            return _ApprovalCustomer(person.name, None, choice.parent_customer_id)
+    raise RepeatedDocumentError(person, [
+        SameDocumentCustomer(customer.existing.id if customer.existing else None, customer.name, companies[name])
+        for name, customer in same_document.items()
+    ])
 
 
 def _approval_customers(
     conn: psycopg.Connection[DictRow], people: list[PersonInput], choices: Collection[CustomerChoice],
 ) -> list[_ApprovalCustomer]:
-    chosen_names = {_person_key(choice.name, choice.document_number): choice.customer_name for choice in choices}
+    choice_by_person = {_person_key(choice.name, choice.document_number): choice for choice in choices}
     declared: dict[_PersonKey, _ApprovalCustomer] = {}
     customers: list[_ApprovalCustomer] = []
     for person in map(normalized_person, people):
         key = _person_key(person.name, person.document_number)
         if key not in declared:
-            declared[key] = _approval_customer(conn, person, declared, chosen_names)
+            declared[key] = _approval_customer(conn, person, declared, choice_by_person)
         customers.append(declared[key])
     return customers
 
@@ -818,7 +828,7 @@ def _resolve_for_approval(
     explicit approval); a DIFFERENT type is an error. Absent: created."""
     existing = customer.existing or customers_repository.get_customer_by_name(conn, customer.name)
     if existing is None:
-        return _create_customer(conn, person, expected_type, document_relation)
+        return _create_customer(conn, person, expected_type, document_relation, customer.parent_customer_id)
     if existing.type is None:
         customers_repository.update_customer(
             conn, existing.id, name=existing.name, type=expected_type,

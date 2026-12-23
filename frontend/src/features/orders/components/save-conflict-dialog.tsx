@@ -9,7 +9,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { CustomerRef } from "@/features/customers";
 import { OrderLink } from "@/features/orders/components/existing-orders-warning";
+import { memberName } from "@/features/orders/customer-rules";
 import type { SaveConflict } from "@/features/orders/save-conflict";
 import type { DuplicatePlate, ExistingOrder, SameDocumentCustomer } from "@/features/orders/schemas";
 import { formatDate } from "@/lib/format";
@@ -22,8 +24,30 @@ type SaveConflictDialogProps = {
   onCancel: () => void;
   onConfirm: (kind: SaveConflict["kind"]) => void;
   onReplace: () => void;
+  customerName: string;
   onSelectCustomer: (customer: SameDocumentCustomer) => void;
+  onSelectCompany: (company: CustomerRef) => void;
 };
+
+type CompanyItemProps = { company: CustomerRef; customerName: string; saving: boolean; onSelect: (company: CustomerRef) => void };
+
+function CompanyItem({ company, customerName, saving, onSelect }: CompanyItemProps) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+      <span className="min-w-0 break-words">
+        Crear <span className="font-semibold">{memberName(customerName, company.name)}</span>
+      </span>
+      <Button variant="ghost" disabled={saving} onClick={() => onSelect(company)}>
+        Pertenece a {company.name}
+      </Button>
+    </li>
+  );
+}
+
+function companiesOf(customers: readonly SameDocumentCustomer[]): CustomerRef[] {
+  const companies = customers.flatMap(({ company }) => company ?? []);
+  return [...new Map(companies.map((company) => [company.id, company])).values()];
+}
 
 type CustomerItemProps = { customer: SameDocumentCustomer; saving: boolean; onSelect: (customer: SameDocumentCustomer) => void };
 
@@ -85,7 +109,7 @@ function copyOf(conflict: SaveConflict): { title: string; description: string } 
 // A save the API refused until someone confirms. The same dialog stays open
 // when one confirmation leads to the next.
 export function SaveConflictDialog({
-  conflict, saving, linked, onCancel, onConfirm, onReplace, onSelectCustomer,
+  conflict, saving, linked, customerName, onCancel, onConfirm, onReplace, onSelectCustomer, onSelectCompany,
 }: SaveConflictDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   const kind = conflict?.kind;
@@ -95,9 +119,22 @@ export function SaveConflictDialog({
 
   let list: ReactNode = null;
   if (conflict?.kind === "customer") {
-    list = conflict.customers.map((customer) => (
-      <CustomerItem key={customer.id} customer={customer} saving={saving} onSelect={onSelectCustomer} />
-    ));
+    list = (
+      <>
+        {conflict.customers.map((customer) => (
+          <CustomerItem key={customer.id} customer={customer} saving={saving} onSelect={onSelectCustomer} />
+        ))}
+        {companiesOf(conflict.customers).map((company) => (
+          <CompanyItem
+            key={`company-${company.id}`}
+            company={company}
+            customerName={customerName}
+            saving={saving}
+            onSelect={onSelectCompany}
+          />
+        ))}
+      </>
+    );
   } else if (conflict?.kind === "order_number") {
     list = conflict.orders.map((order) => <OrderItem key={order.id} order={order} linked={linked} />);
   } else if (conflict) {

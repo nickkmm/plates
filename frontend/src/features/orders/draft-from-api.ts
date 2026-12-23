@@ -39,7 +39,7 @@ function customerOf(api: ApiOrderDraft): DraftCustomer {
   const name = text(api.header.requested_by).trim();
   // The stored customer's values win over these: they only fill its gaps.
   if (api.customer_id !== null) return { kind: "existing", id: api.customer_id, name, fields };
-  if (name) return { kind: "new", name, fields };
+  if (name) return { kind: "new", name, parent: null, fields };
   return { kind: "none", name: "", fields };
 }
 

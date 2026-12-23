@@ -20,6 +20,7 @@ export const ORDERS_URL_STATE = {
   from: parseAsString,
   to: parseAsString,
   customer: parseAsString.withDefault(""),
+  company: parseAsInteger,
   payment_method: parseAsStringLiteral(PAYMENT_METHODS),
   status: parseAsStringLiteral(PRODUCTION_STATUSES),
   order: parseAsInteger,

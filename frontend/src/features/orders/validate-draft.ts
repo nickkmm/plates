@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Customer, EMAIL_INVALID_MESSAGE } from "@/features/customers";
-import { customerValues } from "@/features/orders/customer-rules";
+import { customerValues, usesCompanyDocument } from "@/features/orders/customer-rules";
 import { type DraftLine, type OrderDraft, orderDraftSchema } from "@/features/orders/draft-schema";
 import { checksPlateFormat, requiresCity, takesPlate, takesRangeEnd, validatePlate } from "@/features/orders/line-rules";
 import { parseQuantity } from "@/features/orders/totals";
@@ -41,8 +41,10 @@ function checkCustomer({ customer }: OrderDraft, { stored }: ValidationContext, 
   if (customer.kind === "existing" && !stored) return;
 
   const { values, locked } = customerValues(customer.fields, stored);
-  if (!values.document_type) report("customer.document_type", "Elige el tipo de documento del cliente.");
-  if (!values.document_number.trim()) report("customer.document_number", "Escribe el número de documento del cliente.");
+  if (!usesCompanyDocument(customer, stored)) {
+    if (!values.document_type) report("customer.document_type", "Elige el tipo de documento del cliente.");
+    if (!values.document_number.trim()) report("customer.document_number", "Escribe el número de documento del cliente.");
+  }
   const email = values.email.trim();
   if (email && !locked.has("email") && !z.email().safeParse(email).success) {
     report("customer.email", EMAIL_INVALID_MESSAGE);

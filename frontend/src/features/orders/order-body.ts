@@ -59,6 +59,7 @@ export function toOrderBody(draft: OrderDraft, context: BodyContext, confirmatio
       address: textOrNull(values.address),
       neighborhood: textOrNull(values.neighborhood),
       municipality: textOrNull(values.municipality),
+      parent_customer_id: customer.kind === "new" ? (customer.parent?.id ?? null) : null,
     },
     lines: draft.lines.map((line) => lineBody(line, context.tariffs)),
     declaration_id: draft.source.kind === "declaration" ? draft.source.id : null,

@@ -106,6 +106,7 @@ export function CustomerForm({
       )}
       <fieldset disabled={pending} className="contents">
         <CustomerFormFields
+          customer={customer}
           register={register}
           control={control}
           errors={errors}

@@ -10,6 +10,7 @@ import { SessionProvider } from "@/lib/auth";
 const MARIA = {
   id: 12, name: "MARIA LOPEZ", type: "EMPRESA", document_type: "NIT", document_number: "900",
   document_relation: null, phone: null, email: null, address: null, neighborhood: null, municipality: null,
+  parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
 };
 
 // The paths that answer a 500.

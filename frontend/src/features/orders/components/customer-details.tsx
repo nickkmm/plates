@@ -3,13 +3,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SkeletonText } from "@/components/skeleton-variants";
-import { type Customer, useCustomer, useMunicipalities } from "@/features/customers";
+import { Button } from "@/components/ui/button";
+import { type Customer, ParentCustomerField, useCustomer, useMunicipalities } from "@/features/customers";
 import { CustomerFields } from "@/features/orders/components/customer-fields";
 import { LoadErrorNotice } from "@/features/orders/components/load-error-notice";
 import { TextField } from "@/features/orders/components/text-field";
 import { useDraftActions, useDraftCustomer, useDraftErrors } from "@/features/orders/context/order-draft-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
-import { customerValues } from "@/features/orders/customer-rules";
+import { customerValues, memberName, usesCompanyDocument } from "@/features/orders/customer-rules";
 import { CUSTOMER_LOAD_ERROR_KEY, fieldId } from "@/features/orders/field-id";
 import { useCheckField, useDraftField } from "@/features/orders/hooks/use-draft-field";
 import { usePermission } from "@/lib/auth";
@@ -31,6 +32,7 @@ function ConnectedFields({ stored, nameField }: { stored: Customer | null; nameF
       onChange={(field, value) => dispatch({ type: "setCustomerField", field, value })}
       onBlur={(field) => check(`customer.${field}`)}
       disabled={saving}
+      documentRequired={!usesCompanyDocument(customer, stored)}
       nameField={nameField}
     />
   );
@@ -38,21 +40,46 @@ function ConnectedFields({ stored, nameField }: { stored: Customer | null; nameF
 
 // "Crear cliente nuevo": the fields of a customer that is created with the order.
 export function NewCustomerDetails() {
-  const { name } = useDraftCustomer();
+  const customer = useDraftCustomer();
   const { dispatch } = useDraftActions();
   const field = useDraftField("requested_by");
+  const parentField = useDraftField("customer.parent_customer_id");
+  const { name } = customer;
+  const parent = customer.kind === "new" ? customer.parent : null;
+  const suggested = parent ? memberName(name, parent.name) : name;
+  const rename = (next: string) => dispatch({ type: "renameCustomer", name: next });
 
   return (
     <ConnectedFields
       stored={null}
       nameField={
-        <TextField
-          {...field}
-          label="Nombre"
-          value={name}
-          onChange={(next) => dispatch({ type: "renameCustomer", name: next })}
-          required
-        />
+        <>
+          <div className="flex min-w-0 flex-col items-start gap-1 *:w-full">
+            <TextField {...field} label="Nombre" value={name} onChange={rename} required />
+            {suggested !== name.trim() && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={field.disabled}
+                className="h-auto min-h-11 justify-start whitespace-normal text-left"
+                onClick={() => rename(suggested)}
+              >
+                Usar el nombre {suggested}
+              </Button>
+            )}
+          </div>
+          <ParentCustomerField
+            {...parentField}
+            value={parent}
+            onChange={(next) =>
+              dispatch({
+                type: "setCustomerParent",
+                parent: next && { id: next.id, name: next.name, has_document: Boolean(next.document_number) },
+              })
+            }
+            hint={parent?.has_document ? "Sin documento propio, se factura con los datos de la empresa." : undefined}
+          />
+        </>
       }
     />
   );
@@ -89,6 +116,12 @@ function StoredCustomer({ id }: { id: number }) {
 
   return (
     <>
+      {data.parent && (
+        <p className="text-sm leading-normal">
+          Pertenece a <span className="font-semibold">{data.parent.name}</span>. Se factura a nombre de{" "}
+          <span className="font-semibold">{data.billing.name}</span>.
+        </p>
+      )}
       <ConnectedFields stored={data} />
       <p className="text-sm leading-normal text-muted-foreground">
         {canManageCustomers ? (

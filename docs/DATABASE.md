@@ -59,6 +59,7 @@ erDiagram
     users ||--o{ user_roles : "user_id (ON DELETE CASCADE)"
     users ||--o{ refresh_tokens : "user_id (ON DELETE CASCADE)"
     users ||--o{ account_tokens : "user_id (ON DELETE CASCADE); created_by (nullable)"
+    customers ||--o{ customers : "parent_customer_id (nullable)"
     customers ||--o{ users : "customer_id (nullable, portal users)"
     roles ||--o{ user_roles : "role"
     roles ||--o{ role_permissions : "role"
@@ -176,6 +177,7 @@ erDiagram
         text neighborhood "nullable — only if type=GESTOR or CLIENTE"
         text municipality "nullable — only if type=GESTOR or CLIENTE"
         timestamp created_at
+        int parent_customer_id FK "nullable — the company it belongs to"
     }
     users {
         int id PK
@@ -344,6 +346,11 @@ etc.), now with attributes of its own.
 | `neighborhood` | TEXT | nullable | Neighborhood. Same rule as `address`. |
 | `municipality` | TEXT | nullable | Municipality, one of `cities.CITIES`. Same rule as `address`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
+| `parent_customer_id` | INTEGER | FK → `customers(id)`, nullable | *Migration `0027`.* The company a person or a site belongs to (*Pertenece a*). Indexed. One level only: a member has no members, checked in `app/customers/service.py::parent_problem` with both rows locked, not by the database. |
+
+A member with no document of its own, or with the company's, is billed with the
+company's data (`service.billing_customer`). Customers of one group share a
+document without the repeated-document question.
 
 **Migration `0005` (`app/migrations/0005_customer_types_and_person_fields.sql`)**:
 adds `address`/`neighborhood`/`municipality`, renames `PERSONA NATURAL` →

@@ -37,6 +37,7 @@ export function CustomersTable({
           cell: ({ row }) => (
             <span className="flex items-center gap-2">
               <span className="font-medium">{row.original.name}</span>
+              {row.original.parent && <span className="text-muted-foreground">· {row.original.parent.name}</span>}
               {lacksData(row.original) && <StatusBadge tone="warning" label="Sin datos" />}
             </span>
           ),

@@ -12,6 +12,7 @@ contract that applies to every function here.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import psycopg
@@ -39,18 +40,38 @@ class CustomerRecord:
     address: str | None
     neighborhood: str | None
     municipality: str | None
+    parent_customer_id: int | None = None
+    parent_name: str | None = None
+    parent_document_number: str | None = None
+
+    @property
+    def uses_parent_document(self) -> bool:
+        if self.parent_customer_id is None:
+            return False
+        return not self.document_number or _same_document(self.document_number, self.parent_document_number)
+
+    def is_other_document(self, typed: str | None) -> bool:
+        if self.uses_parent_document or _same_document(typed, self.parent_document_number):
+            return False
+        return bool(self.document_number and typed) and not _same_document(self.document_number, typed)
 
 
-_SELECT_COLUMNS = (
-    "id, name, type, document_type, document_number, document_relation, "
-    "phone, email, address, neighborhood, municipality"
+def _same_document(first: str | None, second: str | None) -> bool:
+    return bool(first and second) and document_search_key(first) == document_search_key(second)
+
+
+_SELECT = (
+    "SELECT c.id, c.name, c.type, c.document_type, c.document_number, c.document_relation, "
+    "c.phone, c.email, c.address, c.neighborhood, c.municipality, c.parent_customer_id, "
+    "parent.name AS parent_name, parent.document_number AS parent_document_number "
+    "FROM customers c LEFT JOIN customers parent ON parent.id = c.parent_customer_id"
 )
 
 
 def get_customer(conn: psycopg.Connection[DictRow], customer_id: int) -> CustomerRecord | None:
     """Look up a customer by id (production_orders.customer_id)."""
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
-        cur.execute(f"SELECT {_SELECT_COLUMNS} FROM customers WHERE id = %s", (customer_id,))
+        cur.execute(f"{_SELECT} WHERE c.id = %s", (customer_id,))
         return cur.fetchone()
 
 
@@ -61,7 +82,7 @@ def get_customer_by_name(conn: psycopg.Connection[DictRow], name: str) -> Custom
     input, never ILIKE/fuzzy matching."""
     canonical = normalize_requested_by(name)
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
-        cur.execute(f"SELECT {_SELECT_COLUMNS} FROM customers WHERE name = %s", (canonical,))
+        cur.execute(f"{_SELECT} WHERE c.name = %s", (canonical,))
         return cur.fetchone()
 
 
@@ -73,26 +94,50 @@ def find_customer(
         return customer
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
         cur.execute(
-            f"SELECT {_SELECT_COLUMNS} FROM customers "
-            "WHERE id = (SELECT customer_id FROM customer_aliases WHERE name = %s)",
+            f"{_SELECT} "
+            "WHERE c.id = (SELECT customer_id FROM customer_aliases WHERE name = %s)",
             (normalize_requested_by(name),),
         )
         aliased = cur.fetchone()
-    if aliased is None or _is_other_document(aliased.document_number, document_number):
+    if aliased is None or aliased.is_other_document(document_number):
         return None
     return aliased
-
-
-def _is_other_document(stored: str | None, typed: str | None) -> bool:
-    return bool(stored and typed) and document_search_key(stored) != document_search_key(typed)
 
 
 def customers_with_document(conn: psycopg.Connection[DictRow], document_number: str) -> list[CustomerRecord]:
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
         cur.execute(
-            f"SELECT {_SELECT_COLUMNS} FROM customers WHERE document_number = %s ORDER BY name", (document_number,),
+            f"{_SELECT} WHERE c.document_number = %s ORDER BY c.name", (document_number,),
         )
         return cur.fetchall()
+
+
+@dataclass
+class CustomerRef:
+    id: int
+    name: str
+
+
+def list_members(conn: psycopg.Connection[DictRow], customer_id: int) -> list[CustomerRef]:
+    with conn.cursor(row_factory=class_row(CustomerRef)) as cur:
+        cur.execute("SELECT id, name FROM customers WHERE parent_customer_id = %s ORDER BY name", (customer_id,))
+        return cur.fetchall()
+
+
+def list_parents(conn: psycopg.Connection[DictRow]) -> list[CustomerRef]:
+    with conn.cursor(row_factory=class_row(CustomerRef)) as cur:
+        cur.execute(
+            "SELECT id, name FROM customers WHERE id IN (SELECT parent_customer_id FROM customers) ORDER BY name"
+        )
+        return cur.fetchall()
+
+
+def lock_customers(conn: psycopg.Connection[DictRow], customer_ids: Collection[int]) -> None:
+    conn.execute("SELECT id FROM customers WHERE id = ANY(%s) ORDER BY id FOR NO KEY UPDATE", (list(customer_ids),))
+
+
+def set_parent(conn: psycopg.Connection[DictRow], customer_id: int, parent_customer_id: int | None) -> None:
+    conn.execute("UPDATE customers SET parent_customer_id = %s WHERE id = %s", (parent_customer_id, customer_id))
 
 
 def list_aliases(conn: psycopg.Connection[DictRow]) -> dict[int, list[str]]:
@@ -115,7 +160,7 @@ def list_customers(conn: psycopg.Connection[DictRow]) -> list[CustomerRecord]:
     """Every customer, alphabetically; app/customers/service.py filters them for
     GET /api/customers."""
     with conn.cursor(row_factory=class_row(CustomerRecord)) as cur:
-        cur.execute(f"SELECT {_SELECT_COLUMNS} FROM customers ORDER BY name")
+        cur.execute(f"{_SELECT} ORDER BY c.name")
         return cur.fetchall()
 
 
@@ -124,7 +169,7 @@ def resolve_or_create_customer(
     type: str | None = None, document_type: str | None = None, document_number: str | None = None,
     document_relation: str | None = None, phone: str | None = None, email: str | None = None,
     address: str | None = None, neighborhood: str | None = None,
-    municipality: str | None = None,
+    municipality: str | None = None, parent_customer_id: int | None = None,
 ) -> int:
     """Return the id of the customer canonically named `name`, creating a
     row if none exists yet.
@@ -164,9 +209,9 @@ def resolve_or_create_customer(
             """
             INSERT INTO customers (
                 name, type, document_type, document_number, document_relation,
-                phone, email, address, neighborhood, municipality
+                phone, email, address, neighborhood, municipality, parent_customer_id
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (name) DO UPDATE SET
                 name = EXCLUDED.name,
                 type = COALESCE(customers.type, EXCLUDED.type),
@@ -181,7 +226,7 @@ def resolve_or_create_customer(
             RETURNING id
             """,
             (canonical, type, document_type, document_number, document_relation,
-             phone, email, address, neighborhood, municipality),
+             phone, email, address, neighborhood, municipality, parent_customer_id),
         )
         row = cur.fetchone()
         assert row is not None, "INSERT ... RETURNING id always yields a row"

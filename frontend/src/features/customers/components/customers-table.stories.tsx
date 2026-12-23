@@ -16,6 +16,7 @@ function makeCustomers(count: number): CustomerSummary[] {
     phone: `300${String(1000000 + index).slice(0, 7)}`,
     email: null,
     municipality: index % 3 === 0 ? "PALMIRA" : "CALI",
+    parent: index % NAMES.length === 2 ? { id: 2, name: "MOTOS DEL SUR SAS" } : null,
   }));
 }
 
@@ -28,6 +29,7 @@ const BLANK: CustomerSummary = {
   phone: null,
   email: null,
   municipality: null,
+  parent: null,
 };
 
 const meta = {

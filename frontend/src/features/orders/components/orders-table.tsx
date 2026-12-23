@@ -5,7 +5,7 @@ import { createDataTableColumnHelper, DataTable } from "@/components/data-table"
 import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { orderListSummary, type OrderSummary } from "@/features/orders/schemas";
+import { orderCustomerText, orderListSummary, type OrderSummary } from "@/features/orders/schemas";
 import { ProductionProgress } from "@/features/production";
 import { formatCurrency, formatDate } from "@/lib/format";
 
@@ -45,8 +45,8 @@ export function OrdersTable({ orders, loading = false, error = null, onRetry, fi
           header: "Cliente",
           cell: ({ row }) => (
             <span className="flex items-center gap-2">
-              <span className="max-w-72 truncate" title={row.original.customer}>
-                {row.original.customer}
+              <span className="max-w-72 truncate" title={orderCustomerText(row.original)}>
+                {orderCustomerText(row.original)}
               </span>
               {row.original.is_possible_duplicate && <StatusBadge tone="warning" label="Posible duplicado" />}
             </span>

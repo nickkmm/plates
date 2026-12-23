@@ -20,6 +20,9 @@ const CUSTOMER = {
   address: null,
   neighborhood: null,
   municipality: "PALMIRA",
+  parent: null,
+  members: [],
+  billing: { name: "TRAMITES ANA", document_type: "CÉDULA", document_number: "1020304050" },
 };
 
 type StoredUser = {

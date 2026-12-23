@@ -471,7 +471,11 @@ longest matching entry, so *Pedidos* stays off).
   fields inline, and a name that only differs from a found customer in case
   or accents chooses that customer. Nothing is created until the order is
   saved. A stored value is locked, because an order never overwrites it, and
-  is still sent; the save waits for the stored customer.
+  is still sent; the save waits for the stored customer. A new one may take a
+  company in *Pertenece a* (`ParentCustomerField`): its document is then
+  optional when the company has one, and a button offers the name with the
+  company's in front (`memberName`). A stored one shows its company and who
+  it is billed to.
 - **Plate lines** (`line-rules.ts` mirrors `app/shared/normalize.py` and
   `_build_rows`): six types, each with only its own fields. `Enter` in a text
   field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*
@@ -493,7 +497,8 @@ longest matching entry, so *Pedidos* stays off).
   `409 order_number_exists` or `duplicate_plates` opens a dialog whose
   confirmations add up within one attempt and are forgotten on cancel.
   `409 customer_document_exists` opens the same dialog, where *Usar este
-  cliente* selects the stored customer and saves again.
+  cliente* selects the stored customer and saves again, and *Pertenece a
+  <company>* creates the person under the company, with the name it shows.
   *Reemplazar* asks again, naming every order it deletes and its plates,
   counted at that moment; without the count it can't be confirmed. A `400`
   goes under its field (`lines.<i>` to that line) and anything else to one
@@ -673,20 +678,23 @@ API (`WEB.md`, "Orders endpoints"); `records.view` opens it, and without it
 the screen says "Sin permiso para esta pantalla".
 
 - **URL state** (`url-state.ts`, `nuqs`): `q` (the search, debounced),
-  `from` / `to` (the order date), `customer`, `payment_method`,
+  `from` / `to` (the order date), `customer`, `company` (sent as
+  `company_id`), `payment_method`,
   `status` (sent as the API's `production_status`), `order` (the open
   panel) and `lookup` (the *Buscar por archivo* panel, written `?lookup=1`;
   `true` reads as on too). A reload or a shared link restores the filters and the panel.
   `orderQuery` in `schemas.ts` maps them to `GET /api/orders`, empty values
   left out.
 - **Toolbar:** the search ("Buscar por N.º de pedido o placa"), *Filtros*
-  (Cliente, Fecha with the presets Hoy, Esta semana and Este mes, Forma de
+  (Cliente, Empresa, which keeps the whole group and is hidden while no
+  customer belongs to another, Fecha with the presets Hoy, Esta semana and Este mes, Forma de
   pago and Estado, each select with an "all" option; open when the URL holds
   one), *Exportar a Excel* (a plain `<a download>` to
   `/api/orders/export.xlsx` with the same filters) and *Limpiar filtros*,
   which keeps the open panel.
 - **Table:** Fecha, N.º de pedido (link-coloured, the row's affordance),
-  Cliente (with a "Posible duplicado" badge), Ciudad, Placas and Total
+  Cliente (the person and, after a `·`, its company, with a "Posible
+  duplicado" badge), Ciudad, Placas and Total
   (right-aligned), Forma de pago and Estado (`ProductionProgress`). A click or
   `Enter` on a row opens its panel. Loading, error with *Reintentar*, "Todavía
   no hay pedidos" and the filtered empty with *Limpiar filtros* stay in the
@@ -695,7 +703,7 @@ the screen says "Sin permiso para esta pantalla".
   export has them all).
 - **Panel** (`SidePanel`), read mode: "Pedido <n.º>", the date, the
   production progress and "Anulado"; the point-of-sale fields that have a value;
-  Cliente; Placas, one row per plate with `<Plate>` (or the type), its range,
+  Cliente, with *Empresa* and *Se factura a* for a member; Placas, one row per plate with `<Plate>` (or the type), its range,
   type, city, quantity, unit price ("Sin tarifa" when unpriced) and the flags
   as text badges; Totales; Producción, the status changes oldest first, with
   "Ver en Producción" (`/production?order=<id>`) for `production.view`; Entrega
@@ -875,7 +883,7 @@ answers the old `/declaraciones` with a 301, and the old detail
   dropdown or menu (*Motivo*, the user menu), with a modifier key or during a
   save. A `409 customer_document_exists` opens a dialog with the declared
   person and the customers that have that document: *Usar este cliente*,
-  *Crear cliente nuevo* or *Cancelar*. Each answer approves again with every
+  *Pertenece a <company>*, *Crear cliente nuevo* or *Cancelar*. Each answer approves again with every
   answer so far, so a second person opens the dialog again; *Cancelar* forgets
   them and saves nothing.
 - **Auto-advance:** after a review, the pending declaration after it in the
@@ -1154,8 +1162,9 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   restores the filters and the open panel. `/customers/<id>` permanently
   redirects to `/customers?customer=<id>` (`frontend/next.config.ts`), so
   old links keep working.
-- **List:** `DataTable` with Nombre (plus a "Sin datos" warning badge when
-  type, document, phone, email and municipality are all empty), Tipo,
+- **List:** `DataTable` with Nombre (and, after a `·`, its company; plus a
+  "Sin datos" warning badge when it has no company and type, document, phone,
+  email and municipality are all empty), Tipo,
   Documento ("NIT 900123456"), Teléfono and Municipio, in the API's order
   and sortable on the client, with no pagination. Its empty states are "Sin
   clientes todavía" and, with filters, "Sin clientes que coincidan con la
@@ -1169,12 +1178,15 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   Identificación, Contacto and Ubicación. The type rules mirror
   `apply_type_rules`: Propietario/Poseedor only for `CLIENTE`, Dirección,
   Barrio and Municipio only for `GESTOR`/`CLIENTE`; a type that excludes a
-  field disables and clears it. Under the form, "Tarjetas de propiedad"
+  field disables and clears it. *Pertenece a* searches the customers that
+  belong to nobody; it is off for one that has members, which are listed
+  under the form as links ("Personas y sedes"). Under the form, "Tarjetas de propiedad"
   (shown for a stored `CLIENTE` or when cards exist) loads on its own. An
   unknown id shows "No encontramos este cliente" in the panel.
 - **Save:** `PATCH` with only the dirty fields (a blank one as `null`). On
-  success the response is written into `customerKeys.detail(id)`, only
-  `customerKeys.lists()` is invalidated, the form resets to the saved values,
+  success the response is written into `customerKeys.detail(id)`,
+  `customerKeys.lists()` is invalidated (and the other details, when the name,
+  document or company changed), the form resets to the saved values,
   "Cliente guardado" is a toast and the panel stays open.
 - **Error placement:** a `400 invalid_fields` puts each `fields` message
   under its field (`ApiError.fields`, `lib/api/errors.ts`), a

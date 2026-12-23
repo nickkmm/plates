@@ -468,6 +468,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The companies other customers belong to (the orders filter) */
+        get: operations["orders_api_list_companies_companies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/export.xlsx": {
         parameters: {
             query?: never;
@@ -1252,6 +1269,15 @@ export interface components {
             /** Vehicle Brand */
             vehicle_brand: string | null;
         };
+        /** CustomerBillingOut */
+        CustomerBillingOut: {
+            /** Document Number */
+            document_number: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Name */
+            name: string;
+        };
         /** CustomerChoiceIn */
         CustomerChoiceIn: {
             /** Customer Name */
@@ -1260,6 +1286,11 @@ export interface components {
             document_number: string;
             /** Name */
             name: string;
+            /**
+             * Parent Customer Id
+             * @default null
+             */
+            parent_customer_id: number | null;
         };
         /** CustomerDocumentExistsDetail */
         CustomerDocumentExistsDetail: {
@@ -1283,6 +1314,7 @@ export interface components {
         CustomerOut: {
             /** Address */
             address: string | null;
+            billing: components["schemas"]["CustomerBillingOut"];
             /** Document Number */
             document_number: string | null;
             /** Document Relation */
@@ -1293,12 +1325,15 @@ export interface components {
             email: string | null;
             /** Id */
             id: number;
+            /** Members */
+            members: components["schemas"]["CustomerRefOut"][];
             /** Municipality */
             municipality: string | null;
             /** Name */
             name: string;
             /** Neighborhood */
             neighborhood: string | null;
+            parent: components["schemas"]["CustomerRefOut"] | null;
             /** Phone */
             phone: string | null;
             /** Type */
@@ -1337,6 +1372,7 @@ export interface components {
             municipality: string | null;
             /** Name */
             name: string;
+            parent: components["schemas"]["CustomerRefOut"] | null;
             /** Phone */
             phone: string | null;
             /** Type */
@@ -1388,6 +1424,11 @@ export interface components {
              * @default null
              */
             neighborhood: string | null;
+            /**
+             * Parent Customer Id
+             * @default null
+             */
+            parent_customer_id: number | null;
             /**
              * Phone
              * @default null
@@ -1940,6 +1981,27 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** OrderBillingOut */
+        OrderBillingOut: {
+            /** Document Number */
+            document_number: string | null;
+            /** Document Type */
+            document_type: string | null;
+            /** Name */
+            name: string;
+        };
+        /** OrderCompanyList */
+        OrderCompanyList: {
+            /** Items */
+            items: components["schemas"]["OrderCompanyOut"][];
+        };
+        /** OrderCompanyOut */
+        OrderCompanyOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /**
          * OrderCreate
          * @description A new point-of-sale order. `confirm_order_duplicate` saves it beside
@@ -2084,6 +2146,11 @@ export interface components {
              */
             neighborhood: string | null;
             /**
+             * Parent Customer Id
+             * @default null
+             */
+            parent_customer_id: number | null;
+            /**
              * Phone
              * @default null
              */
@@ -2098,6 +2165,8 @@ export interface components {
         OrderCustomerOut: {
             /** Address */
             address: string | null;
+            billing: components["schemas"]["OrderBillingOut"];
+            company: components["schemas"]["OrderCompanyOut"] | null;
             /** Document Number */
             document_number: string | null;
             /** Document Relation */
@@ -2501,6 +2570,8 @@ export interface components {
         OrderSummaryOut: {
             /** Cities */
             cities: string[];
+            /** Company */
+            company: string | null;
             /** Customer */
             customer: string;
             /** Id */
@@ -3340,8 +3411,16 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RepeatedDocumentCompanyOut */
+        RepeatedDocumentCompanyOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** RepeatedDocumentCustomerOut */
         RepeatedDocumentCustomerOut: {
+            company: components["schemas"]["RepeatedDocumentCompanyOut"] | null;
             /** Id */
             id: number | null;
             /** Name */
@@ -3474,6 +3553,7 @@ export interface components {
         };
         /** SameDocumentCustomerOut */
         SameDocumentCustomerOut: {
+            company: components["schemas"]["OrderCompanyOut"] | null;
             /** Id */
             id: number;
             /** Name */
@@ -5231,6 +5311,7 @@ export interface operations {
                 q?: string | null;
                 plate_number?: string | null;
                 order_number?: string | null;
+                company_id?: string | null;
                 limit?: string | null;
             };
             header?: never;
@@ -5375,6 +5456,44 @@ export interface operations {
             };
         };
     };
+    orders_api_list_companies_companies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCompanyList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     orders_api_export_orders_export_xlsx_get: {
         parameters: {
             query?: {
@@ -5386,6 +5505,7 @@ export interface operations {
                 q?: string | null;
                 plate_number?: string | null;
                 order_number?: string | null;
+                company_id?: string | null;
             };
             header?: never;
             path?: never;

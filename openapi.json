@@ -588,6 +588,43 @@
         "title": "CollidingPlateOut",
         "type": "object"
       },
+      "CustomerBillingOut": {
+        "properties": {
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document_type",
+          "document_number"
+        ],
+        "title": "CustomerBillingOut",
+        "type": "object"
+      },
       "CustomerChoiceIn": {
         "additionalProperties": false,
         "properties": {
@@ -609,6 +646,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "parent_customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parent Customer Id"
           }
         },
         "required": [
@@ -686,6 +735,9 @@
             ],
             "title": "Address"
           },
+          "billing": {
+            "$ref": "#/components/schemas/CustomerBillingOut"
+          },
           "document_number": {
             "anyOf": [
               {
@@ -734,6 +786,13 @@
             "title": "Id",
             "type": "integer"
           },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerRefOut"
+            },
+            "title": "Members",
+            "type": "array"
+          },
           "municipality": {
             "anyOf": [
               {
@@ -759,6 +818,16 @@
               }
             ],
             "title": "Neighborhood"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "phone": {
             "anyOf": [
@@ -794,7 +863,10 @@
           "email",
           "address",
           "neighborhood",
-          "municipality"
+          "municipality",
+          "parent",
+          "members",
+          "billing"
         ],
         "title": "CustomerOut",
         "type": "object"
@@ -912,6 +984,16 @@
             "title": "Name",
             "type": "string"
           },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "phone": {
             "anyOf": [
               {
@@ -943,7 +1025,8 @@
           "document_number",
           "phone",
           "email",
-          "municipality"
+          "municipality",
+          "parent"
         ],
         "title": "CustomerSummary",
         "type": "object"
@@ -1047,6 +1130,18 @@
             ],
             "default": null,
             "title": "Neighborhood"
+          },
+          "parent_customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parent Customer Id"
           },
           "phone": {
             "anyOf": [
@@ -2540,6 +2635,77 @@
         "title": "OpenPedidoOut",
         "type": "object"
       },
+      "OrderBillingOut": {
+        "properties": {
+          "document_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Number"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "document_type",
+          "document_number"
+        ],
+        "title": "OrderBillingOut",
+        "type": "object"
+      },
+      "OrderCompanyList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderCompanyOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "OrderCompanyList",
+        "type": "object"
+      },
+      "OrderCompanyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OrderCompanyOut",
+        "type": "object"
+      },
       "OrderCreate": {
         "description": "A new point-of-sale order. `confirm_order_duplicate` saves it beside\nother orders with the same number, `confirm_duplicate` saves plates that\nalready exist, and `replace` replaces every order under that number with\nthis one. `declaration_id` is the approved declaration it attends.",
         "properties": {
@@ -2830,6 +2996,18 @@
             "default": null,
             "title": "Neighborhood"
           },
+          "parent_customer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parent Customer Id"
+          },
           "phone": {
             "anyOf": [
               {
@@ -2870,6 +3048,19 @@
               }
             ],
             "title": "Address"
+          },
+          "billing": {
+            "$ref": "#/components/schemas/OrderBillingOut"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCompanyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "document_number": {
             "anyOf": [
@@ -2986,7 +3177,9 @@
           "email",
           "address",
           "neighborhood",
-          "municipality"
+          "municipality",
+          "company",
+          "billing"
         ],
         "title": "OrderCustomerOut",
         "type": "object"
@@ -4197,6 +4390,17 @@
             "title": "Cities",
             "type": "array"
           },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
           "customer": {
             "title": "Customer",
             "type": "string"
@@ -4254,6 +4458,7 @@
           "order_number",
           "order_date",
           "customer",
+          "company",
           "cities",
           "plate_count",
           "total",
@@ -6396,8 +6601,36 @@
         "title": "ReasonCountOut",
         "type": "object"
       },
+      "RepeatedDocumentCompanyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RepeatedDocumentCompanyOut",
+        "type": "object"
+      },
       "RepeatedDocumentCustomerOut": {
         "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatedDocumentCompanyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "anyOf": [
               {
@@ -6416,7 +6649,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "company"
         ],
         "title": "RepeatedDocumentCustomerOut",
         "type": "object"
@@ -6759,6 +6993,16 @@
       },
       "SameDocumentCustomerOut": {
         "properties": {
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderCompanyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -6770,7 +7014,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "company"
         ],
         "title": "SameDocumentCustomerOut",
         "type": "object"
@@ -9725,6 +9970,23 @@
           },
           {
             "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Company Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -9918,6 +10180,47 @@
         ]
       }
     },
+    "/api/orders/companies": {
+      "get": {
+        "operationId": "orders_api_list_companies_companies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCompanyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "The companies other customers belong to (the orders filter)",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/orders/export.xlsx": {
       "get": {
         "operationId": "orders_api_export_orders_export_xlsx_get",
@@ -10056,6 +10359,23 @@
               ],
               "default": null,
               "title": "Order Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Company Id"
             }
           }
         ],

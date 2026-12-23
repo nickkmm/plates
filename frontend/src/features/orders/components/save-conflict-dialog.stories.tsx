@@ -9,7 +9,7 @@ const meta = {
   component: SaveConflictDialog,
   args: {
     conflict: { kind: "order_number", orders: [ORDER] },
-    saving: false, linked: true, onCancel: fn(), onConfirm: fn(), onReplace: fn(), onSelectCustomer: fn(),
+    saving: false, linked: true, onCancel: fn(), onConfirm: fn(), onReplace: fn(), customerName: "LUIS PEREZ", onSelectCustomer: fn(), onSelectCompany: fn(),
   },
   // The dialog is drawn in a portal: the accessibility scan waits for something in the story itself.
   decorators: [
@@ -28,7 +28,12 @@ type Story = StoryObj<typeof meta>;
 export const OrderNumber: Story = {};
 
 export const CustomerDocument: Story = {
-  args: { conflict: { kind: "customer", customers: [{ id: 12, name: "MARIA LOPEZ" }] } },
+  args: { conflict: { kind: "customer", customers: [{ id: 12, name: "MARIA LOPEZ", company: null }] } },
+};
+
+const COMPANY = { id: 30, name: "FLOTA ANDINA SAS" };
+export const CompanyDocument: Story = {
+  args: { conflict: { kind: "customer", customers: [{ ...COMPANY, company: COMPANY }] } },
 };
 
 export const Plates: Story = {

@@ -5,6 +5,7 @@ import { useQueryStates } from "nuqs";
 import { useCallback, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { useOrderCompanies } from "@/features/orders/api/use-order-companies";
 import { useOrders } from "@/features/orders/api/use-orders";
 import { OrderFilters } from "@/features/orders/components/order-filters";
 import { OrderPanel } from "@/features/orders/components/order-panel";
@@ -14,7 +15,7 @@ import { useDebouncedText } from "@/features/orders/hooks/use-debounced-text";
 import { hasOrderFilters, orderExportHref } from "@/features/orders/schemas";
 import { ORDERS_URL_STATE } from "@/features/orders/url-state";
 
-const CLEARED = { q: null, from: null, to: null, customer: null, payment_method: null, status: null };
+const CLEARED = { q: null, from: null, to: null, customer: null, company: null, payment_method: null, status: null };
 
 // /orders: every filter, the open order (?order=) and the open *Buscar por
 // archivo* panel (?lookup=1) live in the URL, so a reload or a shared link
@@ -27,6 +28,7 @@ export function OrdersView() {
     from: params.from,
     to: params.to,
     customer: params.customer,
+    company: params.company,
     paymentMethod: params.payment_method,
     status: params.status,
   };
@@ -35,9 +37,10 @@ export function OrdersView() {
   const [search, setSearch] = useDebouncedText(params.q, commitSearch);
   const [customer, setCustomer] = useDebouncedText(params.customer, commitCustomer);
   const [filtersOpen, setFiltersOpen] = useState(
-    params.customer !== "" || params.from !== null || params.payment_method !== null || params.status !== null,
+    params.customer !== "" || params.company !== null || params.from !== null || params.payment_method !== null || params.status !== null,
   );
   const list = useOrders(filters);
+  const companies = useOrderCompanies();
 
   // The last opened order stays mounted while the panel closes.
   const [shownId, setShownId] = useState(params.order);
@@ -70,6 +73,9 @@ export function OrdersView() {
         onSearchChange={setSearch}
         customer={customer}
         onCustomerChange={setCustomer}
+        companies={companies}
+        company={params.company}
+        onCompanyChange={(company) => void setParams({ company })}
         range={params.from && params.to ? { from: params.from, to: params.to } : null}
         onRangeChange={(range) => void setParams({ from: range.from, to: range.to })}
         paymentMethod={params.payment_method}

@@ -22,6 +22,9 @@ const GESTOR: Customer = {
   address: null,
   neighborhood: null,
   municipality: null,
+  parent: null,
+  members: [],
+  billing: { name: "TRAMITES ANA", document_type: "CÉDULA", document_number: "1020304050" },
 };
 const ANA: PortalUser = {
   id: 40,

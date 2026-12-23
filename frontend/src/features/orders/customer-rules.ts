@@ -1,5 +1,5 @@
 import { allowsAddress, allowsDocumentRelation, type Customer } from "@/features/customers";
-import { CUSTOMER_FIELDS, type CustomerField, type CustomerFields } from "@/features/orders/draft-schema";
+import { CUSTOMER_FIELDS, type CustomerField, type CustomerFields, type DraftCustomer } from "@/features/orders/draft-schema";
 
 /** Whether a customer type has the field (apply_type_rules in app/customers/service.py). */
 export function fieldApplies(field: CustomerField, type: string): boolean {
@@ -35,9 +35,28 @@ export function customerValues(fields: CustomerFields, stored: Customer | null):
   return { values, locked };
 }
 
+export function usesCompanyDocument(customer: DraftCustomer, stored: Customer | null): boolean {
+  const hasCompanyDocument = stored
+    ? stored.parent !== null && Boolean(stored.billing.document_number)
+    : customer.kind === "new" && customer.parent?.has_document === true;
+  return hasCompanyDocument && !customerValues(customer.fields, stored).values.document_number.trim();
+}
+
+function foldName(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/\s+/g, " ").trim();
+}
+
 /** Case, accents and extra spaces don't make another customer. */
 export function sameCustomerName(one: string, other: string): boolean {
-  const fold = (name: string) =>
-    name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/\s+/g, " ").trim();
-  return fold(one) === fold(other);
+  return foldName(one) === foldName(other);
+}
+
+const LEGAL_SUFFIX = /[\s,]+(S\.?\s?A\.?\s?S|S\.?\s?A|LTDA|E\.?\s?U|S\.?\s?C\.?\s?A|S\.?\s?EN\s?C)\.?$/i;
+
+export function memberName(name: string, companyName: string): string {
+  const prefix = companyName.trim().replace(LEGAL_SUFFIX, "").toUpperCase().split(/\s+/);
+  const words = name.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  const start = words.findIndex((_, index) => prefix.every((word, offset) => foldName(words[index + offset] ?? "") === foldName(word)));
+  const own = start === -1 ? words : [...words.slice(0, start), ...words.slice(start + prefix.length)];
+  return [...prefix, ...own].join(" ");
 }

@@ -25,6 +25,7 @@ function mockApi({ permissions = ["records.view"], items = [summaryOrder(42, { o
         listQueries.push(Object.fromEntries(url.searchParams));
         return json(200, { items });
       }
+      if (url.pathname === "/api/orders/companies") return json(200, { items: [{ id: 30, name: "FLOTA ANDINA SAS" }] });
       if (/^\/api\/orders\/\d+$/.test(url.pathname)) {
         return order ? json(200, order) : json(404, { error: { code: "not_found", message: "No encontramos el pedido." } });
       }
@@ -77,6 +78,21 @@ describe("orders screen", () => {
       "/api/orders/export.xlsx?from=2026-12-01&to=2026-12-07&customer=tra&payment_method=EFECTIVO&production_status=ready&q=ABC",
     );
     expect(link).toHaveAttribute("download", "pedidos.xlsx");
+  });
+
+  it("filters by a whole company and shows each person with it", async () => {
+    mockApi({ items: [summaryOrder(42, { customer: "FLOTA ANDINA ANA", company: "FLOTA ANDINA SAS" })] });
+    renderScreen("?company=30");
+    expect(await screen.findByText("FLOTA ANDINA ANA · FLOTA ANDINA SAS")).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Empresa" })).toHaveTextContent("FLOTA ANDINA SAS");
+    expect(listQueries.at(-1)).toEqual({ company_id: "30" });
+  });
+
+  it("says who the order is billed to", async () => {
+    const billing = { name: "FLOTA ANDINA SAS", document_type: "NIT", document_number: "900123456" };
+    mockApi({ order: { ...FULL_ORDER, customer: { ...FULL_ORDER.customer!, company: { id: 30, name: billing.name }, billing } } });
+    renderScreen("?order=42");
+    expect(await screen.findByText("FLOTA ANDINA SAS, NIT 900123456")).toBeInTheDocument();
   });
 
   it("says there are no orders yet, or offers to clear the filters", async () => {
