@@ -1,7 +1,7 @@
 import { StatusBadge } from "@/components/status-badge";
 import { DetailList } from "@/features/production/components/detail-list";
-import { PRODUCTION_STATUS_LABELS, type ProductionOrder } from "@/features/production/schemas";
-import { STATUS_TONES } from "@/features/production/status-tones";
+import { ProductionProgress } from "@/features/production/components/production-progress";
+import type { ProductionOrder } from "@/features/production/schemas";
 import { formatDate } from "@/lib/format";
 
 export type OrderSummaryData = Pick<
@@ -23,11 +23,8 @@ export function OrderDetailSummary({ order }: { order: OrderSummaryData }) {
   const voided = order.plates.some((plate) => plate.is_voided);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge
-          tone={STATUS_TONES[order.status] ?? "neutral"}
-          label={PRODUCTION_STATUS_LABELS[order.status] ?? order.status}
-        />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <ProductionProgress status={order.status} />
         {voided && <StatusBadge tone="danger" label="Pedido anulado" />}
       </div>
       <DetailList

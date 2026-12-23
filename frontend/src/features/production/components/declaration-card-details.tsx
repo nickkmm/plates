@@ -32,7 +32,7 @@ export function DeclarationCardDetails({ declarationId, card, number }: Declarat
           { label: "Tipo de vehículo", value: card.vehicle_type },
           {
             label: "Motivo",
-            value: card.reason && <StatusBadge tone={card.is_loss ? "danger" : "neutral"} label={card.reason} />,
+            value: card.reason && <StatusBadge tone={card.is_loss ? "danger" : "neutral"} label={card.reason} sign={card.is_loss} />,
           },
           { label: "Cantidad de placas", value: card.plate_quantity },
           { label: "Licencia de tránsito", value: card.transit_license },

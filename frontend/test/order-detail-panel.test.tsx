@@ -299,7 +299,7 @@ describe("order panel", () => {
     const dialog = await openPanel();
     fireEvent.click(within(dialog).getByRole("button", { name: "Marcar lista para entregar" }));
     await waitFor(() => expect(events).toEqual([{ type: "advance", expected_status: "in_progress" }]));
-    expect(await within(dialog).findByText("Lista para entregar", { selector: "[data-tone] span" })).toBeInTheDocument();
+    expect(await within(dialog).findByText("Lista para entregar", { selector: "[data-status] span" })).toBeInTheDocument();
   });
 
   it("Entregar on a ready order closes the panel and opens the delivery panel", async () => {

@@ -189,7 +189,14 @@ string is a prop, with a generic Spanish default where one makes sense
   `data-[size=default]:h-11`, which overrides its 32px default).
 - **StatusBadge** takes a `tone` (`neutral`, `success`, `warning`,
   `danger`, `info`) and the visible `label`; each screen maps its own
-  statuses to a tone.
+  statuses to a tone. It is plain text beside a `StatusSign`, a small road
+  sign whose shape changes with the tone (ring, circle with a check, diamond
+  with "!", octagon, blue square), with no background. `sign={false}` drops
+  the sign where the label is not a state (a normal delivery date, "Del
+  sistema"). An order's production status uses `ProductionProgress` from
+  `features/production` instead: four stops, the current one drawn as its
+  `ProductionSign`, the steps done as coloured dots and the rest gray, plus
+  "paso 3 de 4" for screen readers.
 - **ConfirmDialog** is only for destructive actions: its description says
   exactly what is lost, focus starts on Cancel, and it stays open (with
   `loading`) until the screen closes it. Focus returns to what opened it,
@@ -397,7 +404,7 @@ focus; a failed refresh keeps the last data.
 | *Pedidos hoy*, *Placas por entregar* | `records.view` or `production.view` | today's orders against yesterday's; the plates of the undelivered orders |
 | *Entregas vencidas* | `production.view` | undelivered orders with a delivery date before today, linking to `/production?overdue=true` |
 | *Caja de hoy* | `cash_summary.view` | today's `GET /api/cash-summary` total and its orders |
-| *Producción* | `production.view` | the orders of each step, linking to `/production?status=<status>` |
+| *Producción* | `production.view` | the orders of each step as one route of four signs, each linking to `/production?status=<status>` |
 | *Requiere atención* | `production.view`, `declarations.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, possible duplicates and low láminas, each only when there is something to do |
 | *Actividad reciente* | `records.view`, `production.view`, `declarations.review` or `pricing.manage` | the 10 newest events of the sources the user may see |
 | *Placas registradas* | `records.view` | plates registered on each of the last 14 days |
@@ -601,7 +608,7 @@ with a 301 to `/production?order=<id>`, the order panel.
   `DeliveryPanel` is open, or the delivery waiting for its confirmation)
   and the card being dragged, as three contexts (state, setters, drag).
 - **List view:** `DataTable` with N.º de pedido, Cliente, Placas, Entrega
-  (the card's badge), Declaración and Estado (`StatusBadge`); a click or
+  (the card's badge), Declaración and Estado (`ProductionProgress`); a click or
   `Enter` on a row opens the order panel.
 - **Order panel** (`?order=<id>`, over the board or the list, not on the
   wall display): `OrderDetailPanel({ orderId, open, onClose })`, a
@@ -609,7 +616,7 @@ with a 301 to `/production?order=<id>`, the order panel.
   `useProductionOrder` (skeleton, "No encontramos este pedido" with *Cerrar*
   on a 404, the error with *Reintentar* otherwise). Closing it (X, `Esc`,
   *Cerrar*) clears `order`; a reload or a shared link reopens it. Sections:
-  the status badge ("Pedido anulado" when a plate is voided) and the order
+  the production progress ("Pedido anulado" when a plate is voided) and the order
   data (Fecha, Cliente, Fecha de entrega, Referencia del cliente, Guía,
   Observaciones, Recoge; "Sin dato" when missing); **Placas**, every plate
   with Tipo, Placa (a range shows both plates), Cantidad, Ciudad, Material,
@@ -680,14 +687,14 @@ the screen says "Sin permiso para esta pantalla".
   which keeps the open panel.
 - **Table:** Fecha, N.º de pedido (link-coloured, the row's affordance),
   Cliente (with a "Posible duplicado" badge), Ciudad, Placas and Total
-  (right-aligned), Forma de pago and Estado (the production badge). A click or
+  (right-aligned), Forma de pago and Estado (`ProductionProgress`). A click or
   `Enter` on a row opens its panel. Loading, error with *Reintentar*, "Todavía
   no hay pedidos" and the filtered empty with *Limpiar filtros* stay in the
   table frame. The line under it counts the orders, or says that only the 50
   newest are shown (the API's default limit; there is no pagination, the
   export has them all).
 - **Panel** (`SidePanel`), read mode: "Pedido <n.º>", the date, the
-  production badge and "Anulado"; the point-of-sale fields that have a value;
+  production progress and "Anulado"; the point-of-sale fields that have a value;
   Cliente; Placas, one row per plate with `<Plate>` (or the type), its range,
   type, city, quantity, unit price ("Sin tarifa" when unpriced) and the flags
   as text badges; Totales; Producción, the status changes oldest first, with
@@ -752,7 +759,7 @@ the screen says "Sin permiso para esta pantalla".
   API gives no type), Pedidos (one line per order holding the plate: the
   link-styled button "Pedido 4127", then the date and the customer, each on
   a line of its own so nothing wraps around a separator; "Sin
-  pedido" when none) and Producción (each order's production badge on its
+  pedido" when none) and Producción (each order's production progress on its
   line). A pedido with no plates says "El archivo no tiene placas para
   revisar. Sube otro pedido." An error shows the API's message under the zone
   (a network failure `NETWORK_MESSAGE`, a 413 the 12 MB message) and clears

@@ -1,8 +1,7 @@
 import { Plate } from "@/components/plate";
-import { StatusBadge } from "@/components/status-badge";
 import { TableCell, TableRow } from "@/components/ui/table";
 import type { PlateLookup } from "@/features/orders/schemas";
-import { PRODUCTION_STATUS_LABELS, STATUS_TONES } from "@/features/production";
+import { ProductionProgress } from "@/features/production";
 import { formatDate } from "@/lib/format";
 
 type PlateLookupRowsProps = { item: PlateLookup; onOpenOrder: (orderId: number) => void };
@@ -44,11 +43,7 @@ export function PlateLookupRows({ item, onOpenOrder }: PlateLookupRowsProps) {
               </div>
             </TableCell>
             <TableCell className="py-3 pr-4 align-top whitespace-normal">
-              <StatusBadge
-                wrap
-                tone={STATUS_TONES[order.production_status] ?? "neutral"}
-                label={PRODUCTION_STATUS_LABELS[order.production_status] ?? order.production_status}
-              />
+              <ProductionProgress status={order.production_status} />
             </TableCell>
           </TableRow>
         ))

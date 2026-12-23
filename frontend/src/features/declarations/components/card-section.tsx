@@ -64,7 +64,7 @@ export function CardSection({ card, total, anchor, pending, gestor, canOpenCusto
         facts={[
           {
             label: "Motivo",
-            value: card.reason && <StatusBadge tone={card.reason === REASON_LOSS ? "danger" : "neutral"} label={card.reason} />,
+            value: card.reason && <StatusBadge tone={card.reason === REASON_LOSS ? "danger" : "neutral"} label={card.reason} sign={card.reason === REASON_LOSS} />,
           },
           { label: "Cantidad de placas", value: String(card.plate_quantity) },
           { label: "Licencia de tránsito", value: card.transit_license },

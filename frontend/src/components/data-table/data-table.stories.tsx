@@ -18,8 +18,8 @@ type Order = {
 const STATUS_TONES: Record<string, StatusTone> = {
   "Por realizar": "neutral",
   "En realización": "info",
-  "Lista para entregar": "success",
-  Entregada: "warning",
+  "Lista para entregar": "warning",
+  Entregada: "success",
 };
 const STATUSES = Object.keys(STATUS_TONES);
 const CUSTOMERS = ["Tránsito de Envigado", "Juan Pérez", "Motos del Sur S.A.S.", "Ana Gómez"];

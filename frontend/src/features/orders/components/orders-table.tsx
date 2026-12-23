@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { orderListSummary, type OrderSummary } from "@/features/orders/schemas";
-import { PRODUCTION_STATUS_LABELS, STATUS_TONES } from "@/features/production";
+import { ProductionProgress } from "@/features/production";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 type OrdersTableProps = {
@@ -68,12 +68,7 @@ export function OrdersTable({ orders, loading = false, error = null, onRetry, fi
         helper.accessor((row) => row.payment_method ?? "", { id: "payment_method", header: "Forma de pago" }),
         helper.accessor("production_status", {
           header: "Estado",
-          cell: ({ row }) => (
-            <StatusBadge
-              tone={STATUS_TONES[row.original.production_status] ?? "neutral"}
-              label={PRODUCTION_STATUS_LABELS[row.original.production_status] ?? row.original.production_status}
-            />
-          ),
+          cell: ({ row }) => <ProductionProgress status={row.original.production_status} />,
         }),
       ]),
     [],

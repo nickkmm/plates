@@ -11,7 +11,7 @@ export function PlateCard({ title, plate }: { title: string; plate: CollidingPla
       <div className="flex flex-col items-start gap-2">
         <h2 className="text-sm text-muted-foreground">{title}</h2>
         <PlateNumber plate={plate} large />
-        {plate.is_voided && <StatusBadge tone="neutral" label="Anulada" />}
+        {plate.is_voided && <StatusBadge tone="danger" label="Anulada" />}
       </div>
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         {plateFacts(plate).map((fact) => (
