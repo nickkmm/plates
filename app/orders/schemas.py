@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.orders.review_cases import CaseDecision, CaseKind
 from app.production.schemas import ProductionDeliveryOut, ProductionEventOut
 
 LineType = Literal["placa", "rango", "reposicion", "anulada_orden", "muestra", "placa_anulada"]
@@ -551,3 +552,72 @@ def customer_pedido_unusable(message: str, attended_order: dict[str, Any] | None
         code="customer_pedido_unusable", message=message,
         attended_order=DraftAttendedOrderOut(**attended_order) if attended_order else None,
     ))
+
+
+class CasePlateOut(BaseModel):
+    id: int
+    plate_type: str
+    plate_number: str | None
+    plate_to: str | None
+    quantity: int
+    city: str | None
+    is_voided: bool
+
+
+class CaseOrderOut(BaseModel):
+    id: int
+    order_number: str
+    order_date: date
+    customer: str
+    plates: list[CasePlateOut]
+
+
+class CaseCustomerOut(BaseModel):
+    id: int
+    name: str
+    type: str | None
+    document_type: str | None
+    document_number: str | None
+    phone: str | None
+    email: str | None
+    municipality: str | None
+    company: str | None
+    order_count: int
+    last_order_date: date | None
+
+
+class ReviewCaseOut(BaseModel):
+    key: str
+    kind: CaseKind
+    value: str
+    fingerprint: str
+    hint: str | None
+    is_postponed: bool
+    plate_id: int | None
+    orders: list[CaseOrderOut]
+    customers: list[CaseCustomerOut]
+
+
+class ReviewCaseList(BaseModel):
+    items: list[ReviewCaseOut]
+
+
+class ReviewCaseDecision(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    key: str
+    fingerprint: str
+    decision: CaseDecision | None
+
+
+class ReviewCaseCorrection(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", json_schema_extra=_partial_update_schema)
+
+    key: str
+    fingerprint: str
+    target_id: int
+    order_number: str | None = None
+    city: str | None = None
+    quantity: Any = Field(default=None, json_schema_extra={"type": "integer", "minimum": 1, "maximum": 100_000})
+    phone: str | None = None
+    document_number: str | None = None

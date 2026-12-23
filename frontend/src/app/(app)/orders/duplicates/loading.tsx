@@ -12,7 +12,7 @@ export default function DuplicatesLoading() {
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
         <DuplicateListSkeleton />
-        <SkeletonBlock label="Cargando la placa" className="hidden lg:flex" />
+        <SkeletonBlock label="Cargando el caso" className="hidden lg:flex" />
       </div>
     </div>
   );

@@ -36,6 +36,7 @@ async function stubPlates(page: Page, options: { answer?: (route: Route, write: 
   ].filter((item) => !options.only || options.only.includes(item.id));
   const writes: Write[] = [];
   const lists = { count: 0 };
+  await page.route("**/api/review-cases**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/plates**", (route) => {
     const request = route.request();
     const id = Number(new URL(request.url()).pathname.split("/")[3]);
@@ -96,7 +97,7 @@ test("Deshacer also brings back the last plate", async ({ page }) => {
   await stubPlates(page, { only: [3] });
   await page.goto("/orders/duplicates?plate=3");
   await button(page, "No es duplicado").click();
-  await expect(page.getByText("Sin posibles duplicados")).toBeVisible();
+  await expect(page.getByText("No hay nada por revisar")).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 
   await button(page, "Deshacer").click();
@@ -138,7 +139,7 @@ test("Editar keeps what was typed on a 400 and a valid save opens the next plate
   });
   await page.goto("/orders/duplicates?plate=1");
   await button(page, "Editar").click();
-  await expect(page.getByRole("combobox", { name: "Tipo" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Tipo", exact: true })).toBeFocused();
   await expect(page.getByRole("checkbox", { name: "Anulada" })).not.toBeChecked();
   await page.getByLabel("Placa", { exact: true }).fill("abc 12");
   await page.getByLabel("Cantidad").fill("4");
@@ -166,8 +167,8 @@ test("a link opens its plate, and one outside the queue says so", async ({ page 
 
   await page.goto("/orders/duplicates?plate=99");
   await expect(page.getByText("Esta placa ya no está en la revisión")).toBeVisible();
-  await button(page, "Elegir otra placa").click();
-  await expect(page.getByText("Elige una placa de la lista")).toBeVisible();
+  await button(page, "Elegir otro caso").click();
+  await expect(page.getByText("Elige un caso de la lista")).toBeVisible();
   await expect(page).not.toHaveURL(/plate=/);
 });
 

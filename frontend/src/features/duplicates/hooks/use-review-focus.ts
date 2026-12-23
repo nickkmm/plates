@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
-type FocusTarget = { to: "row"; id: number } | { to: "pane" } | { to: "screen" };
+export type FocusTarget = { to: "row"; id: number | string } | { to: "pane" } | { to: "screen" };
 
 // Where the keyboard focus goes after the open plate changes. It waits for
 // the target to render, since below lg only the list or the pane is shown; a
@@ -17,7 +17,7 @@ export function useReviewFocus() {
     if (!next) return;
     const element =
       next.to === "row"
-        ? document.querySelector<HTMLElement>(`[data-plate-id="${next.id}"]`)
+        ? document.querySelector<HTMLElement>(typeof next.id === "number" ? `[data-plate-id="${next.id}"]` : `[data-case-key="${next.id}"]`)
         : (next.to === "pane" ? paneRef : screenRef).current;
     if (!element) return;
     target.current = null;

@@ -997,6 +997,23 @@ rewritten.
 *Added in migration `0024`.* One row per value that step changed:
 `table_name`, `row_id`, `column_name`, `old_value`, `new_value`,
 `changed_at`. The app never reads it; it is there to check or undo a change.
+Since `0028` the corrections, customer merges and order deletions of the app
+are logged here too, with `changed_by` (FK → `users(id)`, nullable: `NULL` for
+the normalization step). A deleted order or merged customer leaves one row
+with its whole data as JSON in `old_value`.
+
+### `review_decisions` and `review_hints`
+
+*Added in migration `0028`.* The doubtful-data cases of `/orders/duplicates`
+are computed from the data on every read (`app/orders/review_cases.py`); only
+what people add is stored, by `case_key` (PK, `<kind>:<id or number>`):
+
+- `review_decisions`: `decision` (`accepted` or `postponed`), `decided_by` (FK →
+  `users(id)`), `decided_at` and `fingerprint`, the value that was seen. When
+  the data changes the fingerprint no longer matches and the case comes back.
+- `review_hints`: `hint` (Spanish text shown with the case) and `created_at`.
+  Loaded by hand in production, never from the repo. A `plate_quantity` case
+  exists only while it has a hint.
 
 ### `customer_aliases`
 

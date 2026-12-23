@@ -4,7 +4,7 @@ import Loading from "@/app/(app)/orders/duplicates/loading";
 import { DuplicatesScreen } from "@/features/duplicates";
 
 export const metadata: Metadata = {
-  title: "Posibles duplicados",
+  title: "Revisión",
 };
 
 // The review reads its open plate from the URL on the client, so it renders

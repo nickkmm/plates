@@ -9,11 +9,6 @@ export type CollidingPlate = components["schemas"]["CollidingPlateOut"];
 export type DuplicatePlateList = components["schemas"]["ReviewPlateList"];
 export type PlateEdit = components["schemas"]["PlateEdit"];
 
-/** "1 placa por revisar", "4 placas por revisar". */
-export function waitingText(count: number): string {
-  return `${formatNumber(count)} ${count === 1 ? "placa" : "placas"} por revisar`;
-}
-
 /** "Placa ABC123", "Placa sin número": a plate inside a sentence. */
 export function plateName(plate: Pick<CollidingPlate, "plate_number">): string {
   return plate.plate_number ? `Placa ${formatPlate(plate.plate_number)}` : "Placa sin número";

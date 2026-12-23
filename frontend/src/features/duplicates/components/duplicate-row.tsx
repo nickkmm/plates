@@ -37,6 +37,7 @@ export function DuplicateRow({ plate, selected, onSelect, onOpen }: DuplicateRow
         <PlateNumber plate={plate} />
         {plate.is_voided && <StatusBadge tone="danger" label="Anulada" />}
       </span>
+      <StatusBadge tone="warning" label="Placa duplicada" />
       <span className={cn("text-foreground", selected ? "font-semibold" : "font-medium")}>
         Pedido {order.order_number}
         <span className="ml-2 font-normal text-muted-foreground tabular-nums">{formatDate(order.order_date)}</span>

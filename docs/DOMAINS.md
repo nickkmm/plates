@@ -417,6 +417,15 @@ and raises `PlateNotFoundError` for an unknown plate:
 - `delete_plate(conn, plate_id)` runs `orders_repository.delete_plate` and
   recalculates the inventory.
 
+**Doubtful data** (`app/orders/review_cases.py`, SQL in
+`app/orders/repository/review_cases.py`), behind `/api/review-cases`:
+`list_cases(conn)` finds invalid and repeated order numbers, cities outside the
+list, documents shared by customers of different companies, invalid phones and
+the plate quantities that have a hint. `decide` accepts or postpones a case and
+`correct` writes the right value; both lock the case and refuse one that
+changed since it was read. Every write goes through
+`app/shared/change_log.py::log_change`.
+
 `review_plates(conn)` and `review_plate(conn, plate_id)` are the reads of
 `/api/plates`: each `ReviewPlate` is a plate with its order and its
 `collisions`, read in one query for the whole list.
@@ -573,6 +582,7 @@ if the `plate_type` **does not change**, the old `unit_price` is kept as is (reg
 | `get_customer(conn, customer_id)` / `get_customer_by_name(conn, name)` | Point lookups. |
 | `find_customer(conn, name, document_number)` | The customer of a name, or of an old name in `customer_aliases` unless the document is another one. |
 | `set_parent(conn, customer_id, parent_customer_id)` / `list_members(conn, customer_id)` / `list_parents(conn)` | The company a customer belongs to, the customers of a company and the companies with customers. `service.parent_problem` checks the link first; `resolve_or_create_customer(parent_customer_id=...)` sets it only on a new customer. |
+| `merge_customers(conn, *, kept_id, merged_id, user_id)` (`app/customers/merge.py`) | Moves every row that points at the merged customer (`CUSTOMER_REFERENCES`, checked by a test against the foreign keys) to the kept one, fills only its empty fields, keeps the old name as an alias, logs the removed data and deletes it. Refuses a merged customer with portal users and a merge that would nest companies. |
 | `list_customers(conn)` | All customers, alphabetical; used by `GET /api/customers` (through `service.search_customers`), which the point of sale's customer search calls. |
 | `update_customer(conn, customer_id, *, name, type, document_type, ...)` | REAL overwrite, no `COALESCE` — unlike `resolve_or_create_customer`, this one does replace (or delete, if `None` is passed) an attribute the customer already had. It is the only function that can do so (including `address`/`neighborhood`/`municipality`; `transit_license` no longer exists in `customers`); it is used exclusively by `PATCH /api/customers/<id>` (the Next.js `/customers` screen), the admin screen for manually correcting a mistyped value or completing one of the 191 customers from the historical backfill. No uniqueness pre-check on `name` — a rename that collides with another existing customer raises `psycopg.errors.UniqueViolation`, which the service turns into a 409 `customer_name_exists` with a Spanish message instead of a 500. The service (`app/customers/service.py::update_customer`) validates the merged customer first: a `document_number` with no `document_type` is refused (`CustomerValidationError` on `document_type`, "Elige el tipo de documento para este número."); a type with no number is allowed. |
 

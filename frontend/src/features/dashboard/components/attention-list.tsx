@@ -1,4 +1,4 @@
-import { CalendarClockIcon, CopyCheckIcon, FileSignatureIcon, type LucideIcon, PackageMinusIcon } from "lucide-react";
+import { CalendarClockIcon, CopyCheckIcon, FileQuestionMarkIcon, FileSignatureIcon, type LucideIcon, PackageMinusIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import type { AttentionItem } from "@/features/dashboard/schemas";
 import { attentionText } from "@/features/dashboard/texts";
@@ -9,6 +9,7 @@ const ICONS: Record<string, LucideIcon> = {
   overdue_deliveries: CalendarClockIcon,
   declarations_to_review: FileSignatureIcon,
   possible_duplicates: CopyCheckIcon,
+  doubtful_data: FileQuestionMarkIcon,
   low_blanks: PackageMinusIcon,
 };
 
