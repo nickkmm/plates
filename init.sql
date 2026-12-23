@@ -397,7 +397,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0024_data_normalization_changes.sql'),
     ('0025_single_order_number.sql'),
     ('0026_customer_aliases.sql'),
-    ('0027_customer_parent.sql');
+    ('0027_customer_parent.sql'),
+    ('0028_review_cases.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this
@@ -529,7 +530,22 @@ CREATE TABLE data_normalization_changes (
     column_name TEXT NOT NULL,
     old_value TEXT,
     new_value TEXT,
-    changed_at TIMESTAMP NOT NULL DEFAULT now()
+    changed_at TIMESTAMP NOT NULL DEFAULT now(),
+    changed_by INTEGER REFERENCES users(id)
+);
+
+CREATE TABLE review_decisions (
+    case_key TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    decided_by INTEGER REFERENCES users(id),
+    decided_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE review_hints (
+    case_key TEXT PRIMARY KEY,
+    hint TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
 CREATE TABLE customer_aliases (

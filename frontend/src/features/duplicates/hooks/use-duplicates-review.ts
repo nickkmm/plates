@@ -30,7 +30,7 @@ export function useDuplicatesReview() {
 
   const open = (id: number | null) => {
     setEdited(null);
-    void setParams({ plate: id });
+    void setParams({ plate: id, case: null });
   };
 
   const restore = useRestorePlate({
@@ -101,5 +101,6 @@ export function useDuplicatesReview() {
     },
     screenRef,
     paneRef,
+    focusNext,
   };
 }

@@ -405,7 +405,7 @@ focus; a failed refresh keeps the last data.
 | *Entregas vencidas* | `production.view` | undelivered orders with a delivery date before today, linking to `/production?overdue=true` |
 | *Caja de hoy* | `cash_summary.view` | today's `GET /api/cash-summary` total and its orders |
 | *Producción* | `production.view` | the orders of each step as one route of four signs, each linking to `/production?status=<status>` |
-| *Requiere atención* | `production.view`, `declarations.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, possible duplicates and low láminas, each only when there is something to do |
+| *Requiere atención* | `production.view`, `declarations.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, possible duplicates, doubtful data and low láminas, each only when there is something to do |
 | *Actividad reciente* | `records.view`, `production.view`, `declarations.review` or `pricing.manage` | the 10 newest events of the sources the user may see |
 | *Placas registradas* | `records.view` | plates registered on each of the last 14 days |
 | *Láminas* | `inventory.manage` | the stock of each category against its threshold |
@@ -805,11 +805,20 @@ esta pantalla" and makes no plates request). It reads and writes through
   lista*.
 - **URL state** (`nuqs`): `plate`, the open plate. Nothing opens by itself on
   arrival. An id outside the queue says "Esta placa ya no está en la
-  revisión" with *Elegir otra placa*.
-- **List:** the API's order, with the count ("3 placas por revisar"): the
+  revisión" with *Elegir otro caso*. `case`, the open doubtful-data case (one of the
+  two at a time), and `type`, the *Tipo de caso* filter.
+- **Doubtful data:** the cases of `/api/review-cases` follow the plates in the
+  same list, each with its kind, value, date and customer. The open case says
+  what is wrong, shows its hint and its orders or customers, and offers
+  *Corregir* (inline form), *Está bien así*, *Dejar para después* (goes last),
+  *Eliminar pedido* (`records.delete`) and *Unir a …* (`customers.manage`).
+  Deleting and merging ask first and name what is lost. A decision opens the
+  next case; a correction stays while the case is still listed. Texts and
+  rules are in `cases.ts`.
+- **List:** the API's order, with the count ("3 casos por revisar"): the
   plate (or "Sin número"), its order, date and customer, and *Anulada*. It
-  refetches every 30 s and on window focus. An empty queue is "Sin posibles
-  duplicados".
+  refetches every 30 s and on window focus. An empty queue is "No hay nada
+  por revisar".
 - **Comparison:** the flagged plate beside one match, one row each for type,
   quantity, city, order, date and customer; a row that differs says
   "Diferente" on a tint. With several matches, "Coincidencia 1 de 3" and two

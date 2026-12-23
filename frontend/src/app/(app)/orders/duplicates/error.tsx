@@ -12,7 +12,7 @@ export default function DuplicatesError({ error, retry }: { error: unknown; retr
 
   return (
     <StatusMessage
-      title="No pudimos cargar los posibles duplicados"
+      title="No pudimos cargar la revisión"
       message="Revisa tu conexión e inténtalo de nuevo."
       action={<Button variant="primary" onClick={() => retry()}>Reintentar</Button>}
     />

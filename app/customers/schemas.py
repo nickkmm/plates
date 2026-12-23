@@ -75,6 +75,12 @@ class CustomerUpdate(BaseModel):
     parent_customer_id: int | None = None
 
 
+class CustomerMerge(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    merged_customer_id: int
+
+
 class OwnershipCardOut(BaseModel):
     id: int
     transit_license: str

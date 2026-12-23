@@ -5,7 +5,7 @@ export function DuplicatesNoPermission() {
   return (
     <StatusMessage
       title="Sin permiso para esta pantalla"
-      message="Tu usuario no puede revisar los posibles duplicados. Pide a un administrador que te dé acceso."
+      message="Tu usuario no puede abrir la revisión. Pide a un administrador que te dé acceso."
     />
   );
 }

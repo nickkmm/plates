@@ -422,6 +422,7 @@ Every answer carries `Cache-Control: no-store`; every endpoint also answers
 | GET | `/api/customers/municipalities` | — | **200** `{"items": ["ABEJORRAL", ...]}`: the accepted municipalities, the suggestions of *Municipio* |
 | GET | `/api/customers/{customer_id}` | — | **200** the customer's id, name and data, `parent` (`{"id", "name"}` or `null`), `members` (the customers that belong to it, `[{"id", "name"}]`) and `billing` (`{"name", "document_type", "document_number"}`: the company's for a member with no document of its own); **404** `not_found` |
 | PATCH | `/api/customers/{customer_id}` | any of `name`, `type`, `document_type`, `document_number`, `document_relation`, `phone`, `email`, `address`, `neighborhood`, `municipality`: a string or `null`; `parent_customer_id`: an integer or `null` | **200** the stored customer as the GET answers it: omitted keys keep their value, `null` or blank clears, strings are stripped, the vocabularies are canonicalized, the type rules clear the fields that don't apply (`document_relation` only for `CLIENTE`, the address fields only for `GESTOR`/`CLIENTE`) and the name is canonicalized (`normalize_requested_by`); **400** `invalid_body` (not a JSON object, a non-string value, an unknown key); **400** `invalid_fields` with `fields` (blank name, a vocabulary value not in its list, a `document_number` with no `document_type` on the merged customer: `document_type` "Elige el tipo de documento para este número."; a type with no number is fine; `parent_customer_id` for the customer itself, an unknown one, one that belongs to another company, or a customer that has members; every bad field at once); **403** `missing_requested_with`; **404** `not_found`; **409** `customer_name_exists` "Ya existe otro cliente con el nombre '<canonical>'." |
+| POST | `/api/customers/{customer_id}/merge` | `{"merged_customer_id": int}` | Needs `customers.manage`. Merges that customer into `customer_id` and deletes it (`merge_customers` in `app/customers/merge.py`). **200** the kept customer as the GET answers it; **404** `not_found`; **409** `customer_merge_refused` for the same customer twice, a merged one with portal users or companies that would nest |
 | GET | `/api/customers/{customer_id}/ownership-cards` | — | **200** `{"items": [{"id", "transit_license", "plate_number", "engine_number", "chassis_number", "vehicle_type", "registered_in", "vehicle_brand"}]}`, the customer's cards ordered by id, whatever the customer's type (`{"items": []}` without cards); **404** `not_found` for an unknown customer |
 
 **Customer portal users endpoints** (`app/customers/portal_users_api.py`,
@@ -557,7 +558,7 @@ is the Colombia day, taken once per request.
   zeros included, by the plates' `created_at` and adding up `quantity`.
 - `attention`: `overdue_deliveries` (`production.view`),
   `declarations_to_review` (`declarations.review`), `possible_duplicates`
-  (`duplicates.review`) and one `low_blanks` per category under its
+  and `doubtful_data` (`duplicates.review`) and one `low_blanks` per category under its
   threshold (`inventory.manage`), with `category` and `available` instead of
   `count`. An item is there only when there is something to attend to; a
   client skips a `kind` it doesn't know.
@@ -724,6 +725,20 @@ plate, flagged or not. Prices are never in the answer.
 | GET | `/api/plates?possible_duplicate=true` | — | **200** `{"items": [{"id", "plate_type", "plate_number", "plate_to", "quantity", "city", "reason", "vehicle_brand", "is_voided", "is_plate_annulled", "is_batch_replacement", "is_possible_duplicate", "order": {"id", "order_number", "order_date", "customer", "production_status"}, "collisions"}]}`: every flagged plate, voided ones included, by plate number, order date and id. `collisions` are the other plates with exactly the same `plate_number` that are not voided, flagged or not, in the same order or another, by order date and id, each with the same fields and its own `order` (`[]` when there is none or the plate has no number). **400** `invalid_filter` when `possible_duplicate` is anything but `true`: there is no general plate list |
 | PATCH | `/api/plates/{plate_id}` | exactly one of an edit, `{"plate_type"?: str, "plate_number"?: str \| null, "quantity"?: int, "is_voided"?: bool}` with at least one field (`PlateEdit`), or a review mark, `{"is_possible_duplicate": bool}` (`PlateReviewMark`) | **200** the plate as a GET item. **Edit** (`service.edit_plate`): an omitted field keeps its value; the flag is always cleared, the price is retaken from the current tariff only when the type changes, the ownership card link is recomputed and the inventory recalculated. The type is matched ignoring case and accents; a null or blank `plate_number` clears it, a new one is cleaned (`abc 123` is `ABC123`) and must fit the type the plate ends with, and the stored one sent again is never checked. **Review mark** (`service.mark_plate`): `false` takes the plate out of the queue, `true` puts it back; nothing else changes. **400** `invalid_body` (not a JSON object, empty, an unknown key, `is_possible_duplicate` with any other key, a flag that is not a boolean, a `plate_type` or `plate_number` that is neither text nor null); **400** `invalid_fields` (`FieldErrorResponse`) with every bad field: `plate_type` (blank or unknown), `quantity` (not a JSON integer from 0 to 100,000), `plate_number`; **404** `not_found` |
 | DELETE | `/api/plates/{plate_id}` | — | Deletes the plate (`service.delete_plate`) and recalculates the inventory; when exactly one other flagged plate with its number remains, that one's flag is cleared. **204** empty; **404** `not_found` |
+
+**Review case endpoints** (`app/orders/review_cases_api.py`, rules in
+`app/orders/review_cases.py`): the doubtful data of the same screen. Every
+endpoint needs `duplicates.review` and carries `Cache-Control: no-store`; the
+writes also need `X-Requested-With`. A write names the case by `key` and
+`fingerprint`: **404** `not_found` when the case is gone, **409**
+`review_case_changed` when its data changed.
+
+| Method | Path | Body | Answers |
+|---|---|---|---|
+| GET | `/api/review-cases` | — | **200** `{"items": [{"key", "fingerprint", "kind", "value", "hint", "is_postponed", "plate_id", "orders", "customers"}]}`, without the accepted ones, the postponed last. `kind` is `invalid_order_number`, `repeated_order_number`, `unknown_city`, `plate_quantity`, `shared_document` or `invalid_phone` |
+| GET | `/api/review-cases/cities` | — | **200** `{"items": ["CALI", ...]}`: the cities a correction accepts |
+| PUT | `/api/review-cases/decision` | `{"key", "fingerprint", "decision": "accepted" \| "postponed" \| null}` | **204**; `null` removes the decision |
+| POST | `/api/review-cases/correction` | `{"key", "fingerprint", "target_id"}` and the fields of its kind: `order_number`, `city`, `quantity` (with `city` if wanted), `phone` or `document_number` (`null` clears these two) | **204**, logged with its user; **400** `invalid_fields` with the message by field, or `invalid_body` for a field or row of another case. A customer's data also needs `customers.manage` (**403**) |
 
 **Declaration file endpoints** (`app/declarations/api.py`, path models in
 `app/declarations/schemas.py`). The downloads of a declaration, over

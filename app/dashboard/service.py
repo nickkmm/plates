@@ -30,6 +30,7 @@ from app.dashboard.schemas import (
 )
 from app.declarations import service as declarations_service
 from app.inventory import service as inventory_service
+from app.orders import review_cases
 from app.orders import service as orders_service
 from app.pricing import service as pricing_service
 from app.production import service as production_service
@@ -94,6 +95,7 @@ def _attention(
         counted.append(("declarations_to_review", declarations_service.count_to_review(conn), "/declarations"))
     if DUPLICATES_REVIEW in permissions:
         counted.append(("possible_duplicates", orders_service.count_possible_duplicates(conn), "/orders/duplicates"))
+        counted.append(("doubtful_data", review_cases.count_open_cases(conn), "/orders/duplicates"))
     items = [
         AttentionItemOut(kind=kind, count=count, href=href, category=None, available=None)
         for kind, count, href in counted if count > 0

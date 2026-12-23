@@ -170,7 +170,8 @@ under Nombre and `axe` on the list and the open panel in light and dark.
 **Duplicates review e2e.** `e2e/duplicates.spec.ts` runs the same way, with
 `/api/plates*` stubbed by an in-memory store: the three actions with the next
 plate and *Deshacer*, the keyboard and the focus, failed writes, the
-permission, 375px and `axe` in light and dark.
+permission, 375px and `axe` in light and dark. `e2e/review-cases.spec.ts` does
+the same for the doubtful data, over `/api/review-cases*`.
 
 **Point of sale e2e.** `e2e/orders-new.spec.ts` runs the same way, with
 `/api/orders*`, `/api/customers*` and the prices stubbed: an order with a new

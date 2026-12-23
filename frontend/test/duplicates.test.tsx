@@ -12,7 +12,6 @@ import {
   plateEditSchema,
   toEditBody,
   toEditValues,
-  waitingText,
 } from "@/features/duplicates";
 import { SessionProvider } from "@/lib/auth";
 
@@ -93,10 +92,6 @@ describe("nextPlateId", () => {
   });
 });
 
-it("counts with real plurals", () => {
-  expect([waitingText(1), waitingText(2)]).toEqual(["1 placa por revisar", "2 placas por revisar"]);
-});
-
 // --- The screen over a stubbed API ---
 
 let plates: DuplicatePlate[];
@@ -116,6 +111,8 @@ function renderScreen(search = "", permissions = ["duplicates.review"]) {
       const request = input instanceof Request ? input : new Request(String(input));
       const { pathname } = new URL(request.url);
       if (pathname === "/api/auth/me") return json(200, { user: { id: 1, username: "ana" }, permissions });
+      if (pathname === "/api/review-cases") return json(200, { items: [] });
+      if (pathname === "/api/review-cases/cities") return json(200, { items: [] });
       if (pathname === "/api/plates") {
         lists += 1;
         return listAnswer?.() ?? json(200, { items: plates });
@@ -176,10 +173,10 @@ describe("the screen", () => {
 
   it("shows the queue with its count and the voided mark, and opens nothing by itself", async () => {
     renderScreen();
-    expect(await screen.findByText("2 placas por revisar")).toBeInTheDocument();
+    expect(await screen.findByText("2 casos por revisar")).toBeInTheDocument();
     expect(within(row(2)).getByText("Anulada")).toBeInTheDocument();
     expect(within(row(1)).queryByText("Anulada")).toBeNull();
-    expect(screen.getByText("Elige una placa de la lista")).toBeInTheDocument();
+    expect(screen.getByText("Elige un caso de la lista")).toBeInTheDocument();
   });
 
   it("marks a difference with text", async () => {
@@ -215,7 +212,7 @@ describe("the screen", () => {
     expect(await screen.findByText("No se pudo leer la lista.")).toBeInTheDocument();
     listAnswer = undefined;
     fireEvent.click(await button("Reintentar"));
-    expect(await screen.findByText("2 placas por revisar")).toBeInTheDocument();
+    expect(await screen.findByText("2 casos por revisar")).toBeInTheDocument();
   });
 
   it("sends one request for repeated presses, with the actions disabled meanwhile", async () => {
@@ -264,7 +261,7 @@ describe("the screen", () => {
     await client.refetchQueries();
     expect(screen.getByLabelText("Cantidad")).toHaveValue("8");
     fireEvent.click(await button("Guardar cambios"));
-    expect(await screen.findByText("Sin posibles duplicados")).toBeInTheDocument();
+    expect(await screen.findByText("No hay nada por revisar")).toBeInTheDocument();
     expect(writes).toEqual([{ method: "PATCH", id: 1, body: { is_voided: false, quantity: 8 } }]);
   });
 

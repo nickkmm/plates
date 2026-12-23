@@ -420,7 +420,7 @@ def update_order(path: OrderPath) -> Response:
 def delete_order(path: OrderPath) -> Response:
     try:
         with db.get_conn() as conn:
-            service.delete_order(conn, path.order_id)
+            service.delete_order(conn, path.order_id, deleted_by=signed_in_user().user_id)
             conn.commit()
     except service.OrderNotFoundError:
         return http_error_response(404)

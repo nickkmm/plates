@@ -1,7 +1,8 @@
-import { parseAsInteger } from "nuqs";
+import { parseAsInteger, parseAsString, parseAsStringLiteral } from "nuqs";
+import { REVIEW_TYPES } from "@/features/duplicates/cases";
 
-// /orders/duplicates' URL state: the open plate, so a reload or a shared link
-// opens the same one.
 export const DUPLICATES_URL_STATE = {
   plate: parseAsInteger,
+  case: parseAsString,
+  type: parseAsStringLiteral(REVIEW_TYPES),
 };

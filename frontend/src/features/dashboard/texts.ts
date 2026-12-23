@@ -29,6 +29,7 @@ const ATTENTION_LABELS: Record<string, [singular: string, plural: string]> = {
   overdue_deliveries: ["Entrega vencida", "Entregas vencidas"],
   declarations_to_review: ["Declaración por revisar", "Declaraciones por revisar"],
   possible_duplicates: ["Posible duplicado", "Posibles duplicados"],
+  doubtful_data: ["Dato dudoso", "Datos dudosos"],
 };
 
 /** An attention item in words, or null for a kind this version doesn't know. */

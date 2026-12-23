@@ -80,9 +80,11 @@ from app.orders.customer_pedidos import (
     attend_customer_pedido,
     usable_customer_pedido,
 )
+from app.orders.repository import review_cases as review_cases_repository
 from app.pricing import repository as pricing_repository
 from app.production import service as production_service
 from app.production.repository import PRODUCTION_STATUSES, STATUS_DELIVERED
+from app.shared.change_log import log_change
 from app.shared.cities import cities_by_use, require_city
 from app.shared.models import ExtractedRow
 from app.shared.normalize import (
@@ -1218,7 +1220,7 @@ def update_order(conn: psycopg.Connection[DictRow], order_id: int, edit: OrderEd
     return UpdatedOrder(order_id=order_id, order_number=header["order_number"])
 
 
-def delete_order(conn: psycopg.Connection[DictRow], order_id: int) -> None:
+def delete_order(conn: psycopg.Connection[DictRow], order_id: int, *, deleted_by: int | None = None) -> None:
     """Delete an order and its plates, the flow of DELETE /api/orders/<id>
     (the /orders panel's *Eliminar pedido*). Its production events go with it and its
     declaration is kept, unlinked (the foreign keys in init.sql).
@@ -1233,6 +1235,8 @@ def delete_order(conn: psycopg.Connection[DictRow], order_id: int) -> None:
         raise OrderNotFoundError(order_id)
     if production_service.has_delivery(conn, order_id):
         raise OrderDeliveredError(production_service.MSG_DELIVERED_WITH_SIGNATURE)
+    snapshot = review_cases_repository.order_snapshot(conn, order_id)
+    log_change(conn, "production_orders", order_id, "deleted", snapshot, None, changed_by=deleted_by)
     orders_repository.delete_order(conn, order_id)
     inventory_repository.recalc_inventory(conn)  # removing plates changes consumed/waste
 

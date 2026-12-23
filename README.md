@@ -75,8 +75,9 @@ The UI is in Spanish; screen and status names are quoted as staff see them.
 - «Inventario» (`/inventory`): stock per material and the record of each
   Alistamiento (blank preparation).
 - «Revisión» (`/orders/duplicates`, the Next.js front end): review of the
-  plates flagged as possible duplicates, each beside its match. The old
-  `/review` redirects to it.
+  plates flagged as possible duplicates, each beside its match, and of
+  doubtful data (order numbers, cities, quantities, documents, phones). The
+  old `/review` redirects to it.
 
 ## How it works
 

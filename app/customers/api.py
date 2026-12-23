@@ -20,10 +20,11 @@ from flask import Response, jsonify, request
 from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import ValidationError
 
-from app.customers import repository, service
+from app.customers import merge, repository, service
 from app.customers.schemas import (
     CustomerBillingOut,
     CustomerList,
+    CustomerMerge,
     CustomerOut,
     CustomerPath,
     CustomerQuery,
@@ -42,7 +43,7 @@ from app.shared.api import (
     field_error_response,
     http_error_response,
 )
-from app.shared.auth import permission_required
+from app.shared.auth import permission_required, signed_in_user
 from app.shared.cities import MUNICIPALITY_CHOICES
 
 bp = APIBlueprint("customers_api", __name__, url_prefix="/api/customers", abp_tags=[Tag(name="customers")])
@@ -54,6 +55,12 @@ bp.components_schemas["CustomerUpdate"] = Schema(**CustomerUpdate.model_json_sch
 _UPDATE_BODY = {
     "required": True,
     "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CustomerUpdate"}}},
+}
+
+bp.components_schemas["CustomerMerge"] = Schema(**CustomerMerge.model_json_schema())
+_MERGE_BODY = {
+    "required": True,
+    "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CustomerMerge"}}},
 }
 
 READ_PERMISSIONS = ("customers.manage", "orders.capture")
@@ -156,6 +163,41 @@ def update_customer(path: CustomerPath) -> Response:
         return error_response(409, "customer_name_exists", exc.message)
     if customer is None:
         return http_error_response(404)
+    return _customer_out(customer)
+
+
+@bp.post(
+    "/<int:customer_id>/merge",
+    summary="Merge another customer into this one",
+    description=(
+        "Moves the orders, ownership cards, declarations, members and old names of merged_customer_id to this "
+        "customer, fills this one's empty fields with the other's and deletes the other, whose name keeps "
+        "leading here. A customer with portal users can only be the one that stays."
+    ),
+    responses={
+        200: CustomerOut, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse,
+        409: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _MERGE_BODY},
+)
+@permission_required(WRITE_PERMISSION)
+def merge_customer(path: CustomerPath) -> Response:
+    try:
+        body = CustomerMerge.model_validate(request.get_json(silent=True))
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_INVALID_BODY)
+    try:
+        with db.get_conn() as conn:
+            merge.merge_customers(
+                conn, kept_id=path.customer_id, merged_id=body.merged_customer_id, user_id=signed_in_user().user_id,
+            )
+            conn.commit()
+            customer = service.customer_detail(conn, path.customer_id)
+    except service.CustomerNotFoundError:
+        return http_error_response(404)
+    except merge.CustomerMergeRefusedError as exc:
+        return error_response(409, "customer_merge_refused", str(exc))
+    assert customer is not None
     return _customer_out(customer)
 
 
