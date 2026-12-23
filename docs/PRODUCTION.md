@@ -64,8 +64,9 @@ Each change saves a row in `production_order_events` (from, to, user and
 time), which the order shows in its **Historial** (history). Orders that have been fully
 voided do not appear on the board.
 
-The state is also shown, as a badge, in the list and detail of
-`/declarations` (handled declarations), in the `/orders` list and its
+The state is also shown as text in the list and detail of `/declarations`
+(handled declarations) and, as four stops with the current one drawn as a
+road sign, in the `/orders` list and its
 order panel (`/orders?order=<order_id>`, whose «Producción» timeline links to
 Production with «Ver en Producción»). A ready order's panel also offers
 *Entregar*, which opens the same delivery panel as the board.

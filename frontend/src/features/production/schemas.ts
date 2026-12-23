@@ -25,6 +25,10 @@ export type ProductionOrderFilters = {
 export const PRODUCTION_STATUSES = ["pending", "in_progress", "ready", "delivered"] as const;
 export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number];
 
+export function isProductionStatus(status: string): status is ProductionStatus {
+  return PRODUCTION_STATUSES.some((known) => known === status);
+}
+
 // The same labels as PRODUCTION_STATUS_LABELS in app/production/service.py.
 export const PRODUCTION_STATUS_LABELS: Record<string, string> = {
   pending: "Por realizar",

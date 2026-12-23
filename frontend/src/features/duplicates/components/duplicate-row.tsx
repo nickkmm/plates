@@ -35,7 +35,7 @@ export function DuplicateRow({ plate, selected, onSelect, onOpen }: DuplicateRow
     >
       <span className="flex items-center justify-between gap-2">
         <PlateNumber plate={plate} />
-        {plate.is_voided && <StatusBadge tone="neutral" label="Anulada" className={selected ? "bg-card" : undefined} />}
+        {plate.is_voided && <StatusBadge tone="danger" label="Anulada" />}
       </span>
       <span className={cn("text-foreground", selected ? "font-semibold" : "font-medium")}>
         Pedido {order.order_number}

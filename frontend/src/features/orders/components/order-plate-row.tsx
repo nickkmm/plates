@@ -18,7 +18,7 @@ export function OrderPlateRow({ plate }: { plate: OrderPlate }) {
 
   return (
     <li className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {plate.plate_number ? (
           <Plate number={plate.plate_number} type={plate.plate_type} />
         ) : (

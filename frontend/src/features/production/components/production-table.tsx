@@ -3,13 +3,12 @@
 import { useMemo } from "react";
 import { createDataTableColumnHelper, DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { CardPlates } from "@/features/production/components/card-plates";
 import { DeclarationIndicator } from "@/features/production/components/declaration-indicator";
 import { DeliveryDateBadge } from "@/features/production/components/delivery-date-badge";
-import { PRODUCTION_STATUS_LABELS, type ProductionOrderSummary } from "@/features/production/schemas";
-import { STATUS_TONES } from "@/features/production/status-tones";
+import { ProductionProgress } from "@/features/production/components/production-progress";
+import type { ProductionOrderSummary } from "@/features/production/schemas";
 
 type ProductionTableProps = {
   orders: ProductionOrderSummary[];
@@ -53,12 +52,7 @@ export function ProductionTable({ orders, today, loading = false, error = null, 
         }),
         helper.accessor("status", {
           header: "Estado",
-          cell: ({ row }) => (
-            <StatusBadge
-              tone={STATUS_TONES[row.original.status] ?? "neutral"}
-              label={PRODUCTION_STATUS_LABELS[row.original.status] ?? row.original.status}
-            />
-          ),
+          cell: ({ row }) => <ProductionProgress status={row.original.status} />,
         }),
       ]),
     [today],

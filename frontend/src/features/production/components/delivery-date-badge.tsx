@@ -10,5 +10,5 @@ export function DeliveryDateBadge({ date, today, className }: { date: string | n
   if (!date) return null;
   const tone = deliveryTone(date, today);
   const label = PREFIX[tone] ? `${PREFIX[tone]}, ${formatDate(date)}` : formatDate(date);
-  return <StatusBadge tone={tone} label={label} className={className} />;
+  return <StatusBadge tone={tone} label={label} sign={tone !== "neutral"} className={className} />;
 }

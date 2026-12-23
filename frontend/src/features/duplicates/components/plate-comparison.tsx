@@ -29,7 +29,7 @@ export function PlateComparison({ plate, match }: { plate: CollidingPlate; match
               <span className="flex flex-col items-start gap-2 text-muted-foreground">
                 Placa marcada
                 <PlateNumber plate={plate} large />
-                {plate.is_voided && <StatusBadge tone="neutral" label="Anulada" />}
+                {plate.is_voided && <StatusBadge tone="danger" label="Anulada" />}
               </span>
             </th>
             <th scope="col" className={CELL}>

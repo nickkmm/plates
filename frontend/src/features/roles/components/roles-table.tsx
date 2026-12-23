@@ -24,7 +24,7 @@ const columns = helper.columns([
     cell: ({ row }) => (
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium wrap-anywhere">{row.original.label}</span>
-        {row.original.is_system && <StatusBadge tone="neutral" label="Del sistema" />}
+        {row.original.is_system && <StatusBadge tone="neutral" label="Del sistema" sign={false} className="text-muted-foreground" />}
       </span>
     ),
   }),
