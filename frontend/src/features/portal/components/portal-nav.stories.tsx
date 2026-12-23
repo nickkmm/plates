@@ -12,4 +12,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Current: Story = {};
 
-export const NotCurrent: Story = { args: { pathname: "/portal/enviados" } };
+export const Sent: Story = { args: { pathname: "/portal/sent" } };
+
+export const SentDetail: Story = { args: { pathname: "/portal/sent/12" } };

@@ -3,12 +3,14 @@
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { flushSync } from "react-dom";
 import { FormBanner } from "@/components/form-banner";
+import { toastError } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useUpdateLine } from "@/features/portal/api/use-line-mutations";
 import { LineFields } from "@/features/portal/components/line-fields";
 import {
   type EditingState,
   shownErrors,
+  usePedidoTarget,
   usePortalPedidoDispatch,
 } from "@/features/portal/context/portal-pedido-context";
 import {
@@ -16,6 +18,8 @@ import {
   clientErrors,
   focusEditButton,
   focusFirstInvalid,
+  isGone,
+  isNotEditable,
   lineFieldErrors,
   type PedidoLine,
   sameDraft,
@@ -27,7 +31,7 @@ type EditLineFormProps = { line: PedidoLine; editing: EditingState };
 
 export function EditLineForm({ line, editing }: EditLineFormProps) {
   const dispatch = usePortalPedidoDispatch();
-  const update = useUpdateLine();
+  const update = useUpdateLine(usePedidoTarget());
   const [failure, setFailure] = useState<string | null>(null);
   const idPrefix = `line-${line.id}`;
   const errors = shownErrors(editing, clientErrors(editing.draft));
@@ -56,6 +60,11 @@ export function EditLineForm({ line, editing }: EditLineFormProps) {
         onError: (error) => {
           dispatch({ type: "save/status", status: "idle" });
           const fields = lineFieldErrors(error.fields);
+          if (isNotEditable(error)) return toastError(error.message);
+          if (isGone(error)) {
+            dispatch({ type: "edit/stop", lineId: line.id });
+            return toastError(`La placa ${formatPlate(line.plate_number ?? "")} ya no está en el pedido.`);
+          }
           if (Object.keys(fields).length === 0) return setFailure(error.message);
           dispatch({ type: "edit/serverErrors", errors: fields });
           focusFirstInvalid(idPrefix, fields);

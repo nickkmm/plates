@@ -1,44 +1,60 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalKeys } from "@/features/portal/api/portal-keys";
-import type { OpenPedido, PedidoLine, PedidoLineBody } from "@/features/portal/schemas";
+import { isGone, isNotEditable, type OpenPedido, type PedidoLine, type PedidoLineBody } from "@/features/portal/schemas";
 import { api } from "@/lib/api/client";
 import { type ApiError, unwrap } from "@/lib/api/errors";
 
+export type PedidoTarget = number | "open";
+
 type UpdateVariables = { lineId: number; body: PedidoLineBody };
 
-function useRefreshOpenPedido() {
+function useLineMutation<Result, Variables>(target: PedidoTarget, mutationFn: (variables: Variables) => Promise<Result>) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: portalKeys.openPedido() });
-}
-
-export function useAddLine() {
-  const refresh = useRefreshOpenPedido();
-  return useMutation<PedidoLine, ApiError, PedidoLineBody>({
-    mutationFn: async (body) => unwrap(await api.POST("/api/portal/pedidos/open/lines", { body })),
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: target === "open" ? portalKeys.openPedido() : portalKeys.sentPedido(target),
+    });
+  return useMutation<Result, ApiError, Variables>({
+    mutationFn,
     onSuccess: refresh,
-  });
-}
-
-export function useUpdateLine() {
-  const refresh = useRefreshOpenPedido();
-  return useMutation<PedidoLine, ApiError, UpdateVariables>({
-    mutationFn: async ({ lineId, body }) =>
-      unwrap(
-        await api.PATCH("/api/portal/pedidos/open/lines/{line_id}", { params: { path: { line_id: lineId } }, body }),
-      ),
-    onSuccess: refresh,
-  });
-}
-
-export function useDeleteLine() {
-  const refresh = useRefreshOpenPedido();
-  return useMutation<void, ApiError, number>({
-    mutationFn: async (lineId) => {
-      await unwrap(
-        await api.DELETE("/api/portal/pedidos/open/lines/{line_id}", { params: { path: { line_id: lineId } } }),
-      );
+    onError: (error) => {
+      if (isNotEditable(error) || isGone(error)) void refresh();
     },
-    onSuccess: refresh,
+  });
+}
+
+export function useAddLine(target: PedidoTarget) {
+  return useLineMutation<PedidoLine, PedidoLineBody>(target, async (body) =>
+    unwrap(
+      target === "open"
+        ? await api.POST("/api/portal/pedidos/open/lines", { body })
+        : await api.POST("/api/portal/pedidos/{pedido_id}/lines", { params: { path: { pedido_id: target } }, body }),
+    ),
+  );
+}
+
+export function useUpdateLine(target: PedidoTarget) {
+  return useLineMutation<PedidoLine, UpdateVariables>(target, async ({ lineId, body }) =>
+    unwrap(
+      target === "open"
+        ? await api.PATCH("/api/portal/pedidos/open/lines/{line_id}", { params: { path: { line_id: lineId } }, body })
+        : await api.PATCH("/api/portal/pedidos/{pedido_id}/lines/{line_id}", {
+            params: { path: { pedido_id: target, line_id: lineId } },
+            body,
+          }),
+    ),
+  );
+}
+
+export function useDeleteLine(target: PedidoTarget) {
+  return useLineMutation<void, number>(target, async (lineId) => {
+    unwrap(
+      target === "open"
+        ? await api.DELETE("/api/portal/pedidos/open/lines/{line_id}", { params: { path: { line_id: lineId } } })
+        : await api.DELETE("/api/portal/pedidos/{pedido_id}/lines/{line_id}", {
+            params: { path: { pedido_id: target, line_id: lineId } },
+          }),
+    );
   });
 }
 

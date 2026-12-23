@@ -5,7 +5,7 @@ import { SubmitBar } from "./submit-bar";
 const meta = {
   title: "Features/Portal/SubmitBar",
   component: SubmitBar,
-  args: { count: 11, onSend: fn() },
+  args: { count: 11, label: "Enviar a INGSE", onSend: fn() },
   decorators: [(Story) => <div className="max-w-[640px]"><Story /></div>],
 } satisfies Meta<typeof SubmitBar>;
 

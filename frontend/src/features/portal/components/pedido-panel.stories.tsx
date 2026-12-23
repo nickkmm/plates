@@ -6,7 +6,7 @@ import { PedidoPanel } from "./pedido-panel";
 const meta = {
   title: "Features/Portal/PedidoPanel",
   component: PedidoPanel,
-  args: { lines: STORY_LINES, onSend: fn() },
+  args: { lines: STORY_LINES, sendLabel: "Enviar a INGSE", onSend: fn() },
   decorators: [(Story) => <StoryProviders><div className="max-w-[420px]"><Story /></div></StoryProviders>],
 } satisfies Meta<typeof PedidoPanel>;
 

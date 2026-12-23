@@ -7,7 +7,7 @@ const meta = {
   title: "Features/Portal/PortalShell",
   component: PortalShell,
   args: { children: <p>Contenido del portal</p> },
-  parameters: { layout: "fullscreen", nextjs: { navigation: { pathname: "/portal" } } },
+  parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/portal" } } },
   decorators: [
     (Story) => (
       <ThemeProvider attribute="class">

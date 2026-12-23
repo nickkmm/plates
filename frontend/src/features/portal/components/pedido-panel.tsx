@@ -8,9 +8,9 @@ import { SubmitBar } from "@/features/portal/components/submit-bar";
 import { usePortalPedidoState } from "@/features/portal/context/portal-pedido-context";
 import { type PedidoLine, plateCount } from "@/features/portal/schemas";
 
-type PedidoPanelProps = { lines: PedidoLine[]; onSend: () => void };
+type PedidoPanelProps = { lines: PedidoLine[]; sendLabel: string; onSend: () => void };
 
-export function PedidoPanel({ lines, onSend }: PedidoPanelProps) {
+export function PedidoPanel({ lines, sendLabel, onSend }: PedidoPanelProps) {
   const { save } = usePortalPedidoState();
 
   return (
@@ -26,7 +26,7 @@ export function PedidoPanel({ lines, onSend }: PedidoPanelProps) {
       ) : (
         <>
           <LineList lines={lines} />
-          <SubmitBar count={plateCount(lines)} onSend={onSend} />
+          <SubmitBar count={plateCount(lines)} label={sendLabel} onSend={onSend} />
         </>
       )}
     </section>

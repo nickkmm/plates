@@ -9,7 +9,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAddLine, useDeleteLine } from "@/features/portal/api/use-line-mutations";
 import { EditLineForm } from "@/features/portal/components/edit-line-form";
 import { LineSummary } from "@/features/portal/components/line-summary";
-import { usePortalPedidoDispatch, usePortalPedidoState } from "@/features/portal/context/portal-pedido-context";
+import {
+  usePedidoTarget,
+  usePortalPedidoDispatch,
+  usePortalPedidoState,
+} from "@/features/portal/context/portal-pedido-context";
 import { useUnsavedEditGuard } from "@/features/portal/hooks/use-unsaved-edit-guard";
 import { bodyOf, draftOf, editButtonId, type PedidoLine } from "@/features/portal/schemas";
 
@@ -17,8 +21,9 @@ export function LineRow({ line }: { line: PedidoLine }) {
   const { editing } = usePortalPedidoState();
   const dispatch = usePortalPedidoDispatch();
   const hasUnsavedEdit = useUnsavedEditGuard();
-  const remove = useDeleteLine();
-  const restore = useAddLine();
+  const target = usePedidoTarget();
+  const remove = useDeleteLine(target);
+  const restore = useAddLine(target);
   const plate = formatPlate(line.plate_number ?? "");
 
   if (editing?.lineId === line.id) {
