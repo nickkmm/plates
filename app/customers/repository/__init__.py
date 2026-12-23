@@ -14,13 +14,18 @@ from __future__ import annotations
 
 from app.customers.repository.customers import (
     CustomerRecord,
+    CustomerRef,
     customers_with_document,
     find_customer,
     get_customer,
     get_customer_by_name,
     list_aliases,
     list_customers,
+    list_members,
+    list_parents,
+    lock_customers,
     resolve_or_create_customer,
+    set_parent,
     update_customer,
 )
 from app.customers.repository.ownership_cards import (
@@ -51,6 +56,7 @@ __all__ = [
     "CARD_STATUS_SAME_CARD",
     "CardLookup",
     "CustomerRecord",
+    "CustomerRef",
     "OwnershipCardRecord",
     "classify_card_lookup",
     "create_ownership_card",
@@ -64,10 +70,14 @@ __all__ = [
     "get_ownership_card_by_transit_license",
     "list_aliases",
     "list_customers",
+    "list_members",
     "list_ownership_cards_for_customer",
+    "list_parents",
+    "lock_customers",
     "reassign_ownership_card",
     "relink_plates",
     "resolve_card_id_for_plate",
     "resolve_or_create_customer",
+    "set_parent",
     "update_customer",
 ]

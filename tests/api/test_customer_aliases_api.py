@@ -61,7 +61,7 @@ class TestAliases:
 class TestRepeatedDocument:
     def test_a_new_customer_with_a_stored_document_asks_first(self, admin, db_conn, renamed):
         error = _assert_error(_post(admin, _body(requested_by="ANITA", customer=DOCUMENT)), 409, "customer_document_exists")
-        assert error["customers"] == [{"id": renamed, "name": "ANA LOPEZ"}]
+        assert error["customers"] == [{"id": renamed, "name": "ANA LOPEZ", "company": None}]
         assert _count(db_conn) == 0
 
     def test_it_is_created_once_confirmed(self, admin, renamed):

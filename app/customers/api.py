@@ -22,10 +22,12 @@ from pydantic import ValidationError
 
 from app.customers import repository, service
 from app.customers.schemas import (
+    CustomerBillingOut,
     CustomerList,
     CustomerOut,
     CustomerPath,
     CustomerQuery,
+    CustomerRefOut,
     CustomerSummary,
     CustomerUpdate,
     MunicipalityList,
@@ -67,8 +69,17 @@ def _no_store(response: Response) -> Response:
     return response
 
 
-def _customer_out(record: repository.CustomerRecord) -> Response:
-    return jsonify(CustomerOut(**asdict(record)).model_dump())
+def _parent_out(record: repository.CustomerRecord) -> CustomerRefOut | None:
+    parent = service.parent_of(record)
+    return CustomerRefOut(**asdict(parent)) if parent else None
+
+
+def _customer_out(detail: service.CustomerDetail) -> Response:
+    return jsonify(CustomerOut(
+        **asdict(detail.customer), parent=_parent_out(detail.customer),
+        members=[CustomerRefOut(**asdict(member)) for member in detail.members],
+        billing=CustomerBillingOut.model_validate(detail.billing, from_attributes=True),
+    ).model_dump())
 
 
 @bp.get(
@@ -83,8 +94,7 @@ def list_customers(query: CustomerQuery) -> Response:
             rows = service.search_customers(conn, query.q, query.type)
     except service.InvalidFilterError:
         return error_response(400, "invalid_filter", MSG_INVALID_FILTER)
-    fields = CustomerSummary.model_fields
-    items = [CustomerSummary(**{key: getattr(c, key) for key in fields}) for c in rows]
+    items = [CustomerSummary(**asdict(c), parent=_parent_out(c)) for c in rows]
     return jsonify(CustomerList(items=items).model_dump())
 
 
@@ -106,7 +116,7 @@ def list_municipalities() -> Response:
 @permission_required(*READ_PERMISSIONS)
 def get_customer(path: CustomerPath) -> Response:
     with db.get_conn() as conn:
-        customer = repository.get_customer(conn, path.customer_id)
+        customer = service.customer_detail(conn, path.customer_id)
     if customer is None:
         return http_error_response(404)
     return _customer_out(customer)
@@ -133,14 +143,19 @@ def update_customer(path: CustomerPath) -> Response:
 
     try:
         with db.get_conn() as conn:
-            customer = service.update_customer(conn, path.customer_id, body.model_dump(exclude_unset=True))
+            changes = body.model_dump(exclude_unset=True)
+            parent_customer_id = changes.pop("parent_customer_id", ...)
+            service.update_customer(conn, path.customer_id, changes, parent_customer_id=parent_customer_id)
             conn.commit()
+            customer = service.customer_detail(conn, path.customer_id)
     except service.CustomerNotFoundError:
         return http_error_response(404)
     except service.CustomerValidationError as exc:
         return field_error_response(exc.fields)
     except service.CustomerNameExistsError as exc:
         return error_response(409, "customer_name_exists", exc.message)
+    if customer is None:
+        return http_error_response(404)
     return _customer_out(customer)
 
 

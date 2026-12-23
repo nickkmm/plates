@@ -364,10 +364,13 @@ describe("a document another customer already has", () => {
     json(409, {
       error: {
         code: "customer_document_exists", message: "Este documento ya es de otro cliente.",
-        person: { name, document_number: "1020304050" }, customers: customers.map((customer, id) => ({ id, name: customer })),
+        person: { name, document_number: "1020304050" }, customers: customers.map((customer, id) => ({ id, name: customer, company: customer === COMPANY.name ? COMPANY : null })),
       },
     });
-  const choice = (name: string, customer: string | null) => ({ name, document_number: "1020304050", customer_name: customer });
+  const choice = (name: string, customer: string | null) => ({
+    name, document_number: "1020304050", customer_name: customer, parent_customer_id: null as number | null,
+  });
+  const COMPANY = { id: 30, name: "FLOTA ANDINA SAS" };
   const open = async () => {
     mockApi();
     renderScreen("?declaration=1");
@@ -388,6 +391,13 @@ describe("a document another customer already has", () => {
       status: "approved", note: "ok", reassign_card_ids: [], customer_choices: [choice("MARIA LOPES", "MARIA LOPEZ")],
     });
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("creates the person under the company that has it", async () => {
+    onPatch = (_id, body) => (body.customer_choices ? null : repeated("MARIA LOPES", COMPANY.name));
+    fireEvent.click(within(await open()).getByRole("button", { name: "Pertenece a FLOTA ANDINA SAS" }));
+    await heading(2);
+    expect(patches.at(-1)?.body.customer_choices).toEqual([{ ...choice("MARIA LOPES", null), parent_customer_id: COMPANY.id }]);
   });
 
   it("asks about each person and sends every answer", async () => {

@@ -11,6 +11,7 @@ import { ReplaceOrderDialog } from "@/features/orders/components/replace-order-d
 import { SaveBar } from "@/features/orders/components/save-bar";
 import { SaveConflictDialog } from "@/features/orders/components/save-conflict-dialog";
 import { usePrefillActions, usePrefillState } from "@/features/orders/context/order-prefill-context";
+import { useDraftCustomer } from "@/features/orders/context/order-draft-context";
 import { useSaveActions, useSaveState } from "@/features/orders/context/order-save-context";
 import { BANNER_KEY, fieldId } from "@/features/orders/field-id";
 import { useOrderShortcuts } from "@/features/orders/hooks/use-order-shortcuts";
@@ -20,7 +21,8 @@ import { usePermission } from "@/lib/auth";
 // right. Enter in a field never saves by accident; the button and Ctrl+Enter do.
 export function OrderForm() {
   const { banner, conflict, saving } = useSaveState();
-  const { cancel, confirmConflict, askToReplace, selectExistingCustomer } = useSaveActions();
+  const { cancel, confirmConflict, askToReplace, selectCompany, selectExistingCustomer } = useSaveActions();
+  const customer = useDraftCustomer();
   const { reading } = usePrefillState();
   const { retryDeclaration } = usePrefillActions();
   const canViewOrders = usePermission("records.view");
@@ -69,7 +71,9 @@ export function OrderForm() {
         onCancel={cancel}
         onConfirm={confirmConflict}
         onReplace={askToReplace}
+        customerName={customer.name}
         onSelectCustomer={selectExistingCustomer}
+        onSelectCompany={selectCompany}
       />
       <ReplaceOrderDialog />
     </div>

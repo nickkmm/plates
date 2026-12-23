@@ -391,6 +391,7 @@ class OrderListRow:
     order_number: str
     order_date: date
     requested_by: str
+    company: str | None
     cities: list[str]
     plate_count: int
     total: Decimal
@@ -405,6 +406,8 @@ class OrderListRow:
 _ORDER_LIST_SELECT = sql.SQL(
     """
     SELECT o.id, o.order_number, o.order_date, o.requested_by,
+           (SELECT company.name FROM customers member JOIN customers company ON company.id = member.parent_customer_id
+            WHERE member.id = o.customer_id) AS company,
            COALESCE(
                array_agg(DISTINCT p.city) FILTER (WHERE p.city IS NOT NULL),
                '{}'
@@ -428,7 +431,7 @@ def list_orders(
     conn: psycopg.Connection[DictRow], *, date_from: date | None = None, date_to: date | None = None,
     customer: str | None = None, payment_method: str | None = None, production_status: str | None = None,
     query: str | None = None, plate_number: str | None = None, order_number: str | None = None,
-    limit: int | None = None,
+    company_id: int | None = None, limit: int | None = None,
 ) -> list[OrderListRow]:
     """Orders for the orders API, every filter combined with AND (None or
     blank = no filter), newest first like recent_orders, at most `limit`
@@ -477,6 +480,9 @@ def list_orders(
     if order_number is not None:
         where.append(sql.SQL("o.order_number = %s"))
         params.append(order_number)
+    if company_id is not None:
+        where.append(sql.SQL("o.customer_id IN (SELECT id FROM customers WHERE id = %s OR parent_customer_id = %s)"))
+        params.extend([company_id, company_id])
     statement: sql.Composable = _ORDER_LIST_SELECT
     if where:
         statement += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(where)

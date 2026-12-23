@@ -12,6 +12,7 @@ import { useMunicipalities } from "@/features/customers/api/use-municipalities";
 import { useUpdateCustomer } from "@/features/customers/api/use-update-customer";
 import { CustomerForm, type CustomerFormHandle } from "@/features/customers/components/customer-form";
 import { CustomerFormFooter } from "@/features/customers/components/customer-form-footer";
+import { CustomerMembers } from "@/features/customers/components/customer-members";
 import { OwnershipCards } from "@/features/customers/components/ownership-cards";
 import { PortalAccess } from "@/features/customers/components/portal-access";
 import type { CustomerChanges } from "@/features/customers/schemas";
@@ -62,6 +63,7 @@ export function CustomerPanel({ customerId, open, onClose }: CustomerPanelProps)
           pending={update.isPending}
           municipalities={municipalities}
         />
+        {data.members.length > 0 && <CustomerMembers members={data.members} />}
         {showCards && (
           <OwnershipCards
             cards={cards.data ?? []}

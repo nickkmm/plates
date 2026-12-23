@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { customerKeys, type CustomerSummary } from "@/features/customers";
+import { customerKeys } from "@/features/customers/api/customer-keys";
+import type { CustomerSummary } from "@/features/customers/schemas";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 

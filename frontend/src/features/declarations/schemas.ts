@@ -357,9 +357,14 @@ export type CustomerChoice = components["schemas"]["CustomerChoiceIn"];
 
 const repeatedDocumentSchema = z.object({
   person: z.object({ name: z.string(), document_number: z.string() }),
-  customers: z.array(z.object({ id: z.number().nullable(), name: z.string() })).min(1),
+  customers: z.array(z.object({
+    id: z.number().nullable(),
+    name: z.string(),
+    company: z.object({ id: z.number(), name: z.string() }).nullable(),
+  })).min(1),
 });
 export type RepeatedDocument = z.infer<typeof repeatedDocumentSchema>;
+export type RepeatedDocumentAnswer = Pick<CustomerChoice, "customer_name" | "parent_customer_id">;
 
 export function repeatedDocumentOf(error: ApiError): RepeatedDocument | null {
   if (error.code !== "customer_document_exists") return null;

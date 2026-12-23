@@ -7,6 +7,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { CustomerRef } from "@/features/customers";
 import { OrderSelectFilter } from "@/features/orders/components/order-select-filter";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/plate-values";
 import { PRODUCTION_STATUSES, PRODUCTION_STATUS_LABELS } from "@/features/production";
@@ -28,6 +29,9 @@ type OrderFiltersProps = {
   onSearchChange: (value: string) => void;
   customer: string;
   onCustomerChange: (value: string) => void;
+  companies: readonly CustomerRef[];
+  company: number | null;
+  onCompanyChange: (id: number | null) => void;
   /** The order-date range, or null. */
   range: DateRange | null;
   onRangeChange: (range: DateRange) => void;
@@ -46,10 +50,10 @@ type OrderFiltersProps = {
 // The search, always shown, "Filtros", which shows the other fields, and the
 // Excel export. Every value comes from the screen, which keeps it in the URL.
 export function OrderFilters(props: OrderFiltersProps) {
-  const { search, customer, range, paymentMethod, status, open } = props;
+  const { search, customer, company, range, paymentMethod, status, open } = props;
   const panelId = useId();
   const customerId = useId();
-  const active = search !== "" || customer !== "" || range !== null || paymentMethod !== null || status !== null;
+  const active = search !== "" || customer !== "" || company !== null || range !== null || paymentMethod !== null || status !== null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -78,6 +82,15 @@ export function OrderFilters(props: OrderFiltersProps) {
             <Label htmlFor={customerId}>Cliente</Label>
             <Input id={customerId} value={customer} onChange={(event) => props.onCustomerChange(event.target.value)} className="h-11" />
           </div>
+          {props.companies.length > 0 && (
+            <OrderSelectFilter
+              label="Empresa"
+              allLabel="Todas"
+              options={props.companies.map(({ id, name }) => ({ value: String(id), label: name }))}
+              value={company === null ? null : String(company)}
+              onChange={(id) => props.onCompanyChange(id === null ? null : Number(id))}
+            />
+          )}
           <div className="flex w-full flex-col gap-2 sm:w-64">
             <span className="text-sm leading-none font-medium" aria-hidden="true">
               Fecha

@@ -8,6 +8,7 @@ export function summaryOrder(id: number, extra: Partial<OrderSummary> = {}): Ord
     order_number: String(4100 + id),
     order_date: "2026-12-01",
     customer: "TRANSITOS SAS",
+    company: null,
     cities: ["PALMIRA"],
     plate_count: 2,
     total: 130000,
@@ -69,6 +70,8 @@ export const FULL_ORDER: Order = {
     address: "CALLE 10 # 20-30",
     neighborhood: "CENTRO",
     municipality: "PALMIRA",
+    company: null,
+    billing: { name: "TRANSITOS SAS", document_type: "NIT", document_number: "900123456" },
   },
   plates: [
     orderPlate(1),

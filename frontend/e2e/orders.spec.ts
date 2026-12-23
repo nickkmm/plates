@@ -11,7 +11,7 @@ const ADMIN = [...VIEW, "orders.capture", "records.delete", "production.deliver"
 
 function summary(id: number, order_number: string, customer: string, payment_method: string | null) {
   return {
-    id, order_number, order_date: "2026-12-01", customer, cities: ["PALMIRA"], plate_count: 1, total: 65000,
+    id, order_number, order_date: "2026-12-01", customer, company: null, cities: ["PALMIRA"], plate_count: 1, total: 65000,
     payment_method, production_status: "delivered", is_possible_duplicate: false, matched_plates: [],
   };
 }
@@ -24,6 +24,7 @@ const ORDER_42 = {
   customer: {
     id: 7, name: "TRANSITOS SAS", type: "EMPRESA", document_type: "NIT", document_number: "900123456", document_relation: null,
     phone: null, email: null, address: null, neighborhood: null, municipality: "PALMIRA",
+    company: null, billing: { name: "TRANSITOS SAS", document_type: "NIT", document_number: "900123456" },
   },
   plates: [{
     id: 1, plate_type: "CARRO PARTICULAR", plate_number: "ABC123", plate_to: null, quantity: 1, city: "PALMIRA", reason: null,
@@ -101,6 +102,7 @@ async function stubOrders(page: Page) {
   await page.route("**/api/orders**", async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.pathname === "/api/orders/companies") return route.fulfill({ json: { items: [{ id: 30, name: "FLOTA ANDINA SAS" }] } });
     if (url.pathname === "/api/orders/cities") return route.fulfill({ json: { items: ["PALMIRA"] } });
     const id = url.pathname.match(/^\/api\/orders\/(\d+)$/)?.[1];
     if (id) {
@@ -177,6 +179,11 @@ test.describe("a records.view user", () => {
     await page.getByRole("button", { name: "Esta semana" }).click();
     await page.getByRole("combobox", { name: "Forma de pago" }).click();
     await page.getByRole("option", { name: "EFECTIVO" }).click();
+
+    await page.getByRole("combobox", { name: "Empresa" }).click();
+    await page.getByRole("option", { name: "FLOTA ANDINA SAS" }).click();
+    await expect(page).toHaveURL(/company=30/);
+    await expect.poll(() => lists.at(-1)!.get("company_id")).toBe("30");
 
     await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}/);
     await expect(page).toHaveURL(/to=\d{4}-\d{2}-\d{2}/);

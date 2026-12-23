@@ -17,6 +17,7 @@ type CustomerFieldsProps = CustomerValues & {
   /** The customer's name, first in the grid, while it is being created. */
   nameField?: ReactNode;
   municipalities?: readonly string[];
+  documentRequired?: boolean;
 };
 
 const CHOICES: Partial<Record<CustomerField, readonly string[]>> = {
@@ -41,12 +42,13 @@ const FIELDS: readonly { field: CustomerField; label: string; required?: boolean
 // The customer's data. A stored value is locked (an order never overwrites
 // it) and a field the customer type doesn't have is disabled.
 export function CustomerFields({
-  values, locked, idOf, errorOf, onChange, onBlur, disabled = false, nameField, municipalities = [],
+  values, locked, idOf, errorOf, onChange, onBlur, disabled = false, nameField, municipalities = [], documentRequired = true,
 }: CustomerFieldsProps) {
   return (
     <div className="grid items-start gap-4 sm:grid-cols-2 md:grid-cols-3">
       {nameField}
-      {FIELDS.map(({ field, label, required }) => {
+      {FIELDS.map(({ field, label, required: requiredField }) => {
+        const required = requiredField && documentRequired;
         const isLocked = locked.has(field);
         const shared = {
           id: idOf(field),

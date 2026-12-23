@@ -577,6 +577,25 @@ class TestRepeatedDocument:
         assert body["status"] == "approved"
         assert body["cards"][0]["customer"]["name"] == linked
 
+    def test_a_person_can_be_created_under_the_company(self, client, db_conn, declaration_id):
+        company_id = customers_repository.resolve_or_create_customer(
+            db_conn, "FLOTA ANDINA SAS", type="EMPRESA", document_type="CÉDULA", document_number="1020304050",
+        )
+        db_conn.commit()
+        choice = {"name": "MARIA LOPEZ", "document_number": "1020304050", "customer_name": None}
+        error = _assert_error(_patch(client, declaration_id, {"status": "approved"}), 409, "customer_document_exists")
+        assert [c["company"] for c in error["customers"]] == [{"id": company_id, "name": "FLOTA ANDINA SAS"}, None]
+
+        other = {**choice, "parent_customer_id": company_id + 1000}
+        body = {"status": "approved", "customer_choices": [other]}
+        _assert_error(_patch(client, declaration_id, body), 409, "customer_document_exists")
+
+        body = {"status": "approved", "customer_choices": [{**choice, "parent_customer_id": company_id}]}
+        assert _ok(_patch(client, declaration_id, body))["status"] == "approved"
+        created = customers_repository.get_customer_by_name(db_conn, "MARIA LOPEZ")
+        assert created is not None
+        assert (created.parent_customer_id, created.document_number) == (company_id, None)
+
     @pytest.mark.parametrize("choice", [
         "MARIA LOPEZ", {"name": "MARIA LOPEZ"}, {"name": 1, "document_number": "1", "customer_name": None},
     ])

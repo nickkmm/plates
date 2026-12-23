@@ -18,9 +18,10 @@ type Customer = {
   address: string | null;
   neighborhood: string | null;
   municipality: string | null;
+  parent: { id: number; name: string } | null;
 };
 
-const EMPTY = { document_relation: null, email: null, address: null, neighborhood: null };
+const EMPTY = { document_relation: null, email: null, address: null, neighborhood: null, parent: null };
 
 function seed(): Customer[] {
   return [
@@ -55,8 +56,8 @@ async function stubCustomers(page: Page) {
       const items = customers
         .filter((c) => !q || c.name.includes(q) || (c.document_number ?? "").includes(q))
         .filter((c) => !type || c.type === type)
-        .map(({ id, name, type, document_type, document_number, phone, email, municipality }) => ({
-          id, name, type, document_type, document_number, phone, email, municipality,
+        .map(({ id, name, type, document_type, document_number, phone, email, municipality, parent }) => ({
+          id, name, type, document_type, document_number, phone, email, municipality, parent,
         }));
       return route.fulfill({ json: { items } });
     }
@@ -64,14 +65,21 @@ async function stubCustomers(page: Page) {
     if (!customer) return error(route, 404, "not_found", "No encontramos lo que buscas.");
     if (sub) return route.fulfill({ json: { items: [] } });
     if (request.method() === "PATCH") {
-      const changes = request.postDataJSON() as Partial<Customer>;
+      const { parent_customer_id, ...changes } = request.postDataJSON() as Partial<Customer> & { parent_customer_id?: number | null };
       const name = changes.name?.toUpperCase();
       if (name && customers.some((c) => c.id !== customer.id && c.name === name)) {
         return error(route, 409, "customer_name_exists", `Ya existe otro cliente con el nombre '${name}'.`);
       }
       Object.assign(customer, changes, name ? { name } : {});
+      if (parent_customer_id !== undefined) {
+        const company = customers.find((c) => c.id === parent_customer_id);
+        customer.parent = company ? { id: company.id, name: company.name } : null;
+      }
     }
-    return route.fulfill({ json: customer });
+    const parent = customers.find((c) => c.id === customer.parent?.id);
+    const { name, document_type, document_number } = parent ?? customer;
+    const members = customers.filter((c) => c.parent?.id === customer.id).map((c) => ({ id: c.id, name: c.name }));
+    return route.fulfill({ json: { ...customer, members, billing: { name, document_type, document_number } } });
   });
 }
 
@@ -100,6 +108,28 @@ test("an admin searches, edits the phone and still sees it after a reload", asyn
   await page.keyboard.press("Escape");
   await expect(page.getByRole("row", { name: /MARIA LOPEZ/ })).toContainText("3109998877");
   await expect(page.getByRole("searchbox", { name: "Buscar por nombre o documento" })).toHaveValue("lopez");
+});
+
+test("a customer is put under a company, seen from both, and taken out", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/customers?customer=12");
+  const person = page.getByRole("dialog", { name: "MARIA LOPEZ" });
+  await person.getByRole("combobox", { name: "Pertenece a" }).click();
+  await expect(page.getByRole("option", { name: "MARIA LOPEZ" })).toHaveCount(0);
+  await page.getByRole("option", { name: "PTO.V" }).click();
+  await person.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(person.getByText("Se factura con los datos de PTO.V.")).toBeVisible();
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([]);
+
+  await page.goto("/customers?customer=20");
+  const company = page.getByRole("dialog", { name: "PTO.V" });
+  await expect(company.getByRole("combobox", { name: "Pertenece a" })).toBeDisabled();
+  await company.getByRole("region", { name: "Personas y sedes" }).getByRole("link", { name: "MARIA LOPEZ" }).click();
+
+  await person.getByRole("combobox", { name: "Pertenece a" }).click();
+  await page.getByRole("option", { name: "Ninguna empresa" }).click();
+  await person.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(person.getByRole("combobox", { name: "Pertenece a" })).toHaveText("Ninguna empresa");
 });
 
 test("an old /customers/<id> link opens that customer's panel", async ({ page }) => {

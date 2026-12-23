@@ -30,8 +30,9 @@ from tests.conftest import (
 )
 
 LIST_URL = "/api/customers"
-SUMMARY_KEYS = {"id", "name", "type", "document_type", "document_number", "phone", "email", "municipality"}
-CUSTOMER_KEYS = SUMMARY_KEYS | {"document_relation", "address", "neighborhood"}
+SUMMARY_KEYS = {"id", "name", "type", "document_type", "document_number", "phone", "email", "municipality", "parent"}
+EDITED_KEYS = (SUMMARY_KEYS - {"parent"}) | {"document_relation", "address", "neighborhood"}
+CUSTOMER_KEYS = SUMMARY_KEYS | {"document_relation", "address", "neighborhood", "members", "billing"}
 
 
 def _url(customer_id: int) -> str:
@@ -144,6 +145,8 @@ class TestDetail:
             "id": cliente, "name": "GUTIÉRREZ PÉREZ", "type": "CLIENTE", "document_type": "CÉDULA",
             "document_number": "1144556677", "document_relation": "DUEÑO", "phone": "3001112233",
             "email": "g@correo.com", "address": "CALLE 1", "neighborhood": "CENTRO", "municipality": "CALI",
+            "parent": None, "members": [],
+            "billing": {"name": "GUTIÉRREZ PÉREZ", "document_type": "CÉDULA", "document_number": "1144556677"},
         }
 
     def test_unknown_id_is_404(self, admin):
@@ -162,7 +165,7 @@ class TestUpdate:
         after = _stored(db_conn, cliente)
         assert after.phone == "3007654321"
         assert {**vars(after), "phone": before.phone} == vars(before)
-        assert body == vars(after)
+        assert {key: body[key] for key in EDITED_KEYS} == {key: vars(after)[key] for key in EDITED_KEYS}
 
     def test_a_field_that_was_not_changed_never_blocks_the_save(self, admin, db_conn):
         customer_id = customers_repository.resolve_or_create_customer(db_conn, "VIEJO", phone="304")

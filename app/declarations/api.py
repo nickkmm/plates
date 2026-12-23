@@ -362,7 +362,7 @@ def update_declaration(path: DeclarationPath) -> Response:
                     conn, path.declaration_id, user.user_id, reassign_card_ids=body.reassign_card_ids,
                     note=(body.note or "").strip() or None,
                     customer_choices=[
-                        service.CustomerChoice(choice.name, choice.document_number, choice.customer_name)
+                        service.CustomerChoice(**choice.model_dump())
                         for choice in body.customer_choices
                     ],
                 )
@@ -373,7 +373,7 @@ def update_declaration(path: DeclarationPath) -> Response:
         return _json(RepeatedDocumentResponse(error=RepeatedDocumentDetail(
             code="customer_document_exists", message=exc.message,
             person=RepeatedDocumentPersonOut(name=exc.person.name, document_number=exc.person.document_number),
-            customers=[RepeatedDocumentCustomerOut(id=c.id, name=c.name) for c in exc.customers],
+            customers=[RepeatedDocumentCustomerOut.model_validate(c, from_attributes=True) for c in exc.customers],
         )), 409)
     except ValueError as exc:
         code = "notarization_conflict" if isinstance(body, DeclarationNotarized) else "review_conflict"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useCustomerSearch } from "@/features/orders/api/use-customer-search";
+import { useCustomerSearch } from "@/features/customers";
 import { useDebouncedValue } from "@/features/orders/hooks/use-debounced-value";
 
 const NONE: string[] = [];

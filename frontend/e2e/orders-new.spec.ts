@@ -25,6 +25,10 @@ const DRAFT_KEY = "orders.draft";
 const MARIA = {
   id: 12, name: "MARIA LOPEZ", type: "CLIENTE", document_type: "CÉDULA", document_number: "1020304050",
   document_relation: null, phone: "3001112233", email: null, address: null, neighborhood: null, municipality: null,
+  parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
+};
+const COMPANY = {
+  ...MARIA, id: 30, name: "FLOTA ANDINA SAS", type: "EMPRESA", document_type: "NIT", document_number: "900123456",
 };
 
 function error(route: Route, status: number, code: string, message: string, details: object = {}) {
@@ -126,7 +130,7 @@ async function stubApi(page: Page) {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/12")) return route.fulfill({ json: MARIA });
     const q = (url.searchParams.get("q") ?? "").toUpperCase();
-    return route.fulfill({ json: { items: MARIA.name.includes(q) ? [MARIA] : [] } });
+    return route.fulfill({ json: { items: [MARIA, COMPANY].filter(({ name }) => name.includes(q)) } });
   });
   await page.route(/\/api\/orders(\?.*)?$/, async (route) => {
     const request = route.request();
@@ -308,12 +312,58 @@ test("a new customer whose document exists can be swapped for the stored one", a
   await page.getByLabel("N.º de documento").fill(MARIA.document_number);
   await page.getByLabel("Placa", { exact: true }).fill("ABC12D");
   api.refuse = (route) =>
-    error(route, 409, "customer_document_exists", "Este documento ya es de otro cliente.", { customers: [{ id: 12, name: MARIA.name }] });
+    error(route, 409, "customer_document_exists", "Este documento ya es de otro cliente.", { customers: [{ id: 12, name: MARIA.name, company: null }] });
   await save(page).click();
   const dialog = page.getByRole("alertdialog", { name: "Este documento ya es de otro cliente" });
   await dialog.getByRole("button", { name: `Usar ${MARIA.name}` }).click();
   await expect(page.getByText("Pedido 4999 guardado")).toBeVisible();
   expect(api.posts.at(-1)).toMatchObject({ requested_by: MARIA.name, confirm_new_customer: false });
+});
+
+async function newCustomer(page: Page, name: string) {
+  await page.getByLabel("N.º de pedido").fill("4999");
+  await choose(page, "Forma de pago", "EFECTIVO");
+  await page.getByRole("combobox", { name: "Cliente", exact: true }).click();
+  await page.getByPlaceholder("Nombre o documento", { exact: true }).fill(name);
+  await page.getByRole("option", { name: `Crear cliente nuevo "${name}"` }).click();
+  await page.getByLabel("Placa", { exact: true }).fill("ABC12D");
+}
+
+test("a new person of a company needs no document and takes its name", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await open(page);
+  await newCustomer(page, "Luis");
+  await page.getByRole("combobox", { name: "Pertenece a" }).click();
+  await page.getByRole("option", { name: COMPANY.name }).click();
+  await page.getByRole("button", { name: "Usar el nombre FLOTA ANDINA LUIS" }).click();
+  await expect(page.getByLabel("Nombre")).toHaveValue("FLOTA ANDINA LUIS");
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await save(page).click();
+  await expect(page.getByText("Pedido 4999 guardado")).toBeVisible();
+  expect(api.posts.at(-1)).toMatchObject({
+    requested_by: "FLOTA ANDINA LUIS", customer: { parent_customer_id: COMPANY.id, document_number: null },
+  });
+});
+
+test("the repeated document dialog creates the person under the company", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page);
+  await open(page);
+  await newCustomer(page, "Luis");
+  await choose(page, "Tipo de documento", "NIT");
+  await page.getByLabel("N.º de documento").fill(COMPANY.document_number);
+  const ref = { id: COMPANY.id, name: COMPANY.name };
+  api.refuse = (route) =>
+    error(route, 409, "customer_document_exists", "Este documento ya es de otro cliente.", { customers: [{ ...ref, company: ref }] });
+  await save(page).click();
+  const dialog = page.getByRole("alertdialog", { name: "Este documento ya es de otro cliente" });
+  await expect(dialog).toContainText("Crear FLOTA ANDINA LUIS");
+  await dialog.getByRole("button", { name: "Pertenece a FLOTA ANDINA SAS" }).click();
+  await expect(page.getByText("Pedido 4999 guardado")).toBeVisible();
+  expect(api.posts.at(-1)).toMatchObject({ requested_by: "FLOTA ANDINA LUIS", customer: { parent_customer_id: COMPANY.id } });
 });
 
 test("Reemplazar counts the plates it deletes first, and a delivered order keeps the form", async ({ page }) => {
@@ -789,7 +839,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
       await save(page).click();
-      await expect(page.getByRole("alertdialog")).toBeVisible();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toBeVisible();
+      await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     });
 

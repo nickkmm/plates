@@ -5,6 +5,7 @@ import type { components } from "@/lib/api/schema";
 
 export type Customer = components["schemas"]["CustomerOut"];
 export type CustomerSummary = components["schemas"]["CustomerSummary"];
+export type CustomerRef = components["schemas"]["CustomerRefOut"];
 export type CustomerUpdate = components["schemas"]["CustomerUpdate"];
 /** A PATCH body: the generated type lists every key, but an omitted key keeps its value. */
 export type CustomerChanges = Partial<CustomerUpdate>;
@@ -53,6 +54,7 @@ export const customerFormSchema = z.object({
   address: z.string().trim(),
   neighborhood: z.string().trim(),
   municipality: z.string().trim(),
+  parent_customer_id: z.string(),
 });
 
 export type CustomerFormInput = z.input<typeof customerFormSchema>;
@@ -63,7 +65,13 @@ export const CUSTOMER_FIELDS = Object.keys(customerFormSchema.shape) as Customer
 
 /** The form's values for a stored customer: a null column is an empty field. */
 export function toFormValues(customer: Customer): CustomerFormInput {
-  return Object.fromEntries(CUSTOMER_FIELDS.map((field) => [field, customer[field] ?? ""])) as CustomerFormInput;
+  const stored = { ...customer, parent_customer_id: customer.parent && String(customer.parent.id) };
+  return Object.fromEntries(CUSTOMER_FIELDS.map((field) => [field, stored[field] ?? ""])) as CustomerFormInput;
+}
+
+function apiValue(field: CustomerField, value: string): string | number | null {
+  if (value === "") return null;
+  return field === "parent_customer_id" ? Number(value) : value;
 }
 
 /** The PATCH body: only the fields the user changed, a blank one as null. */
@@ -72,13 +80,13 @@ export function changedFields(
   dirty: Partial<Record<CustomerField, boolean | undefined>>,
 ): CustomerChanges {
   return Object.fromEntries(
-    CUSTOMER_FIELDS.filter((field) => dirty[field]).map((field) => [field, values[field] === "" ? null : values[field]]),
+    CUSTOMER_FIELDS.filter((field) => dirty[field]).map((field) => [field, apiValue(field, values[field])]),
   );
 }
 
 /** True when a customer has none of the data the list shows ("Sin datos"). */
 export function lacksData(customer: CustomerSummary): boolean {
-  return [
+  return customer.parent === null && [
     customer.type,
     customer.document_type,
     customer.document_number,
@@ -86,6 +94,20 @@ export function lacksData(customer: CustomerSummary): boolean {
     customer.email,
     customer.municipality,
   ].every((value) => !value);
+}
+
+export const CUSTOMER_SEARCH_FAILED = "No pudimos buscar clientes. Revisa tu conexión e inténtalo de nuevo.";
+
+export function parentOptions(customers: readonly CustomerSummary[], customerId?: number): CustomerSummary[] {
+  const parents = customers.filter(({ id, parent }) => parent === null && id !== customerId);
+  const isCompany = ({ type }: CustomerSummary) => type === "EMPRESA";
+  return [...parents.filter(isCompany), ...parents.filter((customer) => !isCompany(customer))];
+}
+
+export function parentHint({ name, parent, members, billing }: Customer): string {
+  if (members.length > 0) return "Ya tiene personas o sedes a su nombre, así que no puede pertenecer a otra empresa.";
+  if (!parent) return "La empresa a la que pertenece esta persona o sede.";
+  return billing.name === name ? "Se factura con su propio documento." : `Se factura con los datos de ${billing.name}.`;
 }
 
 export type CustomerFilters = { q: string; type: string };

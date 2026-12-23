@@ -214,6 +214,7 @@ class CustomerChoiceIn(BaseModel):
     name: str
     document_number: str
     customer_name: str | None
+    parent_customer_id: int | None = None
 
 
 class RepeatedDocumentPersonOut(BaseModel):
@@ -221,9 +222,15 @@ class RepeatedDocumentPersonOut(BaseModel):
     document_number: str
 
 
+class RepeatedDocumentCompanyOut(BaseModel):
+    id: int
+    name: str
+
+
 class RepeatedDocumentCustomerOut(BaseModel):
     id: int | None
     name: str
+    company: RepeatedDocumentCompanyOut | None
 
 
 class RepeatedDocumentDetail(BaseModel):

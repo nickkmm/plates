@@ -12,6 +12,7 @@ const VALID = {
   address: "",
   neighborhood: "",
   municipality: "",
+  parent_customer_id: "",
 };
 
 function messages(values: Record<string, string>) {
@@ -54,5 +55,11 @@ describe("customer form schema", () => {
   it("builds a PATCH body from the changed fields only, a blank one as null", () => {
     const values = customerFormSchema.parse({ ...VALID, phone: "3001234567" });
     expect(changedFields(values, { phone: true, email: true, name: false })).toEqual({ phone: "3001234567", email: null });
+  });
+
+  it("sends the company as its id, or null to leave it", () => {
+    const values = customerFormSchema.parse({ ...VALID, parent_customer_id: "30" });
+    expect(changedFields(values, { parent_customer_id: true })).toEqual({ parent_customer_id: 30 });
+    expect(changedFields({ ...values, parent_customer_id: "" }, { parent_customer_id: true })).toEqual({ parent_customer_id: null });
   });
 });

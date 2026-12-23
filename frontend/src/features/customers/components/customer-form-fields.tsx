@@ -1,20 +1,25 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Controller, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { describedByOf, FormField } from "@/components/form-field";
 import { SuggestInput } from "@/components/suggest-input";
+import { ParentCustomerField } from "@/features/customers/components/parent-customer-field";
 import { SelectField } from "@/features/customers/components/select-field";
 import { TextField } from "@/features/customers/components/text-field";
 import {
   CUSTOMER_TYPES,
   DOCUMENT_RELATIONS,
   DOCUMENT_TYPES,
+  type Customer,
   type CustomerFormInput,
   type CustomerFormValues,
+  type CustomerRef,
   allowsAddress,
   allowsDocumentRelation,
+  parentHint,
 } from "@/features/customers/schemas";
 
 type CustomerFormFieldsProps = {
+  customer: Customer;
   register: UseFormRegister<CustomerFormInput>;
   control: Control<CustomerFormInput, unknown, CustomerFormValues>;
   errors: FieldErrors<CustomerFormInput>;
@@ -27,10 +32,12 @@ type CustomerFormFieldsProps = {
 // The fields of CustomerForm, with the labels of today's screen, in three
 // groups: who the customer is, how to reach them and where they are.
 export function CustomerFormFields({
-  register, control, errors, type, onTypeChange, municipalities,
+  customer, register, control, errors, type, onTypeChange, municipalities,
 }: CustomerFormFieldsProps) {
   const municipalityId = useId();
   const address = allowsAddress(type);
+  const [chosenParent, setChosenParent] = useState<CustomerRef | null>(null);
+  const parentOf = (id: string) => [chosenParent, customer.parent].find((parent) => String(parent?.id) === id) ?? null;
 
   return (
     <>
@@ -51,6 +58,24 @@ export function CustomerFormFields({
               onBlur={field.onBlur}
               ref={field.ref}
               error={errors.type?.message}
+            />
+          )}
+        />
+        <Controller
+          control={control}
+          name="parent_customer_id"
+          render={({ field }) => (
+            <ParentCustomerField
+              customerId={customer.id}
+              value={parentOf(field.value)}
+              onChange={(parent) => {
+                setChosenParent(parent);
+                field.onChange(parent ? String(parent.id) : "");
+              }}
+              onBlur={field.onBlur}
+              disabled={customer.members.length > 0}
+              hint={parentHint(customer)}
+              error={errors.parent_customer_id?.message}
             />
           )}
         />

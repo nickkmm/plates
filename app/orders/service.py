@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -61,7 +62,7 @@ from psycopg.rows import DictRow
 from pydantic import BaseModel
 
 from app.customers import repository as customers_repository
-from app.customers.service import apply_type_rules
+from app.customers.service import apply_type_rules, billing_customer, group_company, parent_of, parent_problem
 from app.declarations import repository as declarations_repository
 from app.declarations import service as declarations_service
 from app.declarations.repository import (
@@ -101,6 +102,7 @@ from app.shared.normalize import (
     validate_plate,
 )
 from app.shared.normalize_fields import (
+    document_search_key,
     normalize_client_order_number,
     normalize_document_number,
     normalize_email,
@@ -500,8 +502,15 @@ class OrderNumberExistsError(Exception):
         self.orders = orders
 
 
+@dataclass
+class SameDocumentCustomer:
+    id: int
+    name: str
+    company: customers_repository.CustomerRef | None
+
+
 class CustomerDocumentExistsError(Exception):
-    def __init__(self, customers: list[customers_repository.CustomerRecord]):
+    def __init__(self, customers: list[SameDocumentCustomer]):
         super().__init__(MSG_CUSTOMER_DOCUMENT_EXISTS)
         self.message = MSG_CUSTOMER_DOCUMENT_EXISTS
         self.customers = customers
@@ -551,6 +560,7 @@ class DraftCustomer:
     address: str | None = None
     neighborhood: str | None = None
     municipality: str | None = None
+    parent_customer_id: int | None = None
 
 
 @dataclass
@@ -778,6 +788,44 @@ def _missing_customer_document(customer: DraftCustomer) -> dict[str, str]:
     return missing
 
 
+def _order_company(
+    conn: psycopg.Connection[DictRow], customer: DraftCustomer, stored: customers_repository.CustomerRecord | None,
+) -> customers_repository.CustomerRecord | None:
+    company_id = stored.parent_customer_id if stored else customer.parent_customer_id
+    if company_id is None:
+        return None
+    if stored is None:
+        problem = parent_problem(conn, company_id)
+        if problem:
+            raise OrderValidationError(problem, {"customer.parent_customer_id": problem})
+    return customers_repository.get_customer(conn, company_id)
+
+
+def _without_company_document(
+    fields: dict[str, str | None], company: customers_repository.CustomerRecord | None,
+) -> dict[str, str | None]:
+    if company is None:
+        return fields
+    number = fields["document_number"]
+    if number and document_search_key(number) != document_search_key(company.document_number):
+        return fields
+    return {**fields, "document_type": None, "document_number": None}
+
+
+def _check_repeated_document(
+    conn: psycopg.Connection[DictRow], document_number: str, company: customers_repository.CustomerRecord | None,
+) -> None:
+    group_id = company.id if company else None
+    others = [
+        customer for customer in customers_repository.customers_with_document(conn, document_number)
+        if group_id is None or group_id not in (customer.id, customer.parent_customer_id)
+    ]
+    if others:
+        raise CustomerDocumentExistsError([
+            SameDocumentCustomer(other.id, other.name, group_company(conn, other)) for other in others
+        ])
+
+
 def _checked(key: str, normalize: Callable[[str | None], T], value: str | None) -> T:
     try:
         return normalize(value)
@@ -961,26 +1009,28 @@ def create_order(
         _declaration, cards = usable_declaration(conn, declaration_id)
         exempt_plates = frozenset(declaration_plates(cards))
 
-    missing = _missing_customer_document(draft.customer)
-    if missing:
-        raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
-
     stored_customer = customers_repository.find_customer(
         conn, draft.requested_by or "", draft.customer.document_number,
     )
-    customer_values = customer_fields(draft.customer, stored_customer)
+    company = _order_company(conn, draft.customer, stored_customer)
+    has_company_document = bool(company and company.document_number) and not _text(draft.customer.document_number)
+    missing = {} if has_company_document else _missing_customer_document(draft.customer)
+    if missing:
+        raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
+    customer_values = _without_company_document(customer_fields(draft.customer, stored_customer), company)
+    parent_customer_id = company.id if company else None
     rows = _build_rows(draft)
     if not rows:
         raise OrderValidationError(MSG_NO_LINES, {"lines": MSG_NO_LINES})
     head = rows[0]
     document_number = customer_values["document_number"]
     if stored_customer is None and document_number and not confirm_new_customer:
-        same_document = customers_repository.customers_with_document(conn, document_number)
-        if same_document:
-            raise CustomerDocumentExistsError(same_document)
+        _check_repeated_document(conn, document_number, company)
 
     if replace:
-        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_values)
+        customers_repository.resolve_or_create_customer(
+            conn, head.requested_by, **customer_values, parent_customer_id=parent_customer_id,
+        )
         summary = replace_order(conn, head.order_number, rows, created_by=created_by)
     else:
         # The order-number collision check runs BEFORE the plate-number dup
@@ -998,7 +1048,9 @@ def create_order(
                 raise DuplicatePlatesError(
                     {pn: orders_repository.find_orders_for_plate(conn, pn) for pn in sorted(blocking)}
                 )
-        customers_repository.resolve_or_create_customer(conn, head.requested_by, **customer_values)
+        customers_repository.resolve_or_create_customer(
+            conn, head.requested_by, **customer_values, parent_customer_id=parent_customer_id,
+        )
         summary = process_rows(conn, rows, created_by=created_by)
 
     # Every row shares one order_number, so this call inserted one order.
@@ -1332,6 +1384,7 @@ MSG_INVALID_DATE_FILTER = "La fecha del filtro no es válida. Usa el formato AAA
 MSG_INVALID_DATE_RANGE = "La fecha inicial no puede ser posterior a la fecha final."
 MSG_INVALID_PAYMENT_FILTER = "La forma de pago del filtro no es válida. Elige una de la lista."
 MSG_INVALID_STATUS_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
+MSG_INVALID_COMPANY_FILTER = "La empresa del filtro no es válida. Elige una de la lista."
 MSG_INVALID_LIMIT = "El límite tiene que ser un número entre 1 y 500."
 
 DEFAULT_LIST_LIMIT = 50
@@ -1339,12 +1392,12 @@ MAX_LIST_LIMIT = 500
 
 EXPORT_HEADERS = (
     "Fecha", "Orden", "Cliente", "Ciudad", "Placas", "Total", "Forma de pago", "Estado de producción",
-    "Posible duplicado",
+    "Posible duplicado", "Empresa",
 )
 
 
 # The 1-based columns of EXPORT_HEADERS that hold text.
-_EXPORT_TEXT_COLUMNS = (2, 3, 4, 7, 8, 9)
+_EXPORT_TEXT_COLUMNS = (2, 3, 4, 7, 8, 9, 10)
 
 
 class InvalidFilterError(ValueError):
@@ -1361,6 +1414,7 @@ class OrderListItem:
     order_number: str
     order_date: date
     customer: str
+    company: str | None
     cities: list[str]
     plate_count: int
     total: int
@@ -1382,6 +1436,8 @@ class OrderDetail:
     events: list[production_service.TimelineEvent]
     delivery: production_service.DeliveryInfo | None
     declarations: list[DeclarationRecord]
+    company: customers_repository.CustomerRef | None = None
+    billing: customers_repository.CustomerRecord | None = None
 
 
 @dataclass
@@ -1427,9 +1483,18 @@ def _parse_limit(value: str | None) -> int:
     return limit
 
 
+def _parse_company(value: str | None) -> int | None:
+    if value is None or _blank(value):
+        return None
+    if not re.fullmatch(r"[0-9]{1,9}", value.strip()):
+        raise InvalidFilterError(MSG_INVALID_COMPANY_FILTER)
+    return int(value.strip())
+
+
 def _parse_filters(
     *, date_from: str | None, date_to: str | None, customer: str | None, payment_method: str | None,
     production_status: str | None, q: str | None, plate_number: str | None, order_number: str | None,
+    company_id: str | None = None,
 ) -> dict[str, Any]:
     """The keyword arguments of orders_repository.list_orders from the API's
     raw query parameters (blank = absent). Raises InvalidFilterError."""
@@ -1452,13 +1517,14 @@ def _parse_filters(
         "payment_method": method, "production_status": status, "query": None if _blank(q) else q,
         "plate_number": None if plate_number is None or _blank(plate_number) else clean_plate(plate_number),
         "order_number": None if order_number is None or _blank(order_number) else order_number.strip(),
+        "company_id": _parse_company(company_id),
     }
 
 
 def _list_item(row: orders_repository.OrderListRow) -> OrderListItem:
     return OrderListItem(
         id=row.id, order_number=row.order_number, order_date=row.order_date, customer=row.requested_by,
-        cities=row.cities, plate_count=row.plate_count, total=pesos(row.total) or 0,
+        company=row.company, cities=row.cities, plate_count=row.plate_count, total=pesos(row.total) or 0,
         payment_method=row.payment_method, production_status=row.production_status,
         is_possible_duplicate=row.is_possible_duplicate,
     )
@@ -1467,7 +1533,7 @@ def _list_item(row: orders_repository.OrderListRow) -> OrderListItem:
 def search_orders(
     conn: psycopg.Connection[DictRow], *, date_from: str | None, date_to: str | None, customer: str | None,
     payment_method: str | None, production_status: str | None, q: str | None, plate_number: str | None,
-    order_number: str | None, limit: str | None,
+    order_number: str | None, limit: str | None, company_id: str | None = None,
 ) -> list[OrderListItem]:
     """The orders API list from its raw query parameters (blank = absent):
     dates are YYYY-MM-DD, `payment_method` any spelling of a PAYMENT_METHODS
@@ -1477,6 +1543,7 @@ def search_orders(
     filters = _parse_filters(
         date_from=date_from, date_to=date_to, customer=customer, payment_method=payment_method,
         production_status=production_status, q=q, plate_number=plate_number, order_number=order_number,
+        company_id=company_id,
     )
     items = [_list_item(row) for row in orders_repository.list_orders(conn, **filters, limit=_parse_limit(limit))]
     if filters["plate_number"] is not None:
@@ -1492,7 +1559,10 @@ def get_order_detail(conn: psycopg.Connection[DictRow], order_id: int) -> OrderD
     summary = orders_repository.get_order_list_row(conn, order_id)
     if order is None or summary is None:
         return None
+    customer = customers_repository.get_customer(conn, order["customer_id"]) if order["customer_id"] else None
     return OrderDetail(
+        company=parent_of(customer) if customer else None,
+        billing=billing_customer(conn, customer) if customer else None,
         order=order, plates=plates, summary=summary,
         events=production_service.timeline(conn, order_id),
         delivery=production_service.order_delivery(conn, order_id, summary.production_status),
@@ -1538,7 +1608,7 @@ def _workbook(rows: list[orders_repository.OrderListRow]) -> bytes:
             row.order_date, row.order_number, row.requested_by, ", ".join(row.cities), row.plate_count,
             pesos(row.total), row.payment_method,
             production_service.PRODUCTION_STATUS_LABELS.get(row.production_status, row.production_status),
-            "Sí" if row.is_possible_duplicate else "No",
+            "Sí" if row.is_possible_duplicate else "No", row.company,
         ])
         sheet.cell(row=sheet.max_row, column=1).number_format = "yyyy-mm-dd"
         # Free text (a customer's name, an order number) is kept literal:
@@ -1555,7 +1625,7 @@ def _workbook(rows: list[orders_repository.OrderListRow]) -> bytes:
 def export_orders(
     conn: psycopg.Connection[DictRow], *, date_from: str | None, date_to: str | None, customer: str | None,
     payment_method: str | None, production_status: str | None, q: str | None, plate_number: str | None,
-    order_number: str | None,
+    order_number: str | None, company_id: str | None = None,
 ) -> OrderExport:
     """Every order the list's filters match (no limit) as an Excel workbook
     named pedidos_<from>_<to>.xlsx: a missing `from` is "inicio", a missing
@@ -1563,6 +1633,7 @@ def export_orders(
     filters = _parse_filters(
         date_from=date_from, date_to=date_to, customer=customer, payment_method=payment_method,
         production_status=production_status, q=q, plate_number=plate_number, order_number=order_number,
+        company_id=company_id,
     )
     start = filters["date_from"].isoformat() if filters["date_from"] else "inicio"
     end = (filters["date_to"] or datetime.now(BOGOTA_TZ).date()).isoformat()
