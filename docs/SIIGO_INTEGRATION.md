@@ -219,7 +219,8 @@ Next.js. By phase 8 that migration is complete, so:
   Calls triggered by an explicit button (retry, receipt, invoice) may use
   15 s. Every function takes `budget` in seconds (`INLINE_BUDGET_SECONDS`,
   `BUTTON_BUDGET_SECONDS`, the default), shared by the sign-in, the call, its
-  repetition after a `401` and any extra page.
+  repetition after a `401` and any extra page. It is a close limit, not a hard
+  one: a DNS lookup or a server that answers very slowly can overrun it.
 - Errors: Siigo returns `{"Status": 400, "Errors": [{"Code", "Message",
   "Params", "Detail"}]}`. Convert to `SiigoError(status, code, message,
   params, raw)`, with `raw` truncated to 2 000 chars. Network errors,

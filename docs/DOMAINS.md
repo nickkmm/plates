@@ -9,8 +9,9 @@ call a domain's `service.py` or `repository`.
 
 This page covers `app/shared/`: code every domain needs and that
 depends on no domain package — the connection pool (`app/shared/db.py`),
-`email.py`, `models.py`, `normalize.py`, `timezones.py`, `tokens.py` and
-`uploads.py`.
+`email.py`, `error_reporting.py` (the Sentry options, see
+[`ARCHITECTURE.md`](ARCHITECTURE.md)), `models.py`, `normalize.py`,
+`timezones.py`, `tokens.py` and `uploads.py`.
 
 It also covers the rules and SQL of `app/auth/` (the auth domain): the
 permission catalog (`app/auth/permissions.py`), the users and roles admin
