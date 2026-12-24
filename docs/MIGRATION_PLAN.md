@@ -95,7 +95,7 @@ end are.
 | customers | `GET /api/customers?q=`, `GET /api/customers/{id}`, `PATCH /api/customers/{id}`, `GET /api/customers/{id}/ownership-cards` | `/customers`, `/customers/<id>` |
 | pricing | `GET /api/plate-type-prices`, `PUT /api/plate-type-prices/{plate_type}` | `/precios`, `/precios/<plate_type>` |
 | inventory | `GET /api/inventory`, `POST /api/blank-preparations` | `/inventory`, `/inventory/alistado` |
-| orders | `GET /api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=`, `GET /api/orders/export.xlsx` (same filters, the Excel workbook), `POST /api/orders`, `GET /api/orders/cities` (the point of sale's city suggestions), `GET /api/orders/{id}`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}` | `/records`, `/ingest` (POST), `/records/<id>`, `/records/<id>/edit` and its `/records/<id>/save`, `/records/delete` (moved: the `/orders` panel) |
+| orders | `GET /api/orders?from=&to=&customer=&payment_method=&production_status=&q=&plate_number=&order_number=&limit=`, `GET /api/orders/export.xlsx` (same filters, the Excel workbook), `POST /api/orders`, `GET /api/orders/cities` (the point of sale's city suggestions), `GET /api/orders/settings` (whether the API assigns the order number), `GET /api/orders/{id}`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}` | `/records`, `/ingest` (POST), `/records/<id>`, `/records/<id>/edit` and its `/records/<id>/save`, `/records/delete` (moved: the `/orders` panel) |
 | orders | `POST /api/order-drafts` (upload a pedido PDF/Excel, or send `{"declaration_id": n}` for an approved declaration; returns the draft order, saves nothing) | `/ingest/pdf`, `/ingest?declaration_id=` |
 | orders | `POST /api/plate-lookups` (upload a pedido, returns which orders hold each plate, saves nothing) | `/records/search-pdf` |
 | orders | `GET /api/plates?possible_duplicate=true`, `PATCH /api/plates/{id}` (edit fields, or `{"is_possible_duplicate": false}` to resolve), `DELETE /api/plates/{id}` | `/review`, `/review/update`, `/review/resolve`, `/review/delete` (all retired: nginx redirects `/review` to `/orders/duplicates`) |
@@ -366,7 +366,9 @@ Orders are typed only in plates; plates creates the inventory transfer
 receipt or electronic invoice. Built in the final architecture as the
 `siigo` domain. Full plan, tasks and open questions in
 [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md). The Siigo client and its
-configuration are done in #181 (`app/siigo/`); nothing calls them yet.
+configuration are done in #181 (`app/siigo/`); nothing calls Siigo yet. The
+order-number counter, its cutover command and the assignment on save are done
+in #182, in `app/orders/`, behind `SIIGO_TRANSFERS_ENABLED`.
 
 ## Testing
 

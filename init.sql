@@ -398,7 +398,8 @@ INSERT INTO schema_migrations (version) VALUES
     ('0025_single_order_number.sql'),
     ('0026_customer_aliases.sql'),
     ('0027_customer_parent.sql'),
-    ('0028_review_cases.sql');
+    ('0028_review_cases.sql'),
+    ('0030_order_number_counter.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
 -- and additive -- no CHECK constraints, consistent with the rest of this
@@ -546,6 +547,12 @@ CREATE TABLE review_hints (
     case_key TEXT PRIMARY KEY,
     hint TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE order_number_counter (
+    id BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
+    last_number INTEGER NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
 CREATE TABLE customer_aliases (

@@ -522,6 +522,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the API assigns the number of a new order when it is saved */
+        get: operations["orders_api_get_settings_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_id}": {
         parameters: {
             query?: never;
@@ -2214,8 +2231,11 @@ export interface components {
              * Format: date
              */
             order_date: string;
-            /** Order Number */
-            order_number: string;
+            /**
+             * Order Number
+             * @default null
+             */
+            order_number: string | null;
             /**
              * Payment Date
              * @default null
@@ -2710,6 +2730,11 @@ export interface components {
             unit_price: number | null;
             /** Vehicle Brand */
             vehicle_brand: string | null;
+        };
+        /** OrderSettings */
+        OrderSettings: {
+            /** Assigns Order Number */
+            assigns_order_number: boolean;
         };
         /**
          * OrderSummaryOut
@@ -5686,7 +5711,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered */
+            /** @description order_number_exists, order_number_not_configured, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5808,6 +5833,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    orders_api_get_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSettings"];
                 };
             };
             /** @description Unauthorized */

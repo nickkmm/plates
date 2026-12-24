@@ -11,7 +11,7 @@ export type Confirmations = Partial<
   Pick<OrderCreate, "confirm_new_customer" | "confirm_order_duplicate" | "confirm_duplicate" | "replace">
 >;
 
-type BodyContext = { today: string; stored: Customer | null; tariffs: Tariffs };
+type BodyContext = { today: string; stored: Customer | null; tariffs: Tariffs; assignsNumber?: boolean };
 
 function textOrNull(value: string): string | null {
   return value.trim() || null;
@@ -37,7 +37,7 @@ export function toOrderBody(draft: OrderDraft, context: BodyContext, confirmatio
   const { header, customer } = draft;
   const { values } = customerValues(customer.fields, context.stored);
   return {
-    order_number: header.order_number.trim(),
+    order_number: context.assignsNumber ? null : header.order_number.trim(),
     order_date: header.order_date ?? context.today,
     requested_by: (context.stored?.name ?? customer.name).trim(),
     payment_method: textOrNull(header.payment_method),

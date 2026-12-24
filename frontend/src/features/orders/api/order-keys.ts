@@ -9,4 +9,5 @@ export const orderKeys = {
   detail: (id: number) => [...orderKeys.details(), id] as const,
   cities: () => [...orderKeys.all, "cities"] as const,
   companies: () => [...orderKeys.all, "companies"] as const,
+  settings: () => [...orderKeys.all, "settings"] as const,
 };

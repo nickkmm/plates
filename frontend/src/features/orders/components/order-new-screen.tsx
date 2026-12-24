@@ -2,6 +2,7 @@
 
 import { OrderForm } from "@/features/orders/components/order-form";
 import { OrderNewNoPermission } from "@/features/orders/components/order-new-no-permission";
+import { OrderSettingsGate } from "@/features/orders/components/order-settings-gate";
 import { OrderDraftProvider } from "@/features/orders/context/order-draft-context";
 import { OrderPrefillProvider } from "@/features/orders/context/order-prefill-context";
 import { OrderSaveProvider } from "@/features/orders/context/order-save-context";
@@ -16,12 +17,14 @@ export function OrderNewScreen() {
   if (!user || !allowed) return <OrderNewNoPermission />;
 
   return (
-    <OrderDraftProvider key={user.id} userId={user.id}>
-      <OrderSaveProvider>
-        <OrderPrefillProvider>
-          <OrderForm />
-        </OrderPrefillProvider>
-      </OrderSaveProvider>
-    </OrderDraftProvider>
+    <OrderSettingsGate>
+      <OrderDraftProvider key={user.id} userId={user.id}>
+        <OrderSaveProvider>
+          <OrderPrefillProvider>
+            <OrderForm />
+          </OrderPrefillProvider>
+        </OrderSaveProvider>
+      </OrderDraftProvider>
+    </OrderSettingsGate>
   );
 }

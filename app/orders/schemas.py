@@ -212,7 +212,7 @@ class OrderCreate(BaseModel):
     this one. `declaration_id` is the approved declaration it attends."""
 
     order_date: date
-    order_number: str
+    order_number: str | None = None
     requested_by: str
     receipt_type: str | None = None
     receipt_number: str | None = None
@@ -232,6 +232,10 @@ class OrderCreate(BaseModel):
     confirm_duplicate: bool = False
     confirm_new_customer: bool = False
     replace: bool = False
+
+
+class OrderSettings(BaseModel):
+    assigns_order_number: bool
 
 
 class OrderLineUpdate(BaseModel):

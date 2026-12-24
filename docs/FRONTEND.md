@@ -480,6 +480,13 @@ longest matching entry, so *Pedidos* stays off).
   optional when the company has one, and a button offers the name with the
   company's in front (`memberName`). A stored one shows its company and who
   it is billed to.
+- **N.º de pedido:** `GET /api/orders/settings` says whether the API assigns
+  it, and the form waits for that answer (`OrderSettingsGate`: the skeleton,
+  or the error with *Reintentar*). When it does, the field is read-only, "Se
+  asigna al guardar", with "Número en el documento: 4130" under it when a
+  file had one. The save sends no number, the toast names the assigned one,
+  the focus goes to *Fecha* and *Reemplazar* is never offered. If the API
+  refuses the number or the replacement, the settings are read again.
 - **Plate lines** (`line-rules.ts` mirrors `app/shared/normalize.py` and
   `_build_rows`): six types, each with only its own fields. `Enter` in a text
   field, `Alt+N` and *Agregar placa* add a line and focus its plate. *Ciudad*

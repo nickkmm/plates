@@ -373,6 +373,21 @@ in). Each refusal is its own exception (`OrderValidationError` with
 customer fields go through `customer_fields` (`normalize_choice` and
 `app.customers.service.apply_type_rules`).
 
+With `assigns_order_number()` (the `SIIGO_TRANSFERS_ENABLED` flag of
+`app/siigo/config.py`) `create_order` ignores the typed number and first
+refuses `replace` and an ALISTAMIENTO order. The number-collision check
+doesn't run. After every other check, right before `process_rows`, it takes
+the next number (`orders_repository.take_next_order_number`) and stamps it on
+the rows: the counter's row lock is held until the caller commits, and a
+rollback gives the number back. Without the counter it raises
+`OrderNumberNotConfiguredError`. The drafts read the same flag.
+
+**`app/orders/cutover.py`**, `python -m app.orders.cutover`, creates that
+counter (`--last-number N`, once) or moves it forward (`--advance-to N`, only
+with the flag off). Both refuse an N below the highest number found in
+`production_orders.order_number`, naming the value. It lives in `orders`
+because `siigo` can't read orders.
+
 **`update_order` and `delete_order`, the only ways to edit or delete a
 saved order**, run by `PUT` and `DELETE /api/orders/{order_id}` (the
 `/orders` panel's *Editar* and *Eliminar pedido*). Both run on the caller's
@@ -483,13 +498,15 @@ the orders, customers, pricing, inventory, production, declarations and portal d
 `production_repository.<function>(...)` and
 `declarations_repository.<function>(...)`; a domain's own `routes.py` and
 `service.py` call `repository.<function>(...)`.
-`app/orders/repository/` (`orders.py` and `plates.py`) and
+`app/orders/repository/` (`orders.py`, `order_number_counter.py`,
+`plates.py` and `review_cases.py`) and
 `app/customers/repository/` (`customers.py` and `ownership_cards.py`) are
 packages, each re-exported by its `__init__.py`.
 
 | Module | What it contains |
 |---|---|
 | `app/orders/repository/orders.py` | CRUD of `production_orders` + `OrderSummary` (typed dataclass, `class_row`) — the row shape shared by `recent_orders`/`find_orders_by_number`/`search_orders_by_number` — and `OrderListRow`, the orders API's row (`list_orders`, `get_order_list_row`), and `order_statuses` for the portal. |
+| `app/orders/repository/order_number_counter.py` | The one row of `order_number_counter`: take the next number, read, create and advance it. |
 | `app/orders/repository/plates.py` | CRUD of `plates`, including `distinct_cities` (grouped here for symmetry with `distinct_requested_by` in `orders.py`, although both read `plates`). |
 | `app/customers/repository/customers.py` (Phase 2) | CRUD of `customers` — see details below. |
 | `app/customers/repository/ownership_cards.py` (Phase 2 declarations) | CRUD of `ownership_cards` (ownership card) and `find_card_conflicts` — see details below. |
@@ -1096,8 +1113,9 @@ and conftest also clears the five SMTP variables. **Nothing sends email yet.**
 ### `app/siigo/` (Siigo client)
 
 The connection to Siigo Nube, INGSE's accounting system. It imports no
-package but `shared` (`tests/test_import_boundaries.py`). **Nothing calls it
-yet**: the tasks that will are in
+package but `shared` (`tests/test_import_boundaries.py`). `orders` reads
+`transfers_enabled()`, but **nothing calls the client yet**: the tasks that
+will are in
 [`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md) §11, and the client's rules in
 its §4.2.
 

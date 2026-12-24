@@ -5,6 +5,7 @@ import { toastSuccess } from "@/components/toast";
 import { type Customer, customerKeys, customerQuery, type CustomerRef } from "@/features/customers";
 import { orderKeys } from "@/features/orders/api/order-keys";
 import { useCreateOrder } from "@/features/orders/api/use-create-order";
+import { assignsOrderNumber } from "@/features/orders/api/use-order-settings";
 import { useDraftActions } from "@/features/orders/context/order-draft-context";
 import { attendedText, isLinked, LINK_RULES, type LinkKind, refusedLinkKind } from "@/features/orders/draft-links";
 import { memberName } from "@/features/orders/customer-rules";
@@ -49,6 +50,8 @@ const CONFIRMATION_OF: Record<SaveConflict["kind"], Confirmations> = {
   plates: { confirm_duplicate: true },
 };
 
+const NUMBERING_FIELDS = ["order_number", "replace"] as const;
+
 const IDLE: SaveState = { saving: false, banner: null, conflict: null, replacing: null };
 
 // The save: validate, send, and answer each refusal where it belongs (a field,
@@ -82,7 +85,7 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
       const verb = confirmed.current.replace ? "reemplazado" : "guardado";
       const { source } = getDraft();
       dispatch({ type: "reset" });
-      settle({}, "order_number");
+      settle({}, assignsOrderNumber(queryClient) ? "order_date" : "order_number");
       clearStoredOrderDraft();
       toastSuccess(
         `Pedido ${order.order_number} ${verb}${attendedText(source)}`,
@@ -114,6 +117,9 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
         return setState({ ...IDLE, conflict });
       }
       if (error.fields) {
+        if (NUMBERING_FIELDS.some((field) => error.fields?.[field])) {
+          void queryClient.invalidateQueries({ queryKey: orderKeys.settings() });
+        }
         const placed = placeFieldErrors(error.fields, getDraft());
         return showErrors(placed.errors, placed.banner);
       }
@@ -136,14 +142,15 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
 
       const draft = getDraft();
       const today = todayInBogota();
-      const errors = validateDraft(draft, { today, stored });
+      const assignsNumber = assignsOrderNumber(queryClient);
+      const errors = validateDraft(draft, { today, stored, assignsNumber });
       if (Object.keys(errors).length > 0) return showErrors(errors);
 
       setState((current) => ({ ...current, saving: true, banner: null }));
       const tariffs = toTariffs(queryClient.getQueryData<PlateTypePrice[]>(priceKeys.list()));
-      const answer = await mutateAsync(toOrderBody(draft, { today, stored, tariffs }, confirmed.current)).catch(
-        (error: unknown) =>
-          error instanceof ApiError ? error : new ApiError(0, "unexpected_response", UNEXPECTED_MESSAGE),
+      const body = toOrderBody(draft, { today, stored, tariffs, assignsNumber }, confirmed.current);
+      const answer = await mutateAsync(body).catch((error: unknown) =>
+        error instanceof ApiError ? error : new ApiError(0, "unexpected_response", UNEXPECTED_MESSAGE),
       );
       if (answer instanceof ApiError) refuse(answer);
       else finish(answer);
