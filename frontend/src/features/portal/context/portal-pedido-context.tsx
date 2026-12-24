@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type Dispatch, type ReactNode, useContext, useReducer } from "react";
+import type { PedidoTarget } from "@/features/portal/api/use-line-mutations";
 import {
   changeField,
   emptyDraft,
@@ -97,19 +98,24 @@ export function portalPedidoReducer(state: PortalPedidoState, action: PortalPedi
 
 const StateContext = createContext<PortalPedidoState | null>(null);
 const DispatchContext = createContext<Dispatch<PortalPedidoAction> | null>(null);
+const TargetContext = createContext<PedidoTarget | null>(null);
 
 export function PortalPedidoProvider({
   children,
+  target = "open",
   initialState = initialPortalPedidoState,
 }: {
   children: ReactNode;
+  target?: PedidoTarget;
   initialState?: PortalPedidoState;
 }) {
   const [state, dispatch] = useReducer(portalPedidoReducer, initialState);
   return (
-    <DispatchContext.Provider value={dispatch}>
-      <StateContext.Provider value={state}>{children}</StateContext.Provider>
-    </DispatchContext.Provider>
+    <TargetContext.Provider value={target}>
+      <DispatchContext.Provider value={dispatch}>
+        <StateContext.Provider value={state}>{children}</StateContext.Provider>
+      </DispatchContext.Provider>
+    </TargetContext.Provider>
   );
 }
 
@@ -117,6 +123,12 @@ export function usePortalPedidoState(): PortalPedidoState {
   const state = useContext(StateContext);
   if (!state) throw new Error("usePortalPedidoState must be used inside PortalPedidoProvider");
   return state;
+}
+
+export function usePedidoTarget(): PedidoTarget {
+  const target = useContext(TargetContext);
+  if (target === null) throw new Error("usePedidoTarget must be used inside PortalPedidoProvider");
+  return target;
 }
 
 export function usePortalPedidoDispatch(): Dispatch<PortalPedidoAction> {

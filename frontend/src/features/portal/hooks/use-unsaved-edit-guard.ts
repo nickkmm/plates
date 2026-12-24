@@ -8,8 +8,9 @@ export function useUnsavedEditGuard(): () => boolean {
 
   return () => {
     if (!editing || sameDraft(editing.draft, editing.stored)) return false;
+    const editorOnScreen = focusSaveButton(editing.lineId);
+    if (!editorOnScreen) return false;
     toastError(`Primero guarda o cancela los cambios de la placa ${formatPlate(editing.stored.plate_number)}.`);
-    focusSaveButton(editing.lineId);
     return true;
   };
 }

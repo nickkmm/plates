@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { countRange, takesTwoPlates } from "@/features/portal/plate-range";
+import type { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { PLATE_TYPES } from "@/lib/plate-values";
 
@@ -8,6 +9,17 @@ export type PedidoLine = components["schemas"]["PedidoLineOut"];
 export type PedidoLineBody = components["schemas"]["PedidoLineIn"];
 export type SentPedido = components["schemas"]["SentPedidoOut"];
 export type PortalPedido = components["schemas"]["PortalPedidoOut"];
+export type PortalPedidoDetail = components["schemas"]["PortalPedidoDetailOut"];
+
+export const RETURNED = "returned";
+
+export function isNotEditable(error: ApiError): boolean {
+  return error.code === "pedido_not_editable";
+}
+
+export function isGone(error: ApiError): boolean {
+  return error.status === 404;
+}
 
 export const LINE_TYPES = ["placa", "rango"] as const;
 export type LineType = (typeof LINE_TYPES)[number];
@@ -146,8 +158,10 @@ export function editButtonId(lineId: number): string {
   return `line-${lineId}-edit`;
 }
 
-export function focusSaveButton(lineId: number): void {
-  document.getElementById(saveButtonId(lineId))?.focus();
+export function focusSaveButton(lineId: number): boolean {
+  const button = document.getElementById(saveButtonId(lineId));
+  button?.focus();
+  return button !== null;
 }
 
 export function focusEditButton(lineId: number): void {
@@ -164,6 +178,10 @@ export function platesLabel(count: number): string {
 
 export function sendConfirmation(count: number): string {
   return `Vas a enviar ${platesLabel(count)}. Después de enviarlo ya no puedes cambiarlo.`;
+}
+
+export function resendConfirmation(number: string, count: number): string {
+  return `Vas a enviar otra vez el pedido ${number} con ${platesLabel(count)}. Después de enviarlo ya no puedes cambiarlo.`;
 }
 
 export function importedMessage(count: number): string {

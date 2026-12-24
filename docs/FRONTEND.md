@@ -37,8 +37,9 @@ frontend/src/
   app/                          routes only: thin pages that compose features
     (auth)/login/page.tsx
     (account)/account/password/page.tsx   forced password change, no shell
-    (portal)/layout.tsx         portal shell: top bar, Mi pedido, no sidebar
+    (portal)/layout.tsx         portal shell: top bar, Mi pedido, Enviados, no sidebar
     (portal)/portal/page.tsx    portal user's home: the open pedido
+    (portal)/portal/sent/       the sent pedidos; [id]/ is one of them
     (app)/layout.tsx            app shell: sidebar, top bar, command palette
     (app)/orders/new/page.tsx   point of sale
     (app)/orders/page.tsx
@@ -1123,8 +1124,8 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
 - **Shell:** `PortalShell` (`(portal)/layout.tsx`): the INGSE `TopBar`
   (`components/top-bar.tsx`, its logo linking to `/portal`), the theme
   toggle, the user menu (`components/session-user-menu.tsx`) with the
-  customer's name and *Cerrar sesión*, and a nav row with *Mi pedido*
-  (`aria-current`). No staff sidebar, palette or search. It calls
+  customer's name and *Cerrar sesión*, and a nav row with *Mi pedido* and
+  *Enviados* (`aria-current`; a sent pedido marks *Enviados*). No staff sidebar, palette or search. It calls
   `useHomeGuard("/portal")` and shows a skeleton until the user belongs
   here: staff are sent to `/`, a user with a pending change to
   `/account/password`. A session error shows "No pudimos cargar tu sesión."
@@ -1132,8 +1133,8 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   and `error.tsx`.
 - **Screen:** `PortalScreen`: the heading *Mi pedido* with the customer's
   name under it, one banner per returned pedido ("El pedido P-0231 fue
-  devuelto para corregir.", `GET /api/portal/pedidos?status=returned`, no
-  link until the sent pedidos screen exists) and `PedidoEditor`.
+  devuelto para corregir.", `GET /api/portal/pedidos?status=returned`, with
+  *Corregir pedido* to its page) and `PedidoEditor`.
 - **Lines:** each stored line shows its `<Plate>` (both ends of a range),
   type, quantity and city, its `warnings` under it ("Ya la enviaste en el
   P-0231", never blocking), and icon buttons *Editar* and *Eliminar*, each with a
@@ -1188,9 +1189,41 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   (`409 empty_pedido`, network) stays in the dialog as a banner.
 - **State:** server data lives in TanStack Query (`features/portal/api/`,
   `portalKeys`); `PortalPedidoProvider` holds only the line being typed or
-  edited and the save status.
+  edited, the save status and the pedido the lines are written to
+  (`usePedidoTarget`: `"open"` or the id of a returned one), so the editor
+  (`PedidoColumns`) and the payment dialog (`PaymentDialog`) serve both.
 - **Tests:** `test/portal-pedido.test.tsx` and `e2e/portal-pedido.spec.ts`
   (API stubbed in memory, axe at 375 px in light and dark).
+
+### Sent pedidos (`/portal/sent`, `/portal/sent/[id]`)
+
+Both refetch when the window regains focus and have their own `loading.tsx`
+and `error.tsx`.
+
+- **List** (`SentPedidosScreen`, page pattern: list): every sent pedido of
+  the customer, one link per row with its number, "Enviado el 17/12/2026" and
+  the state (`CustomerStateBadge`: the API's `label`, a tone per `code`).
+  *Placa* is searched with Enter or *Buscar*, not per key, because the API
+  matches whole plates; it lives in the URL (`?plate=`). No match: "Ningún
+  pedido tiene la placa ABC123." with *Ver todos los pedidos*. Nothing sent:
+  "Aún no has enviado pedidos." with *Ir a Mi pedido*.
+- **Detail** (`SentPedidoScreen`, page pattern: detail): the number, the
+  state, `PedidoProgress` (*Por revisar*, *Recibido*, *En producción*,
+  *Listo*, *Entregado*, the current one with `aria-current="step"`; "Recibió
+  ANA RUIZ" and the date only when the API gives them), the date sent, *Forma
+  de pago*, the plate total, *N.º de pedido* once there is one, and the lines
+  read-only, without the duplicate warnings. A 404 or an id that isn't a
+  number: "No encontramos este pedido." with *Ver enviados*.
+- **Returned pedido:** the same page shows INGSE's note in a banner and the
+  editor of the open pedido, without *Importar Excel*. *Reenviar a INGSE*
+  opens the payment dialog with the stored method chosen; it sends the
+  `PATCH` only when the method changed, then `/submit`, and toasts
+  "Reenviamos tu pedido P-0231". Every user of the customer can fix it: a 409
+  `pedido_not_editable` toasts the API's message and reloads the pedido, and
+  saving a line someone deleted says "La placa ABC123 ya no está en el
+  pedido.".
+- **Tests:** `test/portal-sent.test.tsx` and `e2e/portal-sent.spec.ts` (API
+  stubbed in memory, axe and overflow at 375 px in light and dark).
 
 ### Users, roles, prices, inventory, customers
 
