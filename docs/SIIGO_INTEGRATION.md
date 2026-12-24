@@ -1,8 +1,9 @@
 # Siigo integration plan
 
 Status: **proposal**, approved in direction by the owner and by accounting
-(contabilidad); nothing in this document is implemented yet. Owner of every
-task: `nickkmm`.
+(contabilidad). Task 1 of §11 (the client, its configuration and the smoke
+script) is built in `app/siigo/` and nothing calls it yet; the rest is not
+implemented. Owner of every task: `nickkmm`.
 
 **Scheduling (owner decision):** this is **Phase 8** of
 `docs/MIGRATION_PLAN.md`, built **after every other phase**, directly in the
@@ -52,6 +53,17 @@ Nothing here is an assumption unless marked *to verify*.
   valid 86 400 s. Every call sends `Authorization: Bearer <token>`,
   `Partner-Id` and `Content-Type: application/json`.
 - Rate limit: 100 requests/minute.
+- Siigo blocks an API user whose error rate passes 80 % of its requests over
+  7 days (official docs, "Bloqueo de usuarios"), one more reason never to
+  retry in a loop.
+- `POST` on journals, vouchers and invoices accepts an `Idempotency-Key`
+  header (official docs, "Idempotencia"): ASCII letters and digits only, 30
+  characters at most. Repeating a key returns the document already created
+  instead of a new one. Not tried against the real account yet.
+- Lists (`GET /v1/journals?name=`, `GET /v1/customers?identification=`)
+  answer `{"pagination": {"page", "page_size", "total_results"},
+  "results": [...]}`. *To verify with a read:* that `GET /v1/products?code=`
+  has the same shape and that no result still carries `total_results`.
 - Credentials live in the environment: `SIIGO_USERNAME`, `SIIGO_ACCESS_KEY`,
   `SIIGO_PARTNER_ID`. Never log, print or commit them.
 - **There is no sandbox.** Every write goes to the real company books.
@@ -188,9 +200,11 @@ Next.js. By phase 8 that migration is complete, so:
 
 ### 4.2 Siigo client (`client.py`)
 
-- Stdlib `urllib` only (no `requests`), same pattern as
-  `app/declarations/antispam.py:98` (`_post`): one module-level `_request(method, path, body,
-  timeout)` wrapper that tests monkeypatch.
+- Stdlib `urllib` only (no `requests`), same pattern as `_post` in
+  `app/declarations/antispam.py`: one module-level `_request(method, path,
+  body, timeout, headers)` that returns the status and body of any answer and
+  that tests monkeypatch. Redirects are not followed, so the token never
+  reaches another host.
 - Environment read lazily at call time (`os.environ.get`), like
   `antispam.py`. Missing credentials → a typed error with a Spanish message
   ("La integración con Siigo no está configurada").
@@ -203,20 +217,29 @@ Next.js. By phase 8 that migration is complete, so:
   save has a 5 s total budget** (cached token; if a new token is needed, it
   counts against the same budget); on timeout the transfer stays `pending`.
   Calls triggered by an explicit button (retry, receipt, invoice) may use
-  15 s.
+  15 s. Every function takes `budget` in seconds (`INLINE_BUDGET_SECONDS`,
+  `BUTTON_BUDGET_SECONDS`, the default), shared by the sign-in, the call, its
+  repetition after a `401` and any extra page.
 - Errors: Siigo returns `{"Status": 400, "Errors": [{"Code", "Message",
   "Params", "Detail"}]}`. Convert to `SiigoError(status, code, message,
-  params)`; keep the raw body (truncated to 2 000 chars) for
-  `error_message`. Network errors and timeouts → `SiigoUnavailable`.
-- `429` → `SiigoUnavailable` (treated as retryable, never retried in a loop
-  inside a request).
+  params, raw)`, with `raw` truncated to 2 000 chars. Network errors,
+  timeouts, `408`, `429`, `5xx` and a `2xx` answer that can't be read →
+  `SiigoUnavailable` (treated as retryable, never retried in a loop inside a
+  request). After a `SiigoUnavailable` on a write, the document **may exist**
+  in Siigo. All of them, and `SiigoNotConfigured`, are `SiigoFailure`.
 - Functions (each returns parsed JSON or raises):
   `create_journal(payload)`, `find_journal(name)`,
   `create_voucher(payload)`, `create_invoice(payload)`,
   `find_customer(identification)`, `create_customer(payload)`,
-  `get_product(code)`.
-- Never log the request headers. Log method, path, status and the Siigo
-  document name only.
+  `get_product(code)`, `get_document_types(kind)`.
+- `create_journal`, `create_voucher` and `create_invoice` take an optional
+  `idempotency_key`: send the same key when retrying the same document.
+- The three lookups return the exact match or `None`, reading every page
+  before answering `None`; an answer they can't read raises
+  `SiigoUnavailable`, never `None`.
+- Never log the request headers. Log method, path without its query string
+  (it can hold a customer's document number), status and the Siigo document
+  name only.
 
 ### 4.3 Configuration
 
@@ -514,9 +537,7 @@ Built after the transfer is live. Common parts first.
   The broader "IVA per line, editable" decision (plates.tax_rate /
   tax_included) is only needed when products with other tax treatments
   appear; keep it out of the first version unless a plate product needs it.
-- Idempotency: send a stable idempotency key per document (*to verify:* the
-  header name Siigo accepts; if none, rely on the `siigo_documents` status
-  row + a lookup before retrying, as for transfers).
+- Idempotency: send a stable `idempotency_key` per document (§2.1, §4.2).
 
 ### 6.5 Table `siigo_documents`
 
@@ -593,8 +614,9 @@ point-of-sale roles, `siigo.manage` to admin).
   included), and a Playwright end-to-end test of "save order → transfer
   state shown" with Siigo mocked at the client.
 - Flags off: the existing suite passes unchanged; no Siigo call is made.
-- Smoke script (manual, read-only): auth + `GET /v1/document-types?type=CC`
-  shows id 74172 with `automatic_number: false`.
+- Smoke script (manual, read-only, never in CI): `python -m app.siigo.smoke`
+  signs in, reads `GET /v1/document-types?type=CC` and checks that id 74172
+  has `automatic_number: false`. It exits 0 when it does and 1 otherwise.
 
 ## 9. Deferred: cost per plate
 
@@ -659,5 +681,4 @@ Jinja). Tasks 1-5 deliver the NT replacement and can go live alone.
 | Voided order: reverse journal, API delete, or manual? | accounting | after task 5 |
 | Partial payments (abonos): several receipts per order? | owner | task 8 (single receipt until then) |
 | Required fields of `POST /v1/customers` and the `AdvancePayment` voucher body | dev, official docs | tasks 7, 8 |
-| Idempotency header for invoices | dev, official docs | task 9 |
 | Monthly cost per plate | accounting | none (deferred) |

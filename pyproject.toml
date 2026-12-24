@@ -79,6 +79,7 @@ module = [
     "app.orders.repository.*",
     "app.portal.repository",
     "app.portal.service",
+    "app.siigo.*",
 ]
 disallow_untyped_defs = true
 
