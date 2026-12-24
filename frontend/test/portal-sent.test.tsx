@@ -35,6 +35,7 @@ const LINE: PedidoLine = {
   quantity: 1,
   city: "CALI",
   warnings: [],
+  photos: { front: null, back: null },
 };
 
 const RETURNED: PortalPedidoDetail = {

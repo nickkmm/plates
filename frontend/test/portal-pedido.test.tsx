@@ -54,6 +54,7 @@ function line(changes: Partial<PedidoLine> = {}): PedidoLine {
     quantity: 1,
     city: "CALI",
     warnings: [],
+    photos: { front: null, back: null },
     ...changes,
   };
 }

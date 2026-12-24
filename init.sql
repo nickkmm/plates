@@ -399,6 +399,7 @@ INSERT INTO schema_migrations (version) VALUES
     ('0026_customer_aliases.sql'),
     ('0027_customer_parent.sql'),
     ('0028_review_cases.sql'),
+    ('0029_customer_pedido_photos.sql'),
     ('0030_order_number_counter.sql');
 
 -- New production_orders columns for the full sale order (POS), all nullable
@@ -523,6 +524,16 @@ CREATE TABLE customer_pedido_lines (
 );
 CREATE INDEX customer_pedido_lines_customer_pedido_id_idx
     ON customer_pedido_lines (customer_pedido_id);
+
+CREATE TABLE customer_pedido_line_photos (
+    id SERIAL PRIMARY KEY,
+    customer_pedido_line_id INTEGER NOT NULL REFERENCES customer_pedido_lines(id) ON DELETE CASCADE,
+    side TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    uploaded_by INTEGER REFERENCES users(id),
+    uploaded_at TIMESTAMP NOT NULL DEFAULT now(),
+    UNIQUE (customer_pedido_line_id, side)
+);
 
 CREATE TABLE data_normalization_changes (
     id SERIAL PRIMARY KEY,

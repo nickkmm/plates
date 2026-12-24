@@ -10,7 +10,7 @@ function state(code: string, label: string, changes = {}) {
 function line(id: number, plate: string) {
   return {
     id, added_at: "2026-12-17T10:00:00Z", line_type: "placa", plate_type: "CARRO PARTICULAR", plate_number: plate,
-    plate_to: null, quantity: 1, city: "CALI", warnings: [],
+    plate_to: null, quantity: 1, city: "CALI", warnings: [], photos: { front: null, back: null },
   };
 }
 

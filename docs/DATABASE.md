@@ -75,6 +75,8 @@ erDiagram
     users ||--o{ customer_pedidos : "created_by; submitted_by, returned_by, attended_by (nullable)"
     production_orders |o--o| customer_pedidos : "production_order_id (nullable, UNIQUE, ON DELETE SET NULL)"
     customer_pedidos ||--o{ customer_pedido_lines : "customer_pedido_id (ON DELETE CASCADE)"
+    customer_pedido_lines ||--o{ customer_pedido_line_photos : "customer_pedido_line_id (ON DELETE CASCADE)"
+    users ||--o{ customer_pedido_line_photos : "uploaded_by (nullable)"
 
     production_orders {
         int id PK
@@ -135,6 +137,14 @@ erDiagram
         int quantity
         text city "nullable"
         timestamp added_at
+    }
+    customer_pedido_line_photos {
+        int id PK
+        int customer_pedido_line_id FK "UNIQUE with side"
+        text side "front/back"
+        text file_name "stored photo name"
+        int uploaded_by FK "nullable"
+        timestamp uploaded_at
     }
     production_order_events {
         int id PK
@@ -704,6 +714,22 @@ is `open` or `returned`.
 | `quantity` | INTEGER | NOT NULL DEFAULT 1 | |
 | `city` | TEXT | nullable | |
 | `added_at` | TIMESTAMP | NOT NULL DEFAULT now() | When the line was added; editing it keeps the value. |
+
+### `customer_pedido_line_photos`
+
+*Added in migration `0029`.* The optional photos of the ownership card of a
+`placa` line, at most one per side. Replacing a photo inserts a new row, so
+its `id` versions the photo's URL. The app deletes the rows of a line that
+becomes a `rango`, and deletes the files once the change is committed.
+
+| Column | Type | Constraint/Default | Note |
+|---|---|---|---|
+| `id` | SERIAL | PK | |
+| `customer_pedido_line_id` | INTEGER | NOT NULL, FK → `customer_pedido_lines(id)` `ON DELETE CASCADE` | UNIQUE together with `side`. |
+| `side` | TEXT | NOT NULL | `front` or `back` (`PHOTO_SIDES`, no `CHECK`). |
+| `file_name` | TEXT | NOT NULL | The photo's random name in the uploads storage (the `plates_uploads` volume or the SeaweedFS bucket, by `STORAGE_BACKEND`) (`save_photo`). |
+| `uploaded_by` | INTEGER | nullable, FK → `users(id)` | The portal user who uploaded it. |
+| `uploaded_at` | TIMESTAMP | NOT NULL DEFAULT now() | |
 
 ### `schema_migrations`
 

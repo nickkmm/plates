@@ -161,7 +161,7 @@ from app.siigo import client as siigo_client  # noqa: E402
 TABLES = (
     "plates", "production_orders", "blank_preparations", "inventory_categories",
     "customers", "users", "user_roles", "plate_type_prices", "refresh_tokens", "order_deliveries",
-    "customer_pedidos", "customer_pedido_lines", "account_tokens", "login_attempts",
+    "customer_pedidos", "customer_pedido_lines", "customer_pedido_line_photos", "account_tokens", "login_attempts",
     "data_normalization_changes", "customer_aliases", "review_decisions", "review_hints",
     "order_number_counter",
 )

@@ -109,7 +109,7 @@ _APP_TABLES = (
     "customers", "users", "plate_type_prices", "schema_migrations", "plate_types",
     "ownership_cards", "declarations", "declaration_cards", "roles", "role_permissions",
     "production_order_events", "permissions", "user_roles", "refresh_tokens", "order_deliveries",
-    "customer_pedidos", "customer_pedido_lines", "account_tokens", "login_attempts",
+    "customer_pedidos", "customer_pedido_lines", "customer_pedido_line_photos", "account_tokens", "login_attempts",
     "data_normalization_changes", "customer_aliases",
 )
 

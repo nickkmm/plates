@@ -25,9 +25,17 @@ import {
   sameDraft,
   saveButtonId,
 } from "@/features/portal/schemas";
+import { countCardPhotos } from "@/lib/card-photos";
 import { formatPlate } from "@/lib/format";
 
 type EditLineFormProps = { line: PedidoLine; editing: EditingState };
+
+function photosNotice(line: PedidoLine, { draft, stored }: EditingState): string | null {
+  if (countCardPhotos(line.photos) === 0) return null;
+  if (draft.line_type === "rango") return "Al guardar como rango se borran las fotos de la tarjeta.";
+  const samePlate = draft.plate_number.trim() === stored.plate_number.trim();
+  return samePlate ? null : "Las fotos de la tarjeta se conservan. Revisa que sean de la placa nueva.";
+}
 
 export function EditLineForm({ line, editing }: EditLineFormProps) {
   const dispatch = usePortalPedidoDispatch();
@@ -95,6 +103,9 @@ export function EditLineForm({ line, editing }: EditLineFormProps) {
         onBlur={(field) => dispatch({ type: "edit/blur", field })}
         onKeyDown={handleKeyDown}
       />
+      <p aria-live="polite" className="text-sm leading-normal text-warning empty:hidden">
+        {photosNotice(line, editing)}
+      </p>
       {failure && <FormBanner message={failure} />}
       <div className="flex flex-wrap gap-2">
         <Button id={saveButtonId(line.id)} type="submit" loading={update.isPending}>

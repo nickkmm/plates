@@ -48,10 +48,22 @@ def test_referenced_keys_reads_every_file_column(db_conn):
     )
     assert production_repository.void_active_delivery(db_conn, order_id, user_id=None)
 
+    db_conn.execute(
+        "WITH customer AS (INSERT INTO customers (name) VALUES ('GESTORIA A') RETURNING id), "
+        "pedido AS (INSERT INTO customer_pedidos (customer_id, created_by, status) "
+        "SELECT customer.id, (SELECT min(id) FROM users), 'open' FROM customer RETURNING id), "
+        "line AS (INSERT INTO customer_pedido_lines (customer_pedido_id, line_type, plate_type) "
+        "SELECT id, 'placa', 'CARRO PARTICULAR' FROM pedido RETURNING id) "
+        "INSERT INTO customer_pedido_line_photos (customer_pedido_line_id, side, file_name) "
+        "SELECT id, 'front', %s FROM line",
+        (_key(9, "jpg"),),
+    )
+
     expected = {_key(1), _key(2, "jpg"), _key(3, "jpg"), _key(4, "pdf"),
-                _key(5, "jpg"), _key(6, "jpg"), _key(7), _key(8)}
+                _key(5, "jpg"), _key(6, "jpg"), _key(7), _key(8), _key(9, "jpg")}
     assert referenced_keys(db_conn) == expected
     columns = referenced_key_columns(db_conn)
     assert columns[_key(8)] == ["order_deliveries.signature_key"]
     assert columns[_key(7)] == ["declaration_cards.used_plates_photo_path"]
+    assert columns[_key(9, "jpg")] == ["customer_pedido_line_photos.file_name"]
     assert None not in columns

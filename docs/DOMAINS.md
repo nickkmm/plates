@@ -514,7 +514,7 @@ packages, each re-exported by its `__init__.py`.
 | `app/inventory/repository.py` | `blank_preparations`/`inventory_categories`: `insert_blank_preparation`, `recent_blank_preparations`, `recalc_inventory`, `inventory_view`, `ornamental_count`. Its rules (the stock overview and what a valid Alistamiento is) are in `app/inventory/service.py`, which the JSON API (`app/inventory/api.py`, see [`WEB.md`](WEB.md), "Inventory endpoints") calls. |
 | `app/production/repository.py` | `production_orders.production_status`/`production_order_events` — see details below. |
 | `app/declarations/repository.py` (Phase 3 declarations) | Read/write of `declarations` and `declaration_cards` — see details below. |
-| `app/portal/repository.py` | Read/write of `customer_pedidos` and `customer_pedido_lines` — see details below. |
+| `app/portal/repository.py` | Read/write of `customer_pedidos`, `customer_pedido_lines` and `customer_pedido_line_photos` — see details below. |
 
 Connection config from environment variables (`DB_HOST` default `"db"` —
 **never use that default in Docker Compose**, see
@@ -732,6 +732,8 @@ sets `updated_at`. Columns: [`DATABASE.md`](DATABASE.md).
 | `update_payment_method(...)` | Only while `open` or `returned`. |
 | `delete_open_pedido(...)` | Deletes the user's open pedido and its lines. |
 | `list_lines(...)`, `add_lines(..., lines)`, `update_line(conn, line_id, ..., line)`, `delete_line(conn, line_id, ...)` | The lines, from `ParsedLine` values. The writes work only while `open` or `returned`, and lock the pedido first, so a submit at the same time can't let a late edit through. |
+| `lock_line(...)`, `lock_plate_line(...)`, `insert_line_photo(...)`, `delete_line_photos(..., sides)` | The ownership card photos of a line, written under the same lock and only while `open` or `returned`. `delete_line_photos` returns the names of the files to delete after the commit. |
+| `get_line_photo_file(...)` / `get_staff_line_photo_file(...)` | The stored name of one photo, for the customer and for the staff (never of an open pedido), or `None`. |
 | `submit_pedido(conn, pedido_id, *, customer_id, user_id)` | `open`/`returned` → `submitted`. The first submit assigns the number; a resend keeps it. |
 | `find_plate_matches(conn, plates, *, customer_id, user_id)` | The lines holding any of the plates (as `plate_number` or `plate_to`) in the pedidos the user may see: the customer's sent ones and the user's own open one. Feeds the duplicate warnings. |
 | `count_lines_added_since(conn, *, customer_id, user_id, window)` | How many stored lines were added within `window` to the pedidos the user created: the line limit. |
@@ -771,11 +773,18 @@ not returned `PedidoNotEditableError`. The state the customer sees is the pure
 `pedido_state` and the order's `OrderProgress`, read in one batch through
 `app/orders/service.py::order_progress`.
 
+The photo rules serve both: `pedido_id` is `None` for the user's open pedido.
+`check_photo_line` (`PhotoOnRangeError`), `save_line_photo`,
+`delete_line_photo` and `line_photo_file` (`PhotoNotFoundError`). They, and
+the line updates and deletes, hand back the files no row uses any more; the
+API deletes them with `delete_stored_files` once the transaction committed.
+
 ### `app/portal/staff_service.py` (INGSE's review)
 
 `list_pedidos(conn, tab)` (`InvalidFilterError` for an unknown tab),
 `get_pedido(conn, pedido_id)` (each line with its tariff, estimated value,
-the other live orders holding its plates and its format warnings) and
+the other live orders holding its plates and its format warnings),
+`line_photo_file(conn, pedido_id, line_id, side)` and
 `return_pedido(conn, pedido_id, *, status, note, user_id)`
 (`PedidoValidationError`, `PedidoNotFoundError`, `InvalidTransitionError`)
 serve `/api/customer-pedidos`. `PortalCustomerPedidoGateway` implements

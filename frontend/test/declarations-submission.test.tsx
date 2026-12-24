@@ -12,7 +12,7 @@ import {
   useDeclarationProgress,
 } from "@/features/declarations/context/declaration-form-context";
 import { SubmissionProvider, useSubmission } from "@/features/declarations/context/submission-context";
-import { PHOTO_SIZE_MESSAGE, PHOTO_TYPE_MESSAGE, preparePhoto } from "@/features/declarations/photo-file";
+import { PHOTO_SIZE_MESSAGE, PHOTO_TYPE_MESSAGE, preparePhoto } from "@/lib/photo-file";
 import { SAVED_DRAFT_KEY } from "@/features/declarations/saved-draft";
 
 const photo = (bytes = 1000, type = "image/jpeg", name = "foto.jpg") => new File([new Uint8Array(bytes)], name, { type });
