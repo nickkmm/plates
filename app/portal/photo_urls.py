@@ -2,6 +2,14 @@ from __future__ import annotations
 
 from app.portal.repository import CustomerPedidoLineRecord
 from app.portal.schemas import PedidoLinePhotosOut
+from app.shared.uploads import PHOTO_MIMETYPES
+
+PHOTO_FILE_RESPONSE = {
+    "description": "OK",
+    "content": {
+        mimetype: {"schema": {"type": "string", "format": "binary"}} for mimetype in sorted(PHOTO_MIMETYPES.values())
+    },
+}
 
 
 def line_photos_out(line: CustomerPedidoLineRecord, pedido_url: str) -> PedidoLinePhotosOut:

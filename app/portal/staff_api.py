@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from app.orders.service import pesos
 from app.portal import staff_service
-from app.portal.photo_urls import line_photos_out
+from app.portal.photo_urls import PHOTO_FILE_RESPONSE, line_photos_out
 from app.portal.schemas import (
     PedidoLinePhotoOfPedidoPath,
     PedidoPath,
@@ -194,7 +194,7 @@ def update_customer_pedido(path: PedidoPath) -> Response:
 @bp.get(
     "/<int:pedido_id>/lines/<int:line_id>/photos/<side>",
     summary="One ownership card photo of a line of a customer pedido",
-    responses={200: None, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+    responses={200: PHOTO_FILE_RESPONSE, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
 )
 @permission_required(REVIEW_PERMISSION)
 def get_customer_pedido_photo(path: PedidoLinePhotoOfPedidoPath) -> Response:

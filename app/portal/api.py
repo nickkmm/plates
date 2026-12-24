@@ -24,7 +24,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.orders.pdf_extract import ParsedLine
 from app.portal import service
-from app.portal.photo_urls import line_photos_out
+from app.portal.photo_urls import PHOTO_FILE_RESPONSE, line_photos_out
 from app.portal.repository import PHOTO_SIDES
 from app.portal.schemas import (
     OpenPedidoOut,
@@ -544,7 +544,7 @@ def put_open_line_photo(path: PedidoLinePhotoPath, customer_id: int) -> Response
 @bp.get(
     "/pedidos/open/lines/<int:line_id>/photos/<side>",
     summary="One ownership card photo of a line of the user's open pedido",
-    responses={200: None, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+    responses={200: PHOTO_FILE_RESPONSE, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
 )
 @portal_required
 def get_open_line_photo(path: PedidoLinePhotoPath, customer_id: int) -> Response:
@@ -578,7 +578,7 @@ def put_returned_line_photo(path: PedidoLinePhotoOfPedidoPath, customer_id: int)
 @bp.get(
     "/pedidos/<int:pedido_id>/lines/<int:line_id>/photos/<side>",
     summary="One ownership card photo of a line of a sent pedido",
-    responses={200: None, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+    responses={200: PHOTO_FILE_RESPONSE, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
 )
 @portal_required
 def get_sent_line_photo(path: PedidoLinePhotoOfPedidoPath, customer_id: int) -> Response:

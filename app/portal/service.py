@@ -672,9 +672,6 @@ def resubmit_returned_pedido(
     return get_sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
 
 
-# --- Photos of the ownership card --------------------------------------------
-
-
 def _editable_line_pedido(
     conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, *, customer_id: int, user_id: int,
 ) -> int:

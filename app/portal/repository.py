@@ -272,8 +272,6 @@ def delete_line(
         return cur.rowcount == 1
 
 
-# --- Line photos -----------------------------------------------------------
-
 PHOTO_SIDES = ("front", "back")
 LINE_TYPE_PLATE = "placa"
 
