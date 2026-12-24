@@ -8,12 +8,12 @@ const PERMISSIONS = ["customer_pedidos.review", "orders.capture", "records.view"
 const LINES = [
   {
     id: 1, line_type: "placa", plate_type: "CARRO PARTICULAR", plate_number: "HMF922", plate_to: null, quantity: 2, city: "CALI",
-    unit_price: 60000, estimated_value: 120000, format_warnings: [],
+    unit_price: 60000, estimated_value: 120000, format_warnings: [], photos: { front: null, back: null },
     other_orders: [{ id: 41, order_number: "4127", order_date: "2026-12-02", customer: "FLOTA ANDINA SAS", production_status: "pending" }],
   },
   {
     id: 2, line_type: "rango", plate_type: "MOTO PARTICULAR", plate_number: "KWD10G", plate_to: "KWD19G", quantity: 10,
-    city: "COLOMBIA", unit_price: null, estimated_value: null, format_warnings: ["Revisa el formato de la placa."], other_orders: [],
+    city: "COLOMBIA", unit_price: null, estimated_value: null, format_warnings: ["Revisa el formato de la placa."], photos: { front: null, back: null }, other_orders: [],
   },
 ];
 

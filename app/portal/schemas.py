@@ -22,6 +22,15 @@ class PedidoLineIn(BaseModel):
     city: str | None
 
 
+class PedidoLinePhotosOut(BaseModel):
+    front: str | None
+    back: str | None
+
+
+class PedidoLinePhotoIn(BaseModel):
+    file: bytes
+
+
 class PedidoLineOut(BaseModel):
     id: int
     line_type: str
@@ -33,6 +42,7 @@ class PedidoLineOut(BaseModel):
     added_at: datetime
     # Plates the customer already sent, or repeated in this pedido; never block a save.
     warnings: list[str]
+    photos: PedidoLinePhotosOut
 
 
 class OpenPedidoOut(BaseModel):
@@ -74,6 +84,14 @@ class PedidoLinePath(BaseModel):
 class PedidoLineOfPedidoPath(BaseModel):
     pedido_id: int
     line_id: int
+
+
+class PedidoLinePhotoPath(PedidoLinePath):
+    side: str
+
+
+class PedidoLinePhotoOfPedidoPath(PedidoLineOfPedidoPath):
+    side: str
 
 
 class PedidoPath(BaseModel):
@@ -201,6 +219,7 @@ class StaffPedidoLineOut(BaseModel):
     estimated_value: int | None
     other_orders: list[StaffPlateOrderOut]
     format_warnings: list[str]
+    photos: PedidoLinePhotosOut
 
 
 class StaffPedidoAuditOut(BaseModel):

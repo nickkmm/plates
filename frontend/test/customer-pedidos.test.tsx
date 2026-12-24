@@ -18,7 +18,7 @@ function json(status: number, body: unknown): Response {
 function line(id: number, extra: Partial<CustomerPedidoLine> = {}): CustomerPedidoLine {
   return {
     id, line_type: "placa", plate_type: "CARRO PARTICULAR", plate_number: `HMF92${id}`, plate_to: null, quantity: 2,
-    city: "CALI", unit_price: 60000, estimated_value: 120000, other_orders: [], format_warnings: [], ...extra,
+    city: "CALI", unit_price: 60000, estimated_value: 120000, other_orders: [], format_warnings: [], photos: { front: null, back: null }, ...extra,
   };
 }
 

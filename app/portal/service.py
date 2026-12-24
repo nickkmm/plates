@@ -167,6 +167,7 @@ MSG_FILE_TOO_LARGE = "El archivo pesa más de 5 MB. Sube solo el Excel del pedid
 MSG_NOT_EXCEL = "Sube el Excel (.xlsx) del pedido."
 MSG_NO_LINES = "El Excel no tiene placas. Llena la tabla del pedido y vuelve a subirlo."
 MSG_INVALID_STATE_FILTER = "El estado del filtro no es válido. Elige uno de la lista."
+MSG_PHOTO_ON_RANGE = "Las fotos de la tarjeta solo se agregan a las líneas de una placa."
 MSG_PEDIDO_NOT_EDITABLE = "Este pedido ya no se puede cambiar: solo puedes corregir un pedido devuelto."
 
 
@@ -203,6 +204,14 @@ class PedidoNotEditableError(Exception):
     """The pedido is sent but not returned, so the customer can't change it."""
 
 
+class PhotoOnRangeError(Exception):
+    pass
+
+
+class PhotoNotFoundError(LookupError):
+    pass
+
+
 class ImportFileError(ValueError):
     """The uploaded file can't be imported; `code` is the API error code and
     the message the Spanish one."""
@@ -219,6 +228,12 @@ class PedidoLine:
 
     line: CustomerPedidoLineRecord
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ChangedLine:
+    line: PedidoLine
+    orphan_files: list[str]
 
 
 @dataclass
@@ -388,26 +403,46 @@ def _open_line_pedido(conn: psycopg.Connection[DictRow], line_id: int, *, custom
     return pedido.id
 
 
+def _stored_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, *, customer_id: int, user_id: int,
+) -> PedidoLine:
+    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+    stored = next(stored for stored in lines if stored.id == line_id)
+    return _with_warnings(conn, [stored], customer_id=customer_id, user_id=user_id)[0]
+
+
+def _photos_a_range_drops(
+    conn: psycopg.Connection[DictRow], line_id: int, line: ParsedLine, *, customer_id: int, user_id: int,
+) -> list[str]:
+    if line.line_type == repository.LINE_TYPE_PLATE:
+        return []
+    return repository.delete_line_photos(conn, line_id, customer_id=customer_id, user_id=user_id)
+
+
 def update_line(
     conn: psycopg.Connection[DictRow], line_id: int, line: ParsedLine, *, customer_id: int, user_id: int,
-) -> PedidoLine:
+) -> ChangedLine:
     """Replace one line of the user's open pedido. Raises LineNotFoundError
     or PedidoValidationError."""
     pedido_id = _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
     cleaned = clean_line(line)
     updated = repository.update_line(conn, line_id, customer_id=customer_id, user_id=user_id, line=cleaned)
     assert updated
-    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
-    stored = next(stored for stored in lines if stored.id == line_id)
-    return _with_warnings(conn, [stored], customer_id=customer_id, user_id=user_id)[0]
+    orphans = _photos_a_range_drops(conn, line_id, cleaned, customer_id=customer_id, user_id=user_id)
+    return ChangedLine(
+        line=_stored_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id), orphan_files=orphans,
+    )
 
 
-def delete_line(conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int) -> None:
+def delete_line(conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int) -> list[str]:
     """Delete one line of the user's open pedido; the pedido stays, even
     empty. Raises LineNotFoundError."""
     _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
+    locked = repository.lock_line(conn, line_id, customer_id=customer_id, user_id=user_id)
+    orphans = repository.delete_line_photos(conn, line_id, customer_id=customer_id, user_id=user_id)
     deleted = repository.delete_line(conn, line_id, customer_id=customer_id, user_id=user_id)
-    assert deleted
+    assert locked and deleted
+    return orphans
 
 
 def read_import(data: bytes | None, logger: logging.Logger) -> list[ParsedLine]:
@@ -597,26 +632,31 @@ def _check_returned_line(
 def update_returned_line(
     conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, line: ParsedLine, *, customer_id: int,
     user_id: int,
-) -> PedidoLine:
+) -> ChangedLine:
     """Replace one line of a returned pedido. Raises PedidoNotFoundError,
     PedidoNotEditableError, LineNotFoundError or PedidoValidationError."""
     _check_returned_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
     cleaned = clean_line(line)
     if not repository.update_line(conn, line_id, customer_id=customer_id, user_id=user_id, line=cleaned):
         raise PedidoNotEditableError(pedido_id)
-    lines = repository.list_lines(conn, pedido_id, customer_id=customer_id, user_id=user_id)
-    stored = next(stored for stored in lines if stored.id == line_id)
-    return _with_warnings(conn, [stored], customer_id=customer_id, user_id=user_id)[0]
+    orphans = _photos_a_range_drops(conn, line_id, cleaned, customer_id=customer_id, user_id=user_id)
+    return ChangedLine(
+        line=_stored_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id), orphan_files=orphans,
+    )
 
 
 def delete_returned_line(
     conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, *, customer_id: int, user_id: int,
-) -> None:
+) -> list[str]:
     """Delete one line of a returned pedido; the pedido stays, even empty.
     Raises PedidoNotFoundError, PedidoNotEditableError or LineNotFoundError."""
     _check_returned_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    if not repository.lock_line(conn, line_id, customer_id=customer_id, user_id=user_id):
+        raise PedidoNotEditableError(pedido_id)
+    orphans = repository.delete_line_photos(conn, line_id, customer_id=customer_id, user_id=user_id)
     if not repository.delete_line(conn, line_id, customer_id=customer_id, user_id=user_id):
         raise PedidoNotEditableError(pedido_id)
+    return orphans
 
 
 def resubmit_returned_pedido(
@@ -630,3 +670,66 @@ def resubmit_returned_pedido(
     if not repository.submit_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id):
         raise PedidoNotEditableError(pedido_id)
     return get_sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id)
+
+
+def _editable_line_pedido(
+    conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, *, customer_id: int, user_id: int,
+) -> int:
+    if pedido_id is None:
+        return _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
+    _check_returned_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    return pedido_id
+
+
+def check_photo_line(
+    conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, *, customer_id: int, user_id: int,
+) -> int:
+    holder = _editable_line_pedido(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    lines = repository.list_lines(conn, holder, customer_id=customer_id, user_id=user_id)
+    if not any(line.id == line_id and line.line_type == repository.LINE_TYPE_PLATE for line in lines):
+        raise PhotoOnRangeError(line_id)
+    return holder
+
+
+def save_line_photo(
+    conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, side: str, file_name: str, *,
+    customer_id: int, user_id: int,
+) -> ChangedLine:
+    holder = check_photo_line(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    if not repository.lock_plate_line(conn, line_id, customer_id=customer_id, user_id=user_id):
+        raise LineNotFoundError(line_id)
+    replaced = repository.delete_line_photos(
+        conn, line_id, customer_id=customer_id, user_id=user_id, sides=[side],
+    )
+    repository.insert_line_photo(conn, line_id, side, file_name=file_name, uploaded_by=user_id)
+    return ChangedLine(
+        line=_stored_line(conn, holder, line_id, customer_id=customer_id, user_id=user_id), orphan_files=replaced,
+    )
+
+
+def delete_line_photo(
+    conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, side: str, *, customer_id: int,
+    user_id: int,
+) -> list[str]:
+    _editable_line_pedido(conn, pedido_id, line_id, customer_id=customer_id, user_id=user_id)
+    repository.lock_line(conn, line_id, customer_id=customer_id, user_id=user_id)
+    removed = repository.delete_line_photos(
+        conn, line_id, customer_id=customer_id, user_id=user_id, sides=[side],
+    )
+    if not removed:
+        raise PhotoNotFoundError(line_id)
+    return removed
+
+
+def line_photo_file(
+    conn: psycopg.Connection[DictRow], pedido_id: int | None, line_id: int, side: str, *, customer_id: int,
+    user_id: int,
+) -> str:
+    if pedido_id is None:
+        holder = _open_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id)
+    else:
+        holder = _sent_pedido(conn, pedido_id, customer_id=customer_id, user_id=user_id).id
+    name = repository.get_line_photo_file(conn, holder, line_id, side, customer_id=customer_id, user_id=user_id)
+    if name is None:
+        raise PhotoNotFoundError(line_id)
+    return name

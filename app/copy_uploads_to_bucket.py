@@ -41,6 +41,7 @@ REFERENCED_COLUMNS = (
     ("declaration_cards", "card_back_path"),
     ("declaration_cards", "used_plates_photo_path"),
     ("order_deliveries", "signature_key"),
+    ("customer_pedido_line_photos", "file_name"),
 )
 
 

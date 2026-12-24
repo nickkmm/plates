@@ -1,4 +1,4 @@
-import { preparePhoto } from "@/features/declarations/photo-file";
+import { preparePhoto } from "@/lib/photo-file";
 
 // What the customer adds after Vehículos: the photos, "Perdí mis placas", the
 // accepted terms and the signature. It lives in memory only and never reaches

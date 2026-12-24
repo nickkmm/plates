@@ -8,7 +8,9 @@ from pydantic import BaseModel
 
 from app.orders.service import pesos
 from app.portal import staff_service
+from app.portal.photo_urls import PHOTO_FILE_RESPONSE, line_photos_out
 from app.portal.schemas import (
+    PedidoLinePhotoOfPedidoPath,
     PedidoPath,
     StaffAuditEventOut,
     StaffPedidoAuditOut,
@@ -39,6 +41,7 @@ from app.shared.api import (
     http_error_response,
 )
 from app.shared.auth import permission_required, signed_in_user
+from app.shared.uploads import send_stored_file
 
 REVIEW_PERMISSION = "customer_pedidos.review"
 MSG_INVALID_BODY = "No pudimos leer la devolución del pedido. Recarga la página e intenta de nuevo."
@@ -113,6 +116,7 @@ def _line_out(line: staff_service.StaffPedidoLine) -> StaffPedidoLineOut:
         unit_price=pesos(line.unit_price), estimated_value=pesos(line.estimated_value),
         other_orders=[StaffPlateOrderOut(**vars(order)) for order in line.other_orders],
         format_warnings=line.format_warnings,
+        photos=line_photos_out(record, f"{bp.url_prefix}/{record.customer_pedido_id}"),
     )
 
 
@@ -185,3 +189,18 @@ def update_customer_pedido(path: PedidoPath) -> Response:
     except InvalidTransitionError:
         return error_response(409, "pedido_not_returnable", MSG_INVALID_TRANSITION)
     return _json(_detail_out(detail))
+
+
+@bp.get(
+    "/<int:pedido_id>/lines/<int:line_id>/photos/<side>",
+    summary="One ownership card photo of a line of a customer pedido",
+    responses={200: PHOTO_FILE_RESPONSE, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse},
+)
+@permission_required(REVIEW_PERMISSION)
+def get_customer_pedido_photo(path: PedidoLinePhotoOfPedidoPath) -> Response:
+    try:
+        with db.get_conn() as conn:
+            file_name = staff_service.line_photo_file(conn, path.pedido_id, path.line_id, path.side)
+    except PedidoNotFoundError:
+        return http_error_response(404)
+    return send_stored_file(file_name, None)

@@ -183,6 +183,7 @@ class TestAddLine:
         assert line["plate_to"] is None and line["quantity"] == 1 and line["warnings"] == []
         assert set(line) == {
             "id", "line_type", "plate_type", "plate_number", "plate_to", "quantity", "city", "added_at", "warnings",
+            "photos",
         }
         _added(client, plate_number="ABC124")
         with db_conn.cursor() as cur:

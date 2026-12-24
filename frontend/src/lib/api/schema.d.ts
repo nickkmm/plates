@@ -175,6 +175,23 @@ export interface paths {
         patch: operations["customer_pedidos_api_update_customer_pedido__int_pedido_id__patch"];
         trace?: never;
     };
+    "/api/customer-pedidos/{pedido_id}/lines/{line_id}/photos/{side}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One ownership card photo of a line of a customer pedido */
+        get: operations["customer_pedidos_api_get_customer_pedido_photo__int_pedido_id__lines__int_line_id__photos__side__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers": {
         parameters: {
             query?: never;
@@ -753,6 +770,25 @@ export interface paths {
         patch: operations["portal_api_update_line_pedidos_open_lines__int_line_id__patch"];
         trace?: never;
     };
+    "/api/portal/pedidos/open/lines/{line_id}/photos/{side}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One ownership card photo of a line of the user's open pedido */
+        get: operations["portal_api_get_open_line_photo_pedidos_open_lines__int_line_id__photos__side__get"];
+        /** Add or replace one ownership card photo of a line of the user's open pedido */
+        put: operations["portal_api_put_open_line_photo_pedidos_open_lines__int_line_id__photos__side__put"];
+        post?: never;
+        /** Remove one ownership card photo of a line of the user's open pedido */
+        delete: operations["portal_api_delete_open_line_photo_pedidos_open_lines__int_line_id__photos__side__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portal/pedidos/open/submit": {
         parameters: {
             query?: never;
@@ -821,6 +857,25 @@ export interface paths {
         head?: never;
         /** Replace a line of a returned pedido */
         patch: operations["portal_api_update_returned_line_pedidos__int_pedido_id__lines__int_line_id__patch"];
+        trace?: never;
+    };
+    "/api/portal/pedidos/{pedido_id}/lines/{line_id}/photos/{side}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One ownership card photo of a line of a sent pedido */
+        get: operations["portal_api_get_sent_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__get"];
+        /** Add or replace one ownership card photo of a line of a returned pedido */
+        put: operations["portal_api_put_returned_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__put"];
+        post?: never;
+        /** Remove one ownership card photo of a line of a returned pedido */
+        delete: operations["portal_api_delete_returned_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/portal/pedidos/{pedido_id}/submit": {
@@ -2934,6 +2989,7 @@ export interface components {
             id: number;
             /** Line Type */
             line_type: string;
+            photos: components["schemas"]["PedidoLinePhotosOut"];
             /** Plate Number */
             plate_number: string | null;
             /** Plate To */
@@ -2944,6 +3000,21 @@ export interface components {
             quantity: number;
             /** Warnings */
             warnings: string[];
+        };
+        /** PedidoLinePhotoIn */
+        PedidoLinePhotoIn: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** PedidoLinePhotosOut */
+        PedidoLinePhotosOut: {
+            /** Back */
+            back: string | null;
+            /** Front */
+            front: string | null;
         };
         /**
          * PedidoPaymentIn
@@ -3894,6 +3965,7 @@ export interface components {
             line_type: string;
             /** Other Orders */
             other_orders: components["schemas"]["StaffPlateOrderOut"][];
+            photos: components["schemas"]["PedidoLinePhotosOut"];
             /** Plate Number */
             plate_number: string | null;
             /** Plate To */
@@ -4538,6 +4610,59 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customer_pedidos_api_get_customer_pedido_photo__int_pedido_id__lines__int_line_id__photos__side__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6717,6 +6842,187 @@ export interface operations {
             };
         };
     };
+    portal_api_get_open_line_photo_pedidos_open_lines__int_line_id__photos__side__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_put_open_line_photo_pedidos_open_lines__int_line_id__photos__side__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PedidoLinePhotoIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoLineOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_delete_open_line_photo_pedidos_open_lines__int_line_id__photos__side__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     portal_api_submit_pedido_pedidos_open_submit_post: {
         parameters: {
             query?: never;
@@ -7067,6 +7373,199 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FieldErrorResponse"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_get_sent_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_put_returned_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PedidoLinePhotoIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoLineOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    portal_api_delete_returned_line_photo_pedidos__int_pedido_id__lines__int_line_id__photos__side__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pedido_id: number;
+                line_id: number;
+                side: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
