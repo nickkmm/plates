@@ -14,10 +14,11 @@ it, add, edit and delete lines, import an Excel and send it; see
 directly and turn them on or off in the customer panel (*Acceso al portal*),
 a user with a pending change is kept on the forced `/account/password`
 page, and a portal user lands on `/portal`, where they build their open
-pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). The rest
-(the sent pedidos screens and tracking, fixing returned pedidos, the staff
-review screens, invitations and password reset by email, *Crear pedido*) is
-not implemented.
+pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). They
+follow their sent pedidos and fix the returned ones in `/portal/sent` (see
+[`FRONTEND.md`](FRONTEND.md), "Sent pedidos"). The rest (the staff review
+screens with *Crear pedido*, invitations and password reset by email) is not
+implemented.
 
 ## Problem
 

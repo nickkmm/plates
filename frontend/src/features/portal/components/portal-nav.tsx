@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-const ITEMS = [{ href: "/portal", label: "Mi pedido" }] as const;
+const ITEMS = [
+  { href: "/portal", label: "Mi pedido", hasDetails: false },
+  { href: "/portal/sent", label: "Enviados", hasDetails: true },
+] as const;
 
 export function PortalNav({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Portal" className="border-b border-border bg-background px-4 sm:px-6">
       <ul className="mx-auto flex w-full max-w-[640px] gap-6 lg:max-w-[1080px]">
         {ITEMS.map((item) => {
-          const current = pathname === item.href;
+          const current = pathname === item.href || (item.hasDetails && pathname.startsWith(`${item.href}/`));
           return (
             <li key={item.href}>
               <Link
