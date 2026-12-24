@@ -428,6 +428,25 @@ def count_staff_pedidos(conn: psycopg.Connection[DictRow]) -> dict[str, int]:
         return {tab: int(row[tab]) for tab in STAFF_TABS}
 
 
+@dataclass
+class WaitingPedidoRecord:
+    id: int
+    number: str
+    submitted_at: datetime
+    waiting_count: int
+
+
+def latest_waiting_pedidos(conn: psycopg.Connection[DictRow], limit: int) -> list[WaitingPedidoRecord]:
+    with conn.cursor(row_factory=class_row(WaitingPedidoRecord)) as cur:
+        cur.execute(
+            "SELECT p.id, p.number, p.submitted_at, (count(*) OVER ())::int AS waiting_count "
+            f"FROM customer_pedidos p WHERE {_TAB_CONDITIONS[TAB_TO_ATTEND]} "
+            "ORDER BY p.submitted_at DESC, p.id DESC LIMIT %s",
+            (limit,),
+        )
+        return cur.fetchall()
+
+
 def get_staff_pedido(conn: psycopg.Connection[DictRow], pedido_id: int) -> StaffPedidoRecord | None:
     with conn.cursor(row_factory=class_row(StaffPedidoRecord)) as cur:
         cur.execute(

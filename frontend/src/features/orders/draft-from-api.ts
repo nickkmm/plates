@@ -14,7 +14,11 @@ import { lineKey } from "@/features/orders/validate-draft";
 import { normalizePlate } from "@/lib/format";
 
 /** The draft to load, the notices its fields show, and the ones no field on screen owns. */
-export type LoadedDraft = { draft: OrderDraft; notices: Record<string, string>; unplaced: string[] };
+export type LoadedDraft<Source extends DraftSource = DraftSource> = {
+  draft: OrderDraft & { source: Source };
+  notices: Record<string, string>;
+  unplaced: string[];
+};
 
 // A value of a closed vocabulary, or "" for anything else.
 function oneOf<const Values extends readonly string[]>(values: Values, value: string | null): Values[number] | "" {
@@ -85,11 +89,11 @@ function hasField(key: string, lines: readonly DraftLine[]): boolean {
  * POST /api/order-drafts' answer as the form's draft. A file's missing date
  * stays blank, so it is asked for; a declaration's order is dated today.
  */
-export function draftFromApi(api: ApiOrderDraft, source: DraftSource): LoadedDraft {
+export function draftFromApi<Source extends DraftSource>(api: ApiOrderDraft, source: Source): LoadedDraft<Source> {
   const { header } = api;
   const apiLines = api.lines.length > 0 ? api.lines : null;
   const lines = apiLines ? apiLines.map((line, index) => lineOf(line, index + 1)) : [createLine(1)];
-  const draft: OrderDraft = {
+  const draft: OrderDraft & { source: Source } = {
     source,
     header: {
       order_number: text(header.order_number),

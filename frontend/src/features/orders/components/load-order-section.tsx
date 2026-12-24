@@ -3,6 +3,7 @@
 import { Loader2Icon } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FileDropzone } from "@/components/file-dropzone";
+import { isLinked, linkedSourceName } from "@/features/orders/draft-links";
 import { FormSection } from "@/features/orders/components/form-section";
 import { usePrefillActions, usePrefillState } from "@/features/orders/context/order-prefill-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
@@ -14,7 +15,8 @@ export function LoadOrderSection() {
   const { reading, fileError, pending } = usePrefillState();
   const { loadFile, confirmPending, cancelPending } = usePrefillActions();
   const saving = useSaving();
-  const source = pending?.declarationId ? `la declaración #${pending.declarationId}` : "el archivo";
+  const loaded = pending?.draft.source;
+  const source = loaded && isLinked(loaded) ? linkedSourceName(loaded) : "el archivo";
 
   return (
     <FormSection title="Cargar pedido">

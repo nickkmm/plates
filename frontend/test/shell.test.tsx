@@ -41,6 +41,9 @@ function mockApi(
       if (path === "/api/declarations") {
         return json(200, { items: [], counts: { ...COUNTS, to_review: pending, all: pending + 7 } });
       }
+      if (path === "/api/customer-pedidos") {
+        return json(200, { items: [], counts: { to_attend: pending, returned: 1, attended: 9 } });
+      }
       throw new Error(`unexpected request to ${path}`);
     }),
   );
@@ -238,6 +241,29 @@ describe("the Declaraciones count", () => {
 
     expect(within(nav).queryByRole("link", { name: /^Declaraciones/ })).not.toBeInTheDocument();
     expect(declarationRequests()).toEqual([]);
+  });
+});
+
+describe("the Pedidos de clientes count", () => {
+  const pedidoRequests = () => requests.filter((request) => new URL(request.url).pathname === "/api/customer-pedidos");
+
+  it("shows how many wait to be attended on the entry, which goes to /customer-pedidos", async () => {
+    mockApi(["customer_pedidos.review"]);
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+
+    const link = await within(nav).findByRole("link", { name: "Pedidos de clientes, 3 por atender" });
+    expect(link).toHaveAttribute("href", "/customer-pedidos");
+    expect(new URL(pedidoRequests()[0].url).search).toBe("?status=to_attend");
+  });
+
+  it("asks nothing and shows no entry without customer_pedidos.review", async () => {
+    mockApi(["production.view"]);
+    renderShell();
+    const nav = await screen.findByRole("navigation", { name: "Principal" });
+
+    expect(within(nav).queryByRole("link", { name: /^Pedidos de clientes/ })).not.toBeInTheDocument();
+    expect(pedidoRequests()).toEqual([]);
   });
 });
 

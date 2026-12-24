@@ -11,6 +11,8 @@ from app.orders.customer_pedidos import (
     MAX_CUSTOMER_PEDIDO_ID,
     CustomerPedidoSource,
     CustomerSummary,
+    WaitingCustomerPedido,
+    WaitingCustomerPedidos,
     current_tariffs,
     customer_summaries,
 )
@@ -235,3 +237,13 @@ class PortalCustomerPedidoGateway:
         self, conn: psycopg.Connection[DictRow], pedido_id: int, *, order_id: int, user_id: int | None,
     ) -> bool:
         return repository.attend_pedido(conn, pedido_id, production_order_id=order_id, attended_by=user_id)
+
+    def waiting(self, conn: psycopg.Connection[DictRow], *, limit: int) -> WaitingCustomerPedidos:
+        records = repository.latest_waiting_pedidos(conn, limit)
+        return WaitingCustomerPedidos(
+            count=records[0].waiting_count if records else 0,
+            latest=[
+                WaitingCustomerPedido(id=record.id, number=record.number, submitted_at=record.submitted_at)
+                for record in records
+            ],
+        )

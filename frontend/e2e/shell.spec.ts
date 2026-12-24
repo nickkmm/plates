@@ -16,6 +16,7 @@ const ADMIN = [
   "production.deliver",
   "inventory.manage",
   "declarations.review",
+  "customer_pedidos.review",
   "pricing.manage",
   "cash_summary.view",
   "users.manage",
@@ -48,6 +49,9 @@ async function signIn(page: Page, permissions: string[]) {
       json: { items: [], counts: { to_review: 3, awaiting_notarization: 0, ready: 0, attended: 0, rejected: 0, all: 3 } },
     }),
   );
+  await page.route("**/api/customer-pedidos**", (route) =>
+    route.fulfill({ json: { items: [], counts: { to_attend: 2, returned: 0, attended: 0 } } }),
+  );
   await page.route("**/api/auth/logout", (route) => {
     signedIn = false;
     return route.fulfill({ status: 204 });
@@ -69,14 +73,15 @@ test("a Producción-only user sees only the Producción group", async ({ page })
   }
 });
 
-test("an admin sees Inicio, the four groups and their ten entries", async ({ page }) => {
+test("an admin sees Inicio, the four groups and their eleven entries", async ({ page }) => {
   await signIn(page, ADMIN);
   await page.goto("/no-existe");
 
   for (const group of GROUPS) {
     await expect(sidebar(page).getByRole("heading", { name: group, exact: true })).toBeVisible();
   }
-  await expect(sidebar(page).getByRole("link")).toHaveCount(11);
+  await expect(sidebar(page).getByRole("link")).toHaveCount(12);
+  await expect(sidebar(page).getByRole("link", { name: /^Pedidos de clientes\s*, 2 por atender$/ })).toBeVisible();
 });
 
 test("Control+K opens the palette and Enter goes to the chosen screen", async ({ page }) => {

@@ -78,6 +78,7 @@ const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }),
   z.object({ kind: z.literal("file") }),
   z.object({ kind: z.literal("declaration"), id: z.number().int(), exempt_plates: z.array(z.string()) }),
+  z.object({ kind: z.literal("customer_pedido"), id: z.number().int(), number: z.string() }),
 ]);
 
 // The order being typed, exactly as it is kept in localStorage.

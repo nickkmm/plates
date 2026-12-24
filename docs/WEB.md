@@ -58,6 +58,7 @@ also holds the submission and review rules (`service.py`), the PDF
 | GET | `/users` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs with a 301: the list to `/users`, the new-user form to `/users?user=new` and a user's page to `/users?user=<id>`): the users screen (`frontend/src/features/users/`, see `docs/FRONTEND.md`, "Users (`/users`)"), which reads and edits through `/api/users` and `/api/roles`. Flask has no route for it, nor for the old user pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
 | GET | `/users/roles` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs with a 301: the list to `/users/roles`, the new-role form to `/users/roles?role=new` and a role's page to `/users/roles?role=<name>`): the "Roles y permisos" screen (`frontend/src/features/roles/`, see `docs/FRONTEND.md`, "Roles (`/users/roles`)"), which reads and writes through `/api/roles` and `/api/permissions`. Flask has no route for it, nor for the old role pages (404 on Flask alone) | — | — | the screen asks for `users.manage`; the API enforces it |
 | GET | `/declarations` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old Spanish URLs, the list and `/<id>`, with a 301 to `/declarations` and `/declarations?declaration=<id>`): the declarations review (`frontend/src/features/declarations/`, see `docs/FRONTEND.md`, "Declarations (`/declarations`)"), which reads, approves, rejects and marks as notarized through `/api/declarations`. Flask has no route for it (404 on Flask alone), nor for the old file downloads, which `/api/declarations/{id}/...` replaces | — | — | the screen asks for `declarations.review`; the API enforces it |
+| GET | `/customer-pedidos` | — (Next.js) | Served by Next behind the proxy: the staff inbox of customer pedidos (`frontend/src/features/customer-pedidos/`, see `docs/FRONTEND.md`, "Customer pedidos (`/customer-pedidos`)"), which reads and returns them through `/api/customer-pedidos`. Flask has no route for it (404 on Flask alone) | — | — | the screen asks for `customer_pedidos.review`; the API enforces it |
 
 A plate replaced from a declaration does end up with `is_possible_duplicate`
 (the exemption only lifts the pre-save block; `process_rows` still flags
@@ -90,7 +91,8 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
     admin can end up locked out.
   - `point_of_sale`: `orders.capture` (`/orders/new`, `/api/orders`,
     `/api/order-drafts`, `PUT /api/orders/{id}`), `cash_summary.view` (`/cash-summary`, `/api/cash-summary`),
-    `declarations.review` (`/declarations`, `/api/declarations`), `records.view` and the
+    `declarations.review` (`/declarations`, `/api/declarations`),
+    `customer_pedidos.review` (`/customer-pedidos`, `/api/customer-pedidos`), `records.view` and the
     production codes.
   - `production`: `records.view` (read-only) and the production
     codes.
@@ -557,7 +559,8 @@ is the Colombia day, taken once per request.
 - `plates_by_day` (`records.view`): the last 14 Colombia days, oldest first,
   zeros included, by the plates' `created_at` and adding up `quantity`.
 - `attention`: `overdue_deliveries` (`production.view`),
-  `declarations_to_review` (`declarations.review`), `possible_duplicates`
+  `declarations_to_review` (`declarations.review`),
+  `customer_pedidos_to_attend` (`customer_pedidos.review`), `possible_duplicates`
   and `doubtful_data` (`duplicates.review`) and one `low_blanks` per category under its
   threshold (`inventory.manage`), with `category` and `available` instead of
   `count`. An item is there only when there is something to attend to; a
@@ -566,7 +569,9 @@ is the Colombia day, taken once per request.
   `LOW_STOCK_THRESHOLDS` in `app/inventory/service.py`.
 - `activity`: the 10 newest of the orders created (`records.view`), the
   production steps (`production.view`), the declarations received
-  (`declarations.review`) and the price changes (`pricing.manage`). `actor` is
+  (`declarations.review`), the customer pedidos still waiting to be attended
+  (`customer_pedidos.review`, only their number) and the price changes
+  (`pricing.manage`). `actor` is
   the username or `null`; `text` is Spanish and continues it. `at` is ISO 8601
   with its UTC offset.
 

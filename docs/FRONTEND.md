@@ -106,7 +106,8 @@ everything the user reads on screen is Spanish.
    sidebar and the actions hide what the user can't do; the API still
    enforces it.
 9. **Formatting in one place:** currency, dates and plate numbers always go
-   through `lib/format.ts`. A plate number is always shown with the `<Plate>`
+   through `lib/format.ts`, which shows Colombia time and reads a
+   timestamp without an offset as UTC, the way the API stores it. A plate number is always shown with the `<Plate>`
    component, which takes the plate type and looks like the real plate:
    yellow for `PARTICULAR` types, a slightly gray white (`#E4E4E0`, so it
    stands apart from the white of the interface) for `PÚBLICO` types, green with white
@@ -329,7 +330,7 @@ around every signed-in Next page.
 - **Sidebar:** *Inicio* (`/`) first, outside the groups, for every user who
   can open at least one screen and active only on `/` exactly; then the
   entries grouped by work area instead of today's flat row of tabs:
-  *Ventas* (Punto de venta, Pedidos, Revisión, Clientes), *Producción*
+  *Ventas* (Punto de venta, Pedidos, Pedidos de clientes, Revisión, Clientes), *Producción*
   (Tablero, Inventario), *Declaraciones*, *Administración* (Precios, Cuadre
   de caja, Usuarios). It shows only what the user's permissions allow and
   drops a group left empty, marks the active entry (`aria-current="page"`;
@@ -343,6 +344,8 @@ around every signed-in Next page.
   ("Declaraciones, 3 por revisar"). The count comes from
   `usePendingDeclarationCount()` (`@/features/declarations`) and refreshes
   every 30 s; an entry asks for one with `countLabel` in `nav.ts`.
+  *Pedidos de clientes* shows its own ("2 por atender"), from
+  `useCustomerPedidosToAttend()` (`@/features/customer-pedidos`).
 - **One navigation config:** `src/features/shell/nav.ts` holds every entry
   (Spanish label, `href`, permission code, icon) and is read by the sidebar,
   the palette and *Inicio*, and every entry opens through `next/link`. A
@@ -406,8 +409,8 @@ focus; a failed refresh keeps the last data.
 | *Entregas vencidas* | `production.view` | undelivered orders with a delivery date before today, linking to `/production?overdue=true` |
 | *Caja de hoy* | `cash_summary.view` | today's `GET /api/cash-summary` total and its orders |
 | *Producción* | `production.view` | the orders of each step as one route of four signs, each linking to `/production?status=<status>` |
-| *Requiere atención* | `production.view`, `declarations.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, possible duplicates, doubtful data and low láminas, each only when there is something to do |
-| *Actividad reciente* | `records.view`, `production.view`, `declarations.review` or `pricing.manage` | the 10 newest events of the sources the user may see |
+| *Requiere atención* | `production.view`, `declarations.review`, `customer_pedidos.review`, `duplicates.review` or `inventory.manage` | overdue deliveries, declarations to review, customer pedidos to attend, possible duplicates, doubtful data and low láminas, each only when there is something to do |
+| *Actividad reciente* | `records.view`, `production.view`, `declarations.review`, `customer_pedidos.review` or `pricing.manage` | the 10 newest events of the sources the user may see |
 | *Placas registradas* | `records.view` | plates registered on each of the last 14 days |
 | *Láminas* | `inventory.manage` | the stock of each category against its threshold |
 
@@ -531,6 +534,13 @@ longest matching entry, so *Pedidos* stays off).
   and unlinks the declaration ("Si guardas de nuevo, el pedido queda sin
   declaración."). A save that attends one says so in its toast and refreshes
   the declarations queries.
+- **Customer pedido:** `?customer_pedido_id=<id>` (*Crear pedido* of
+  `/customer-pedidos`) follows the same path as `?declaration_id=`, load, URL,
+  banner, `409 customer_pedido_unusable` and save included. What differs
+  between the two sources (error code, texts, query key, id sent) is in
+  `draft-links.ts`. The banner names the P-number and links to the pedido for
+  `customer_pedidos.review`. *Reemplazar* is not offered, because the API
+  refuses it for these orders.
 - **Listos para entregar** (`components/ready-orders-section.tsx`,
   `ready-order-list.tsx`, `api/use-ready-orders.ts`): in the summary column,
   between the summary and the save buttons, for `production.view` and
@@ -924,6 +934,36 @@ answers the old `/declaraciones` with a 301, and the old detail
   and needs no reset code.
 - When a layout hides the list or the detail on narrow screens, move the
   focus after the change renders: a hidden element can't take it.
+
+### Customer pedidos (`/customer-pedidos`)
+
+What customers send from the portal, laid out like the declarations review:
+`src/app/(app)/customer-pedidos/` and `src/features/customer-pedidos/`, for
+`customer_pedidos.review` (without it, "Sin permiso para esta pantalla" and no
+request). It reads and writes through `/api/customer-pedidos` (`docs/WEB.md`,
+"Customer pedido staff endpoints").
+
+- **Pattern:** Split Pane: the tabs, the list on the left and the open pedido
+  on the right. Below `lg` only one of the two shows, with *Volver a la lista*.
+- **URL state** (`nuqs`): `tab` (`to_attend` by default, `returned` or
+  `attended`) and `pedido` (the open one). Changing the tab closes the pedido.
+- **List:** P-number, state, customer, date sent, lines and, once attended, the
+  order. Up and Down open the previous or next one; `Enter` moves the focus to
+  the pedido. It refetches every 30 s and on window focus. The API has no
+  search.
+- **Detail:** customer (a link with `customers.manage`), document, payment
+  method, who sent, returned and attended it, the return note, and one row per
+  line: its plates, type, city, quantity, current tariff and estimated value,
+  then its warnings (format, other orders holding the plate, linked with
+  `records.view`). *Valor estimado* closes the list and says when a line
+  without a tariff is left out.
+- **Devolver para corregir** (only *Por atender*) opens a dialog with the note
+  the customer will read. The pedido stays open as *Devuelto* with the focus on
+  its heading, since the button is gone. A `409` closes the dialog, shows the
+  API's message and reloads the pedido and the lists; any other failure keeps
+  the note.
+- **Crear pedido** (only *Por atender*, with `orders.capture`) opens
+  `/orders/new?customer_pedido_id=<id>`.
 
 ### Cash summary (`/cash-summary`)
 
@@ -1601,7 +1641,7 @@ Rules:
 |---|---|---|
 | `production_orders` row | **Pedido** | Today the UI mixes "orden" and "pedido". `client_order_number` ("PEDIDO #" on the paper form) then shows as "Referencia del cliente". |
 | `production_orders.order_number` | **N.º de pedido** | |
-| Order sent from the portal, not yet accepted | **Solicitud** | |
+| Order sent from the portal (`customer_pedidos`) | **Pedido de cliente** | Its number is the P-number (`P-0007`). |
 | `requested_by` / `customers` | **Cliente** | |
 | Blank metal sheet in inventory | **Lámina** | |
 | `blank_preparations` | **Alistamiento** | |

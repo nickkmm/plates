@@ -9,7 +9,7 @@ test.skip(Boolean(process.env.E2E_BASE_URL), "the dashboard spec stubs the API a
 const PRODUCTION_ONLY = ["production.view", "production.manage", "production.deliver"];
 const ADMIN = [
   ...PRODUCTION_ONLY, "orders.capture", "records.view", "duplicates.review", "customers.manage", "inventory.manage",
-  "declarations.review", "pricing.manage", "cash_summary.view", "users.manage",
+  "declarations.review", "customer_pedidos.review", "pricing.manage", "cash_summary.view", "users.manage",
 ];
 const BLOCKS = ["Producción", "Requiere atención", "Actividad reciente", "Placas registradas", "Láminas"];
 
@@ -36,6 +36,9 @@ function dashboard(permissions: string[]) {
     ...(may("records.view") && { plates_by_day: DAYS }),
     attention: [
       { kind: "overdue_deliveries", count: 2, href: "/production?overdue=true", category: null, available: null },
+      ...(may("customer_pedidos.review")
+        ? [{ kind: "customer_pedidos_to_attend", count: 3, href: "/customer-pedidos", category: null, available: null }]
+        : []),
       ...(may("inventory.manage") ? [{ kind: "low_blanks", count: null, href: "/inventory", category: "PÚBLICO", available: 18 }] : []),
     ],
     ...(may("inventory.manage") && {
@@ -96,6 +99,10 @@ test("an admin sees every block", async ({ page }) => {
   for (const name of BLOCKS) await expect(block(page, name)).toBeVisible();
   for (const kpi of ["Pedidos hoy", "Placas por entregar", "Caja de hoy"]) await expect(page.getByText(kpi, { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Cuadre de hoy" })).toHaveAttribute("href", "/cash-summary");
+  await expect(block(page, "Requiere atención").getByRole("link", { name: /Pedidos de clientes por atender/ })).toHaveAttribute(
+    "href",
+    "/customer-pedidos",
+  );
   await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("link").first()).toHaveText("Inicio");
 });
 
@@ -106,6 +113,7 @@ test("a production-only user sees no cash, chart or stock", async ({ page }) => 
   for (const name of ["Producción", "Requiere atención", "Actividad reciente"]) await expect(block(page, name)).toBeVisible();
   for (const name of ["Placas registradas", "Láminas"]) await expect(block(page, name)).toHaveCount(0);
   await expect(page.getByText("Caja de hoy")).toHaveCount(0);
+  await expect(page.getByText("Pedidos de clientes por atender")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Cuadre de hoy" })).toHaveCount(0);
 });
 

@@ -229,6 +229,20 @@ describe("attention list", () => {
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Declaración por revisar1"]);
   });
 
+  it.each([
+    [1, "Pedido de cliente por atender1"],
+    [4, "Pedidos de clientes por atender4"],
+  ])("names %i customer pedidos to attend and links to them", (count, text) => {
+    render(
+      <AttentionList
+        items={[{ kind: "customer_pedidos_to_attend", count, href: "/customer-pedidos", category: null, available: null }]}
+      />,
+    );
+    const link = screen.getByRole("link");
+    expect(link).toHaveTextContent(text);
+    expect(link).toHaveAttribute("href", "/customer-pedidos");
+  });
+
   it("says Todo al día when empty", () => {
     render(<AttentionList items={[]} />);
     expect(screen.getByText("Todo al día")).toBeInTheDocument();

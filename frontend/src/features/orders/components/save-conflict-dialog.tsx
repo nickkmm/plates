@@ -23,7 +23,7 @@ type SaveConflictDialogProps = {
   linked: boolean;
   onCancel: () => void;
   onConfirm: (kind: SaveConflict["kind"]) => void;
-  onReplace: () => void;
+  onReplace: (() => void) | null;
   customerName: string;
   onSelectCustomer: (customer: SameDocumentCustomer) => void;
   onSelectCompany: (company: CustomerRef) => void;
@@ -87,7 +87,7 @@ function PlateItem({ plate, linked }: { plate: DuplicatePlate; linked: boolean }
   );
 }
 
-function copyOf(conflict: SaveConflict): { title: string; description: string } {
+function copyOf(conflict: SaveConflict, replaceable: boolean): { title: string; description: string } {
   if (conflict.kind === "customer") {
     return {
       title: "Este documento ya es de otro cliente",
@@ -98,7 +98,9 @@ function copyOf(conflict: SaveConflict): { title: string; description: string } 
     const [{ order_number }] = conflict.orders;
     return {
       title: `Ya existe el pedido ${order_number}`,
-      description: "Guárdalo como otro pedido con el mismo número, o reemplaza el que ya existe.",
+      description: replaceable
+        ? "Guárdalo como otro pedido con el mismo número, o reemplaza el que ya existe."
+        : "Cambia el número, o guárdalo como otro pedido con el mismo número.",
     };
   }
   return conflict.plates.length === 1
@@ -147,15 +149,15 @@ export function SaveConflictDialog({
         // Whoever closes the dialog moves the focus: back to the form, or to the field to correct.
         <AlertDialogContent className="data-[size=default]:sm:max-w-md" onCloseAutoFocus={(event) => event.preventDefault()}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-semibold">{copyOf(conflict).title}</AlertDialogTitle>
-            <AlertDialogDescription>{copyOf(conflict).description}</AlertDialogDescription>
+            <AlertDialogTitle className="text-lg font-semibold">{copyOf(conflict, onReplace !== null).title}</AlertDialogTitle>
+            <AlertDialogDescription>{copyOf(conflict, onReplace !== null).description}</AlertDialogDescription>
           </AlertDialogHeader>
           <ul tabIndex={0} aria-label="Ya registrado" className="flex max-h-60 flex-col gap-2 overflow-y-auto text-sm outline-none focus-visible:outline-3 focus-visible:outline-ring">
             {list}
           </ul>
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancel}>Cancelar</AlertDialogCancel>
-            {conflict.kind === "order_number" && (
+            {conflict.kind === "order_number" && onReplace && (
               <Button variant="ghost" disabled={saving} onClick={onReplace}>
                 Reemplazar
               </Button>

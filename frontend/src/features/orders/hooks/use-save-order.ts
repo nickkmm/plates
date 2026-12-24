@@ -6,13 +6,14 @@ import { type Customer, customerKeys, customerQuery, type CustomerRef } from "@/
 import { orderKeys } from "@/features/orders/api/order-keys";
 import { useCreateOrder } from "@/features/orders/api/use-create-order";
 import { useDraftActions } from "@/features/orders/context/order-draft-context";
+import { attendedText, isLinked, LINK_RULES, type LinkKind, refusedLinkKind } from "@/features/orders/draft-links";
 import { memberName } from "@/features/orders/customer-rules";
 import { BANNER_KEY, CUSTOMER_LOAD_ERROR_KEY, focusField } from "@/features/orders/field-id";
 import { toTariffs } from "@/features/orders/hooks/use-tariffs";
 import type { OrderBanner } from "@/features/orders/order-banner";
 import { type Confirmations, toOrderBody } from "@/features/orders/order-body";
 import { conflictOf, placeFieldErrors, type SaveConflict } from "@/features/orders/save-conflict";
-import { declarationUnusableSchema, type Order, orderHref, type SameDocumentCustomer } from "@/features/orders/schemas";
+import { linkUnusableSchema, type Order, orderHref, type SameDocumentCustomer } from "@/features/orders/schemas";
 import { validateDraft } from "@/features/orders/validate-draft";
 import { type PlateTypePrice, priceKeys } from "@/features/pricing";
 import { ApiError, UNEXPECTED_MESSAGE } from "@/lib/api/errors";
@@ -50,10 +51,6 @@ const CONFIRMATION_OF: Record<SaveConflict["kind"], Confirmations> = {
 
 const IDLE: SaveState = { saving: false, banner: null, conflict: null, replacing: null };
 
-// The declarations feature's queries root at ["declarations"]; attending one
-// changes what they show.
-const DECLARATIONS_ROOT_KEY = ["declarations"] as const;
-
 // The save: validate, send, and answer each refusal where it belongs (a field,
 // a dialog or the banner). One request at a time, and every failure keeps what
 // was typed. State changes that move the focus are flushed first, because a
@@ -87,27 +84,29 @@ export function useSaveOrder(): { state: SaveState; actions: SaveActions } {
       dispatch({ type: "reset" });
       settle({}, "order_number");
       clearStoredOrderDraft();
-      const attended = source.kind === "declaration" ? `. La declaración #${source.id} quedó atendida.` : "";
       toastSuccess(
-        `Pedido ${order.order_number} ${verb}${attended}`,
+        `Pedido ${order.order_number} ${verb}${attendedText(source)}`,
         canViewOrders ? { link: { label: "Ver pedido", href: orderHref(order.id) } } : undefined,
       );
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
       void queryClient.invalidateQueries({ queryKey: customerKeys.all });
-      if (attended) void queryClient.invalidateQueries({ queryKey: DECLARATIONS_ROOT_KEY });
+      if (isLinked(source)) void queryClient.invalidateQueries({ queryKey: LINK_RULES[source.kind].queryRoot });
     }
 
-    // The declaration can't be attended: the draft keeps everything but the
-    // link, so the next save goes without it.
-    function refuseDeclaration(error: ApiError) {
-      const parsed = declarationUnusableSchema.safeParse(error.details ?? {});
-      dispatch({ type: "unlinkDeclaration" });
+    function refuseLink(kind: LinkKind, error: ApiError) {
+      const parsed = linkUnusableSchema.safeParse(error.details ?? {});
+      dispatch({ type: "unlinkSource" });
       const attendedOrder = parsed.success ? parsed.data.attended_order : null;
-      settle({ banner: { kind: "declaration_refused", message: error.message, attendedOrder, unlinked: true } }, BANNER_KEY);
+      void queryClient.invalidateQueries({ queryKey: LINK_RULES[kind].queryRoot });
+      settle(
+        { banner: { kind: "source_refused", source: kind, message: error.message, attendedOrder, unlinked: true } },
+        BANNER_KEY,
+      );
     }
 
     function refuse(error: ApiError) {
-      if (error.code === "declaration_unusable") return refuseDeclaration(error);
+      const refusedLink = refusedLinkKind(error);
+      if (refusedLink) return refuseLink(refusedLink, error);
       const conflict = conflictOf(error);
       if (conflict) {
         // The focus goes back to the form first, so the dialog returns it there.

@@ -16,9 +16,10 @@ a user with a pending change is kept on the forced `/account/password`
 page, and a portal user lands on `/portal`, where they build their open
 pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). They
 follow their sent pedidos and fix the returned ones in `/portal/sent` (see
-[`FRONTEND.md`](FRONTEND.md), "Sent pedidos"). The rest (the staff review
-screens with *Crear pedido*, invitations and password reset by email) is not
-implemented.
+[`FRONTEND.md`](FRONTEND.md), "Sent pedidos"). Staff review the pedidos in
+`/customer-pedidos` and turn them into orders with *Crear pedido* (see
+[`FRONTEND.md`](FRONTEND.md), "Customer pedidos"). The rest (invitations and
+password reset by email) is not implemented.
 
 ## Problem
 

@@ -1,12 +1,13 @@
-import { useQueryState } from "nuqs";
+import { parseAsString, useQueryStates } from "nuqs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDraftFromDeclaration, useDraftFromFile } from "@/features/orders/api/use-order-drafts";
+import { useDraftFromFile, useDraftFromLink } from "@/features/orders/api/use-order-drafts";
 import { useDraftActions } from "@/features/orders/context/order-draft-context";
 import { useSaveActions } from "@/features/orders/context/order-save-context";
 import { type LoadedDraft, draftFromApi } from "@/features/orders/draft-from-api";
+import { type DraftLink, isLinked, LINK_RULES, linkedSource, refusedLinkKind } from "@/features/orders/draft-links";
 import { isBlankDraft } from "@/features/orders/draft-schema";
-import { DECLARATION_NOT_FOUND } from "@/features/orders/order-banner";
-import { declarationUnusableSchema } from "@/features/orders/schemas";
+import type { LoadedSource } from "@/features/orders/order-banner";
+import { linkUnusableSchema } from "@/features/orders/schemas";
 import { ApiError, UNEXPECTED_MESSAGE } from "@/lib/api/errors";
 
 /** Flask's request limit: a bigger file never reaches the API. */
@@ -15,21 +16,17 @@ export const FILE_TOO_BIG = "El archivo pesa más de 12 MB. Sube uno más livian
 /** A pedido file: PDF or Excel. */
 export const PEDIDO_ACCEPT = ["application/pdf", ".pdf", ".xlsx"];
 
-/** A draft that was read and waits for the person to replace what they typed. */
-export type PendingDraft = LoadedDraft & { declarationId: number | null };
+export type PendingDraft = LoadedDraft<LoadedSource>;
 
 export type PrefillState = {
-  /** What is being read: the zone and the save wait meanwhile. */
-  reading: "file" | "declaration" | null;
-  /** Why the last file couldn't be read, shown next to the zone. */
+  reading: "file" | "link" | null;
   fileError: string | null;
   pending: PendingDraft | null;
 };
 
 export type PrefillActions = {
   loadFile: (file: File) => void;
-  /** Reads the declaration of the URL again after a network failure. */
-  retryDeclaration: () => void;
+  retryLink: () => void;
   confirmPending: () => void;
   cancelPending: () => void;
 };
@@ -37,38 +34,43 @@ export type PrefillActions = {
 export const asApiError = (error: unknown) =>
   error instanceof ApiError ? error : new ApiError(0, "unexpected_response", UNEXPECTED_MESSAGE);
 
-// The id of ?declaration_id=, or null when it isn't a whole number from 1.
-function declarationIdOf(param: string): number | null {
-  return /^\d+$/.test(param) && Number(param) > 0 ? Number(param) : null;
+const LINK_PARAMS = { declaration_id: parseAsString, customer_pedido_id: parseAsString };
+
+type RequestedLink = { kind: DraftLink["kind"]; param: string };
+
+function requestedLink(declaration: string | null, pedido: string | null): RequestedLink | null {
+  if (declaration !== null) return { kind: "declaration", param: declaration };
+  return pedido === null ? null : { kind: "customer_pedido", param: pedido };
 }
 
-// Fills the form from a pedido file or from ?declaration_id=: the source is
-// read first, and replacing what was typed is asked only then. Once the
-// declaration of the URL is settled (applied, cancelled or refused) it leaves
-// the URL, so a reload never overwrites the edits; a failed request keeps it.
+function linkOf({ kind, param }: RequestedLink): DraftLink | null {
+  return /^\d+$/.test(param) && Number(param) > 0 ? { kind, id: Number(param) } : null;
+}
+
 export function usePrefill(): { state: PrefillState; actions: PrefillActions } {
   const { dispatch, getDraft } = useDraftActions();
   const { showBanner } = useSaveActions();
   const fromFile = useDraftFromFile().mutateAsync;
-  const fromDeclaration = useDraftFromDeclaration().mutateAsync;
-  const [declarationParam, setDeclarationParam] = useQueryState("declaration_id", { history: "replace" });
+  const fromLink = useDraftFromLink().mutateAsync;
+  const [params, setParams] = useQueryStates(LINK_PARAMS, { history: "replace" });
+  const { declaration_id: declarationParam, customer_pedido_id: pedidoParam } = params;
+  const requested = useMemo(() => requestedLink(declarationParam, pedidoParam), [declarationParam, pedidoParam]);
   const [state, setState] = useState<PrefillState>({ reading: null, fileError: null, pending: null });
   const reading = useRef(false);
   const started = useRef<string | null>(null);
 
-  const forgetParam = useCallback(() => void setDeclarationParam(null), [setDeclarationParam]);
+  const forgetLink = useCallback(() => void setParams(null), [setParams]);
 
   const apply = useCallback(
-    ({ draft, notices, unplaced, declarationId }: PendingDraft) => {
+    ({ draft, notices, unplaced }: PendingDraft) => {
       dispatch({ type: "load", draft, notices });
       setState((current) => ({ ...current, pending: null }));
-      if (declarationId !== null) forgetParam();
-      showBanner({ kind: "loaded", declarationId, notices: unplaced });
+      if (isLinked(draft.source)) forgetLink();
+      showBanner({ kind: "loaded", source: draft.source, notices: unplaced });
     },
-    [dispatch, forgetParam, showBanner],
+    [dispatch, forgetLink, showBanner],
   );
 
-  // Asks before replacing a draft that has anything in it.
   const offer = useCallback(
     (loaded: PendingDraft) => {
       if (isBlankDraft(getDraft())) apply(loaded);
@@ -77,7 +79,7 @@ export function usePrefill(): { state: PrefillState; actions: PrefillActions } {
     [apply, getDraft],
   );
 
-  const begin = useCallback((what: "file" | "declaration") => {
+  const begin = useCallback((what: "file" | "link") => {
     if (reading.current) return false;
     reading.current = true;
     setState({ reading: what, fileError: null, pending: null });
@@ -89,47 +91,48 @@ export function usePrefill(): { state: PrefillState; actions: PrefillActions } {
     setState((current) => ({ ...current, reading: null, fileError }));
   }, []);
 
-  const loadDeclaration = useCallback(
-    async (param: string) => {
-      const id = declarationIdOf(param);
-      if (id === null) {
-        forgetParam();
-        return showBanner({ kind: "error", message: DECLARATION_NOT_FOUND });
+  const loadLink = useCallback(
+    async (request: RequestedLink) => {
+      const { notFound } = LINK_RULES[request.kind];
+      const link = linkOf(request);
+      if (link === null) {
+        forgetLink();
+        return showBanner({ kind: "error", message: notFound });
       }
       const { source } = getDraft();
-      // Already this declaration's draft (a reload): kept as it is.
-      if (source.kind === "declaration" && source.id === id) return forgetParam();
-      if (!begin("declaration")) return;
+      if (isLinked(source) && source.kind === link.kind && source.id === link.id) return forgetLink();
+      if (!begin("link")) return;
       try {
-        const answer = await fromDeclaration(id);
+        const answer = await fromLink(link);
         end();
-        const source = { kind: "declaration" as const, id, exempt_plates: answer.exempt_plates };
-        offer({ ...draftFromApi(answer, source), declarationId: id });
+        offer(draftFromApi(answer, linkedSource(link, answer)));
       } catch (caught) {
         end();
         const error = asApiError(caught);
         if (error.status === 404 || error.status === 400) {
-          forgetParam();
-          return showBanner({ kind: "error", message: DECLARATION_NOT_FOUND });
+          forgetLink();
+          return showBanner({ kind: "error", message: notFound });
         }
-        if (error.code === "declaration_unusable") {
-          forgetParam();
-          const parsed = declarationUnusableSchema.safeParse(error.details ?? {});
+        const refused = refusedLinkKind(error);
+        if (refused) {
+          forgetLink();
+          const parsed = linkUnusableSchema.safeParse(error.details ?? {});
           const attendedOrder = parsed.success ? parsed.data.attended_order : null;
-          return showBanner({ kind: "declaration_refused", message: error.message, attendedOrder, unlinked: false });
+          return showBanner({ kind: "source_refused", source: refused, message: error.message, attendedOrder, unlinked: false });
         }
         showBanner({ kind: "error", message: error.message, retry: true });
       }
     },
-    [begin, end, forgetParam, fromDeclaration, getDraft, offer, showBanner],
+    [begin, end, forgetLink, fromLink, getDraft, offer, showBanner],
   );
 
   useEffect(() => {
-    if (declarationParam === null || started.current === declarationParam) return;
-    started.current = declarationParam;
-    // Out of the effect: the banner moves the focus, which can't happen mid-render.
-    queueMicrotask(() => void loadDeclaration(declarationParam));
-  }, [declarationParam, loadDeclaration]);
+    if (requested === null) return;
+    const key = `${requested.kind}:${requested.param}`;
+    if (started.current === key) return;
+    started.current = key;
+    queueMicrotask(() => void loadLink(requested));
+  }, [requested, loadLink]);
 
   const actions = useMemo<PrefillActions>(
     () => ({
@@ -139,7 +142,7 @@ export function usePrefill(): { state: PrefillState; actions: PrefillActions } {
         fromFile(file).then(
           (answer) => {
             end();
-            offer({ ...draftFromApi(answer, { kind: "file" }), declarationId: null });
+            offer(draftFromApi(answer, { kind: "file" }));
           },
           (caught: unknown) => {
             const error = asApiError(caught);
@@ -147,18 +150,18 @@ export function usePrefill(): { state: PrefillState; actions: PrefillActions } {
           },
         );
       },
-      retryDeclaration: () => {
-        if (declarationParam !== null) void loadDeclaration(declarationParam);
+      retryLink: () => {
+        if (requested !== null) void loadLink(requested);
       },
       confirmPending: () => {
         if (state.pending) apply(state.pending);
       },
       cancelPending: () => {
-        if (state.pending?.declarationId) forgetParam();
+        if (state.pending && isLinked(state.pending.draft.source)) forgetLink();
         setState((current) => ({ ...current, pending: null }));
       },
     }),
-    [apply, begin, declarationParam, end, forgetParam, fromFile, loadDeclaration, offer, showBanner, state.pending],
+    [apply, begin, end, forgetLink, fromFile, loadLink, offer, requested, showBanner, state.pending],
   );
 
   return { state, actions };

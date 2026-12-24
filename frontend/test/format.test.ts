@@ -33,6 +33,12 @@ describe("formatDateTime", () => {
     expect(formatDateTime("2026-03-01T03:00:00Z")).toBe("28/02/2026 22:00");
     expect(formatDateTime("2026-03-01T18:05:00Z")).toBe("01/03/2026 13:05");
   });
+
+  it("reads a time without an offset, as the API stores it, as UTC", () => {
+    expect(formatDateTime("2026-12-21T20:24:39.768765")).toBe("21/12/2026 15:24");
+    expect(formatDateTime("2026-12-22T03:10:00")).toBe("21/12/2026 22:10");
+    expect(formatDateTime("2026-12-21T15:24:00-05:00")).toBe("21/12/2026 15:24");
+  });
 });
 
 describe("formatPlate", () => {

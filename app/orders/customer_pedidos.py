@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
@@ -41,6 +42,19 @@ class CustomerPedidoSource:
     lines: list[ParsedLine] = field(default_factory=list)
 
 
+@dataclass
+class WaitingCustomerPedido:
+    id: int
+    number: str
+    submitted_at: datetime
+
+
+@dataclass
+class WaitingCustomerPedidos:
+    count: int
+    latest: list[WaitingCustomerPedido] = field(default_factory=list)
+
+
 class CustomerPedidoGateway(Protocol):
     def read(
         self, conn: psycopg.Connection[DictRow], pedido_id: int, *, lock: bool,
@@ -49,6 +63,8 @@ class CustomerPedidoGateway(Protocol):
     def attend(
         self, conn: psycopg.Connection[DictRow], pedido_id: int, *, order_id: int, user_id: int | None,
     ) -> bool: ...
+
+    def waiting(self, conn: psycopg.Connection[DictRow], *, limit: int) -> WaitingCustomerPedidos: ...
 
 
 class CustomerPedidoNotFoundError(LookupError):
@@ -104,6 +120,11 @@ def customer_summaries(conn: psycopg.Connection[DictRow], customer_ids: Iterable
                 document_number=customer.document_number,
             )
     return summaries
+
+
+def waiting_customer_pedidos(conn: psycopg.Connection[DictRow], *, limit: int) -> WaitingCustomerPedidos:
+    source = gateway()
+    return source.waiting(conn, limit=limit) if source is not None else WaitingCustomerPedidos(count=0)
 
 
 def current_tariffs(conn: psycopg.Connection[DictRow]) -> dict[str, Decimal]:

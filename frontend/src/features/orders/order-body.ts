@@ -1,6 +1,7 @@
 import type { Customer } from "@/features/customers";
 import { customerValues } from "@/features/orders/customer-rules";
 import type { DraftLine, OrderDraft } from "@/features/orders/draft-schema";
+import { isLinked, linkIds } from "@/features/orders/draft-links";
 import { takesPlate, takesRangeEnd } from "@/features/orders/line-rules";
 import type { OrderCreate } from "@/features/orders/schemas";
 import { parseQuantity, shownPrice, type Tariffs } from "@/features/orders/totals";
@@ -62,8 +63,7 @@ export function toOrderBody(draft: OrderDraft, context: BodyContext, confirmatio
       parent_customer_id: customer.kind === "new" ? (customer.parent?.id ?? null) : null,
     },
     lines: draft.lines.map((line) => lineBody(line, context.tariffs)),
-    declaration_id: draft.source.kind === "declaration" ? draft.source.id : null,
-    customer_pedido_id: null,
+    ...linkIds(isLinked(draft.source) ? draft.source : null),
     confirm_new_customer: confirmations.confirm_new_customer ?? false,
     confirm_order_duplicate: confirmations.confirm_order_duplicate ?? false,
     confirm_duplicate: confirmations.confirm_duplicate ?? false,

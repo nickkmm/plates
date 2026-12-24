@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toaster";
 import { OrderNewScreen } from "@/features/orders";
 import { draftFromApi } from "@/features/orders/draft-from-api";
 import { draftReducer, initialState } from "@/features/orders/draft-reducer";
@@ -93,7 +94,7 @@ describe("a loaded draft", () => {
   it("sends its declaration until it is unlinked, and is never blank", () => {
     const context = { today: "2026-07-21", stored: null, tariffs: new Map() };
     expect(toOrderBody(draft, context).declaration_id).toBe(3);
-    const unlinked = draftReducer(initialState(draft), { type: "unlinkDeclaration" }).draft;
+    const unlinked = draftReducer(initialState(draft), { type: "unlinkSource" }).draft;
     expect(toOrderBody(unlinked, context).declaration_id).toBeNull();
     expect(isBlankDraft({ ...createDraft(), source })).toBe(false);
   });
@@ -191,5 +192,161 @@ describe("the point of sale with ?declaration_id=", () => {
     await waitFor(() => expect(banner).toHaveTextContent("ya fue atendida por el pedido 6500"));
     // Without records.view the number is plain text.
     expect(screen.queryByRole("link", { name: /6500/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("the point of sale with ?customer_pedido_id=", () => {
+  const SOURCE = { kind: "customer_pedido" as const, id: 7, number: "P-0007" };
+  const FILLED = apiDraft({
+    customer_pedido_id: 7,
+    customer_id: 12,
+    header: { ...NO_HEADER, requested_by: "MARIA LOPEZ", payment_method: "TRANSFERENCIA", client_order_number: "P-0007" },
+    notices: [{ field: "order_number", message: "Escribe el N.º de pedido." }],
+  });
+  const STORED = {
+    id: 12, name: "MARIA LOPEZ", type: "CLIENTE", document_type: "CÉDULA", document_number: "1020304050",
+    document_relation: null, phone: "3001112233", email: null, address: null, neighborhood: null, municipality: null,
+    parent: null, members: [], billing: { name: "MARIA LOPEZ", document_type: "CÉDULA", document_number: "1020304050" },
+  };
+  const UNUSABLE = {
+    error: {
+      code: "customer_pedido_unusable",
+      message: "El pedido P-0007 ya fue atendido con el pedido 6500.",
+      attended_order: { id: 41, order_number: "6500" },
+    },
+  };
+  let drafts: unknown[];
+  let saves: Record<string, unknown>[];
+  let draftAnswer: () => Response;
+  let saveAnswer: () => Response;
+  let urls: string[];
+
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    drafts = [];
+    saves = [];
+    urls = [];
+    draftAnswer = () => json(200, FILLED);
+    saveAnswer = () => json(409, UNUSABLE);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const request = input instanceof Request ? input : new Request(String(input));
+        const path = new URL(request.url).pathname;
+        if (path === "/api/auth/me") {
+          return json(200, {
+            user: { id: 1, username: "ana", roles: [] },
+            permissions: ["orders.capture", "records.view", "customer_pedidos.review"],
+          });
+        }
+        if (path === "/api/order-drafts") {
+          drafts.push(await request.json());
+          return draftAnswer();
+        }
+        if (path === "/api/orders" && request.method === "POST") {
+          saves.push((await request.json()) as Record<string, unknown>);
+          return saveAnswer();
+        }
+        if (path === "/api/customers/12") return json(200, STORED);
+        return json(200, { items: [] });
+      }),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function renderScreen(search: string) {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SessionProvider>
+          <NuqsTestingAdapter searchParams={search} hasMemory onUrlUpdate={(event) => void urls.push(event.queryString)}>
+            <OrderNewScreen />
+          </NuqsTestingAdapter>
+          <Toaster />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  async function save(number: string) {
+    fireEvent.change(await screen.findByLabelText(/N.º de pedido/), { target: { value: number } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Guardar pedido" })[0]);
+  }
+
+  it("fills the form, names the pedido in the banner and leaves the URL", async () => {
+    renderScreen("?customer_pedido_id=7");
+    expect(await screen.findByText(/Datos cargados del pedido de cliente/)).toHaveTextContent("P-0007");
+    expect(screen.getByRole("link", { name: /P-0007/ })).toHaveAttribute("href", "/customer-pedidos?pedido=7");
+    expect(drafts).toEqual([{ declaration_id: null, customer_pedido_id: 7 }]);
+    expect(screen.getByDisplayValue("KWD91G")).toBeInTheDocument();
+    await waitFor(() => expect(urls.at(-1)).toBe(""));
+  });
+
+  it("asks nothing for a malformed id", async () => {
+    renderScreen("?customer_pedido_id=abc");
+    expect(await screen.findByText(/No encontramos ese pedido de cliente/)).toBeInTheDocument();
+    expect(drafts).toEqual([]);
+  });
+
+  it("keeps a stored draft already linked to it, with no request", async () => {
+    const draft = createDraft();
+    saveDraft(1, { ...draft, source: SOURCE, header: { ...draft.header, order_number: "77" } });
+    renderScreen("?customer_pedido_id=7");
+    await waitFor(() => expect(urls.at(-1)).toBe(""));
+    expect(screen.getByLabelText(/N.º de pedido/)).toHaveValue("77");
+    expect(drafts).toEqual([]);
+  });
+
+  it("says on opening which order attended it", async () => {
+    draftAnswer = () => json(409, UNUSABLE);
+    renderScreen("?customer_pedido_id=7");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/ya fue atendido con el pedido 6500/));
+    expect(screen.getByRole("link", { name: /6500/ })).toHaveAttribute("href", "/orders?order=41");
+  });
+
+  it("sends the pedido on save; once refused as attended, says so and the next save goes without it", async () => {
+    renderScreen("?customer_pedido_id=7");
+    await screen.findByText(/Datos cargados del pedido de cliente/);
+    await waitFor(() => expect(screen.getByLabelText(/N.º de documento/)).toHaveValue("1020304050"));
+    await save("7001");
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]).toMatchObject({ customer_pedido_id: 7, declaration_id: null });
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/ya fue atendido con el pedido 6500/));
+    expect(screen.getByRole("link", { name: /6500/ })).toHaveAttribute("href", "/orders?order=41");
+    expect(screen.getByDisplayValue("KWD91G")).toBeInTheDocument();
+    await save("7001");
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toMatchObject({ customer_pedido_id: null, declaration_id: null });
+  });
+
+  it("says the pedido was attended once the order is saved", async () => {
+    saveAnswer = () => json(201, { id: 90, order_number: "7001", order_date: "2026-12-22", customer: "MARIA LOPEZ" });
+    renderScreen("?customer_pedido_id=7");
+    await screen.findByText(/Datos cargados del pedido de cliente/);
+    await waitFor(() => expect(screen.getByLabelText(/N.º de documento/)).toHaveValue("1020304050"));
+    await save("7001");
+    expect(await screen.findByText(/El pedido de cliente P-0007 quedó atendido\./)).toBeInTheDocument();
+  });
+
+  it("doesn't offer Reemplazar for a repeated order number", async () => {
+    saveAnswer = () =>
+      json(409, {
+        error: {
+          code: "order_number_exists",
+          message: "Ya existe el pedido 7001.",
+          orders: [{ id: 41, order_number: "7001", order_date: "2026-12-02", customer: "OTRO" }],
+        },
+      });
+    renderScreen("?customer_pedido_id=7");
+    await screen.findByText(/Datos cargados del pedido de cliente/);
+    await waitFor(() => expect(screen.getByLabelText(/N.º de documento/)).toHaveValue("1020304050"));
+    await save("7001");
+    const dialog = await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"));
+    expect(within(dialog).queryByRole("button", { name: /Reemplazar/ })).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole("button").length).toBeGreaterThan(1);
   });
 });
