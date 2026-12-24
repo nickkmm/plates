@@ -39,7 +39,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import psycopg.errors
-from botocore.exceptions import BotoCoreError, ClientError
 from flask import current_app, request
 
 from app.declarations import antispam
@@ -63,8 +62,7 @@ from app.declarations.service import (
 )
 from app.shared import db, normalize
 from app.shared.api import MSG_INVALID_FIELDS
-from app.shared.storage import get_storage
-from app.shared.uploads import UploadError, save_photo, save_signature_png, stored_key
+from app.shared.uploads import UploadError, delete_stored_files, save_photo, save_signature_png
 
 # Generous on purpose: customers scan the counter QR on the shop wifi and all
 # share one public IP.
@@ -237,14 +235,6 @@ def _build_input(form: Mapping[str, str], indices: list[int]) -> DeclarationInpu
     )
 
 
-def _delete_files(names: list[str]) -> None:
-    for name in names:
-        try:
-            get_storage().delete(stored_key(name))
-        except (UploadError, OSError, BotoCoreError, ClientError):
-            current_app.logger.warning("could not delete orphan upload %s", name)
-
-
 def _save_photo(name: str, label: str, saved: list[str], errors: list[tuple[str, str]]) -> str | None:
     """Store the photo posted as `name` and return its stored name (also
     appended to `saved` for cleanup). A missing photo returns None -- the
@@ -366,14 +356,14 @@ def submit_form() -> Refusal | None:
     # h. validate; on any error leave no files behind.
     errors += _validation_errors(inp, indices)
     if errors:
-        _delete_files(saved)
+        delete_stored_files(saved)
         return _invalid_fields(errors)
 
     # i. persist (one retry on a plate/licence UniqueViolation race).
     try:
         result = _submit(inp)
     except Exception:
-        _delete_files(saved)
+        delete_stored_files(saved)
         current_app.logger.exception("declaration submit failed ip=%s", ip)
         return Refusal(500, "internal_error", ERR_GENERIC)
 

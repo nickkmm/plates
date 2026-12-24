@@ -188,6 +188,13 @@ def get_pedido(conn: psycopg.Connection[DictRow], pedido_id: int) -> StaffPedido
     )
 
 
+def line_photo_file(conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, side: str) -> str:
+    name = repository.get_staff_line_photo_file(conn, pedido_id, line_id, side)
+    if name is None:
+        raise PedidoNotFoundError(pedido_id)
+    return name
+
+
 def _return_note(status: object, note: object) -> str:
     if status != STATUS_RETURNED:
         raise PedidoValidationError({"status": MSG_RETURN_ONLY})

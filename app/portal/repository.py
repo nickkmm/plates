@@ -67,6 +67,8 @@ class CustomerPedidoLineRecord:
     quantity: int
     city: str | None
     added_at: datetime
+    front_photo_id: int | None
+    back_photo_id: int | None
 
 
 _PEDIDO_COLUMNS = """p.id, p.customer_id, p.created_by, p.status, p.number, p.payment_method,
@@ -74,7 +76,11 @@ _PEDIDO_COLUMNS = """p.id, p.customer_id, p.created_by, p.status, p.number, p.pa
     p.attended_at, p.attended_by, p.production_order_id, p.created_at, p.updated_at"""
 
 _LINE_COLUMNS = """l.id, l.customer_pedido_id, l.line_type, l.plate_type, l.plate_number, l.plate_to,
-    l.quantity, l.city, l.added_at"""
+    l.quantity, l.city, l.added_at,
+    (SELECT f.id FROM customer_pedido_line_photos f
+     WHERE f.customer_pedido_line_id = l.id AND f.side = 'front') AS front_photo_id,
+    (SELECT f.id FROM customer_pedido_line_photos f
+     WHERE f.customer_pedido_line_id = l.id AND f.side = 'back') AS back_photo_id"""
 
 # What a customer's user may see: their customer's pedidos, except the open
 # ones of other users. Params: customer_id, user_id.
@@ -224,7 +230,7 @@ def add_lines(
     return True
 
 
-def _lock_line_pedido(
+def lock_line(
     conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int,
 ) -> bool:
     """Lock the pedido of a line about to change, as add_lines does, and set
@@ -243,7 +249,7 @@ def update_line(
 ) -> bool:
     """Replace the values of one line (added_at stays) of an open or returned
     pedido. False when nothing changed."""
-    if not _lock_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id):
+    if not lock_line(conn, line_id, customer_id=customer_id, user_id=user_id):
         return False
     with conn.cursor() as cur:
         cur.execute(
@@ -259,11 +265,78 @@ def delete_line(
 ) -> bool:
     """Delete one line of an open or returned pedido. False when nothing was
     deleted."""
-    if not _lock_line_pedido(conn, line_id, customer_id=customer_id, user_id=user_id):
+    if not lock_line(conn, line_id, customer_id=customer_id, user_id=user_id):
         return False
     with conn.cursor() as cur:
         cur.execute("DELETE FROM customer_pedido_lines WHERE id = %s", (line_id,))
         return cur.rowcount == 1
+
+
+# --- Line photos -----------------------------------------------------------
+
+PHOTO_SIDES = ("front", "back")
+LINE_TYPE_PLATE = "placa"
+
+
+def lock_plate_line(
+    conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int,
+) -> bool:
+    if not lock_line(conn, line_id, customer_id=customer_id, user_id=user_id):
+        return False
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM customer_pedido_lines WHERE id = %s AND line_type = %s", (line_id, LINE_TYPE_PLATE),
+        )
+        return cur.fetchone() is not None
+
+
+def insert_line_photo(
+    conn: psycopg.Connection[DictRow], line_id: int, side: str, *, file_name: str, uploaded_by: int,
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO customer_pedido_line_photos (customer_pedido_line_id, side, file_name, uploaded_by) "
+            "VALUES (%s, %s, %s, %s)",
+            (line_id, side, file_name, uploaded_by),
+        )
+
+
+def delete_line_photos(
+    conn: psycopg.Connection[DictRow], line_id: int, *, customer_id: int, user_id: int,
+    sides: Sequence[str] = PHOTO_SIDES,
+) -> list[str]:
+    with conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM customer_pedido_line_photos f USING customer_pedido_lines l, customer_pedidos p "
+            "WHERE f.customer_pedido_line_id = %s AND f.side = ANY(%s) AND l.id = f.customer_pedido_line_id "
+            f"AND p.id = l.customer_pedido_id AND {_VISIBLE} AND {_EDITABLE} RETURNING f.file_name",
+            (line_id, list(sides), customer_id, user_id),
+        )
+        return [row["file_name"] for row in cur.fetchall()]
+
+
+_PHOTO_FILE = """SELECT f.file_name FROM customer_pedido_line_photos f
+    JOIN customer_pedido_lines l ON l.id = f.customer_pedido_line_id
+    JOIN customer_pedidos p ON p.id = l.customer_pedido_id
+    WHERE p.id = %s AND l.id = %s AND f.side = %s"""
+
+
+def get_line_photo_file(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, side: str, *, customer_id: int, user_id: int,
+) -> str | None:
+    with conn.cursor() as cur:
+        cur.execute(f"{_PHOTO_FILE} AND {_VISIBLE}", (pedido_id, line_id, side, customer_id, user_id))
+        row = cur.fetchone()
+        return row["file_name"] if row is not None else None
+
+
+def get_staff_line_photo_file(
+    conn: psycopg.Connection[DictRow], pedido_id: int, line_id: int, side: str,
+) -> str | None:
+    with conn.cursor() as cur:
+        cur.execute(f"{_PHOTO_FILE} AND p.status <> 'open'", (pedido_id, line_id, side))
+        row = cur.fetchone()
+        return row["file_name"] if row is not None else None
 
 
 # --- Duplicate warnings and the line limit --------------------------------

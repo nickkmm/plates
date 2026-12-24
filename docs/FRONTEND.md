@@ -954,7 +954,8 @@ request). It reads and writes through `/api/customer-pedidos` (`docs/WEB.md`,
 - **Detail:** customer (a link with `customers.manage`), document, payment
   method, who sent, returned and attended it, the return note, and one row per
   line: its plates, type, city, quantity, current tariff and estimated value,
-  then its warnings (format, other orders holding the plate, linked with
+  the photos of its ownership card (`CardPhotoThumbnails`, which open in full
+  size), then its warnings (format, other orders holding the plate, linked with
   `records.view`). *Valor estimado* closes the list and says when a line
   without a tariff is left out.
 - **Devolver para corregir** (only *Por atender*) opens a dialog with the note
@@ -1054,7 +1055,8 @@ outside the app shell, with no login, and `next.config.ts` sends
   foto*, both accepting `image/jpeg,image/png,image/webp`. A chosen photo is
   shrunk to a JPEG of at most 1600 px (quality 0.82), keeping the original when
   that isn't smaller or fails, then the file to send is checked (type, 5 MB)
-  in `photo-file.ts`. Photos and signature that wouldn't fit in the 40 MB
+  in `lib/photo-file.ts`. The slot draws `PhotoField` (`src/components/`),
+  which the portal shares. Photos and signature that wouldn't fit in the 40 MB
   request are refused before uploading.
 - **Firma.** Sections 4 to 6 of the legal text come from `legal-text.json`,
   which `tests/core/test_declaration_pdf.py` keeps equal to the PDF's copy in
@@ -1139,8 +1141,8 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   type, quantity and city, its `warnings` under it ("Ya la enviaste en el
   P-0231", never blocking), and icon buttons *Editar* and *Eliminar*, each with a
   Tooltip.
-  *Eliminar* deletes at once and the toast's *Deshacer* adds the line
-  again. *Editar* turns the row into the line's fields with *Guardar
+  *Eliminar* deletes a line without photos at once and the toast's *Deshacer*
+  adds it again. *Editar* turns the row into the line's fields with *Guardar
   cambios* (or Enter), which sends one `PATCH` and closes, and *Cancelar* (or
   Escape, which only closes the *Tipo de placa* list when it is open), which
   drops the changes. Nothing is saved on blur. A bad value or a refusal keeps
@@ -1151,6 +1153,15 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   live in the second step (`PedidoPanel`); an empty pedido shows only "Aún no
   tienes placas en tu pedido.", with no button: the form beside it is the one
   way to add.
+- **Card photos** (`LinePhotos`): a line of one plate has *Agregar tarjeta*,
+  which opens two optional slots, *Tarjeta (frente)* and *Tarjeta (respaldo)*
+  (`PhotoField`: camera or gallery); with photos it reads "Tarjeta, 1 foto".
+  Each photo is shrunk (`lib/photo-file.ts`) and sent on its own as soon as it
+  is chosen, with its state ("Subiendo la foto", "Foto guardada") and its error
+  in its slot. *Quitar foto* asks first, and so does *Eliminar* on a line with
+  photos, whose toast has no *Deshacer*: they can't be brought back. Editing the
+  line shows them, with a notice when the plate changes (they stay) or it
+  becomes a range (they are deleted).
 - **New line** (the first step): *Una placa* or *Un rango* (`OptionField`, a
   radio group drawn as two boxes), *Tipo de placa* (select of
   `PLATE_TYPES`, `lib/plate-values.ts`), *Placa* or *Desde* + *Hasta*
@@ -1192,7 +1203,8 @@ placas* and *2 Revisa y envía*. Under `lg` they stack in one column of up to
   edited, the save status and the pedido the lines are written to
   (`usePedidoTarget`: `"open"` or the id of a returned one), so the editor
   (`PedidoColumns`) and the payment dialog (`PaymentDialog`) serve both.
-- **Tests:** `test/portal-pedido.test.tsx` and `e2e/portal-pedido.spec.ts`
+- **Tests:** `test/portal-pedido.test.tsx`, `test/portal-photos.test.tsx` and
+  `e2e/portal-pedido.spec.ts`
   (API stubbed in memory, axe at 375 px in light and dark).
 
 ### Sent pedidos (`/portal/sent`, `/portal/sent/[id]`)
@@ -1212,7 +1224,7 @@ and `error.tsx`.
   *Listo*, *Entregado*, the current one with `aria-current="step"`; "Recibió
   ANA RUIZ" and the date only when the API gives them), the date sent, *Forma
   de pago*, the plate total, *N.º de pedido* once there is one, and the lines
-  read-only, without the duplicate warnings. A 404 or an id that isn't a
+  read-only, with their card photos and without the duplicate warnings. A 404 or an id that isn't a
   number: "No encontramos este pedido." with *Ver enviados*.
 - **Returned pedido:** the same page shows INGSE's note in a banner and the
   editor of the open pedido, without *Importar Excel*. *Reenviar a INGSE*

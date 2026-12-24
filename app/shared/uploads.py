@@ -18,10 +18,12 @@ import re
 import struct
 import uuid
 import zlib
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from flask import Response, abort, send_file
+from botocore.exceptions import BotoCoreError, ClientError
+from flask import Response, abort, current_app, send_file
 
 from app.shared.storage import get_storage, local_root
 
@@ -231,6 +233,14 @@ def stored_key(name: str) -> str:
     if not isinstance(name, str) or not _STORED_NAME_RE.fullmatch(name):
         raise UploadError("Archivo no encontrado.")
     return name
+
+
+def delete_stored_files(names: Iterable[str]) -> None:
+    for name in names:
+        try:
+            get_storage().delete(stored_key(name))
+        except (UploadError, OSError, BotoCoreError, ClientError):
+            current_app.logger.warning("could not delete orphan upload %s", name)
 
 
 def resolve_upload_path(name: str) -> Path:

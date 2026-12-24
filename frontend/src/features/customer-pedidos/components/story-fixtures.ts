@@ -26,6 +26,7 @@ export function storyLine(id: number, extra: Partial<CustomerPedidoLine> = {}): 
     estimated_value: 120000,
     other_orders: [],
     format_warnings: [],
+    photos: { front: null, back: null },
     ...extra,
   };
 }

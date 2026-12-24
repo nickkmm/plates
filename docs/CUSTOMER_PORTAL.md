@@ -1,7 +1,8 @@
 # Customer portal
 
 Status: **in progress**, decisions taken with the owner in November 2026 (see
-"Decisions"). The tables (`customer_pedidos`, `customer_pedido_lines`), the
+"Decisions"). The tables (`customer_pedidos`, `customer_pedido_lines`,
+`customer_pedido_line_photos`), the
 permission `customer_pedidos.review` and the domain base (`app/portal/`: SQL
 and state rules) exist, and so does the account base: `users.customer_id`,
 `users.must_change_password`, the `account_tokens` and `login_attempts`
@@ -94,6 +95,13 @@ for the walk-in, one-to-one customer.
   (`app/portal/plate_ranges.py`).
 - Each line records when it was added.
 - Lines can be edited or removed until the pedido is sent.
+- **Ownership card photos** (implemented, `GET|PUT|DELETE
+  .../lines/{line_id}/photos/{side}`): a line of one plate can carry a photo of
+  the front and of the back of its card. They are optional and never block a
+  send; a range has none. They can be added, replaced or removed while the
+  pedido is open or returned, and are read-only once sent. Changing the plate
+  keeps them (the screen asks to check them); turning the line into a range or
+  deleting it deletes them for good.
 - **Importar Excel**: the customer can still upload the Excel they use
   today; its lines are added to the open pedido (reusing
   `xlsx_extract`).
@@ -152,8 +160,8 @@ for the walk-in, one-to-one customer.
   `customer_pedidos.review`, seeded for `admin` and `point_of_sale` and
   assignable to any role.
 - The detail shows the header data and the lines, each with the staff-side
-  checks (plate already in another order, format), and the value estimated
-  from the tariff.
+  checks (plate already in another order, format), the photos of its ownership
+  card, and the value estimated from the tariff.
 - **Crear pedido** opens the point of sale prefilled with the lines and
   header, exactly as uploading a pedido PDF does today
   (`app.orders.drafts.draft_from_pedido`), carrying the portal pedido's id the way
@@ -168,7 +176,7 @@ for the walk-in, one-to-one customer.
 ## Data model
 
 The two pedido tables exist (migration `0022`; every column is in
-[`DATABASE.md`](DATABASE.md)). Migration `0023` added `users.customer_id`,
+[`DATABASE.md`](DATABASE.md)), and so does the photos table (migration `0029`). Migration `0023` added `users.customer_id`,
 `users.must_change_password`, `account_tokens` (invitation and
 password-reset hashes), `login_attempts`, the `customer` role and its
 `portal.pedidos` permission.
@@ -178,6 +186,7 @@ password-reset hashes), `login_attempts`, the `customer` role and its
 | `users` (existing) | `customer_id` (nullable FK). Null = staff, set = portal user | `customer_id`, `must_change_password` |
 | `customer_pedidos` | One batch | `id`, `customer_id`, `created_by` (user), `status` (`open`, `submitted`, `returned`; *attended* = submitted with `production_order_id` set, as for declarations), `number`, `payment_method`, `submitted_at`, `submitted_by`, `returned_at`, `returned_by`, `return_note`, `attended_at`, `attended_by`, `production_order_id`, `created_at`, `updated_at` |
 | `customer_pedido_lines` | Its lines | `id`, `customer_pedido_id`, `line_type` (`placa`/`rango`), `plate_type`, `plate_number`, `plate_to`, `quantity`, `city`, `added_at` |
+| `customer_pedido_line_photos` | The ownership card photos of a line, one per side | `id`, `customer_pedido_line_id`, `side` (`front`/`back`), `file_name`, `uploaded_by`, `uploaded_at` |
 
 A partial unique index enforces one `open` pedido per user (`created_by`). Line columns
 match `ParsedLine` in `pdf_extract.py`, so the Excel import and the
@@ -237,6 +246,10 @@ attended by another order or returned, as for declarations. `attended_at` and
   adds nothing.
 - Excel import limit (implemented): 5 MB, and only Excel content (400
   `file_too_large` / `invalid_file`); an import is all or nothing.
+- Photos (implemented): JPG, PNG or WebP by content, 5 MB each, stored under a
+  random name and served only through the authenticated endpoints: the
+  customer's own (404 for anyone else's) and the staff one, which needs
+  `customer_pedidos.review`.
 - Duplicate warnings use only the customer's own data (see "Open pedido").
 - A rate limit on invitations is still to come.
 - Audit: who sent, returned and attended each pedido.
@@ -244,8 +257,8 @@ attended by another order or returned, as for declarations. `attended_at` and
 ## Dependencies
 
 JWT auth (phase 2), JSON API and front end (phases 3 and 4) from
-[`MIGRATION_PLAN.md`](MIGRATION_PLAN.md). Unlike the previous draft it needs
-no document uploads, so it does **not** depend on object storage. Planned
+[`MIGRATION_PLAN.md`](MIGRATION_PLAN.md). The ownership card photos go through
+the uploads storage the declarations use (`app/shared/storage.py`). Planned
 as phase 7. Siigo ([`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md)): nothing
 portal-specific, and it comes after the portal (phase 8). *Crear pedido*
 goes through the point of sale, so once Siigo is live the order gets the assigned number ("Recibido · pedido 4123" shows it), the automatic

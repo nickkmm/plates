@@ -8,7 +8,7 @@ export type PedidoTarget = number | "open";
 
 type UpdateVariables = { lineId: number; body: PedidoLineBody };
 
-function useLineMutation<Result, Variables>(target: PedidoTarget, mutationFn: (variables: Variables) => Promise<Result>) {
+export function useLineMutation<Result, Variables>(target: PedidoTarget, mutationFn: (variables: Variables) => Promise<Result>) {
   const queryClient = useQueryClient();
   const refresh = () =>
     queryClient.invalidateQueries({

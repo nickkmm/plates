@@ -1,3 +1,4 @@
+import { CardPhotoThumbnails } from "@/components/card-photo-thumbnails";
 import { Plate } from "@/components/plate";
 import { LineWarnings } from "@/features/customer-pedidos/components/line-warnings";
 import { type CustomerPedidoLine, plateCountText } from "@/features/customer-pedidos/schemas";
@@ -29,6 +30,7 @@ export function PedidoLineItem({ line, canOpenOrders }: PedidoLineItemProps) {
           </span>
         </div>
       </div>
+      <CardPhotoThumbnails photos={line.photos} plate={line.plate_number} />
       <LineWarnings line={line} canOpenOrders={canOpenOrders} />
     </li>
   );

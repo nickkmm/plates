@@ -13,7 +13,13 @@ type Line = {
   quantity: number;
   city: string | null;
   warnings: string[];
+  photos: { front: string | null; back: string | null };
 };
+
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const RETURNED = {
   id: 9,
@@ -52,8 +58,8 @@ async function stubApi(page: Page, { returned = false } = {}) {
     if (path === "/api/portal/cities") return route.fulfill({ json: { items: ["BOGOTÁ", "CALI", "CALIFORNIA", "CALIMA", "COLOMBIA", "PALMIRA"] } });
     if (path === "/api/portal/pedidos/open") return route.fulfill({ json: { id: lines.length ? 3 : null, lines, updated_at: null } });
     if (path === "/api/portal/pedidos/open/lines" && request.method() === "POST") {
-      const body = request.postDataJSON() as Omit<Line, "id" | "added_at" | "warnings">;
-      const line = { ...body, id: nextId++, added_at: "2026-12-19T15:00:00Z", warnings: [] };
+      const body = request.postDataJSON() as Omit<Line, "id" | "added_at" | "warnings" | "photos">;
+      const line = { ...body, id: nextId++, added_at: "2026-12-19T15:00:00Z", warnings: [], photos: { front: null, back: null } };
       lines = [...lines, line];
       return route.fulfill({ status: 201, json: line });
     }
@@ -61,6 +67,14 @@ async function stubApi(page: Page, { returned = false } = {}) {
     if (lineId && request.method() === "PATCH") {
       lines = lines.map((line) => (line.id === lineId ? { ...line, ...request.postDataJSON() } : line));
       return route.fulfill({ json: lines.find((line) => line.id === lineId) });
+    }
+    const photo = /\/lines\/(\d+)\/photos\/(front|back)$/.exec(path);
+    if (photo && request.method() === "GET") return route.fulfill({ contentType: "image/png", body: PIXEL });
+    if (photo) {
+      const [, id, side] = photo;
+      const url = request.method() === "PUT" ? `${path}?v=${nextId++}` : null;
+      lines = lines.map((line) => (line.id === Number(id) ? { ...line, photos: { ...line.photos, [side]: url } } : line));
+      return url ? route.fulfill({ json: lines.find((line) => line.id === Number(id)) }) : route.fulfill({ status: 204 });
     }
     if (path === "/api/portal/pedidos/open/submit") {
       submitted.push(request.postDataJSON());
@@ -199,6 +213,33 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Enviar a INGSE" }).click();
       await expect(page.getByRole("dialog", { name: "Enviar a INGSE" })).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+
+    test(`the card photos fit at 375 px with no accessibility violations in ${colorScheme}`, async ({ page }) => {
+      await stubApi(page);
+      await page.goto("/portal");
+      await expect(page.getByText("Aún no tienes placas en tu pedido.")).toBeVisible({ timeout: 20_000 });
+      await addLine(page, "ABC123");
+      await page.getByRole("button", { name: "Agregar tarjeta, placa ABC123" }).click();
+      const front = page.getByRole("group", { name: "Tarjeta (frente)" });
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+      await front.locator("input[type=file]").last().setInputFiles({ name: "tarjeta.png", mimeType: "image/png", buffer: PIXEL });
+      await expect(front.getByText("Foto guardada")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Tarjeta, 1 foto, placa ABC123" })).toBeVisible();
+      await page.waitForTimeout(300);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath("card-photos.png"), fullPage: true });
+
+      await front.getByRole("button", { name: "Quitar foto, Tarjeta (frente)" }).click();
+      const dialog = page.getByRole("alertdialog", { name: "¿Quitar la foto del frente?" });
+      await expect(dialog).toBeVisible();
+      await page.waitForTimeout(300);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await dialog.getByRole("button", { name: "Quitar foto" }).click();
+      await expect(page.getByRole("button", { name: "Agregar tarjeta, placa ABC123" })).toBeVisible();
+      await expect(front.getByRole("button", { name: "Tomar foto, Tarjeta (frente)" })).toBeFocused();
     });
   });
 }
