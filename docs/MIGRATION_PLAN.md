@@ -365,7 +365,8 @@ Orders are typed only in plates; plates creates the inventory transfer
 (replacing the NT) on save and, from a button with a preview, the cash
 receipt or electronic invoice. Built in the final architecture as the
 `siigo` domain. Full plan, tasks and open questions in
-[`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md).
+[`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md). The Siigo client and its
+configuration are done in #181 (`app/siigo/`); nothing calls them yet.
 
 ## Testing
 

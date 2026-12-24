@@ -56,7 +56,6 @@ import os
 import sentry_sdk
 from flask import redirect
 from flask_openapi3 import Info, OpenAPI
-from sentry_sdk.integrations.flask import FlaskIntegration
 
 from app.auth.api import bp as auth_api_bp
 from app.auth.roles_api import bp as roles_api_bp
@@ -80,12 +79,13 @@ from app.portal.staff_service import PortalCustomerPedidoGateway
 from app.pricing.api import bp as pricing_api_bp
 from app.production.api import bp as production_api_bp
 from app.shared.api import init_api
+from app.shared.error_reporting import error_reporting_options
 from app.shared.storage import get_storage
 
 # Sentry: only if SENTRY_DSN is set, so dev/local/tests never send anything.
 _SENTRY_DSN = os.environ.get("SENTRY_DSN")
 if _SENTRY_DSN:
-    sentry_sdk.init(dsn=_SENTRY_DSN, integrations=[FlaskIntegration()])
+    sentry_sdk.init(dsn=_SENTRY_DSN, **error_reporting_options())
 
 
 class _PlatesOpenAPI(OpenAPI):

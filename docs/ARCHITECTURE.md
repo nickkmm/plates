@@ -320,7 +320,10 @@ over-engineering for a VPS running Docker Compose with a handful of users:
   exception (with the full stack trace) and alerts by email. It is
   initialized in `app/main.py` right after `app` is created, only if
   the `SENTRY_DSN` environment variable is set — in local dev and in the
-  tests nothing is initialized, so they send no data to Sentry.
+  tests nothing is initialized, so they send no data to Sentry. Its options
+  are in `app/shared/error_reporting.py`: events carry no local variables
+  and no query string of outgoing requests, because those can hold the Siigo
+  access key, its token or a customer's document number.
 - **UptimeRobot** (external, does not touch the repo): pings
   `https://placas.ingse.co/healthz` every 5 minutes and alerts by email if
   the site stops responding.

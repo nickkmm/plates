@@ -41,8 +41,9 @@ front end in `docs/FRONTEND.md`, local setup in `docs/LOCAL_DEVELOPMENT.md`.
 # Rules of the code
 
 Checked by tools: the `app/` package boundaries (`shared` imports no domain,
-`portal` only `orders` and `shared`, only `main` imports `portal` and
-`dashboard`: `tests/test_import_boundaries.py`), the front end layers
+`portal` only `orders` and `shared`, `siigo` only `shared`, only `main`
+imports `portal` and `dashboard`: `tests/test_import_boundaries.py`), the
+front end layers
 (`eslint-plugin-boundaries`, see `docs/FRONTEND.md`), no `useEffect`
 (ESLint; the old files are in `frontend/eslint.use-effect-legacy.mjs`), and
 the OpenAPI contract: an `/api` change regenerates `openapi.json`

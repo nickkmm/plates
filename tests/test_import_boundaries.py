@@ -41,6 +41,10 @@ def test_portal_imports_only_orders_and_shared() -> None:
     assert EDGES.get("portal", set()) <= {"orders", "shared"}
 
 
+def test_siigo_imports_only_shared() -> None:
+    assert EDGES.get("siigo", set()) <= {"shared"}
+
+
 @pytest.mark.parametrize("package", ["portal", "dashboard"])
 def test_only_main_imports(package: str) -> None:
     assert _importers_of(package) <= {"main"}

@@ -156,6 +156,7 @@ from app import schema_migrate  # noqa: E402
 from app.shared import db  # noqa: E402
 from app.shared import email as shared_email  # noqa: E402
 from app.shared.normalize import INVENTORY_CATEGORIES  # noqa: E402
+from app.siigo import client as siigo_client  # noqa: E402
 
 TABLES = (
     "plates", "production_orders", "blank_preparations", "inventory_categories",
@@ -466,6 +467,24 @@ def fake_email_sender(monkeypatch: pytest.MonkeyPatch):
     sender = shared_email.FakeEmailSender()
     monkeypatch.setattr(shared_email, "get_email_sender", lambda: sender)
     yield sender
+
+
+def _refuse_siigo_request(*args: object, **kwargs: object) -> None:
+    raise AssertionError("a test tried to call Siigo: patch app.siigo.client._request")
+
+
+@pytest.fixture(autouse=True)
+def siigo_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "SIIGO_USERNAME",
+        "SIIGO_ACCESS_KEY",
+        "SIIGO_PARTNER_ID",
+        "SIIGO_TRANSFERS_ENABLED",
+        "SIIGO_BILLING_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(siigo_client, "_request", _refuse_siigo_request)
+    siigo_client.forget_token()
 
 
 @pytest.fixture

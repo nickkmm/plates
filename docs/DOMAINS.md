@@ -9,8 +9,9 @@ call a domain's `service.py` or `repository`.
 
 This page covers `app/shared/`: code every domain needs and that
 depends on no domain package — the connection pool (`app/shared/db.py`),
-`email.py`, `models.py`, `normalize.py`, `timezones.py`, `tokens.py` and
-`uploads.py`.
+`email.py`, `error_reporting.py` (the Sentry options, see
+[`ARCHITECTURE.md`](ARCHITECTURE.md)), `models.py`, `normalize.py`,
+`timezones.py`, `tokens.py` and `uploads.py`.
 
 It also covers the rules and SQL of `app/auth/` (the auth domain): the
 permission catalog (`app/auth/permissions.py`), the users and roles admin
@@ -1100,6 +1101,30 @@ message. `FakeEmailSender` records each message as a frozen `SentEmail` in
 `sent` and never touches the network; the autouse `fake_email_sender` fixture
 in `tests/conftest.py` makes `get_email_sender()` return one in every test,
 and conftest also clears the five SMTP variables. **Nothing sends email yet.**
+
+### `app/siigo/` (Siigo client)
+
+The connection to Siigo Nube, INGSE's accounting system. It imports no
+package but `shared` (`tests/test_import_boundaries.py`). **Nothing calls it
+yet**: the tasks that will are in
+[`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md) §11, and the client's rules in
+its §4.2.
+
+- `client.py` — the REST client, standard library only: `create_journal`,
+  `create_voucher`, `create_invoice`, `create_customer`, `find_journal`,
+  `find_customer`, `get_product` and `get_document_types`. It keeps one token
+  per process. Callers handle `SiigoNotConfigured`, `SiigoError` (Siigo
+  refused the request) and `SiigoUnavailable` (outage or timeout: a write may
+  have reached Siigo), all `SiigoFailure`.
+- `config.py` — the ids of Siigo's documents, accounts, warehouses, products,
+  payments and sellers, and the flags `transfers_enabled()` and
+  `billing_enabled()`, off by default.
+- `smoke.py` — `python -m app.siigo.smoke`, a manual read-only check of the
+  credentials and the transfer document type.
+
+There is no sandbox: every write goes to the company books. In tests the
+autouse `siigo_offline` fixture (`tests/conftest.py`) clears the variables and
+the token, and fails any test that reaches `client._request` unpatched.
 
 ### `app/declarations/pdf.py` (sworn declaration as PDF)
 
