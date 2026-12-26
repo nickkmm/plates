@@ -24,6 +24,10 @@ EXPECTED_OPERATIONS = {
     "/api/customers/{customer_id}/ownership-cards": {"get"},
     "/api/customers/{customer_id}/users": {"get", "post"},
     "/api/customers/{customer_id}/users/{user_id}": {"patch"},
+    "/api/customers/{customer_id}/users/{user_id}/invitation": {"post"},
+    "/api/customers/{customer_id}/invitations": {"post"},
+    "/api/auth/password": {"post"},
+    "/api/auth/password-reset": {"post"},
     "/api/declarations": {"get"},
     "/api/declarations/{declaration_id}": {"get", "patch"},
     "/api/declarations/{declaration_id}/files/{kind}": {"get"},
@@ -83,6 +87,9 @@ FIELD_ERROR_REF = "#/components/schemas/FieldErrorResponse"
 # The 4xx documented with FieldErrorResponse: (path, method, status).
 FIELD_ERROR_RESPONSES = {
     ("/api/auth/me/password", "put", "400"),
+    ("/api/auth/password", "post", "400"),
+    ("/api/auth/password-reset", "post", "400"),
+    ("/api/customers/{customer_id}/invitations", "post", "400"),
     ("/api/customers/{customer_id}", "patch", "400"),
     ("/api/customers/{customer_id}/users", "post", "400"),
     ("/api/declarations/{declaration_id}", "patch", "400"),

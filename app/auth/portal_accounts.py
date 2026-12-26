@@ -10,6 +10,7 @@ never commits or rolls back (see app/shared/db.py): the caller commits.
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -17,8 +18,10 @@ import psycopg
 from psycopg.rows import DictRow
 from werkzeug.security import generate_password_hash
 
-from app.auth import refresh_tokens, repository, service
+from app.auth import account_links, refresh_tokens, repository, service
 from app.auth.repository import UserRecord
+from app.shared.normalize_fields import MSG_EMAIL, normalize_email
+from app.shared.timezones import utc_now
 
 # The one role of a portal user (seeded by migration 0023): portal.pedidos.
 CUSTOMER_ROLE = "customer"
@@ -35,28 +38,31 @@ class PortalUser:
     must_change_password: bool
     # the latest successful login (naive UTC), None if it never logged in
     last_login_at: datetime | None
+    invitation_pending: bool
+
+
+class InvitationNotPendingError(ValueError):
+    pass
 
 
 class PortalUserValidationError(ValueError):
-    """Bad username or temporary password; `fields` maps each to its Spanish message."""
-
     def __init__(self, fields: dict[str, str]) -> None:
         super().__init__(", ".join(sorted(fields)))
         self.fields = fields
 
 
-class PortalUsernameExistsError(ValueError):
-    """Another user, staff or portal, already has the username. The
-    connection is then in a failed transaction: leave the `with
-    db.get_conn()` block."""
+class PortalEmailExistsError(ValueError):
+    pass
 
 
 def _portal_users(conn: psycopg.Connection[DictRow], users: list[UserRecord]) -> list[PortalUser]:
     logins = repository.last_successful_logins(conn, [u.username for u in users])
+    pending = account_links.pending_user_ids(conn, [u.id for u in users])
     return [
         PortalUser(
             id=u.id, username=u.username, active=u.active, created_at=u.created_at,
             must_change_password=u.must_change_password, last_login_at=logins.get(u.username),
+            invitation_pending=u.id in pending,
         )
         for u in users
     ]
@@ -73,29 +79,67 @@ def list_portal_users(conn: psycopg.Connection[DictRow], customer_id: int) -> li
     return _portal_users(conn, repository.list_users_for_customer(conn, customer_id))
 
 
+def _email_error(email: str) -> str | None:
+    try:
+        return None if normalize_email(email) else MSG_EMAIL
+    except ValueError as exc:
+        return str(exc)
+
+
+def _insert_portal_user(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, email: str, password: str, created_by: int,
+) -> int:
+    try:
+        return repository.create_user(
+            conn, username=service.login_name(email), password_hash=generate_password_hash(password),
+            roles=[CUSTOMER_ROLE], assigned_by=created_by, customer_id=customer_id, must_change_password=True,
+        )
+    except psycopg.errors.UniqueViolation as exc:
+        raise PortalEmailExistsError(email) from exc
+
+
 def create_portal_user(
-    conn: psycopg.Connection[DictRow], *, customer_id: int, username: str, temporary_password: str, created_by: int,
+    conn: psycopg.Connection[DictRow], *, customer_id: int, email: str, temporary_password: str, created_by: int,
 ) -> PortalUser:
-    """An active user of `customer_id` with only the customer role, the
-    werkzeug hash of `temporary_password` and must_change_password set.
-    `username` is already stripped. Raises PortalUserValidationError (the
-    users API's username and password length rules, every bad field at once)
-    or PortalUsernameExistsError."""
     errors: dict[str, str] = {}
-    if not service.USERNAME_RE.fullmatch(username):
-        errors["username"] = service.MSG_BAD_USERNAME
+    email_error = _email_error(email)
+    if email_error:
+        errors["email"] = email_error
     if len(temporary_password) < service.PASSWORD_MIN_LENGTH:
         errors["temporary_password"] = service.MSG_SHORT_PASSWORD
     if errors:
         raise PortalUserValidationError(errors)
-    try:
-        user_id = repository.create_user(
-            conn, username=username, password_hash=generate_password_hash(temporary_password),
-            roles=[CUSTOMER_ROLE], assigned_by=created_by, customer_id=customer_id, must_change_password=True,
-        )
-    except psycopg.errors.UniqueViolation as exc:
-        raise PortalUsernameExistsError(username) from exc
+    user_id = _insert_portal_user(
+        conn, customer_id=customer_id, email=email, password=temporary_password, created_by=created_by,
+    )
     return _portal_user(conn, user_id)
+
+
+def invite_portal_user(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, email: str, created_by: int,
+) -> tuple[PortalUser, str]:
+    email_error = _email_error(email)
+    if email_error:
+        raise PortalUserValidationError({"email": email_error})
+    account_links.check_invitation_limit(conn, created_by)
+    user_id = _insert_portal_user(
+        conn, customer_id=customer_id, email=email, password=secrets.token_urlsafe(32), created_by=created_by,
+    )
+    link = account_links.issue_invitation(conn, user_id, created_by=created_by)
+    return _portal_user(conn, user_id), link
+
+
+def invite_portal_user_again(
+    conn: psycopg.Connection[DictRow], *, customer_id: int, user_id: int, created_by: int,
+) -> tuple[PortalUser, str] | None:
+    user = repository.get_user_by_id(conn, user_id)
+    if user is None or user.customer_id != customer_id:
+        return None
+    if not user.active or not account_links.pending_user_ids(conn, [user_id]):
+        raise InvitationNotPendingError()
+    account_links.check_invitation_limit(conn, created_by)
+    link = account_links.issue_invitation(conn, user_id, created_by=created_by)
+    return _portal_user(conn, user_id), link
 
 
 def set_portal_user_active(
@@ -110,4 +154,5 @@ def set_portal_user_active(
     repository.update_user(conn, user_id, active=active)
     if user.active and not active:
         refresh_tokens.revoke_user(conn, user_id)
+        repository.expire_account_tokens(conn, user_id, utc_now())
     return _portal_user(conn, user_id)

@@ -52,7 +52,7 @@ refreshes would revoke the session. A retry that answers `401` again is
 returned as is (no second refresh). A `401` from `/api/auth/refresh`,
 `/api/auth/login` or `/api/auth/logout` never triggers a refresh. When the
 refresh is refused, the browser goes to `/login?next=<current path and query>`
-(once, and never from `/login` or the public `/declaracion`); `next` is kept only when it is a
+(once, and never from `/login`, `/password-reset`, `/set-password` or the public `/declaracion`); `next` is kept only when it is a
 same-origin relative path (`safeNextPath` in `src/lib/api/login-redirect.ts`),
 otherwise it is `/`. A
 refresh that fails at the network level does not log the user out: the request

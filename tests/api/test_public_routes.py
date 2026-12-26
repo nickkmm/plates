@@ -23,6 +23,8 @@ PUBLIC_RULES = {
     "/api/auth/login",
     "/api/auth/refresh",
     "/api/auth/logout",
+    "/api/auth/password-reset",
+    "/api/auth/password",
 }
 REFUSED = (302, 401, 403)
 

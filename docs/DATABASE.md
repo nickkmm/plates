@@ -428,7 +428,7 @@ the live login no longer calls them.
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
 | `id` | SERIAL | PK | It is the `sub` claim of the access token issued at login — it is what makes `production_orders.created_by` possible without querying again by username. |
-| `username` | TEXT | UNIQUE NOT NULL | |
+| `username` | TEXT | UNIQUE NOT NULL | A portal user's is their email, lowercase. |
 | `password_hash` | TEXT | NOT NULL | Same werkzeug (pbkdf2) format that `AUTH_USERS` carried — the backfill copied the hash as is, it never reset passwords. |
 | `active` | BOOLEAN | DEFAULT true | Before Phase 1c, this column was called `activo`. |
 | `created_at` | TIMESTAMP | DEFAULT now() | |
@@ -496,7 +496,7 @@ revoked. Expired and revoked rows are not purged yet.
 *Added in migration `0023` (`app/migrations/0023_portal_accounts.sql`).* The
 single-use links of the portal accounts: an invitation (the person sets their
 password) or a password reset. As for `refresh_tokens`, **only the SHA-256
-hash** is stored. No code uses the table yet (the portal user creation will).
+hash** is stored. `app/auth/account_links.py` writes it.
 
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
@@ -504,7 +504,7 @@ hash** is stored. No code uses the table yet (the portal user creation will).
 | `user_id` | INTEGER | NOT NULL, FK → `users(id)` `ON DELETE CASCADE` | Indexed (`account_tokens_user_id_idx`). |
 | `kind` | TEXT | NOT NULL | `invitation` or `password_reset`. No `CHECK`: validated in Python. |
 | `token_hash` | TEXT | NOT NULL UNIQUE | `sha256(raw).hexdigest()`. |
-| `expires_at` | TIMESTAMP | NOT NULL | Naive UTC. |
+| `expires_at` | TIMESTAMP | NOT NULL | Naive UTC. Moved to now when a newer link replaces this one or the user is turned off. |
 | `used_at` | TIMESTAMP | nullable | Naive UTC; set once the link is used, so it can't be used twice. |
 | `created_by` | INTEGER | FK → `users(id)` `ON DELETE SET NULL`, nullable | The staff user who sent it. |
 | `created_at` | TIMESTAMP | NOT NULL DEFAULT now() | |
@@ -520,7 +520,7 @@ Old rows are not pruned yet.
 | Column | Type | Constraint/Default | Note |
 |---|---|---|---|
 | `id` | SERIAL | PK | |
-| `username` | TEXT | NOT NULL | The stripped username as typed (no FK: it may not exist). |
+| `username` | TEXT | NOT NULL | The stripped username as typed, lowercase when it has an `@` (no FK: it may not exist). |
 | `ip` | TEXT | nullable | The client IP (`X-Real-IP`, `app/shared/api.py::client_ip`). Recorded only; the per-IP limit is plates-proxy's. |
 | `succeeded` | BOOLEAN | NOT NULL | |
 | `attempted_at` | TIMESTAMP | NOT NULL DEFAULT now() | Naive UTC. |

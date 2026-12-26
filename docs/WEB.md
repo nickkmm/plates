@@ -49,6 +49,9 @@ also holds the submission and review rules (`service.py`), the PDF
 | POST | `/api/auth/login` | `app/auth/api.py` | JSON login: sets the `access_token` and `refresh_token` cookies (see "JSON API (`/api`)") | `login.sign_in`, `login.set_token_cookies` | (JSON) | open |
 | POST | `/api/auth/refresh` | `app/auth/api.py` | Rotates the refresh token and reissues both cookies with the user's current permissions | `refresh_tokens.rotate`, `repository.get_user_by_id` | (JSON) | open (refresh cookie) |
 | POST | `/api/auth/logout` | `app/auth/api.py` | Revokes the refresh token and clears both cookies; 204 | `refresh_tokens.revoke` | — | open |
+| POST | `/api/auth/password-reset` | `app/auth/api.py` | Emails a portal user a link to set a new password; always 204 | `account_links.request_password_reset` | — | open |
+| POST | `/api/auth/password` | `app/auth/api.py` | Sets the password of the user a link belongs to; 204 | `account_links.set_password` | — | open (the link's token) |
+| GET | `/password-reset`, `/set-password` | — (Next.js) | Served by Next: ask for a reset link and set the password from a link (`docs/FRONTEND.md`, "Password by link") | — | — | open |
 | GET | `/api/auth/me` | `app/auth/api.py` | The user and permissions of the access token, without reading the database | `current_user` | (JSON) | access cookie (401 without it) |
 | GET | `/orders/new` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old `/ingest` with a 301 to `/orders/new`, its query string kept, so `?declaration_id=<id>` still opens the prefilled form, and `/ingest/pdf` with a 301 to `/orders/new`): the point of sale (`frontend/src/features/orders/`, see `docs/FRONTEND.md`, "Point of sale"), which fills itself from a pedido file or a declaration through `POST /api/order-drafts` and saves through `POST /api/orders`. Flask has no route for these paths any more (404 on Flask alone) | — | — | the screen asks for `orders.capture`; the API enforces it |
 | GET | `/orders/duplicates` | — (Next.js) | Served by Next behind the proxy (`deploy/nginx/nginx.conf`, which also answers the old `/review` with a 301 to it): the duplicates review (`frontend/src/features/duplicates/`, see `docs/FRONTEND.md`, "Duplicates review (`/orders/duplicates`)"), which reads, edits, marks and deletes plates through `/api/plates`. Flask has no route for it, nor for the old `/review` and its three POSTs (404 on Flask alone) | — | — | the screen asks for `duplicates.review`; the API enforces it |
@@ -122,8 +125,9 @@ every plate that already existed), so it appears in `/orders/duplicates` and in 
   10 characters; on success it stores the new hash, clears the flag, revokes
   every refresh token of the user and issues a new one in one transaction,
   and answers 200 with the `LoginResponse` and fresh cookies: this browser
-  stays signed in, every other session must sign in again. Nothing sets the
-  flag yet (the portal user creation will).
+  stays signed in, every other session must sign in again. Creating or
+  inviting a portal user sets the flag; setting the password from a link
+  clears it.
 - **Login limits**: `POST /api/auth/login` is limited per username in the
   app (`app/auth/login_limit.py`): 15 failed attempts within 15 minutes
   lock the username, and the next attempts answer 429 `too_many_attempts`
@@ -251,10 +255,12 @@ permissions"). The customers endpoints
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
-| POST | `/api/auth/login` | `{"username": str, "password": str}` (the username is stripped) | **200** `{"user": {"id", "username", "roles"}, "permissions": [...]}` (effective permissions, sorted) and sets both cookies; **400** `invalid_body` (not a JSON object, or a missing or non-string field); **401** `invalid_credentials` "Usuario o contraseña incorrectos.", the same bytes for an unknown user, a wrong password and an inactive user, with no cookie. Logs `login: user=... roles=...` |
+| POST | `/api/auth/login` | `{"username": str, "password": str}` (the username is stripped, and lowercased when it has an `@`, before the login limit and the lookup) | **200** `{"user": {"id", "username", "roles"}, "permissions": [...]}` (effective permissions, sorted) and sets both cookies; **400** `invalid_body` (not a JSON object, or a missing or non-string field); **401** `invalid_credentials` "Usuario o contraseña incorrectos.", the same bytes for an unknown user, a wrong password and an inactive user, with no cookie. Logs `login: user=... roles=...`, with `portal-<id>` in place of a portal user's email |
 | POST | `/api/auth/refresh` | — (reads the `refresh_token` cookie) | **200** with the login body, built from the user's **current** roles and permissions, and both cookies reissued (the refresh token is rotated); **401** `not_authenticated` and both cookies cleared for a missing cookie, an unknown, expired or reused token (reuse revokes the whole family) or a user who no longer exists or is inactive (all their refresh tokens are revoked) |
 | POST | `/api/auth/logout` | — | **204**, empty body: revokes the `refresh_token` cookie's token if there is one (an unknown one is a no-op) and clears both cookies. Needs no access token |
 | GET | `/api/auth/me` | — (reads the `access_token` cookie) | **200** `{"user": {"id", "username"}, "permissions": [...]}` from the token's claims, with no database read (so no roles: the token carries none); **401** `not_authenticated` for a missing, invalid or expired token |
+| POST | `/api/auth/password-reset` | `{"email": str}` | **204**, empty body, for every well-formed email. Only an active portal user who isn't pending an invitation, with fewer than 3 resets in the last hour, gets an email, sent in the background; **400** `invalid_body`; **400** `invalid_fields` with `fields.email` |
+| POST | `/api/auth/password` | `{"token": str, "new_password": str}` | **204**, empty body: stores the password, clears `must_change_password`, uses up the link, ends the user's other links, revokes all their refresh tokens and clears the caller's cookies; **400** `invalid_body`; **400** `invalid_fields` with `fields.new_password` (under 10 characters; the link still works); **400** `invalid_link` "Este enlace ya no sirve: venció, ya se usó o se reemplazó por uno más nuevo.", the same for an unknown, used, expired or replaced link and an inactive user |
 
 Every `/api/auth` response carries `Cache-Control: no-store`.
 
@@ -434,15 +440,21 @@ writes go through `app/auth/portal_accounts.py`). Every endpoint needs
 `not_authenticated` without a valid access token, **403** `forbidden`
 without the permission and **403** `portal_user` with a portal user's
 token. A portal user is `{"id", "username", "active", "created_at",
-"must_change_password", "last_login_at"}` (`last_login_at`: the latest
-successful login from `login_attempts`, ISO 8601 naive UTC, or `null`), never
-the password hash.
+"must_change_password", "last_login_at", "invitation_pending"}` (`username`:
+the user's email; `last_login_at`: the latest
+successful login from `login_attempts`, ISO 8601 naive UTC, or `null`;
+`invitation_pending`: invited and no invitation used yet), never
+the password hash. An invitation answer is `{"user": portal user, "link",
+"email_sent"}`: the link appears only there, and `email_sent: false` means
+the email failed but the user and the link are good.
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
 | GET | `/api/customers/{customer_id}/users` | — | **200** `{"items": [portal user]}`, the customer's portal users ordered by id (never staff users nor another customer's); **404** `not_found` for an unknown customer |
-| POST | `/api/customers/{customer_id}/users` | `{"username": str, "temporary_password": str}` | **201** the created portal user: active, only the `customer` role, `must_change_password: true` (the first login forces a new password); the username is stripped. Checked in this order: **404** `not_found` for an unknown customer; **409** `customer_not_eligible` for a customer that isn't `GESTOR`, `EMPRESA` or `TRÁNSITO` ("Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. Cambia el tipo del cliente si corresponde.") or lacks document type or number ("Este cliente necesita tipo y número de documento antes de tener acceso al portal."); **400** `invalid_fields` with `fields.username` (the users API message) and `fields.temporary_password` "La contraseña debe tener al menos 10 caracteres."; **409** `username_exists` "Ese usuario ya existe." (staff usernames too). **400** `invalid_body` (not a JSON object, a missing key, a non-string value, an unknown key); **403** `missing_requested_with` |
-| PATCH | `/api/customers/{customer_id}/users/{user_id}` | `{"active": bool}` | **200** the stored portal user. Turning an active user off revokes its refresh tokens in the same transaction (its current access token lasts until it expires); turning it on doesn't check eligibility again. **400** `invalid_body` (missing, non-boolean or `null` `active`, an unknown key); **403** `missing_requested_with`; **404** `not_found` for an unknown customer or user, another customer's user or a staff user |
+| POST | `/api/customers/{customer_id}/users` | `{"email": str, "temporary_password": str}` | **201** the created portal user: active, only the `customer` role, `must_change_password: true` (the first login forces a new password); the email is stripped and lowercased and becomes the username. Checked in this order: **404** `not_found` for an unknown customer; **409** `customer_not_eligible` for a customer that isn't `GESTOR`, `EMPRESA` or `TRÁNSITO` ("Solo los clientes de tipo GESTOR, EMPRESA o TRÁNSITO pueden tener acceso al portal. Cambia el tipo del cliente si corresponde.") or lacks document type or number ("Este cliente necesita tipo y número de documento antes de tener acceso al portal."); **400** `invalid_fields` with `fields.email` "Escribe un correo como nombre@correo.com." and `fields.temporary_password` "La contraseña debe tener al menos 10 caracteres."; **409** `email_exists` "Ya hay un usuario con ese correo." **400** `invalid_body` (not a JSON object, a missing key, a non-string value, an unknown key); **403** `missing_requested_with` |
+| POST | `/api/customers/{customer_id}/invitations` | `{"email": str}` | **201** an invitation answer: creates the user with a random password nobody knows and emails a 7-day link to set their own. The same checks as the direct creation, plus **429** `too_many_invitations` after 30 invitations (new or repeated) by the same staff user in an hour |
+| POST | `/api/customers/{customer_id}/users/{user_id}/invitation` | — | **200** an invitation answer with a new link, which ends the earlier one; **404** `not_found` as in the PATCH; **409** `invitation_not_pending` for an inactive user or one who isn't pending; **429** `too_many_invitations` |
+| PATCH | `/api/customers/{customer_id}/users/{user_id}` | `{"active": bool}` | **200** the stored portal user. Turning an active user off revokes its refresh tokens and ends its unused links in the same transaction (its current access token lasts until it expires); turning it on doesn't check eligibility again. **400** `invalid_body` (missing, non-boolean or `null` `active`, an unknown key); **403** `missing_requested_with`; **404** `not_found` for an unknown customer or user, another customer's user or a staff user |
 
 **Portal endpoints** (`app/portal/api.py`, rules in `app/portal/service.py`;
 see [`CUSTOMER_PORTAL.md`](CUSTOMER_PORTAL.md)). Every endpoint is
@@ -809,10 +821,12 @@ token and **403** `forbidden` without the permission, and the writes answer
 **403** `missing_requested_with` without the header. A user is
 `{"id", "username", "roles", "active", "created_at"}`: `roles` are the
 internal role names, sorted; no answer ever carries the password hash.
+These endpoints manage staff only: a portal user is never listed and
+answers 404 (see "Customer portal users endpoints").
 
 | Method | Path | Body | Answers |
 |---|---|---|---|
-| GET | `/api/users` | — | **200** `{"items": [user]}`: every user, active or not, by id |
+| GET | `/api/users` | — | **200** `{"items": [user]}`: every staff user, active or not, by id |
 | POST | `/api/users` | `{"username", "password", "password_confirm", "roles"}` | **201** the created user (active; the username is stripped; `roles` assigned by the signed-in user); **400** `invalid_body` (not a JSON object, a missing key, a wrong type, an unknown key); **400** `invalid_fields` with the first failing rule only: `username` "El usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo.", `roles` "Elige al menos un rol." or "Elige un rol válido.", `password` "La contraseña debe tener al menos 10 caracteres.", `password_confirm` "Las contraseñas no coinciden."; **409** `username_exists` "Ese usuario ya existe." |
 | GET | `/api/users/{user_id}` | — | **200** the user; **404** `not_found` |
 | PATCH | `/api/users/{user_id}` | `{"roles"?, "active"?}` | **200** the stored user: an omitted key keeps its value, `{}` changes nothing; revokes the user's refresh tokens when the set of roles changes or the user is deactivated (see "Revocation"); **400** `invalid_body` (not a JSON object, an unknown key, a wrong type, an explicit `null`); **400** `invalid_fields` with `fields.roles` "Elige al menos un rol." or "Elige un rol válido."; **404** `not_found`; **409** `cannot_deactivate_self` "No puedes desactivar tu propio usuario.", `cannot_remove_own_admin` "No puedes quitarte el rol de administrador." or `last_active_admin` "Debe quedar al menos un administrador activo." |
@@ -874,13 +888,13 @@ no doc route is registered, so `/api/docs` (and everything under it) is the
 Only these routes respond without an access token: `/healthz`
 (plus `/static`), the public declaration form's JSON API
 (`/api/public/declaration-form` and `/api/public/declarations`), the JSON auth routes `/api/auth/login`,
-`/api/auth/refresh` and `/api/auth/logout` (`/api/auth/me` answers 401
-without an access token). The allowlist test
+`/api/auth/refresh`, `/api/auth/logout`, `/api/auth/password-reset` and
+`/api/auth/password` (`/api/auth/me` answers 401 without an access token). The allowlist test
 `tests/api/test_public_routes.py` walks
 `app.url_map` and fails if any other route answers 200 to an
 anonymous request; adding a public route requires editing its list on purpose.
-The login page `/login` and the declaration form `/declaracion` are public
-too, but they are Next.js screens behind the proxy, not Flask routes.
+The login page `/login`, `/password-reset`, `/set-password` and the
+declaration form `/declaracion` are public too, but they are Next.js screens behind the proxy, not Flask routes.
 
 `/api/public` switches itself off: without Turnstile keys
 (nor `TURNSTILE_BYPASS`) it responds 503, so production exposes nothing until the owner configures

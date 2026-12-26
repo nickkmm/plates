@@ -4,6 +4,7 @@ export { useCustomerOwnershipCards } from "@/features/customers/api/use-customer
 export { useCustomerSearch } from "@/features/customers/api/use-customer-search";
 export { useCustomers } from "@/features/customers/api/use-customers";
 export { useCreatePortalUser } from "@/features/customers/api/use-create-portal-user";
+export { useInvitePortalUser } from "@/features/customers/api/use-invite-portal-user";
 export { useMunicipalities } from "@/features/customers/api/use-municipalities";
 export { usePortalUsers } from "@/features/customers/api/use-portal-users";
 export { useSetPortalUserActive } from "@/features/customers/api/use-set-portal-user-active";
@@ -25,8 +26,10 @@ export {
   customerFormSchema,
   placePortalUserError,
   portalIneligibility,
+  portalInvitationSchema,
   portalUserCount,
   portalUserSchema,
+  unusedCustomerEmail,
 } from "@/features/customers/schemas";
 export type {
   Customer,

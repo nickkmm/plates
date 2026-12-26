@@ -1,16 +1,3 @@
-"""/api/customers/<id>/users -- a customer's portal users: list them,
-create one with a temporary password and turn one on or off.
-
-Routes stay thin: read the input, check the customer with
-app/customers/service.py (it must exist and be eligible for the portal),
-write through app/auth/portal_accounts.py (the users SQL stays in app.auth)
-and return a schema from app/customers/schemas.py. Every endpoint needs
-customers.manage. Every response is `Cache-Control: no-store`.
-
-POST and PATCH must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
-defence (app/shared/api.py). See docs/WEB.md, "Customers endpoints".
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -19,11 +6,13 @@ from flask import Response, current_app, jsonify, request
 from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import ValidationError
 
-from app.auth import portal_accounts
+from app.auth import account_links, portal_accounts
 from app.auth import service as auth_service
 from app.customers import service
 from app.customers.schemas import (
     CustomerPath,
+    PortalInvitationCreate,
+    PortalInvitationOut,
     PortalUserCreate,
     PortalUserList,
     PortalUserOut,
@@ -47,7 +36,7 @@ bp = APIBlueprint(
 # The request bodies are declared for the contract only: the views validate
 # them by hand, so every bad body answers invalid_body (flask-openapi3's own
 # validation would answer its 422 body).
-for _model in (PortalUserCreate, PortalUserUpdate):
+for _model in (PortalUserCreate, PortalInvitationCreate, PortalUserUpdate):
     bp.components_schemas[_model.__name__] = Schema(**_model.model_json_schema())
 
 
@@ -58,6 +47,8 @@ def _body(name: str) -> dict:
 PERMISSION = "customers.manage"
 
 MSG_INVALID_BODY = "No pudimos leer los datos del usuario. Recarga la página e intenta de nuevo."
+MSG_TOO_MANY_INVITATIONS = "Enviaste muchas invitaciones en poco tiempo. Espera una hora e inténtalo de nuevo."
+MSG_INVITATION_NOT_PENDING = "Este usuario ya no tiene una invitación pendiente. Recarga la página para ver su estado."
 
 
 @bp.after_request
@@ -106,7 +97,6 @@ def create_portal_user(path: CustomerPath) -> Response:
     except ValidationError:
         return error_response(400, "invalid_body", MSG_INVALID_BODY)
 
-    username = body.username.strip()
     try:
         with db.get_conn() as conn:
             customer = service.get_customer(conn, path.customer_id)
@@ -116,21 +106,101 @@ def create_portal_user(path: CustomerPath) -> Response:
             if reason:
                 return error_response(409, "customer_not_eligible", reason)
             user = portal_accounts.create_portal_user(
-                conn, customer_id=customer.id, username=username, temporary_password=body.temporary_password,
+                conn, customer_id=customer.id, email=body.email, temporary_password=body.temporary_password,
                 created_by=signed_in_user().user_id,
             )
             conn.commit()
     except portal_accounts.PortalUserValidationError as exc:
         return field_error_response(exc.fields)
-    except portal_accounts.PortalUsernameExistsError:
-        return error_response(409, "username_exists", auth_service.MSG_DUPLICATE_USERNAME)
+    except portal_accounts.PortalEmailExistsError:
+        return error_response(409, "email_exists", auth_service.MSG_DUPLICATE_EMAIL)
 
     current_app.logger.info(
-        "portal user created: by=%s customer=%s user=%s", signed_in_user().username, customer.id, username
+        "portal user created: by=%s customer=%s user_id=%s", signed_in_user().username, customer.id, user.id
     )
     response = jsonify(_out(user))
     response.status_code = 201
     return response
+
+
+def _send_and_answer(user: portal_accounts.PortalUser, customer_name: str, link: str, status: int) -> Response:
+    email_sent = account_links.send_invitation(user.username, customer_name, link)
+    current_app.logger.info(
+        "portal user invited: by=%s user_id=%s email_sent=%s", signed_in_user().username, user.id, email_sent
+    )
+    body = PortalInvitationOut(user=PortalUserOut(**asdict(user)), link=link, email_sent=email_sent)
+    response = jsonify(body.model_dump(mode="json"))
+    response.status_code = status
+    return response
+
+
+@bp.post(
+    "/<int:customer_id>/invitations",
+    summary="Create a portal user and email them a link to set their password",
+    responses={
+        201: PortalInvitationOut, 400: FieldErrorResponse, 401: ErrorResponse, 403: ErrorResponse,
+        404: ErrorResponse, 409: ErrorResponse, 429: ErrorResponse,
+    },
+    openapi_extensions={"requestBody": _body("PortalInvitationCreate")},
+)
+@permission_required(PERMISSION)
+def invite_portal_user(path: CustomerPath) -> Response:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response(400, "invalid_body", MSG_INVALID_BODY)
+    try:
+        body = PortalInvitationCreate.model_validate(data)
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_INVALID_BODY)
+
+    try:
+        with db.get_conn() as conn:
+            customer = service.get_customer(conn, path.customer_id)
+            if customer is None:
+                return http_error_response(404)
+            reason = service.portal_ineligibility(customer)
+            if reason:
+                return error_response(409, "customer_not_eligible", reason)
+            user, link = portal_accounts.invite_portal_user(
+                conn, customer_id=customer.id, email=body.email, created_by=signed_in_user().user_id,
+            )
+            conn.commit()
+    except portal_accounts.PortalUserValidationError as exc:
+        return field_error_response(exc.fields)
+    except portal_accounts.PortalEmailExistsError:
+        return error_response(409, "email_exists", auth_service.MSG_DUPLICATE_EMAIL)
+    except account_links.TooManyInvitationsError:
+        return error_response(429, "too_many_invitations", MSG_TOO_MANY_INVITATIONS)
+    return _send_and_answer(user, customer.name, link, 201)
+
+
+@bp.post(
+    "/<int:customer_id>/users/<int:user_id>/invitation",
+    summary="Send a pending portal user a new link, which replaces the earlier one",
+    responses={
+        200: PortalInvitationOut, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, 409: ErrorResponse,
+        429: ErrorResponse,
+    },
+)
+@permission_required(PERMISSION)
+def invite_portal_user_again(path: PortalUserPath) -> Response:
+    try:
+        with db.get_conn() as conn:
+            customer = service.get_customer(conn, path.customer_id)
+            if customer is None:
+                return http_error_response(404)
+            invited = portal_accounts.invite_portal_user_again(
+                conn, customer_id=customer.id, user_id=path.user_id, created_by=signed_in_user().user_id,
+            )
+            if invited is None:
+                return http_error_response(404)
+            conn.commit()
+    except portal_accounts.InvitationNotPendingError:
+        return error_response(409, "invitation_not_pending", MSG_INVITATION_NOT_PENDING)
+    except account_links.TooManyInvitationsError:
+        return error_response(429, "too_many_invitations", MSG_TOO_MANY_INVITATIONS)
+    user, link = invited
+    return _send_and_answer(user, customer.name, link, 200)
 
 
 @bp.patch(
@@ -158,7 +228,7 @@ def update_portal_user(path: PortalUserPath) -> Response:
         conn.commit()
 
     current_app.logger.info(
-        "portal user updated: by=%s customer=%s user=%s active=%s",
-        signed_in_user().username, path.customer_id, user.username, user.active,
+        "portal user updated: by=%s customer=%s user_id=%s active=%s",
+        signed_in_user().username, path.customer_id, user.id, user.active,
     )
     return jsonify(_out(user))

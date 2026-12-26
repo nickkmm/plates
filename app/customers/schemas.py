@@ -115,6 +115,7 @@ class PortalUserOut(BaseModel):
     created_at: datetime | None
     must_change_password: bool
     last_login_at: datetime | None
+    invitation_pending: bool
 
 
 class PortalUserList(BaseModel):
@@ -124,8 +125,20 @@ class PortalUserList(BaseModel):
 class PortalUserCreate(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    username: str
+    email: str
     temporary_password: str
+
+
+class PortalInvitationCreate(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    email: str
+
+
+class PortalInvitationOut(BaseModel):
+    user: PortalUserOut
+    link: str
+    email_sent: bool
 
 
 class PortalUserUpdate(BaseModel):

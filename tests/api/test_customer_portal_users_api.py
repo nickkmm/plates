@@ -13,7 +13,7 @@ from app.auth import repository
 from tests.api._helpers import XHR, api_login, api_post
 from tests.conftest import PRODUCCION_PASSWORD, PRODUCCION_USERNAME, TEST_PASSWORD, TEST_USERNAME
 
-USERNAME = "muva.ops"
+USERNAME = "gestor.ana@example.com"
 PASSWORD = "temporal12345"
 NEW_PASSWORD = "nueva-clave-segura"
 MSG_TYPE = (
@@ -46,7 +46,7 @@ def _users_url(customer_id: int) -> str:
 
 
 def _create(client, customer_id: int, body=None, headers=None):
-    body = {"username": USERNAME, "temporary_password": PASSWORD} if body is None else body
+    body = {"email": USERNAME, "temporary_password": PASSWORD} if body is None else body
     return api_post(client, _users_url(customer_id), json=body, headers=headers or {})
 
 
@@ -80,7 +80,7 @@ class TestCreate:
     def test_creates_a_flagged_customer_user(self, client, db_conn):
         customer_id = _customer(db_conn)
         _admin(client)
-        resp = _create(client, customer_id, {"username": f"  {USERNAME} ", "temporary_password": PASSWORD})
+        resp = _create(client, customer_id, {"email": f"  {USERNAME.upper()} ", "temporary_password": PASSWORD})
         assert resp.status_code == 201
         body = resp.get_json()
         assert body["username"] == USERNAME
@@ -133,28 +133,28 @@ class TestCreate:
             _assert_error(resp, 409, "customer_not_eligible")
             assert resp.get_json()["error"]["message"] == MSG_TYPE
         # eligibility comes before the field rules
-        _assert_error(_create(client, cliente, {"username": "a", "temporary_password": "x"}), 409,
+        _assert_error(_create(client, cliente, {"email": "a", "temporary_password": "x"}), 409,
                       "customer_not_eligible")
         assert _user_count(db_conn) == before
 
-    def test_taken_usernames_are_409(self, client, db_conn):
+    def test_taken_emails_are_409(self, client, db_conn):
         customer_id = _customer(db_conn)
         _admin(client)
         assert _create(client, customer_id).status_code == 201
-        for username in (USERNAME, TEST_USERNAME):
-            resp = _create(client, customer_id, {"username": username, "temporary_password": PASSWORD})
-            _assert_error(resp, 409, "username_exists")
-            assert resp.get_json()["error"]["message"] == "Ese usuario ya existe."
+        for username in (USERNAME, USERNAME.upper()):
+            resp = _create(client, customer_id, {"email": username, "temporary_password": PASSWORD})
+            _assert_error(resp, 409, "email_exists")
+            assert resp.get_json()["error"]["message"] == "Ya hay un usuario con ese correo."
 
     def test_bad_fields_are_400_invalid_fields(self, client, db_conn):
         customer_id = _customer(db_conn)
         _admin(client)
-        resp = _create(client, customer_id, {"username": "a", "temporary_password": PASSWORD})
+        resp = _create(client, customer_id, {"email": "a", "temporary_password": PASSWORD})
         _assert_error(resp, 400, "invalid_fields")
         assert resp.get_json()["error"]["fields"] == {
-            "username": "El usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo."
+            "email": "Escribe un correo como nombre@correo.com."
         }
-        resp = _create(client, customer_id, {"username": USERNAME, "temporary_password": "corta"})
+        resp = _create(client, customer_id, {"email": USERNAME, "temporary_password": "corta"})
         _assert_error(resp, 400, "invalid_fields")
         assert resp.get_json()["error"]["fields"] == {
             "temporary_password": "La contraseña debe tener al menos 10 caracteres."
@@ -164,8 +164,8 @@ class TestCreate:
     def test_bad_bodies_are_400_invalid_body(self, client, db_conn):
         customer_id = _customer(db_conn)
         _admin(client)
-        for body in ([], {"username": USERNAME}, {"username": 12345, "temporary_password": PASSWORD},
-                     {"username": USERNAME, "temporary_password": PASSWORD, "roles": ["admin"]}):
+        for body in ([], {"email": USERNAME}, {"email": 12345, "temporary_password": PASSWORD},
+                     {"email": USERNAME, "temporary_password": PASSWORD, "roles": ["admin"]}):
             _assert_error(_create(client, customer_id, body), 400, "invalid_body")
 
     def test_unknown_customer_is_404(self, client, clean_db):
@@ -238,7 +238,7 @@ class TestAccess:
     def _requests(self, client, customer_id: int, user_id: int, headers=XHR):
         return [
             client.get(_users_url(customer_id)),
-            client.post(_users_url(customer_id), json={"username": "x.y.z", "temporary_password": PASSWORD},
+            client.post(_users_url(customer_id), json={"email": "x@y.co", "temporary_password": PASSWORD},
                         headers=headers),
             client.patch(f"{_users_url(customer_id)}/{user_id}", json={"active": False}, headers=headers),
         ]

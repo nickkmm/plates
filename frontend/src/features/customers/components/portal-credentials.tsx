@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { CopyField } from "@/features/customers/components/copy-field";
 
 type PortalCredentialsProps = {
   username: string;
@@ -32,8 +31,8 @@ export function PortalCredentials({ username, temporaryPassword, onCopy, onDone 
       <h4 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-base font-semibold text-foreground outline-none">
         Copia la contraseña ahora
       </h4>
-      <CredentialField id={`${id}-username`} label="Usuario" value={username} onCopy={() => onCopy(username, "username")} />
-      <CredentialField
+      <CopyField id={`${id}-username`} label="Correo" value={username} onCopy={() => onCopy(username, "username")} />
+      <CopyField
         id={`${id}-password`}
         label="Contraseña temporal"
         value={temporaryPassword}
@@ -45,20 +44,6 @@ export function PortalCredentials({ username, temporaryPassword, onCopy, onDone 
       <Button variant="default" onClick={onDone} className="self-start">
         Listo
       </Button>
-    </div>
-  );
-}
-
-function CredentialField({ id, label, value, onCopy }: { id: string; label: string; value: string; onCopy: () => void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Input id={id} readOnly value={value} className="h-11 min-w-0 flex-1 bg-background font-mono" />
-        <Button variant="ghost" aria-label={`Copiar ${label.toLowerCase()}`} onClick={onCopy} className="bg-background">
-          Copiar
-        </Button>
-      </div>
     </div>
   );
 }

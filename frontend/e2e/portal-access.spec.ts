@@ -49,6 +49,7 @@ function portalOut(user: StoredUser) {
     created_at: "2026-12-19T15:00:00Z",
     must_change_password: user.mustChange,
     last_login_at: user.lastLogin,
+    invitation_pending: false,
   };
 }
 
@@ -106,11 +107,11 @@ async function stubApi(page: Page) {
     if (path === "/api/customers/12/ownership-cards") return route.fulfill({ json: { items: [] } });
     const portalUsers = () => users.filter((u) => u.customerId === CUSTOMER.id);
     if (path === "/api/customers/12/users" && request.method() === "POST") {
-      const body = request.postDataJSON() as { username: string; temporary_password: string };
-      if (users.some((u) => u.username === body.username)) return error(route, 409, "username_exists", "Ese usuario ya existe.");
+      const body = request.postDataJSON() as { email: string; temporary_password: string };
+      if (users.some((u) => u.username === body.email)) return error(route, 409, "email_exists", "Ya hay un usuario con ese correo.");
       const user = {
         id: users.length + 1,
-        username: body.username,
+        username: body.email,
         password: body.temporary_password,
         permissions: [],
         customerId: CUSTOMER.id,
@@ -133,7 +134,8 @@ async function createPortalUser(page: Page) {
   await page.goto("/customers?customer=12");
   const section = page.getByRole("dialog", { name: CUSTOMER.name }).getByRole("region", { name: "Acceso al portal" });
   await expect(section.getByText("Este cliente aún no tiene usuarios del portal.")).toBeVisible();
-  await section.getByLabel("Usuario", { exact: true }).fill("tramites.ana");
+  await section.getByRole("button", { name: "Usar contraseña temporal" }).click();
+  await section.getByLabel("Correo", { exact: true }).fill("ana@tramites.example");
   await section.getByLabel("Contraseña temporal", { exact: true }).fill("Valle-2026-temporal");
   await section.getByRole("button", { name: "Crear usuario" }).click();
   return section;
@@ -149,7 +151,7 @@ async function signInAsPortalUser(page: Page) {
   await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await loginReady;
-  await page.getByLabel("Usuario", { exact: true }).fill("tramites.ana");
+  await page.getByLabel("Usuario o correo", { exact: true }).fill("ana@tramites.example");
   await page.getByLabel("Contraseña", { exact: true }).fill("Valle-2026-temporal");
   await page.getByRole("button", { name: "Entrar" }).click();
   // The first visit compiles the page on next dev.
@@ -213,11 +215,11 @@ test("Desactivar turns the user off, and Deshacer turns it on again", async ({ p
   const section = await createPortalUser(page);
   await section.getByRole("button", { name: "Listo" }).click();
   const list = section.getByRole("list", { name: "Usuarios del portal" });
-  await list.getByRole("button", { name: "Desactivar tramites.ana" }).click();
+  await list.getByRole("button", { name: "Desactivar ana@tramites.example" }).click();
   await expect(list).toContainText("Inactivo");
   await page.getByRole("button", { name: "Deshacer" }).click();
   await expect(list).toContainText("Activo");
-  await expect(list.getByRole("button", { name: "Desactivar tramites.ana" })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Desactivar ana@tramites.example" })).toBeVisible();
 });
 
 test("staff who open /portal or /account/password end on /", async ({ page }) => {
@@ -236,7 +238,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(section.getByRole("region", { name: "Copia la contraseña ahora" })).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       await section.getByRole("button", { name: "Listo" }).click();
-      await expect(section.getByLabel("Usuario", { exact: true })).toBeVisible();
+      await expect(section.getByLabel("Correo", { exact: true })).toBeVisible();
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
       await signInAsPortalUser(page);

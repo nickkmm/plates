@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  EMAIL_INVALID_MESSAGE,
   PORTAL_DOCUMENT_MESSAGE,
   PORTAL_TYPE_MESSAGE,
   PORTAL_TYPES,
   placePortalUserError,
   portalIneligibility,
+  portalInvitationSchema,
   portalUserCount,
   portalUserSchema,
 } from "@/features/customers";
@@ -48,18 +50,19 @@ describe("portalIneligibility", () => {
 });
 
 describe("portal user form", () => {
-  it("uses the users screen's rules", () => {
-    const result = portalUserSchema.safeParse({ username: "a b", temporary_password: "123456789" });
+  it("asks for an email and a long enough password", () => {
+    const result = portalUserSchema.safeParse({ email: "ana", temporary_password: "123456789" });
     expect(result.success ? [] : result.error.issues.map((issue) => issue.message)).toEqual([
-      "El usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo.",
+      EMAIL_INVALID_MESSAGE,
       "La contraseña debe tener al menos 10 caracteres.",
     ]);
-    expect(portalUserSchema.parse({ username: " gestor.ana ", temporary_password: "1234567890" }).username).toBe("gestor.ana");
+    expect(portalUserSchema.parse({ email: " ana@tramites.co ", temporary_password: "1234567890" }).email).toBe("ana@tramites.co");
+    expect(portalInvitationSchema.safeParse({ email: "ana@tramites.co", temporary_password: "" }).success).toBe(true);
   });
 
-  it("places username_exists under Usuario and anything else in the banner", () => {
-    expect(placePortalUserError(new ApiError(409, "username_exists", "Ese usuario ya existe."))).toEqual({
-      fields: { username: "Ese usuario ya existe." },
+  it("places email_exists under Correo and anything else in the banner", () => {
+    expect(placePortalUserError(new ApiError(409, "email_exists", "Ya hay un usuario con ese correo."))).toEqual({
+      fields: { email: "Ya hay un usuario con ese correo." },
       banner: null,
     });
     expect(placePortalUserError(new ApiError(409, "customer_not_eligible", PORTAL_DOCUMENT_MESSAGE))).toEqual({

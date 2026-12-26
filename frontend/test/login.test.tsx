@@ -51,7 +51,7 @@ function renderLogin(search = "") {
 }
 
 function fill(username: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Usuario"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Usuario o correo"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: password } });
 }
 
@@ -80,21 +80,19 @@ describe("login screen", () => {
 
     expect(screen.getByRole("img", { name: "INGSE" })).toBeInTheDocument();
     expect(screen.getByText("Una buena señal para ti")).toBeInTheDocument();
-    expect(screen.getByLabelText("Usuario")).toHaveFocus();
+    expect(screen.getByLabelText("Usuario o correo")).toHaveFocus();
     expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "password");
     expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
   });
 
-  it("shows the footer line, the subtitle and the help text", () => {
+  it("shows the footer line, the subtitle and the password link", () => {
     mockApi({});
     renderLogin();
 
     expect(screen.getByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
-    expect(screen.getByText("Ingresa con tu usuario del sistema.")).toBeInTheDocument();
+    expect(screen.getByText("Ingresa con tu cuenta de INGSE.")).toBeInTheDocument();
     expect(screen.getByText("Señalización vial en Palmira desde 1987.")).toBeInTheDocument();
-    expect(
-      screen.getByText("¿Olvidaste la contraseña? Pídele a un administrador que la cambie."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "¿Olvidaste tu contraseña?" })).toHaveAttribute("href", "/password-reset");
   });
 
   it("shows and hides the password with the toggle", () => {
@@ -139,12 +137,12 @@ describe("login screen", () => {
 
     submit();
 
-    const username = screen.getByLabelText("Usuario");
+    const username = screen.getByLabelText("Usuario o correo");
     const password = screen.getByLabelText("Contraseña");
-    expect(await screen.findByText("Escribe tu usuario.")).toBeInTheDocument();
+    expect(await screen.findByText("Escribe tu usuario o tu correo.")).toBeInTheDocument();
     expect(screen.getByText("Escribe tu contraseña.")).toBeInTheDocument();
     expect(username).toHaveAttribute("aria-invalid", "true");
-    expect(username).toHaveAccessibleDescription("Escribe tu usuario.");
+    expect(username).toHaveAccessibleDescription("Escribe tu usuario o tu correo.");
     expect(password).toHaveAccessibleDescription("Escribe tu contraseña.");
     expect(loginRequests).toHaveLength(0);
   });
@@ -153,17 +151,17 @@ describe("login screen", () => {
     mockApi({});
     renderLogin();
 
-    const username = screen.getByLabelText("Usuario");
+    const username = screen.getByLabelText("Usuario o correo");
     fireEvent.change(username, { target: { value: "a" } });
     fireEvent.change(username, { target: { value: "" } });
-    expect(screen.queryByText("Escribe tu usuario.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Escribe tu usuario o tu correo.")).not.toBeInTheDocument();
 
     fireEvent.blur(username);
-    expect(await screen.findByText("Escribe tu usuario.")).toBeInTheDocument();
+    expect(await screen.findByText("Escribe tu usuario o tu correo.")).toBeInTheDocument();
     expect(username).toHaveAttribute("aria-invalid", "true");
 
     fireEvent.change(username, { target: { value: "ana" } });
-    await waitFor(() => expect(screen.queryByText("Escribe tu usuario.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Escribe tu usuario o tu correo.")).not.toBeInTheDocument());
     expect(loginRequests).toHaveLength(0);
   });
 

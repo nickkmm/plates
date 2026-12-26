@@ -23,6 +23,8 @@ import logging
 import os
 import smtplib
 import ssl
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Protocol
@@ -113,9 +115,9 @@ class SmtpEmailSender:
                 smtp.login(settings.username, settings.password)
                 smtp.send_message(msg)
         except (smtplib.SMTPException, OSError) as exc:
-            logger.warning("Email to %s via %s failed: %s", to, server, type(exc).__name__)
+            logger.warning("Email via %s failed: %s", server, type(exc).__name__)
             raise EmailError(f"could not send email via {server} ({type(exc).__name__})") from exc
-        logger.info("Email sent to %s: %s", to, subject)
+        logger.info("Email sent: %s", subject)
 
 
 @dataclass(frozen=True)
@@ -139,3 +141,19 @@ class FakeEmailSender:
 def get_email_sender() -> EmailSender:
     """The sender to use. Never raises: the settings are checked at send time."""
     return SmtpEmailSender()
+
+
+def run_in_background(task: Callable[[], None]) -> None:
+    threading.Thread(target=task, daemon=True).start()
+
+
+def send_in_background(to: str, subject: str, text: str) -> None:
+    sender = get_email_sender()
+
+    def send() -> None:
+        try:
+            sender.send(to, subject, text)
+        except EmailError as exc:
+            logger.warning("Background email not sent: %s", exc)
+
+    run_in_background(send)

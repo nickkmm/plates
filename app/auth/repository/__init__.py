@@ -18,6 +18,16 @@ rolls back itself). Every public function is re-exported below, explicitly
 
 from __future__ import annotations
 
+from app.auth.repository.account_tokens import (
+    AccountTokenRecord,
+    count_account_tokens_created_by,
+    count_account_tokens_for_user,
+    expire_account_tokens,
+    get_account_token_for_update,
+    insert_account_token,
+    mark_account_token_used,
+    users_with_unused_invitation,
+)
 from app.auth.repository.login_attempts import (
     count_recent_login_failures,
     insert_login_attempt,
@@ -61,22 +71,28 @@ from app.auth.repository.users import (
 )
 
 __all__ = [
+    "AccountTokenRecord",
     "PermissionRecord",
     "RefreshTokenRecord",
     "RoleRecord",
     "UserRecord",
     "assign_role",
+    "count_account_tokens_created_by",
+    "count_account_tokens_for_user",
     "count_active_users_with_role",
     "count_recent_login_failures",
     "create_role",
     "create_user",
     "delete_role",
+    "expire_account_tokens",
+    "get_account_token_for_update",
     "get_refresh_token_for_update",
     "get_role",
     "get_role_permissions",
     "get_user_by_id",
     "get_user_by_username",
     "get_user_permissions",
+    "insert_account_token",
     "insert_login_attempt",
     "insert_refresh_token",
     "last_successful_logins",
@@ -85,6 +101,7 @@ __all__ = [
     "list_users",
     "list_users_for_customer",
     "list_users_with_role",
+    "mark_account_token_used",
     "revoke_refresh_token",
     "revoke_refresh_token_family",
     "revoke_user_refresh_tokens",
@@ -94,4 +111,5 @@ __all__ = [
     "unassign_role",
     "update_role",
     "update_user",
+    "users_with_unused_invitation",
 ]
