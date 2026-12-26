@@ -1326,7 +1326,9 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   usuario*, which focuses *Correo*).
   - *Enviar invitación*: *Correo*, filled with the customer's email unless a
     portal user already has it. The box that follows says whether the email
-    went out and shows the link once, with *Copiar*, until *Listo*.
+    went out and shows the link once, with *Copiar*, until *Listo*. It never
+    takes the place of an open temporary password box: *Reenviar invitación*
+    hides meanwhile, and one already on its way shows after *Listo*.
   - *Usar contraseña temporal* adds *Contraseña temporal* and turns the
     button into *Crear usuario*. Fields are validated on blur;
     `fields.*` and `409 email_exists` go

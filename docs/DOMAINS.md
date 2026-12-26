@@ -1127,7 +1127,7 @@ The settings (`SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USERNAME`,
 never at import or startup: a missing or blank one, or a `SMTP_PORT` that is
 not a positive integer, raises `EmailError` naming the variable before any
 connection. `EmailError` is the only exception callers see: SMTP errors,
-`OSError` (sockets, TLS, timeouts) and a header with CR/LF are wrapped in it.
+`OSError` (sockets, TLS, timeouts) and a malformed address or header are wrapped in it.
 A send logs one INFO record with the subject; a failure logs `host:port` and
 the exception class. The recipient, a customer's address, is never logged. The password and the bodies
 (they will carry invitation and reset tokens) never reach a log or an error

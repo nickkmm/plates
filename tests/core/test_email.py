@@ -193,6 +193,14 @@ class TestSettings:
         assert isinstance(_real_get_email_sender(), SmtpEmailSender)
 
 
+@pytest.mark.parametrize("address", ["a@[b.co", "ana@empresa.com\r\nBcc: otra@empresa.com"])
+def test_a_malformed_address_is_an_email_error(address, smtp_env, smtp_mocks):
+    smtp_cls, _ = smtp_mocks
+    with pytest.raises(EmailError):
+        _real_get_email_sender().send(address, "Invitación", _TEXT)
+    smtp_cls.assert_not_called()
+
+
 class TestLogging:
     def _assert_no_secrets(self, caplog):
         for record in caplog.records:

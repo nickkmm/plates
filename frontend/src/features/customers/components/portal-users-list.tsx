@@ -15,7 +15,7 @@ type PortalUsersListProps = {
   pendingUserId?: number | null;
   onToggleActive: (user: PortalUser) => void;
   invitingUserId?: number | null;
-  onInviteAgain: (user: PortalUser) => void;
+  onInviteAgain?: (user: PortalUser) => void;
   /** The next step when there are no users yet. */
   emptyAction?: ReactNode;
 };

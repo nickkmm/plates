@@ -9,7 +9,7 @@ type PortalUserRowProps = {
   pending?: boolean;
   onToggleActive: (user: PortalUser) => void;
   inviting?: boolean;
-  onInviteAgain: (user: PortalUser) => void;
+  onInviteAgain?: (user: PortalUser) => void;
 };
 
 function pendingStepOf(user: PortalUser): string | null {
@@ -34,7 +34,7 @@ export function PortalUserRow({ user, pending = false, onToggleActive, inviting 
         {pendingStep && <StatusBadge tone="warning" label={pendingStep} wrap className="self-start" />}
       </div>
       <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-end sm:gap-3">
-        {user.active && user.invitation_pending && (
+        {onInviteAgain && user.active && user.invitation_pending && (
           <Button
             variant="ghost"
             size="sm"

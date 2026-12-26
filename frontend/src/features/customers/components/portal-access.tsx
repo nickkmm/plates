@@ -23,9 +23,7 @@ import {
   unusedCustomerEmail,
 } from "@/features/customers/schemas";
 
-type Handout =
-  | { kind: "password"; username: string; password: string }
-  | { kind: "invitation"; invitation: PortalInvitation };
+type Credentials = { username: string; password: string };
 
 type PortalAccessProps = {
   /** The stored customer (not the form's unsaved values). */
@@ -40,7 +38,8 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
   const invite = useInvitePortalUser();
   const inviteAgain = useInvitePortalUserAgain();
   const setActive = useSetPortalUserActive();
-  const [handout, setHandout] = useState<Handout | null>(null);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [invitation, setInvitation] = useState<PortalInvitation | null>(null);
   const ineligible = portalIneligibility(customer);
 
   function createUser(values: PortalUserFormValues) {
@@ -49,7 +48,7 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
       { customerId: customer.id, body: values },
       {
         onSuccess: (user) => {
-          setHandout({ kind: "password", username: user.username, password: values.temporary_password });
+          setCredentials({ username: user.username, password: values.temporary_password });
           create.reset();
         },
       },
@@ -61,20 +60,25 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
     invite.mutate(
       { customerId: customer.id, email },
       {
-        onSuccess: (invitation) => {
-          setHandout({ kind: "invitation", invitation });
+        onSuccess: (sent) => {
+          setInvitation(sent);
           invite.reset();
         },
       },
     );
   }
 
+  function clearErrors() {
+    invite.reset();
+    create.reset();
+  }
+
   function inviteUserAgain(user: PortalUser) {
     inviteAgain.mutate(
       { customerId: customer.id, userId: user.id },
       {
-        onSuccess: (invitation) => {
-          setHandout({ kind: "invitation", invitation });
+        onSuccess: (sent) => {
+          setInvitation(sent);
           inviteAgain.reset();
         },
         onError: (error) => toastError(error.message),
@@ -115,19 +119,19 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
           <span className="text-sm text-muted-foreground">{portalUserCount(list.length)}</span>
         )}
       </div>
-      {handout?.kind === "password" ? (
+      {credentials ? (
         <PortalCredentials
-          username={handout.username}
-          temporaryPassword={handout.password}
+          username={credentials.username}
+          temporaryPassword={credentials.password}
           onCopy={(value, what) => copy(value, what === "password" ? "Copiada" : "Copiado")}
-          onDone={() => setHandout(null)}
+          onDone={() => setCredentials(null)}
         />
-      ) : handout ? (
+      ) : invitation ? (
         <PortalInvitationBox
-          key={handout.invitation.link}
-          invitation={handout.invitation}
+          key={invitation.link}
+          invitation={invitation}
           onCopy={(link) => copy(link, "Enlace copiado")}
-          onDone={() => setHandout(null)}
+          onDone={() => setInvitation(null)}
         />
       ) : ineligible ? (
         <PortalIneligible reason={ineligible} onEditField={onEditField} />
@@ -138,6 +142,7 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
           suggestedEmail={suggestedEmail}
           onInvite={inviteUser}
           onCreate={createUser}
+          onSwitchMode={clearErrors}
           error={invite.error ?? create.error}
           pending={invite.isPending || create.isPending}
         />
@@ -150,10 +155,11 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
         pendingUserId={setActive.isPending ? setActive.variables.userId : null}
         onToggleActive={(user) => changeActive(user, !user.active, true)}
         invitingUserId={inviteAgain.isPending ? inviteAgain.variables.userId : null}
-        onInviteAgain={inviteUserAgain}
+        onInviteAgain={credentials ? undefined : inviteUserAgain}
         emptyAction={
           !ineligible &&
-          !handout && (
+          !credentials &&
+          !invitation && (
             <Button variant="ghost" size="sm" onClick={() => document.getElementById(emailId)?.focus()}>
               Invitar al primer usuario
             </Button>

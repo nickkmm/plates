@@ -242,6 +242,35 @@ describe("Acceso al portal", () => {
     expect(within(section).queryByRole("button", { name: /Reenviar invitación a (gestor|marta)/ })).not.toBeInTheDocument();
   });
 
+  it("keeps a new temporary password until Listo, even when a repeated invitation answers later", async () => {
+    users = [LUIS];
+    let answerInvitation = () => {};
+    const invitationSent = new Promise<void>((resolve) => {
+      answerInvitation = resolve;
+    });
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (request: Request) => {
+      if (request.url.endsWith("/invitation")) await invitationSent;
+      return answer(request);
+    });
+    const section = await openSection();
+    fireEvent.click(await within(section).findByRole("button", { name: "Reenviar invitación a luis@tramites.co" }));
+    chooseTemporaryPassword(section);
+    fireEvent.change(within(section).getByLabelText("Correo"), { target: { value: "marta@tramites.co" } });
+    fireEvent.change(within(section).getByLabelText("Contraseña temporal"), { target: { value: "Valle-2026-temporal" } });
+    fireEvent.click(within(section).getByRole("button", { name: "Crear usuario" }));
+
+    const box = await within(section).findByRole("region", { name: "Copia la contraseña ahora" });
+    expect(within(section).queryByRole("button", { name: /Reenviar invitación/ })).not.toBeInTheDocument();
+    answerInvitation();
+    await waitFor(() => expect(requests.some(({ path }) => path.endsWith("/42/invitation"))).toBe(true));
+    await waitFor(() => expect(requests.filter(({ path, method }) => path.endsWith("/users") && method === "GET")).toHaveLength(3));
+    expect(within(box).getByLabelText("Contraseña temporal")).toHaveValue("Valle-2026-temporal");
+
+    fireEvent.click(within(box).getByRole("button", { name: "Listo" }));
+    expect(await within(section).findByRole("region", { name: "Invitación enviada" })).toBeInTheDocument();
+  });
+
   it("shows why an ineligible customer has no form, and Editar tipo focuses the type", async () => {
     customer = { ...GESTOR, type: "CLIENTE" };
     const section = await openSection();

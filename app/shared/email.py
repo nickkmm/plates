@@ -95,9 +95,8 @@ class SmtpEmailSender:
         settings = _settings()
         try:
             msg = _build_message(settings.mail_from, to, subject, text, html)
-        except ValueError as exc:
-            # EmailMessage refuses a header with CR/LF (header injection).
-            raise EmailError("invalid email header (it contains a line break)") from exc
+        except (AttributeError, IndexError, ValueError) as exc:
+            raise EmailError("invalid email header") from exc
 
         server = f"{settings.host}:{settings.port}"
         try:

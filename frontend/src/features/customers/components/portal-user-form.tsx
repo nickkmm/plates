@@ -24,6 +24,7 @@ type PortalUserFormProps = {
   suggestedEmail?: string;
   onInvite: (email: string) => void;
   onCreate: (values: PortalUserFormValues) => void;
+  onSwitchMode?: () => void;
   error?: ApiError | null;
   pending?: boolean;
 };
@@ -33,6 +34,7 @@ export function PortalUserForm({
   suggestedEmail = "",
   onInvite,
   onCreate,
+  onSwitchMode,
   error = null,
   pending = false,
 }: PortalUserFormProps) {
@@ -67,6 +69,7 @@ export function PortalUserForm({
 
   function switchMode() {
     clearErrors("temporary_password");
+    onSwitchMode?.();
     setWithPassword((current) => !current);
   }
 
