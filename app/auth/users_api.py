@@ -1,23 +1,9 @@
-"""/api/users -- the JSON users API: list, create, read and change login
-accounts, and set a user's password. The Next.js /users screen is built on
-it; it replaced the old Flask /usuarios screen.
-
-Routes stay thin: read the input, check it with app/auth/service.py (the
-rules and their Spanish messages), write through app.auth.repository in one
-transaction, and return a schema from app/auth/schemas.py. A role change,
-a deactivation and a password change revoke the user's refresh tokens
-(app/auth/refresh_tokens.py) in that same transaction. No response ever carries the password hash. Every endpoint
-needs users.manage. Every response is `Cache-Control: no-store`.
-
-POST, PATCH and PUT must send `X-Requested-With: XMLHttpRequest`, the
-API's CSRF defence (app/shared/api.py). See docs/WEB.md, "API", "Domain API pattern".
-"""
-
 from __future__ import annotations
 
 import psycopg
 from flask import Response, current_app, jsonify, request
 from flask_openapi3 import APIBlueprint, Schema, Tag
+from psycopg.rows import DictRow
 from pydantic import ValidationError
 from werkzeug.security import generate_password_hash
 
@@ -80,6 +66,11 @@ def _user_out(user: UserRecord) -> ManagedUserOut:
     )
 
 
+def _staff_user(conn: psycopg.Connection[DictRow], user_id: int) -> UserRecord | None:
+    user = repository.get_user_by_id(conn, user_id)
+    return None if user is None or user.customer_id is not None else user
+
+
 def _validation_error(message: str) -> Response:
     if message in CONFLICT_CODE_OF_MESSAGE:
         return error_response(409, CONFLICT_CODE_OF_MESSAGE[message], message)
@@ -88,7 +79,7 @@ def _validation_error(message: str) -> Response:
 
 @bp.get(
     "",
-    summary="Every user, active or not, by id",
+    summary="Every staff user, active or not, by id",
     responses={200: ManagedUserList, 401: ErrorResponse, 403: ErrorResponse},
 )
 @permission_required(PERMISSION)
@@ -97,7 +88,7 @@ def list_users() -> Response:
         rows = repository.list_users(conn)
     # mode="json" writes the dates as ISO 8601 (Flask's jsonify would write
     # an RFC 822 date).
-    return jsonify(ManagedUserList(items=[_user_out(u) for u in rows]).model_dump(mode="json"))
+    return jsonify(ManagedUserList(items=[_user_out(u) for u in rows if u.customer_id is None]).model_dump(mode="json"))
 
 
 @bp.post(
@@ -153,7 +144,7 @@ def create_user() -> Response:
 @permission_required(PERMISSION)
 def get_user(path: UserPath) -> Response:
     with db.get_conn() as conn:
-        user = repository.get_user_by_id(conn, path.user_id)
+        user = _staff_user(conn, path.user_id)
     if user is None:
         return http_error_response(404)
     return jsonify(_user_out(user).model_dump(mode="json"))
@@ -181,7 +172,7 @@ def update_user(path: UserPath) -> Response:
     user_id = path.user_id
     actor_id = signed_in_user().user_id
     with db.get_conn() as conn:
-        user = repository.get_user_by_id(conn, user_id)
+        user = _staff_user(conn, user_id)
         if user is None:
             return http_error_response(404)
         roles: list[str] = changes.get("roles", user.roles)
@@ -220,7 +211,7 @@ def set_password(path: UserPath) -> Response:
         return error_response(400, "invalid_body", MSG_INVALID_PASSWORD_BODY)
 
     with db.get_conn() as conn:
-        user = repository.get_user_by_id(conn, path.user_id)
+        user = _staff_user(conn, path.user_id)
         if user is None:
             return http_error_response(404)
         error = service.validate_password(body.password, body.password_confirm)

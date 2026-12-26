@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
         </div>
       )}
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-username`}>Usuario</Label>
+        <Label htmlFor={`${id}-username`}>Usuario o correo</Label>
         <Input
           id={`${id}-username`}
           autoComplete="username"
@@ -103,7 +104,12 @@ export function LoginForm({ onSubmit, pending = false, error = null, passwordRej
       <Button type="submit" variant="primary" loading={pending} className="w-full">
         {pending ? "Iniciando sesión…" : "Entrar"}
       </Button>
-      <p className="text-sm leading-normal text-muted-foreground">¿Olvidaste la contraseña? Pídele a un administrador que la cambie.</p>
+      <Link
+        href="/password-reset"
+        className="inline-flex min-h-11 items-center self-start rounded-sm text-sm font-medium underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        ¿Olvidaste tu contraseña?
+      </Link>
     </form>
   );
 }

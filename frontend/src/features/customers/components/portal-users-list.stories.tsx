@@ -12,6 +12,7 @@ function user(id: number, username: string, changes: Partial<PortalUser> = {}): 
     created_at: "2026-12-01T15:00:00Z",
     must_change_password: false,
     last_login_at: "2026-12-15T19:42:00Z",
+    invitation_pending: false,
     ...changes,
   };
 }
@@ -19,7 +20,7 @@ function user(id: number, username: string, changes: Partial<PortalUser> = {}): 
 const meta = {
   title: "Features/Customers/PortalUsersList",
   component: PortalUsersList,
-  args: { users: [], onRetry: fn(), onToggleActive: fn() },
+  args: { users: [], onRetry: fn(), onToggleActive: fn(), onInviteAgain: fn() },
   decorators: [
     (Story) => (
       <div className="max-w-md">
@@ -43,7 +44,7 @@ export const Empty: Story = {
   args: {
     emptyAction: (
       <Button variant="ghost" size="sm">
-        Crear el primer usuario
+        Invitar al primer usuario
       </Button>
     ),
   },
@@ -70,6 +71,14 @@ export const Inactive: Story = { args: { users: [user(1, "gestor.marta", { activ
 
 export const MustChangePassword: Story = {
   args: { users: [user(1, "gestor.luis", { last_login_at: null, must_change_password: true })] },
+};
+
+export const InvitationPending: Story = {
+  args: {
+    users: [
+      user(1, "ana@tramites.example", { last_login_at: null, must_change_password: true, invitation_pending: true }),
+    ],
+  },
 };
 
 export const TogglePending: Story = { args: { users: [user(1, "gestor.ana")], pendingUserId: 1 } };

@@ -1,48 +1,20 @@
-"""/api/auth -- the JSON auth API: login, refresh, logout, me and the
-password change.
-
-Login sets two httpOnly, SameSite=Lax cookies (Secure when COOKIE_SECURE
-is on, app/auth/login.py): `access_token`, the 5-minute JWT of
-app/shared/tokens.py on path `/api`, and `refresh_token`, the opaque 30-day
-token of app/auth/refresh_tokens.py on path `/api/auth` (logout must receive
-it to revoke it). Both cookies live 30 days; the JWT inside `access_token`
-still expires after 5 minutes. Refresh rotates the refresh token and reloads
-the user's current roles and permissions; me reads the access token, and the
-database only for a portal user's customer name (through
-app/customers/service.py). Login, refresh and logout are public; me and
-`PUT /me/password` answer 401 without a valid access token, and stay open
-to portal users and to users who must change their password (the only
-endpoints besides logout that do).
-
-Login is limited per username (app/auth/login_limit.py): after 15 failures
-in 15 minutes it answers 429 too_many_attempts without checking the password.
-`PUT /me/password` checks the current password, stores the new one, clears
-must_change_password and ends every other session of the user.
-
-The blueprint is a flask-openapi3 APIBlueprint, so the endpoints are
-described in the committed contract openapi.json (python -m
-app.openapi_export).
-
-Every POST must send `X-Requested-With: XMLHttpRequest`, the API's CSRF
-defence (app/shared/api.py). There is no Flask session; see docs/WEB.md,
-"JSON API (`/api`)" and "API".
-"""
-
 from __future__ import annotations
 
 from flask import Response, jsonify, request
 from flask_openapi3 import APIBlueprint, Schema, Tag
 from pydantic import ValidationError
 
+from app.auth import account_links, login_limit, service
 from app.auth import login as auth_login
-from app.auth import login_limit
 from app.auth.schemas import (
+    LinkPasswordSet,
     LoginRequest,
     LoginResponse,
     MeCustomer,
     MeResponse,
     MeUser,
     PasswordChange,
+    PasswordResetRequest,
     UserOut,
 )
 from app.customers import service as customers_service
@@ -56,6 +28,7 @@ from app.shared.api import (
     http_error_response,
 )
 from app.shared.auth import current_user
+from app.shared.normalize_fields import MSG_EMAIL, normalize_email
 from app.shared.timezones import utc_now
 from app.shared.tokens import REFRESH_COOKIE
 
@@ -64,7 +37,7 @@ bp = APIBlueprint("auth_api", __name__, url_prefix="/api/auth", abp_tags=[Tag(na
 # The login body is declared for the contract only: the view keeps validating
 # it by hand, so every bad body answers invalid_body (flask-openapi3's own
 # validation would answer its 422 body, and parse a JSON string as JSON).
-for _model in (LoginRequest, PasswordChange):
+for _model in (LoginRequest, PasswordChange, PasswordResetRequest, LinkPasswordSet):
     bp.components_schemas[_model.__name__] = Schema(**_model.model_json_schema())
 
 
@@ -77,6 +50,8 @@ _LOGIN_BODY = _body("LoginRequest")
 MSG_INVALID_CREDENTIALS = "Usuario o contraseña incorrectos."
 MSG_INVALID_BODY = "Escribe tu usuario y tu contraseña."
 MSG_INVALID_PASSWORD_BODY = "Escribe tu contraseña actual y la nueva."
+MSG_INVALID_LINK_BODY = "Escribe tu nueva contraseña."
+MSG_INVALID_LINK = "Este enlace ya no sirve: venció, ya se usó o se reemplazó por uno más nuevo."
 
 
 @bp.after_request
@@ -113,7 +88,7 @@ def login() -> Response:
     except ValidationError:
         return error_response(400, "invalid_body", MSG_INVALID_BODY)
 
-    username = body.username.strip()
+    username = service.login_name(body.username)
     ip = client_ip(request)
     if login_limit.is_locked(username, utc_now()):
         login_limit.record_attempt(username, ip, succeeded=False, now=utc_now())
@@ -191,3 +166,49 @@ def change_password() -> Response:
         return field_error_response(result)
     return _signed_in(result)
 
+
+@bp.post(
+    "/password-reset",
+    summary="Email a portal user a link to set a new password; the answer never says whether the email exists",
+    responses={204: None, 400: FieldErrorResponse, 403: ErrorResponse},
+    openapi_extensions={"requestBody": _body("PasswordResetRequest")},
+)
+def request_password_reset() -> Response:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response(400, "invalid_body", MSG_EMAIL)
+    try:
+        body = PasswordResetRequest.model_validate(data)
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_EMAIL)
+    try:
+        address = normalize_email(body.email)
+    except ValueError:
+        address = None
+    if address is None:
+        return field_error_response({"email": MSG_EMAIL})
+    account_links.request_password_reset(address)
+    return Response(status=204)
+
+
+@bp.post(
+    "/password",
+    summary="Set the password of the user a link belongs to",
+    responses={204: None, 400: FieldErrorResponse, 403: ErrorResponse},
+    openapi_extensions={"requestBody": _body("LinkPasswordSet")},
+)
+def set_password_from_link() -> Response:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error_response(400, "invalid_body", MSG_INVALID_LINK_BODY)
+    try:
+        body = LinkPasswordSet.model_validate(data)
+    except ValidationError:
+        return error_response(400, "invalid_body", MSG_INVALID_LINK_BODY)
+    try:
+        password_error = account_links.set_password(body.token, body.new_password)
+    except account_links.InvalidLinkError:
+        return error_response(400, "invalid_link", MSG_INVALID_LINK)
+    if password_error:
+        return field_error_response({"new_password": password_error})
+    return auth_login.clear_token_cookies(Response(status=204))

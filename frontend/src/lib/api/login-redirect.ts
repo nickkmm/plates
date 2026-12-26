@@ -1,9 +1,9 @@
 const LOGIN_PATH = "/login";
 
-// Pages an anonymous visitor may stay on: the login itself (no redirect loop)
-// and the public declaration form, whose customers have no user: its public URL
-// and the route that URL is rewritten to (next.config.ts).
-const NO_REDIRECT_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, "/declaracion", "/declaration"]);
+const PASSWORD_LINK_PATHS = ["/password-reset", "/set-password"];
+const PUBLIC_DECLARATION_PATHS = ["/declaracion", "/declaration"];
+
+const NO_REDIRECT_PATHS: ReadonlySet<string> = new Set([LOGIN_PATH, ...PASSWORD_LINK_PATHS, ...PUBLIC_DECLARATION_PATHS]);
 
 // Only a same-origin relative path ("/records?page=2"), never "//host", "/\\host" or an absolute URL.
 export function safeNextPath(value: string): string {

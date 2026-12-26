@@ -14,6 +14,8 @@ type PortalUsersListProps = {
   /** The user whose Desactivar or Activar is on its way. */
   pendingUserId?: number | null;
   onToggleActive: (user: PortalUser) => void;
+  invitingUserId?: number | null;
+  onInviteAgain?: (user: PortalUser) => void;
   /** The next step when there are no users yet. */
   emptyAction?: ReactNode;
 };
@@ -26,6 +28,8 @@ export function PortalUsersList({
   onRetry,
   pendingUserId = null,
   onToggleActive,
+  invitingUserId = null,
+  onInviteAgain,
   emptyAction,
 }: PortalUsersListProps) {
   if (error) {
@@ -53,7 +57,14 @@ export function PortalUsersList({
   return (
     <ul aria-label="Usuarios del portal" className="divide-y rounded-lg border">
       {users.map((user) => (
-        <PortalUserRow key={user.id} user={user} pending={pendingUserId === user.id} onToggleActive={onToggleActive} />
+        <PortalUserRow
+          key={user.id}
+          user={user}
+          pending={pendingUserId === user.id}
+          onToggleActive={onToggleActive}
+          inviting={invitingUserId === user.id}
+          onInviteAgain={onInviteAgain}
+        />
       ))}
     </ul>
   );

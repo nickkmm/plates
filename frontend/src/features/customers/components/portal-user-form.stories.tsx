@@ -6,7 +6,7 @@ import { PortalUserForm } from "./portal-user-form";
 const meta = {
   title: "Features/Customers/PortalUserForm",
   component: PortalUserForm,
-  args: { id: "portal-user", onSubmit: fn() },
+  args: { id: "portal-user", onInvite: fn(), onCreate: fn() },
   decorators: [
     (Story) => (
       <div className="max-w-md">
@@ -21,17 +21,20 @@ type Story = StoryObj<typeof meta>;
 
 export const Idle: Story = {};
 
+export const SuggestedEmail: Story = { args: { suggestedEmail: "ana@tramites.example" } };
+
 export const FieldErrors: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByLabelText("Usuario"), "a b");
+    await userEvent.click(canvas.getByRole("button", { name: "Usar contraseña temporal" }));
+    await userEvent.type(canvas.getByLabelText("Correo"), "ana");
     await userEvent.type(canvas.getByLabelText("Contraseña temporal"), "corta");
     await userEvent.click(canvas.getByRole("button", { name: "Crear usuario" }));
   },
 };
 
-export const UsernameExists: Story = {
-  args: { error: new ApiError(409, "username_exists", "Ese usuario ya existe.") },
+export const EmailExists: Story = {
+  args: { error: new ApiError(409, "email_exists", "Ya hay un usuario con ese correo.") },
 };
 
 export const Banner: Story = {

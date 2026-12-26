@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the password of the user a link belongs to */
+        post: operations["auth_api_set_password_from_link_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email a portal user a link to set a new password; the answer never says whether the email exists */
+        post: operations["auth_api_request_password_reset_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/refresh": {
         parameters: {
             query?: never;
@@ -244,6 +278,23 @@ export interface paths {
         patch: operations["customers_api_update_customer__int_customer_id__patch"];
         trace?: never;
     };
+    "/api/customers/{customer_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a portal user and email them a link to set their password */
+        post: operations["customer_portal_users_api_invite_portal_user__int_customer_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/customers/{customer_id}/merge": {
         parameters: {
             query?: never;
@@ -314,6 +365,23 @@ export interface paths {
         head?: never;
         /** Turn a portal user on or off */
         patch: operations["customer_portal_users_api_update_portal_user__int_customer_id__users__int_user_id__patch"];
+        trace?: never;
+    };
+    "/api/customers/{customer_id}/users/{user_id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a pending portal user a new link, which replaces the earlier one */
+        post: operations["customer_portal_users_api_invite_portal_user_again__int_customer_id__users__int_user_id__invitation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/dashboard": {
@@ -1143,7 +1211,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every user, active or not, by id */
+        /** Every staff user, active or not, by id */
         get: operations["users_api_list_users_get"];
         put?: never;
         /** Create a user with a password and roles */
@@ -2065,6 +2133,13 @@ export interface components {
             overdue_deliveries?: components["schemas"]["OverdueDeliveriesOut"];
             plates_to_deliver?: components["schemas"]["PlatesToDeliverOut"];
         };
+        /** LinkPasswordSet */
+        LinkPasswordSet: {
+            /** New Password */
+            new_password: string;
+            /** Token */
+            token: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Password */
@@ -2956,6 +3031,11 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PasswordResetRequest */
+        PasswordResetRequest: {
+            /** Email */
+            email: string;
+        };
         /** PasswordSet */
         PasswordSet: {
             /** Password */
@@ -3237,6 +3317,19 @@ export interface components {
             /** Items */
             items: string[];
         };
+        /** PortalInvitationCreate */
+        PortalInvitationCreate: {
+            /** Email */
+            email: string;
+        };
+        /** PortalInvitationOut */
+        PortalInvitationOut: {
+            /** Email Sent */
+            email_sent: boolean;
+            /** Link */
+            link: string;
+            user: components["schemas"]["PortalUserOut"];
+        };
         /** PortalPedidoDetailOut */
         PortalPedidoDetailOut: {
             /** Id */
@@ -3288,10 +3381,10 @@ export interface components {
         };
         /** PortalUserCreate */
         PortalUserCreate: {
+            /** Email */
+            email: string;
             /** Temporary Password */
             temporary_password: string;
-            /** Username */
-            username: string;
         };
         /** PortalUserList */
         PortalUserList: {
@@ -3310,6 +3403,8 @@ export interface components {
             created_at: string | null;
             /** Id */
             id: number;
+            /** Invitation Pending */
+            invitation_pending: boolean;
             /** Last Login At */
             last_login_at: string | null;
             /** Must Change Password */
@@ -4286,6 +4381,86 @@ export interface operations {
             };
         };
     };
+    auth_api_set_password_from_link_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPasswordSet"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    auth_api_request_password_reset_password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     auth_api_refresh_refresh_post: {
         parameters: {
             query?: never;
@@ -4905,6 +5080,86 @@ export interface operations {
             };
         };
     };
+    customer_portal_users_api_invite_portal_user__int_customer_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalInvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalInvitationOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     customers_api_merge_customer__int_customer_id__merge_post: {
         parameters: {
             query?: never;
@@ -5199,6 +5454,74 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    customer_portal_users_api_invite_portal_user_again__int_customer_id__users__int_user_id__invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: number;
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalInvitationOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

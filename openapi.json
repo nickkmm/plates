@@ -2486,6 +2486,25 @@
         "title": "KpisOut",
         "type": "object"
       },
+      "LinkPasswordSet": {
+        "additionalProperties": false,
+        "properties": {
+          "new_password": {
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "LinkPasswordSet",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "password": {
@@ -5059,6 +5078,20 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PasswordResetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "PasswordResetRequest",
+        "type": "object"
+      },
       "PasswordSet": {
         "additionalProperties": false,
         "properties": {
@@ -5749,6 +5782,42 @@
         "title": "PortalCityListOut",
         "type": "object"
       },
+      "PortalInvitationCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "PortalInvitationCreate",
+        "type": "object"
+      },
+      "PortalInvitationOut": {
+        "properties": {
+          "email_sent": {
+            "title": "Email Sent",
+            "type": "boolean"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/PortalUserOut"
+          }
+        },
+        "required": [
+          "user",
+          "link",
+          "email_sent"
+        ],
+        "title": "PortalInvitationOut",
+        "type": "object"
+      },
       "PortalPedidoDetailOut": {
         "properties": {
           "id": {
@@ -5893,17 +5962,17 @@
       "PortalUserCreate": {
         "additionalProperties": false,
         "properties": {
-          "temporary_password": {
-            "title": "Temporary Password",
+          "email": {
+            "title": "Email",
             "type": "string"
           },
-          "username": {
-            "title": "Username",
+          "temporary_password": {
+            "title": "Temporary Password",
             "type": "string"
           }
         },
         "required": [
-          "username",
+          "email",
           "temporary_password"
         ],
         "title": "PortalUserCreate",
@@ -5948,6 +6017,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "invitation_pending": {
+            "title": "Invitation Pending",
+            "type": "boolean"
+          },
           "last_login_at": {
             "anyOf": [
               {
@@ -5975,7 +6048,8 @@
           "active",
           "created_at",
           "must_change_password",
-          "last_login_at"
+          "last_login_at",
+          "invitation_pending"
         ],
         "title": "PortalUserOut",
         "type": "object"
@@ -8503,6 +8577,94 @@
         ]
       }
     },
+    "/api/auth/password": {
+      "post": {
+        "operationId": "auth_api_set_password_from_link_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPasswordSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Set the password of the user a link belongs to",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password-reset": {
+      "post": {
+        "operationId": "auth_api_request_password_reset_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Email a portal user a link to set a new password; the answer never says whether the email exists",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/refresh": {
       "post": {
         "operationId": "auth_api_refresh_refresh_post",
@@ -9375,6 +9537,108 @@
         ]
       }
     },
+    "/api/customers/{customer_id}/invitations": {
+      "post": {
+        "operationId": "customer_portal_users_api_invite_portal_user__int_customer_id__invitations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalInvitationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalInvitationOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Create a portal user and email them a link to set their password",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/api/customers/{customer_id}/merge": {
       "post": {
         "description": "Moves the orders, ownership cards, declarations, members and old names of merged_customer_id to this customer, fills this one's empty fields with the other's and deletes the other, whose name keeps leading here. A customer with portal users can only be the one that stays.",
@@ -9768,6 +10032,97 @@
           }
         },
         "summary": "Turn a portal user on or off",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/api/customers/{customer_id}/users/{user_id}/invitation": {
+      "post": {
+        "operationId": "customer_portal_users_api_invite_portal_user_again__int_customer_id__users__int_user_id__invitation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalInvitationOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "summary": "Send a pending portal user a new link, which replaces the earlier one",
         "tags": [
           "customers"
         ]
@@ -14591,7 +14946,7 @@
             "description": "Forbidden"
           }
         },
-        "summary": "Every user, active or not, by id",
+        "summary": "Every staff user, active or not, by id",
         "tags": [
           "users"
         ]

@@ -154,7 +154,7 @@ def sign_in(username: str, password: str) -> SignedIn | None:
         )
         raw_refresh = refresh_tokens.issue(conn, user.id)
         conn.commit()
-    current_app.logger.info("login: user=%s roles=%s", user.username, ",".join(user.roles))
+    current_app.logger.info("login: user=%s roles=%s", service.log_name(user), ",".join(user.roles))
     return SignedIn(user, perms, raw_refresh)
 
 

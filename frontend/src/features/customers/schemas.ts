@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { BAD_USERNAME_MESSAGE, PASSWORD_MIN_LENGTH, SHORT_PASSWORD_MESSAGE, USERNAME_PATTERN } from "@/features/users";
+import { PASSWORD_MIN_LENGTH, SHORT_PASSWORD_MESSAGE } from "@/features/users";
 import type { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { EMAIL_INVALID_MESSAGE, isEmail, requiredEmail } from "@/lib/email";
 
 export type Customer = components["schemas"]["CustomerOut"];
 export type CustomerSummary = components["schemas"]["CustomerSummary"];
@@ -12,6 +13,7 @@ export type CustomerChanges = Partial<CustomerUpdate>;
 export type OwnershipCard = components["schemas"]["OwnershipCardOut"];
 export type PortalUser = components["schemas"]["PortalUserOut"];
 export type PortalUserCreate = components["schemas"]["PortalUserCreate"];
+export type PortalInvitation = components["schemas"]["PortalInvitationOut"];
 
 // The closed vocabularies, equal to app/shared/normalize.py. They are stored
 // and shown in capitals, as staff write them.
@@ -21,7 +23,7 @@ export const DOCUMENT_RELATIONS = ["DUEÑO", "POSEEDOR", "OTROS"] as const;
 
 // app/customers/service.py, MSG_NAME_REQUIRED.
 export const NAME_REQUIRED_MESSAGE = "El nombre no puede quedar vacío.";
-export const EMAIL_INVALID_MESSAGE = "Escribe un correo válido, como nombre@empresa.com.";
+export { EMAIL_INVALID_MESSAGE };
 
 // apply_type_rules in app/customers/service.py: Propietario/Poseedor only for
 // CLIENTE; Dirección, Barrio and Municipio only for GESTOR and CLIENTE.
@@ -50,7 +52,7 @@ export const customerFormSchema = z.object({
   email: z
     .string()
     .trim()
-    .refine((value) => value === "" || z.email().safeParse(value).success, EMAIL_INVALID_MESSAGE),
+    .refine((value) => value === "" || isEmail(value), EMAIL_INVALID_MESSAGE),
   address: z.string().trim(),
   neighborhood: z.string().trim(),
   municipality: z.string().trim(),
@@ -137,25 +139,23 @@ export function portalIneligibility(
   return null;
 }
 
-// The users screen's rules (app/auth/service.py): the same username pattern
-// and password length.
 export const portalUserSchema = z.object({
-  username: z.string().trim().regex(USERNAME_PATTERN, BAD_USERNAME_MESSAGE),
+  email: requiredEmail,
   temporary_password: z.string().min(PASSWORD_MIN_LENGTH, SHORT_PASSWORD_MESSAGE),
 });
+
+export const portalInvitationSchema = portalUserSchema.extend({ temporary_password: z.string() });
 
 export type PortalUserFormValues = z.output<typeof portalUserSchema>;
 export type PortalUserField = keyof PortalUserFormValues;
 
-export const EMPTY_PORTAL_USER: PortalUserFormValues = { username: "", temporary_password: "" };
+const PORTAL_USER_FIELDS: readonly string[] = ["email", "temporary_password"];
 
-const PORTAL_USER_FIELDS: readonly string[] = ["username", "temporary_password"];
+export function unusedCustomerEmail(customer: Pick<Customer, "email">, users: readonly PortalUser[]): string {
+  const email = customer.email ?? "";
+  return users.some(({ username }) => username === email.toLowerCase()) ? "" : email;
+}
 
-/**
- * Where an error of POST /api/customers/{id}/users shows: each 400
- * invalid_fields message under its field, 409 username_exists under Usuario,
- * anything else (409 customer_not_eligible included) as one banner.
- */
 export function placePortalUserError(error: ApiError): {
   fields: Partial<Record<PortalUserField, string>>;
   banner: string | null;
@@ -166,7 +166,7 @@ export function placePortalUserError(error: ApiError): {
       return { fields: Object.fromEntries(entries), banner: null };
     }
   }
-  if (error.status === 409 && error.code === "username_exists") return { fields: { username: error.message }, banner: null };
+  if (error.status === 409 && error.code === "email_exists") return { fields: { email: error.message }, banner: null };
   return { fields: {}, banner: error.message };
 }
 

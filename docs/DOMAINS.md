@@ -892,19 +892,36 @@ hex is stored (see `refresh_tokens` in [`DATABASE.md`](DATABASE.md)).
 | `revoke(conn, raw)` | Revokes that one token; unknown or already revoked is a no-op. |
 | `revoke_user(conn, user_id)` | Revokes every token of the user, in every family. Nothing calls it yet. |
 
+### `app/auth/account_links.py` (invitation and reset links)
+
+The single-use links of the portal users, over `account_tokens`
+(`app/auth/repository/account_tokens.py`). The raw token is only in the link,
+`<PUBLIC_BASE_URL>/set-password#<token>`; the table holds its SHA-256.
+
+| Function | What it does |
+|---|---|
+| `issue_invitation(conn, user_id, *, created_by)` | A 7-day link; ends the user's earlier unused links by setting `expires_at` to now. |
+| `check_invitation_limit(conn, created_by)` | `TooManyInvitationsError` after 30 invitations by that staff user in an hour. |
+| `pending_user_ids(conn, user_ids)` | Those with an invitation and none used. |
+| `send_invitation(to, customer_name, link)` | Sends the email; `False` when it fails. Called after the commit. |
+| `request_password_reset(address)` | A 1-hour link by background email for an active, accepted portal user, at most 3 an hour; does nothing for anyone else. Opens and commits its own connection. |
+| `set_password(raw, new_password)` | Locks the token row, stores the password, clears `must_change_password`, uses up the link, ends the others and revokes the user's refresh tokens. Returns the message of a short password without touching the link; `InvalidLinkError` for any link that no longer works. |
+
 ### `app/auth/portal_accounts.py` (portal users)
 
 The portal users of a customer, behind `/api/customers/{id}/users`
 (`app/customers/portal_users_api.py`). It writes through
 `app/auth/repository/` and never commits: the caller does. `PortalUser` is
 what staff see of one (`id`, `username`, `active`, `created_at`,
-`must_change_password`, `last_login_at`), never the hash.
+`must_change_password`, `last_login_at`, `invitation_pending`), never the hash.
 
 | Function | What it does |
 |---|---|
 | `list_portal_users(conn, customer_id)` | The customer's portal users by `id`, each with its latest successful login (`repository.last_successful_logins`, over `login_attempts`; `None` if none). |
-| `create_portal_user(conn, *, customer_id, username, temporary_password, created_by)` | Checks the username (`USERNAME_RE`) and the password length (`PASSWORD_MIN_LENGTH`) with the messages of `app/auth/service.py` (`PortalUserValidationError` with every bad field), then creates an active user with only the `customer` role, `customer_id`, `must_change_password = true` and the werkzeug hash. A taken username raises `PortalUsernameExistsError`. |
-| `set_portal_user_active(conn, *, customer_id, user_id, active)` | `None`, writing nothing, for an unknown user or one that isn't a portal user of this customer (staff included). Sets `active`; turning an active user off revokes its refresh tokens. |
+| `create_portal_user(conn, *, customer_id, email, temporary_password, created_by)` | Checks the email (`normalize_email`) and the password length (`PASSWORD_MIN_LENGTH`) (`PortalUserValidationError` with every bad field), then creates an active user whose username is the lowercase email, with only the `customer` role, `customer_id`, `must_change_password = true` and the werkzeug hash. A repeated email raises `PortalEmailExistsError`. |
+| `invite_portal_user(conn, *, customer_id, email, created_by)` | The same with a random password nobody knows; returns the user and the invitation link. `TooManyInvitationsError` past the hourly limit. |
+| `invite_portal_user_again(conn, *, customer_id, user_id, created_by)` | A new link for a pending user; `None` for a user who isn't this customer's, `InvitationNotPendingError` for an inactive or accepted one. |
+| `set_portal_user_active(conn, *, customer_id, user_id, active)` | `None`, writing nothing, for an unknown user or one that isn't a portal user of this customer (staff included). Sets `active`; turning an active user off revokes its refresh tokens and ends its unused links. |
 
 Whether a customer may get portal users is a customers rule,
 `app/customers/service.py::portal_ineligibility`: `None` for a `GESTOR`,
@@ -1110,14 +1127,16 @@ The settings (`SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USERNAME`,
 never at import or startup: a missing or blank one, or a `SMTP_PORT` that is
 not a positive integer, raises `EmailError` naming the variable before any
 connection. `EmailError` is the only exception callers see: SMTP errors,
-`OSError` (sockets, TLS, timeouts) and a header with CR/LF are wrapped in it.
-A send logs one INFO record with the recipient and subject; a failure logs the
-recipient, `host:port` and the exception class. The password and the bodies
+`OSError` (sockets, TLS, timeouts) and a malformed address or header are wrapped in it.
+A send logs one INFO record with the subject; a failure logs `host:port` and
+the exception class. The recipient, a customer's address, is never logged. The password and the bodies
 (they will carry invitation and reset tokens) never reach a log or an error
 message. `FakeEmailSender` records each message as a frozen `SentEmail` in
 `sent` and never touches the network; the autouse `fake_email_sender` fixture
 in `tests/conftest.py` makes `get_email_sender()` return one in every test,
-and conftest also clears the five SMTP variables. **Nothing sends email yet.**
+and conftest also clears the five SMTP variables. `send_in_background(to, subject, text)` sends on a thread
+and logs a failure; tests run it inline. The portal invitations and password
+resets (`app/auth/account_links.py`) send email.
 
 ### `app/siigo/` (Siigo client)
 

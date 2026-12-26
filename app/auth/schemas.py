@@ -58,6 +58,19 @@ class PasswordChange(BaseModel):
     new_password: str
 
 
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    email: str
+
+
+class LinkPasswordSet(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    token: str
+    new_password: str
+
+
 class ManagedUserOut(BaseModel):
     """A user as the users API returns it: never the password hash."""
 

@@ -223,6 +223,8 @@ It also limits `POST /api/auth/login` per client IP (the `X-Real-IP` the
 informes nginx passes on): 10 requests a minute with a burst of 10, then
 nginx's 429. It is loose on purpose, because a branch's staff share one public
 IP; the app adds its own per-username limit (`app/auth/login_limit.py`).
+`POST /api/auth/password-reset` and `POST /api/auth/password` have the same
+limit in a zone of their own.
 `tests/test_nginx_conf.py` checks these rules.
 
 **Real production gotcha** (also documented as a comment in
@@ -309,7 +311,8 @@ owner applies it by hand in the GitHub settings.
   `MAIL_FROM`) are in `ENV_FILE_B64`, and the VPS can reach the mail
   hosting's SMTP port (587 for STARTTLS, or 465 for implicit TLS). Check it
   on the VPS with `nc -vz <SMTP_HOST> 587` (or `465`). Without them the
-  app still starts; only sending an email fails.
+  app still starts; only sending an email fails: staff see the invitation
+  link and can send it another way, but no password reset arrives.
 
 ## Monitoring and observability (Phase 1e)
 

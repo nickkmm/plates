@@ -43,8 +43,8 @@ async function createPortalUser(staff: APIRequestContext, name: string) {
     lines: [{ line_type: "placa", plate_type: "CARRO PARTICULAR", plate_number: `${letters(3)}${digits(3)}`, city: "CALI" }],
   });
   const { items } = await read(staff, `/api/customers?q=${encodeURIComponent(name)}`);
-  const username = `cliente.${letters(8).toLowerCase()}`;
-  await send(staff, "post", `/api/customers/${items[0].id}/users`, { username, temporary_password: TEMPORARY_PASSWORD });
+  const username = `cliente.${letters(8).toLowerCase()}@example.com`;
+  await send(staff, "post", `/api/customers/${items[0].id}/users`, { email: username, temporary_password: TEMPORARY_PASSWORD });
   return username;
 }
 

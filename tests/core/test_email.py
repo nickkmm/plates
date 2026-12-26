@@ -193,21 +193,28 @@ class TestSettings:
         assert isinstance(_real_get_email_sender(), SmtpEmailSender)
 
 
+@pytest.mark.parametrize("address", ["a@[b.co", "ana@empresa.com\r\nBcc: otra@empresa.com"])
+def test_a_malformed_address_is_an_email_error(address, smtp_env, smtp_mocks):
+    smtp_cls, _ = smtp_mocks
+    with pytest.raises(EmailError):
+        _real_get_email_sender().send(address, "Invitación", _TEXT)
+    smtp_cls.assert_not_called()
+
+
 class TestLogging:
     def _assert_no_secrets(self, caplog):
         for record in caplog.records:
             message = record.getMessage()
-            for secret in (_PASSWORD, _TEXT, _HTML, "TEXT-TOKEN", "HTML-TOKEN"):
+            for secret in (_PASSWORD, _TEXT, _HTML, "TEXT-TOKEN", "HTML-TOKEN", "cliente@example.com"):
                 assert secret not in message
                 assert secret not in str(record.args)
 
-    def test_success_logs_recipient_and_subject_only(self, smtp_env, smtp_mocks, caplog):
+    def test_success_logs_the_subject_only(self, smtp_env, smtp_mocks, caplog):
         caplog.set_level(logging.DEBUG)
         _send(html=_HTML)
         records = [r for r in caplog.records if r.name == "app.shared.email"]
         assert len(records) == 1
         assert records[0].levelno == logging.INFO
-        assert "cliente@example.com" in records[0].getMessage()
         assert "Invitación" in records[0].getMessage()
         self._assert_no_secrets(caplog)
 
@@ -219,7 +226,7 @@ class TestLogging:
             _send(html=_HTML)
         messages = [r.getMessage() for r in caplog.records if r.name == "app.shared.email"]
         assert any(
-            "cliente@example.com" in m and m.count("smtp.example.com:587") == 1 and "SMTPAuthenticationError" in m
+            m.count("smtp.example.com:587") == 1 and "SMTPAuthenticationError" in m
             for m in messages
         )
         self._assert_no_secrets(caplog)

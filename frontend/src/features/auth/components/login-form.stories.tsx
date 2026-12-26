@@ -40,7 +40,7 @@ export const PasswordShown: Story = {
 
 export const LongUsername: Story = {
   play: async ({ canvasElement }) => {
-    const username = within(canvasElement).getByLabelText("Usuario");
+    const username = within(canvasElement).getByLabelText("Usuario o correo");
     await userEvent.type(username, "usuario.con.un.nombre.muy.largo.para.el.campo@ingse.example");
   },
 };

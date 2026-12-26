@@ -36,6 +36,8 @@ Organized by domain, mirroring the back end:
 frontend/src/
   app/                          routes only: thin pages that compose features
     (auth)/login/page.tsx
+    (auth)/password-reset/page.tsx       ask for a reset link
+    (auth)/set-password/page.tsx         set the password from a link
     (account)/account/password/page.tsx   forced password change, no shell
     (portal)/layout.tsx         portal shell: top bar, Mi pedido, Enviados, no sidebar
     (portal)/portal/page.tsx    portal user's home: the open pedido
@@ -1038,7 +1040,7 @@ outside the app shell, with no login, and `next.config.ts` sends
 
 - **No login redirect.** `SessionProvider` still asks for the session on this
   page, but `loginRedirectPath` (`lib/api/login-redirect.ts`) answers null for
-  `/declaracion` and `/declaration`, so an anonymous visitor is never sent to `/login`. Another
+  `/declaracion`, `/declaration`, `/password-reset` and `/set-password`, so an anonymous visitor is never sent to `/login`. Another
   public page must be added to the same list.
 - **Options** come from `GET /api/public/declaration-form` (`docs/WEB.md`,
   "Public declaration endpoints") through TanStack Query. A 503 `unavailable`
@@ -1121,6 +1123,23 @@ pattern: form (auth variant).
   request runs and a second submit sends nothing.
 - **Success:** the toast "Contraseña cambiada", `/me` is refetched and a
   full navigation goes to the new home (`/portal` or `/`).
+
+### Password by link (`/password-reset`, `/set-password`)
+
+Two public pages in the login's `BrandFrame` (`src/app/(auth)/`,
+`src/features/account/`). Page pattern: form (auth variant).
+
+- **`/password-reset`**, "Recupera tu contraseña": *Correo* and *Enviar
+  enlace*. The confirmation, "Revisa tu correo", is the same whether or not
+  the email has an account. One line sends INGSE staff to an administrator.
+- **`/set-password#<token>`**, "Crea tu contraseña", for invitations and
+  resets: *Nueva contraseña*, *Repite la nueva contraseña* and *Guardar
+  contraseña*, then "Tu contraseña quedó guardada" with *Iniciar sesión*. A
+  link without its token, or one the API refuses (`invalid_link`), says so
+  and offers *Pedir un enlace nuevo*. `useLinkToken` reads the fragment, so
+  the token never reaches a server log.
+- plates-proxy's 429 is HTML, so `publicFormMessage` gives that status its
+  own message.
 
 ### Portal (`/portal`)
 
@@ -1298,17 +1317,24 @@ the customers API (`docs/WEB.md`, "Customers endpoints").
   (`PortalAccess`, `/api/customers/{id}/users`) and never blocks the form.
   Its header counts the users ("1 usuario", "3 usuarios"). Each row has the
   username (wrapped, never overflowing at 375 px), *Activo*/*Inactivo*,
-  "Último ingreso dd/mm/yyyy HH:mm" or "Sin ingresos todavía", "Debe
-  cambiar la contraseña" while it is pending, and *Desactivar* or *Activar*
+  "Último ingreso dd/mm/yyyy HH:mm" or "Sin ingresos todavía", "Invitación
+  pendiente" (with *Reenviar invitación* while active) or "Debe
+  cambiar la contraseña", and *Desactivar* or *Activar*
   (a PATCH, a toast, and *Deshacer* after *Desactivar*). The list has a
   skeleton, an error line with *Reintentar* and an empty state ("Este
-  cliente aún no tiene usuarios del portal." with *Crear el primer
-  usuario*, which focuses *Usuario*).
-  - *Crear usuario*: *Usuario* and *Contraseña temporal*, validated on blur
-    with the users screen's rules; `fields.*` and `409 username_exists` go
+  cliente aún no tiene usuarios del portal." with *Invitar al primer
+  usuario*, which focuses *Correo*).
+  - *Enviar invitación*: *Correo*, filled with the customer's email unless a
+    portal user already has it. The box that follows says whether the email
+    went out and shows the link once, with *Copiar*, until *Listo*. It never
+    takes the place of an open temporary password box: *Reenviar invitación*
+    hides meanwhile, and one already on its way shows after *Listo*.
+  - *Usar contraseña temporal* adds *Contraseña temporal* and turns the
+    button into *Crear usuario*. Fields are validated on blur;
+    `fields.*` and `409 email_exists` go
     under their field, anything else (`409 customer_not_eligible`
     included) in one banner. After a create, a box "Copia la contraseña
-    ahora" shows the username and the temporary password, each with
+    ahora" shows the email and the temporary password, each with
     *Copiar*, until *Listo*. The password lives only in that component's
     state (never in the query cache, the URL, storage or a log; the create
     mutation is dropped from the mutation cache with `gcTime: 0`), so it is
@@ -1768,9 +1794,9 @@ The brand panel carries the slogan **"Una buena señal para ti"** in red
 - A 1px `brand-yellow` line separates the panel from the form, so the two
   halves stay distinct in dark mode too.
 - The stripes are the one bold element; the rest stays quiet. The form side
-  has the heading, one muted line "Ingresa con tu usuario del sistema.",
-  the button "Entrar", a show/hide toggle in the password field, and the help line
-  "¿Olvidaste la contraseña? Pídele a un administrador que la cambie."
+  has the heading, one muted line "Ingresa con tu cuenta de INGSE.", the field *Usuario o correo*,
+  the button "Entrar", a show/hide toggle in the password field, and the link
+  "¿Olvidaste tu contraseña?" to `/password-reset`.
 - A field is validated when it first loses focus, then on every keystroke
   (React Hook Form `mode: "onTouched"`), so an error clears as soon as it
   is fixed. A refused sign-in shows "Usuario o contraseña incorrectos.

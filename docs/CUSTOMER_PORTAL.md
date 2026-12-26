@@ -11,16 +11,17 @@ token claim with `@portal_required`, the forced password change and the login
 limits (migration `0023`, see [`WEB.md`](WEB.md), "Roles and permissions").
 The customer API of the open pedido exists too (`app/portal/api.py`: read
 it, add, edit and delete lines, import an Excel and send it; see
-[`WEB.md`](WEB.md), "Portal endpoints"). Staff create portal users
-directly and turn them on or off in the customer panel (*Acceso al portal*),
+[`WEB.md`](WEB.md), "Portal endpoints"). Staff invite portal users
+by email or create them with a temporary password, and turn them on or off,
+in the customer panel (*Acceso al portal*),
 a user with a pending change is kept on the forced `/account/password`
 page, and a portal user lands on `/portal`, where they build their open
 pedido and send it (see [`FRONTEND.md`](FRONTEND.md), "Portal"). They
 follow their sent pedidos and fix the returned ones in `/portal/sent` (see
 [`FRONTEND.md`](FRONTEND.md), "Sent pedidos"). Staff review the pedidos in
 `/customer-pedidos` and turn them into orders with *Crear pedido* (see
-[`FRONTEND.md`](FRONTEND.md), "Customer pedidos"). The rest (invitations and
-password reset by email) is not implemented.
+[`FRONTEND.md`](FRONTEND.md), "Customer pedidos"). A portal user signs in
+with their email and can reset a forgotten password by email.
 
 ## Problem
 
@@ -59,23 +60,31 @@ for the walk-in, one-to-one customer.
   customer are visible to all of them.
 - Accounts are created by INGSE staff from the customer screen, in either
   of two ways: **an email invitation** (single-use link, expires, the person
-  sets their password) or **directly** (staff set a username and a temporary
+  sets their password) or **directly** (staff set a temporary
   password and hand them over; the user must change it on first login). No
   public sign-up. A customer needs a document type and number before
   getting access, because billing finds the customer in Siigo by document
-  number. Invitations and password resets mean the platform must
-  **send email**, which it does not do today.
-- Implemented: the direct way, the list of a customer's portal users (with
+  number.
+- **A portal user's email is their username** (`users.username`, trimmed and
+  lowercase; there is no email column). At login a username with an `@` is
+  lowercased, so capitals don't matter. Portal users created before this
+  keep their plain username.
+- Implemented: both ways, the list of a customer's portal users (with
   their last login) and turning one on or off
   (`/api/customers/{id}/users`, `app/customers/portal_users_api.py`, see
   [`WEB.md`](WEB.md), "Customer portal users endpoints"), with its staff
   screen: the *Acceso al portal* section of the customer panel in
-  `/customers`, which shows the temporary password once after *Crear
-  usuario*. On first login the user lands on `/account/password` and can
+  `/customers`, which shows the invitation link, or the temporary password,
+  once. An invited user sets their password at `/set-password` and signs in.
+  With a temporary password, on first login the user lands on `/account/password` and can
   open nothing else until the password is changed; then on `/portal`, the
   open pedido screen (see [`FRONTEND.md`](FRONTEND.md),
-  "Password change" and "Portal"). Email invitations and password reset by
-  email are still to come (`users` has no email column yet).
+  "Password change", "Password by link" and "Portal").
+- Links (`app/auth/account_links.py`): an invitation lasts 7 days and a
+  password reset 1 hour; each works once, and a new link ends the user's
+  earlier ones. Turning a user off ends their links too. A user is *pending*
+  until they use an invitation; a pending user can be invited again and gets
+  no reset email.
 
 ### Open pedido (the batch)
 
@@ -221,9 +230,11 @@ attended by another order or returned, as for declarations. `attended_at` and
   `pedido_not_editable` unless the pedido is returned.
 - Accounts (implemented): `GET /api/customers/{id}/users` (the list),
   `POST /api/customers/{id}/users` (direct creation) and
-  `PATCH /api/customers/{id}/users/{user_id}` (`{"active": bool}`).
-- Accounts (still to come): `POST /api/customers/{id}/invitations`,
-  `POST /api/auth/invitations/{token}`, `POST /api/auth/password-reset`.
+  `PATCH /api/customers/{id}/users/{user_id}` (`{"active": bool}`),
+  `POST /api/customers/{id}/invitations`,
+  `POST /api/customers/{id}/users/{user_id}/invitation` (send it again),
+  `POST /api/auth/password-reset` and `POST /api/auth/password` (set the
+  password from either kind of link).
 
 ## Security
 
@@ -251,7 +262,15 @@ attended by another order or returned, as for declarations. `attended_at` and
   customer's own (404 for anyone else's) and the staff one, which needs
   `customer_pedidos.review`.
 - Duplicate warnings use only the customer's own data (see "Open pedido").
-- A rate limit on invitations is still to come.
+- Links (implemented): only the SHA-256 hash of the token is stored, and the
+  token travels after the `#` of the URL, which browsers never send to a
+  server, so no access log holds it. An unknown, used, expired or replaced
+  link and an inactive user all get the same answer. `password-reset` always
+  answers 204 and sends its email in the background, so it never tells
+  whether an email has an account.
+- Email limits (implemented): 30 invitations an hour per staff user (429
+  `too_many_invitations`), 3 reset emails an hour per user (silently), and
+  10 requests a minute per IP in plates-proxy for both public endpoints.
 - Audit: who sent, returned and attended each pedido.
 
 ## Dependencies

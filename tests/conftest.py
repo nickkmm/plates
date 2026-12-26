@@ -467,6 +467,7 @@ def fake_email_sender(monkeypatch: pytest.MonkeyPatch):
     No database needed."""
     sender = shared_email.FakeEmailSender()
     monkeypatch.setattr(shared_email, "get_email_sender", lambda: sender)
+    monkeypatch.setattr(shared_email, "run_in_background", lambda task: task())
     yield sender
 
 

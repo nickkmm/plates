@@ -43,6 +43,7 @@ MSG_BAD_USERNAME = (
 )
 # Returned by the web layer when repository.create_user raises UniqueViolation.
 MSG_DUPLICATE_USERNAME = "Ese usuario ya existe."
+MSG_DUPLICATE_EMAIL = "Ya hay un usuario con ese correo."
 MSG_SHORT_PASSWORD = f"La contraseña debe tener al menos {PASSWORD_MIN_LENGTH} caracteres."
 MSG_PASSWORD_MISMATCH = "Las contraseñas no coinciden."
 MSG_NO_ROLE = "Elige al menos un rol."
@@ -58,6 +59,15 @@ MSG_INVALID_PERMISSION = "Elige un permiso válido."
 MSG_DELETE_SYSTEM_ROLE = "No se puede eliminar un rol del sistema."
 # Also returned by the web layer when delete_role raises ForeignKeyViolation.
 MSG_DELETE_ROLE_IN_USE = "No se puede eliminar un rol con usuarios asignados."
+
+
+def login_name(typed: str) -> str:
+    username = typed.strip()
+    return username.lower() if "@" in username else username
+
+
+def log_name(user: UserRecord) -> str:
+    return user.username if user.customer_id is None else f"portal-{user.id}"
 
 
 def validate_password(password: str, password_confirm: str) -> str | None:

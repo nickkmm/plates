@@ -5,7 +5,7 @@ import { PortalCredentials } from "./portal-credentials";
 const meta = {
   title: "Features/Customers/PortalCredentials",
   component: PortalCredentials,
-  args: { username: "gestor.ana", temporaryPassword: "Valle-2026-temporal", onCopy: fn(), onDone: fn() },
+  args: { username: "ana@tramites.example", temporaryPassword: "Valle-2026-temporal", onCopy: fn(), onDone: fn() },
   decorators: [
     (Story) => (
       <div className="max-w-md">

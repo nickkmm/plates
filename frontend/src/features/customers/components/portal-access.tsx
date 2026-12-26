@@ -4,19 +4,23 @@ import { useId, useState } from "react";
 import { toastError, toastSuccess } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useCreatePortalUser } from "@/features/customers/api/use-create-portal-user";
+import { useInvitePortalUser, useInvitePortalUserAgain } from "@/features/customers/api/use-invite-portal-user";
 import { usePortalUsers } from "@/features/customers/api/use-portal-users";
 import { useSetPortalUserActive } from "@/features/customers/api/use-set-portal-user-active";
 import { PortalCredentials } from "@/features/customers/components/portal-credentials";
 import { PortalIneligible } from "@/features/customers/components/portal-ineligible";
+import { PortalInvitationBox } from "@/features/customers/components/portal-invitation-box";
 import { PortalUserForm } from "@/features/customers/components/portal-user-form";
 import { PortalUsersList } from "@/features/customers/components/portal-users-list";
 import {
   type Customer,
   type PortalIneligibility,
+  type PortalInvitation,
   type PortalUser,
   type PortalUserFormValues,
   portalIneligibility,
   portalUserCount,
+  unusedCustomerEmail,
 } from "@/features/customers/schemas";
 
 type Credentials = { username: string; password: string };
@@ -27,27 +31,57 @@ type PortalAccessProps = {
   onEditField: (field: PortalIneligibility["field"]) => void;
 };
 
-// Acceso al portal, under the panel's form: the portal users list, Crear
-// usuario (or why the customer can't have one) and, once, the new password.
-// It loads on its own and never blocks the form. The password lives only in
-// this component's state: gone after Listo or when the panel closes.
 export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
   const formId = useId();
   const users = usePortalUsers(customer.id);
   const create = useCreatePortalUser();
+  const invite = useInvitePortalUser();
+  const inviteAgain = useInvitePortalUserAgain();
   const setActive = useSetPortalUserActive();
   const [credentials, setCredentials] = useState<Credentials | null>(null);
+  const [invitation, setInvitation] = useState<PortalInvitation | null>(null);
   const ineligible = portalIneligibility(customer);
 
   function createUser(values: PortalUserFormValues) {
-    const body = { username: values.username, temporary_password: values.temporary_password };
+    invite.reset();
     create.mutate(
-      { customerId: customer.id, body },
+      { customerId: customer.id, body: values },
       {
         onSuccess: (user) => {
-          setCredentials({ username: user.username, password: body.temporary_password });
+          setCredentials({ username: user.username, password: values.temporary_password });
           create.reset();
         },
+      },
+    );
+  }
+
+  function inviteUser(email: string) {
+    create.reset();
+    invite.mutate(
+      { customerId: customer.id, email },
+      {
+        onSuccess: (sent) => {
+          setInvitation(sent);
+          invite.reset();
+        },
+      },
+    );
+  }
+
+  function clearErrors() {
+    invite.reset();
+    create.reset();
+  }
+
+  function inviteUserAgain(user: PortalUser) {
+    inviteAgain.mutate(
+      { customerId: customer.id, userId: user.id },
+      {
+        onSuccess: (sent) => {
+          setInvitation(sent);
+          inviteAgain.reset();
+        },
+        onError: (error) => toastError(error.message),
       },
     );
   }
@@ -65,15 +99,16 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
     );
   }
 
-  function copy(value: string, what: "username" | "password") {
+  function copy(value: string, copied: string) {
     navigator.clipboard.writeText(value).then(
-      () => toastSuccess(what === "password" ? "Copiada" : "Copiado"),
+      () => toastSuccess(copied),
       () => toastError("No pudimos copiar. Selecciona el texto y cópialo a mano."),
     );
   }
 
-  const usernameId = `${formId}-username`;
+  const emailId = `${formId}-email`;
   const list = users.data ?? [];
+  const suggestedEmail = unusedCustomerEmail(customer, list);
   return (
     <section aria-labelledby={`${formId}-title`} className="flex flex-col gap-4 border-t pt-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -88,13 +123,29 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
         <PortalCredentials
           username={credentials.username}
           temporaryPassword={credentials.password}
-          onCopy={copy}
+          onCopy={(value, what) => copy(value, what === "password" ? "Copiada" : "Copiado")}
           onDone={() => setCredentials(null)}
+        />
+      ) : invitation ? (
+        <PortalInvitationBox
+          key={invitation.link}
+          invitation={invitation}
+          onCopy={(link) => copy(link, "Enlace copiado")}
+          onDone={() => setInvitation(null)}
         />
       ) : ineligible ? (
         <PortalIneligible reason={ineligible} onEditField={onEditField} />
       ) : (
-        <PortalUserForm id={formId} onSubmit={createUser} error={create.error} pending={create.isPending} />
+        <PortalUserForm
+          key={suggestedEmail}
+          id={formId}
+          suggestedEmail={suggestedEmail}
+          onInvite={inviteUser}
+          onCreate={createUser}
+          onSwitchMode={clearErrors}
+          error={invite.error ?? create.error}
+          pending={invite.isPending || create.isPending}
+        />
       )}
       <PortalUsersList
         users={list}
@@ -103,11 +154,14 @@ export function PortalAccess({ customer, onEditField }: PortalAccessProps) {
         onRetry={() => void users.refetch()}
         pendingUserId={setActive.isPending ? setActive.variables.userId : null}
         onToggleActive={(user) => changeActive(user, !user.active, true)}
+        invitingUserId={inviteAgain.isPending ? inviteAgain.variables.userId : null}
+        onInviteAgain={credentials ? undefined : inviteUserAgain}
         emptyAction={
           !ineligible &&
-          !credentials && (
-            <Button variant="ghost" size="sm" onClick={() => document.getElementById(usernameId)?.focus()}>
-              Crear el primer usuario
+          !credentials &&
+          !invitation && (
+            <Button variant="ghost" size="sm" onClick={() => document.getElementById(emailId)?.focus()}>
+              Invitar al primer usuario
             </Button>
           )
         }
