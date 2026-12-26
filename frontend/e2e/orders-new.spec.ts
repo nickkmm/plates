@@ -8,7 +8,7 @@ test.skip(Boolean(process.env.E2E_BASE_URL), "the orders spec stubs the API and 
 
 type Line = { line_type: string; plate_type: string; plate_number: string | null; city: string | null; quantity: number };
 type Body = {
-  order_number: string;
+  order_number: string | null;
   order_date: string;
   requested_by: string;
   customer: Record<string, string | null>;
@@ -88,7 +88,7 @@ const ATTENDED = {
 // What each test sees: the saved orders, every POST body, and `refuse`, which
 // answers the next POST instead of the store. `draft` answers POST
 // /api/order-drafts: a file gets `fileDraft()`, a declaration DECLARATION_DRAFT.
-async function stubApi(page: Page) {
+async function stubApi(page: Page, { lastNumber = null as number | null } = {}) {
   const orders: SavedOrder[] = [
     { id: 41, order_number: "4127", order_date: "2026-05-04", customer: "PTO.V", plates: ["KWD91G"], plate_count: 3 },
   ];
@@ -113,6 +113,9 @@ async function stubApi(page: Page) {
   });
   const named = ({ id, order_number, order_date, customer }: SavedOrder) => ({ id, order_number, order_date, customer });
 
+  await page.route("**/api/orders/settings", (route) =>
+    route.fulfill({ json: { assigns_order_number: lastNumber !== null } }),
+  );
   await page.route("**/api/orders/cities", (route) => route.fulfill({ json: { items: ["CALI", "PALMIRA", "CANDELARIA"] } }));
   await page.route("**/api/plate-type-prices", (route) =>
     route.fulfill({
@@ -168,7 +171,8 @@ async function stubApi(page: Page) {
     }
     if (body.replace) orders.splice(0, orders.length, ...orders.filter((order) => !sameNumber.includes(order)));
     const saved = {
-      id: 100 + posts.length, order_number: body.order_number, order_date: body.order_date,
+      id: 100 + posts.length,
+      order_number: lastNumber === null ? (body.order_number ?? "") : String(lastNumber + orders.length), order_date: body.order_date,
       customer: body.requested_by.toUpperCase(), plates, plate_count: body.lines.reduce((sum, line) => sum + line.quantity, 0),
     };
     orders.push(saved);
@@ -564,6 +568,25 @@ test("dropping the pedido fills the form, says where it came from and saves thos
     ["MOTO PARTICULAR", "KWD92G", "COLOMBIA"],
     ["CARRO PARTICULAR", "HMF922", "CALI"],
   ]);
+});
+
+test("an assigned order number is read-only, never sent, and named once saved", async ({ page }) => {
+  await signIn(page);
+  const api = await stubApi(page, { lastNumber: 4200 });
+  await open(page);
+  const number = page.getByLabel("N.º de pedido");
+  await expect(number).toHaveValue("Se asigna al guardar");
+  await expect(number).toHaveAttribute("readonly", "");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  await dropFile(page);
+  await expect(number).toHaveAccessibleDescription("Número en el documento: 4130");
+  await save(page).click();
+  await expect(page.getByText("Pedido 4201 guardado")).toBeVisible();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0].order_number).toBeNull();
+  await expect(page.locator("#order-order-date")).toBeFocused();
 });
 
 test("with typed data a file asks first: cancelling keeps every value, confirming replaces them", async ({ page }) => {

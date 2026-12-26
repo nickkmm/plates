@@ -116,6 +116,18 @@ def _file_order_number(value: str) -> str | None:
         return None
 
 
+def _order_number_notices(message: str) -> list[DraftNotice]:
+    return [] if service.assigns_order_number() else [DraftNotice("order_number", message)]
+
+
+def _orders_with_typed_number(
+    conn: psycopg.Connection[DictRow], order_number: str | None,
+) -> list[orders_repository.OrderSummary]:
+    if order_number is None or service.assigns_order_number():
+        return []
+    return service.orders_with_number(conn, order_number)
+
+
 def _unknown_city_notice(index: int, city: str | None) -> list[DraftNotice]:
     if not city or find_city(city):
         return []
@@ -134,7 +146,7 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
     notices: list[DraftNotice] = []
     order_number = _file_order_number(pedido.order_number)
     if not order_number:
-        notices.append(DraftNotice("order_number", "No pudimos leer el N.º de pedido. Escríbelo antes de guardar."))
+        notices += _order_number_notices("No pudimos leer el N.º de pedido. Escríbelo antes de guardar.")
     if pedido.order_date is None:
         notices.append(DraftNotice("order_date", "No pudimos leer la fecha del pedido. Elígela antes de guardar."))
     elif pedido.order_date.isoformat() > service.today_iso():
@@ -191,7 +203,7 @@ def draft_from_pedido(conn: psycopg.Connection[DictRow], pedido: ParsedPedido) -
         ],
         notices=notices,
         customer_id=customer.id if customer else None,
-        existing_orders=service.orders_with_number(conn, order_number) if order_number else [],
+        existing_orders=_orders_with_typed_number(conn, order_number),
     )
 
 
@@ -222,7 +234,7 @@ def draft_from_declaration(conn: psycopg.Connection[DictRow], declaration_id: in
     declaration, cards = service.usable_declaration(conn, declaration_id)
     prices = pricing_repository.current_prices(conn)
     notices = [
-        DraftNotice("order_number", "Escribe el N.º de pedido."),
+        *_order_number_notices("Escribe el N.º de pedido."),
         DraftNotice("payment_method", "Elige la forma de pago."),
     ]
 
@@ -284,7 +296,7 @@ def _customer_pedido_line_notices(index: int, plate_type: str | None, city: str 
 def draft_from_customer_pedido(conn: psycopg.Connection[DictRow], customer_pedido_id: int) -> PrefilledOrder:
     pedido = usable_customer_pedido(conn, customer_pedido_id)
     prices = current_tariffs(conn)
-    notices = [DraftNotice("order_number", "Escribe el N.º de pedido.")]
+    notices = _order_number_notices("Escribe el N.º de pedido.")
     payment_method = normalize_choice(pedido.payment_method, PAYMENT_METHODS)
     if not payment_method:
         notices.append(DraftNotice("payment_method", "Elige la forma de pago."))

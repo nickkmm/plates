@@ -36,6 +36,7 @@ EXPECTED_OPERATIONS = {
     "/api/orders": {"get", "post"},
     "/api/orders/{order_id}": {"get", "put", "delete"},
     "/api/orders/cities": {"get"},
+    "/api/orders/settings": {"get"},
     "/api/orders/companies": {"get"},
     "/api/orders/export.xlsx": {"get"},
     "/api/order-drafts": {"post"},

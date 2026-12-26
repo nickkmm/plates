@@ -3048,8 +3048,16 @@
             "type": "string"
           },
           "order_number": {
-            "title": "Order Number",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Order Number"
           },
           "payment_date": {
             "anyOf": [
@@ -3136,7 +3144,6 @@
         },
         "required": [
           "order_date",
-          "order_number",
           "requested_by",
           "customer",
           "lines"
@@ -4613,6 +4620,19 @@
           "card_transit_license"
         ],
         "title": "OrderPlateOut",
+        "type": "object"
+      },
+      "OrderSettings": {
+        "properties": {
+          "assigns_order_number": {
+            "title": "Assigns Order Number",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assigns_order_number"
+        ],
+        "title": "OrderSettings",
         "type": "object"
       },
       "OrderSummaryOut": {
@@ -10812,7 +10832,7 @@
                 }
               }
             },
-            "description": "order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered"
+            "description": "order_number_exists, order_number_not_configured, duplicate_plates, customer_document_exists, declaration_unusable, customer_pedido_unusable or order_delivered"
           }
         },
         "summary": "Create an order from the point of sale with its plates and customer",
@@ -11105,6 +11125,47 @@
           }
         },
         "summary": "The filtered orders as an Excel workbook",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/orders/settings": {
+      "get": {
+        "operationId": "orders_api_get_settings_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "summary": "Whether the API assigns the number of a new order when it is saved",
         "tags": [
           "orders"
         ]

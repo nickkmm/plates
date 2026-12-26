@@ -2,7 +2,9 @@
 
 Status: **proposal**, approved in direction by the owner and by accounting
 (contabilidad). Task 1 of §11 (the client, its configuration and the smoke
-script) is built in `app/siigo/` and nothing calls it yet; the rest is not
+script) is built in `app/siigo/`, and task 2 (the order-number counter, the
+cutover command and the number assigned on save) in `app/orders/`, behind
+`SIIGO_TRANSFERS_ENABLED`. Nothing calls Siigo yet; the rest is not
 implemented. Owner of every task: `nickkmm`.
 
 **Scheduling (owner decision):** this is **Phase 8** of
@@ -277,7 +279,7 @@ The NT sequence must continue without gaps or duplicates, so a Postgres
   not cut over yet → error "Falta configurar el último número de NT".
 - **Where the number is assigned:** only in the point-of-sale order-create
   service (`POST /api/orders`, `service.create_order`), right before
-  `insert_order`, as the **last** statement before it so the row lock is held
+  `process_rows`, as the **last** statement before it so the row lock is held
   briefly. Never in `process_rows` (it groups rows by `order_number` and can
   create several orders per call, `app/orders/service.py`) and never
   in `app/migrate.py` (historic import, `migrate.py:232,252`), which keep
@@ -633,13 +635,14 @@ monthly "costo por tipo de placa" table that accounting fills in plates).
 2. Deploy with both flags off; set the Siigo variables in `ENV_FILE_B64`.
 3. Agreed day, end of shift: staff report the **last NT number** made by
    hand; from then on no NT is made in Siigo for plates.
-4. An admin runs the cutover command (new):
-   `python -m app.siigo.cutover --last-number <N>` (or the `core` path),
-   which inserts the `order_number_counter` row and refuses to run twice or
+4. An admin runs the cutover command:
+   `python -m app.orders.cutover --last-number <N>` (in `orders`, because
+   `siigo` never reads `production_orders`), which inserts the `order_number_counter` row and refuses to run twice or
    with a number lower than the highest numeric `order_number` in plates
    (parsing values like `NT 895` too). A second mode,
    `--advance-to <N>`, only moves the counter forward and only with the flag
-   off (used after a rollback, §10).
+   off, with the same check on the highest number (used after a rollback,
+   §10).
 5. Turn on `SIIGO_TRANSFERS_ENABLED`, redeploy.
 6. First real order with accounting present: compare `CC-100-<N+1>` with a
    manual NT (lines, warehouses, quantities, observations).

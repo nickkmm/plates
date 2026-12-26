@@ -53,6 +53,7 @@ from app.orders.schemas import (
     OrderPath,
     OrderPlateOut,
     OrderQuery,
+    OrderSettings,
     OrderSummaryOut,
     OrderUpdate,
     SameDocumentCustomerOut,
@@ -92,8 +93,8 @@ def _body(name: str) -> dict:
 
 _CREATE_CONFLICT = {
     "description": (
-        "order_number_exists, duplicate_plates, customer_document_exists, declaration_unusable, "
-        "customer_pedido_unusable or order_delivered"
+        "order_number_exists, order_number_not_configured, duplicate_plates, customer_document_exists, "
+        "declaration_unusable, customer_pedido_unusable or order_delivered"
     ),
     "content": {"application/json": {"schema": {"oneOf": [
         {"$ref": f"#/components/schemas/{name}"}
@@ -208,6 +209,16 @@ def list_cities() -> Response:
     with db.get_conn() as conn:
         items = service.order_cities(conn)
     return _json(CityList(items=items))
+
+
+@bp.get(
+    "/settings",
+    summary="Whether the API assigns the number of a new order when it is saved",
+    responses={200: OrderSettings, 401: ErrorResponse, 403: ErrorResponse},
+)
+@permission_required(CAPTURE_PERMISSION)
+def get_settings() -> Response:
+    return _json(OrderSettings(assigns_order_number=service.assigns_order_number()))
 
 
 @bp.get(
@@ -335,6 +346,8 @@ def create_order() -> Response:
                 SameDocumentCustomerOut(id=c.id, name=c.name, company=_company_out(c.company)) for c in exc.customers
             ],
         )), 409)
+    except service.OrderNumberNotConfiguredError as exc:
+        return error_response(409, "order_number_not_configured", exc.message)
     except service.OrderNumberExistsError as exc:
         return _json(OrderNumberExistsResponse(error=OrderNumberExistsDetail(
             code="order_number_exists", message=exc.message,

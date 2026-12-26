@@ -238,6 +238,11 @@ erDiagram
         text version PK
         timestamp applied_at
     }
+    order_number_counter {
+        boolean id PK "always true: one row at most"
+        int last_number
+        timestamp updated_at
+    }
     blank_preparations {
         int id PK
         date prep_date "nullable"
@@ -257,9 +262,9 @@ erDiagram
     }
 ```
 
-`schema_migrations` is the only table in the schema with no FK to the rest —
-it is pure bookkeeping for `app/schema_migrate.py`, unrelated to the rest of
-the domain.
+`schema_migrations` and `order_number_counter` have no FK to the rest: the
+first is pure bookkeeping for `app/schema_migrate.py`, the second one number
+(see "`order_number_counter`").
 
 Since **Phase 1b**, the other three relationships that previously existed only
 "by text convention" (same value, no real FK) are now real FKs:
@@ -1000,6 +1005,8 @@ same `order_number` — nothing in the schema or in the old code prevented it.
 `find_orders_by_number()` can return 0, 1, or 2+ rows; the function
 `replace_order()` (see [`DOMAINS.md`](DOMAINS.md)) exists precisely to **merge** all
 the matches into a single order when the user explicitly asks for it.
+With `SIIGO_TRANSFERS_ENABLED` on, new orders take their number from
+`order_number_counter` and can't replace another one.
 
 ### Every stored value has one spelling
 
@@ -1040,6 +1047,18 @@ what people add is stored, by `case_key` (PK, `<kind>:<id or number>`):
 - `review_hints`: `hint` (Spanish text shown with the case) and `created_at`.
   Loaded by hand in production, never from the repo. A `plate_quantity` case
   exists only while it has a hint.
+
+### `order_number_counter`
+
+*Added in migration `0030`.* The last order number assigned by plates, in one
+row at most (`id BOOLEAN PRIMARY KEY DEFAULT true CHECK (id)`): `last_number`
+and `updated_at`. No migration creates the row: `python -m app.orders.cutover
+--last-number N` does, once (see
+[`SIIGO_INTEGRATION.md`](SIIGO_INTEGRATION.md) §10). With
+`SIIGO_TRANSFERS_ENABLED` on, `create_order` adds one to it inside the
+transaction that saves the order, so its row lock makes simultaneous saves wait
+for each other and a rollback gives the number back. That is why it isn't a
+`SEQUENCE`, which would leave gaps.
 
 ### `customer_aliases`
 

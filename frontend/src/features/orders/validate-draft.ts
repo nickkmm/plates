@@ -14,6 +14,7 @@ export type ValidationContext = {
   today: string;
   /** The selected customer as stored; null while it loads or for a new one. */
   stored: Customer | null;
+  assignsNumber?: boolean;
 };
 
 /** The error key of a line's field: by line id, so it follows the line when others are removed. */
@@ -26,8 +27,8 @@ const NAME_HAS_DIGITS = "'Solicitado por' no debería contener números (parece 
 
 type Report = (key: string, message: string) => void;
 
-function checkHeader({ header }: OrderDraft, { today }: ValidationContext, report: Report) {
-  if (!header.order_number.trim()) report("order_number", "Escribe el número del pedido.");
+function checkHeader({ header }: OrderDraft, { today, assignsNumber }: ValidationContext, report: Report) {
+  if (!assignsNumber && !header.order_number.trim()) report("order_number", "Escribe el número del pedido.");
   const date = header.order_date ?? today;
   if (!date) report("order_date", "Elige la fecha del pedido.");
   else if (date > today) report("order_date", `La fecha ${formatDate(date)} es futura. Corrige la fecha.`);

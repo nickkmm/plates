@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { customerKeys, type Customer } from "@/features/customers";
+import { assignsOrderNumber } from "@/features/orders/api/use-order-settings";
 import { useDraftActions, useDraftErrors, useDraftNotices } from "@/features/orders/context/order-draft-context";
 import { useSaving } from "@/features/orders/context/order-save-context";
 import { fieldId } from "@/features/orders/field-id";
@@ -17,7 +18,11 @@ export function useCheckField(): (key: string) => void {
       const { customer } = draft;
       const stored =
         customer.kind === "existing" ? queryClient.getQueryData<Customer>(customerKeys.detail(customer.id)) : undefined;
-      const errors = validateDraft(draft, { today: todayInBogota(), stored: stored ?? null });
+      const errors = validateDraft(draft, {
+        today: todayInBogota(),
+        stored: stored ?? null,
+        assignsNumber: assignsOrderNumber(queryClient),
+      });
       dispatch({ type: "setError", key, message: errors[key] });
     },
     [dispatch, getDraft, queryClient],

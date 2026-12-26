@@ -7,7 +7,7 @@ type TextFieldProps = Omit<ComponentProps<typeof Input>, "id" | "value" | "onCha
   id: string;
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   error?: string;
   hint?: string;
   /** A warning of a loaded draft, under the field; the error takes its place. */
@@ -30,7 +30,7 @@ export function TextField({
           {...props}
           id={id}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange?.(event.target.value)}
           readOnly={readOnly}
           // A value that can't be changed here is no stop on the way to the next one.
           tabIndex={readOnly ? -1 : undefined}

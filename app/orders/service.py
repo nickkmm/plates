@@ -114,6 +114,7 @@ from app.shared.normalize_fields import (
 )
 from app.shared.normalize_text import upper_text
 from app.shared.timezones import BOGOTA_TZ
+from app.siigo import config as siigo_config
 
 T = TypeVar("T")
 
@@ -156,7 +157,11 @@ def is_alistado(row: ExtractedRow) -> bool:
     In the data the marker is in SOLICITADO POR (requested_by); a few rows also
     carry it in ALISTADO POR (prepared_by). We check both so it's never missed.
     """
-    return "ALISTAM" in row.requested_by.upper() or "ALISTAM" in (row.prepared_by or "").upper()
+    return _names_alistamiento(row.requested_by) or _names_alistamiento(row.prepared_by)
+
+
+def _names_alistamiento(value: str | None) -> bool:
+    return "ALISTAM" in (value or "").upper()
 
 
 def _dedup_candidates(rows: list[ExtractedRow]) -> tuple[set[str], Counter[str]]:
@@ -466,11 +471,20 @@ MSG_ORDER_NUMBER_EXISTS = (
     "Ya existe una orden con este número. Confirma para guardarla como orden nueva o reemplázala."
 )
 MSG_CUSTOMER_DOCUMENT_EXISTS = "Este documento ya es de otro cliente. Usa ese cliente o confirma para crear uno nuevo."
+MSG_ORDER_NUMBER_NOT_CONFIGURED = (
+    "Falta configurar el último número de NT. Pide al administrador que lo configure y guarda de nuevo."
+)
+MSG_REPLACE_WITH_ASSIGNED_NUMBER = (
+    "No se puede reemplazar un pedido porque el número se asigna al guardar. Edita el pedido que ya existe."
+)
+MSG_ALISTAMIENTO_IS_NO_ORDER = "El alistamiento no se guarda como pedido. Regístralo en Inventario."
 MSG_DUPLICATE_PLATES = "Estas placas ya existen. Corrígelas o confirma para guardarlas igual."
 
 # Highest value a Postgres INTEGER id can hold; a larger declaration id can
 # never exist and must not reach the database.
 MAX_DECLARATION_ID = 2_147_483_647
+
+UNASSIGNED_ORDER_NUMBER = ""
 
 # The point-of-sale header fields of an OrderHeader, and an OrderDraft's customer fields.
 DRAFT_HEADER_FIELDS: tuple[str, ...] = (
@@ -492,6 +506,12 @@ class OrderValidationError(ValueError):
         super().__init__(message)
         self.message = message
         self.fields = fields
+
+
+class OrderNumberNotConfiguredError(Exception):
+    def __init__(self) -> None:
+        super().__init__(MSG_ORDER_NUMBER_NOT_CONFIGURED)
+        self.message = MSG_ORDER_NUMBER_NOT_CONFIGURED
 
 
 class OrderNumberExistsError(Exception):
@@ -843,7 +863,11 @@ def _line_plate(value: str, plate_type: str, key: str) -> str:
         raise OrderValidationError(str(exc), {key: str(exc)}) from None
 
 
-def _header_values(header: OrderHeader) -> dict[str, Any]:
+def assigns_order_number() -> bool:
+    return siigo_config.transfers_enabled()
+
+
+def _header_values(header: OrderHeader, *, assigns_number: bool = False) -> dict[str, Any]:
     """The checked and normalized header of an order, keyed like ExtractedRow
     and orders_repository.update_order. An unrecognized receipt type or
     payment method becomes None; raises OrderValidationError
@@ -852,7 +876,10 @@ def _header_values(header: OrderHeader) -> dict[str, Any]:
     requested_by = normalize_requested_by((header.requested_by or "").strip())
     _validate_order_header(requested_by=requested_by, order_date=order_date)
     return {
-        "order_number": _checked("order_number", normalize_order_number, header.order_number),
+        "order_number": (
+            UNASSIGNED_ORDER_NUMBER if assigns_number
+            else _checked("order_number", normalize_order_number, header.order_number)
+        ),
         "order_date": order_date,
         "requested_by": requested_by,
         "receipt_type": normalize_choice(header.receipt_type, RECEIPT_TYPES),
@@ -868,7 +895,7 @@ def _header_values(header: OrderHeader) -> dict[str, Any]:
     }
 
 
-def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
+def _build_rows(draft: OrderDraft, *, assigns_number: bool = False) -> list[ExtractedRow]:
     """Build ExtractedRow(s) from the order header + plate lines.
 
     line_type drives the flags so the user never types special words:
@@ -888,7 +915,7 @@ def _build_rows(draft: OrderDraft) -> list[ExtractedRow]:
     are genuinely per-line (a vehicle brand belongs to one plate, not the
     whole order), so those are read per-row like plate_type/city.
     """
-    header = _header_values(draft)
+    header = _header_values(draft, assigns_number=assigns_number)
     # payment_method is the one POS field that's genuinely required: it's the
     # key /cuadre groups by, and blank silently defeats that report.
     if not header["payment_method"]:
@@ -979,6 +1006,20 @@ def _check_customer_pedido(
     usable_customer_pedido(conn, customer_pedido_id, lock=True)
 
 
+def _refuse_what_takes_no_number(draft: OrderDraft, *, replace: bool) -> None:
+    if replace:
+        raise OrderValidationError(MSG_REPLACE_WITH_ASSIGNED_NUMBER, {"replace": MSG_REPLACE_WITH_ASSIGNED_NUMBER})
+    if _names_alistamiento(draft.requested_by):
+        raise OrderValidationError(MSG_ALISTAMIENTO_IS_NO_ORDER, {"requested_by": MSG_ALISTAMIENTO_IS_NO_ORDER})
+
+
+def _with_assigned_number(conn: psycopg.Connection[DictRow], rows: list[ExtractedRow]) -> list[ExtractedRow]:
+    number = orders_repository.take_next_order_number(conn)
+    if number is None:
+        raise OrderNumberNotConfiguredError()
+    return [row.model_copy(update={"order_number": str(number)}) for row in rows]
+
+
 def create_order(
     conn: psycopg.Connection[DictRow], draft: OrderDraft, *, created_by: int | None,
     declaration_id: int | None = None, confirm_order_duplicate: bool = False, confirm_duplicate: bool = False,
@@ -1004,6 +1045,9 @@ def create_order(
 
     Runs entirely on `conn` and never commits: the caller does.
     """
+    assigns_number = assigns_order_number()
+    if assigns_number:
+        _refuse_what_takes_no_number(draft, replace=replace)
     if customer_pedido_id is not None:
         _check_customer_pedido(conn, customer_pedido_id, declaration_id=declaration_id, replace=replace)
     exempt_plates: frozenset[str] = frozenset()
@@ -1021,7 +1065,7 @@ def create_order(
         raise OrderValidationError(MSG_DOCUMENT_MISSING, missing)
     customer_values = _without_company_document(customer_fields(draft.customer, stored_customer), company)
     parent_customer_id = company.id if company else None
-    rows = _build_rows(draft)
+    rows = _build_rows(draft, assigns_number=assigns_number)
     if not rows:
         raise OrderValidationError(MSG_NO_LINES, {"lines": MSG_NO_LINES})
     head = rows[0]
@@ -1040,7 +1084,7 @@ def create_order(
         # has plate_number=NULL, so it would sail right through the plate
         # check and silently create a second production_orders row under the
         # same order_number (see replace_order's docstring).
-        if not confirm_order_duplicate:
+        if not assigns_number and not confirm_order_duplicate:
             existing = orders_repository.find_orders_by_number(conn, head.order_number)
             if existing:
                 raise OrderNumberExistsError(existing)
@@ -1053,6 +1097,8 @@ def create_order(
         customers_repository.resolve_or_create_customer(
             conn, head.requested_by, **customer_values, parent_customer_id=parent_customer_id,
         )
+        if assigns_number:
+            rows = _with_assigned_number(conn, rows)
         summary = process_rows(conn, rows, created_by=created_by)
 
     # Every row shares one order_number, so this call inserted one order.
@@ -1062,7 +1108,7 @@ def create_order(
     if customer_pedido_id is not None:
         attend_customer_pedido(conn, customer_pedido_id, order_id=order_id, user_id=created_by)
     return CreatedOrder(
-        order_id=order_id, order_number=head.order_number, summary=summary, replaced=replace,
+        order_id=order_id, order_number=rows[0].order_number, summary=summary, replaced=replace,
         line_count=len(rows),
     )
 

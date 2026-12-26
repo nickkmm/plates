@@ -544,6 +544,20 @@ class TestApplySqlMigrations:
 # --------------------------------------------------------------------------
 
 
+class TestOrderNumberCounter:
+    def test_0030_starts_empty_and_is_safe_to_apply_twice(self, db_conn):
+        sql = (_MIGRATIONS_DIR / "0030_order_number_counter.sql").read_text(encoding="utf-8")
+        db_conn.execute(sql)
+        db_conn.execute(sql)
+        assert orders_repository.last_order_number(db_conn) is None
+
+    def test_a_second_row_is_rejected(self, db_conn):
+        assert orders_repository.create_order_number_counter(db_conn, 10)
+        assert not orders_repository.create_order_number_counter(db_conn, 20)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            db_conn.execute("INSERT INTO order_number_counter (id, last_number) VALUES (false, 20)")
+
+
 class TestSingleOrderNumber:
     def test_0025_keeps_the_first_number_and_notes_the_second(self, db_conn):
         dashed = _insert_order(db_conn, "ANA", "1001-1002")

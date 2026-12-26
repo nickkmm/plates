@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/page-header";
+import { useAssignsOrderNumber } from "@/features/orders/api/use-order-settings";
 import { CustomerSection } from "@/features/orders/components/customer-section";
 import { LoadOrderSection } from "@/features/orders/components/load-order-section";
 import { OrderFormBanner } from "@/features/orders/components/order-form-banner";
@@ -28,7 +29,9 @@ export function OrderForm() {
   const canViewOrders = usePermission("records.view");
   const canReviewDeclarations = usePermission("declarations.review");
   const canReviewCustomerPedidos = usePermission("customer_pedidos.review");
-  const canReplace = useDraftSource().kind !== "customer_pedido";
+  const assignsNumber = useAssignsOrderNumber();
+  const isCustomerPedido = useDraftSource().kind === "customer_pedido";
+  const canReplace = !assignsNumber && !isCustomerPedido;
   useOrderShortcuts();
 
   return (

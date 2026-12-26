@@ -4,6 +4,7 @@ import type { components } from "@/lib/api/schema";
 export type Order = components["schemas"]["OrderOut"];
 export type OrderSummary = components["schemas"]["OrderSummaryOut"];
 export type OrderCreate = components["schemas"]["OrderCreate"];
+export type OrderSettings = components["schemas"]["OrderSettings"];
 export type OrderPlate = components["schemas"]["OrderPlateOut"];
 export type OrderCustomer = components["schemas"]["OrderCustomerOut"];
 export type OrderEvent = Order["events"][number];

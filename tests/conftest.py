@@ -163,6 +163,7 @@ TABLES = (
     "customers", "users", "user_roles", "plate_type_prices", "refresh_tokens", "order_deliveries",
     "customer_pedidos", "customer_pedido_lines", "customer_pedido_line_photos", "account_tokens", "login_attempts",
     "data_normalization_changes", "customer_aliases", "review_decisions", "review_hints",
+    "order_number_counter",
 )
 _SCHEMA_PATH = os.path.join(_REPO_ROOT, "init.sql")
 
